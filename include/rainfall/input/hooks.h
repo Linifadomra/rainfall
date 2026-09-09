@@ -107,6 +107,7 @@ void rfInputHooks_UnlockMouse(RFInputLocalState* state);
 bool rfInputHooks_IsLockMouse(const RFInputLocalState* state);
 
 void  rfInput_RegisterBindings(RF_InputBinding* bindings, int actionCount);
+void  rfInput_RegisterGamepadDevice(int deviceIndex);
 void  rfInput_RegisterDeadzones(float left, float right);
 void  rfInput_RegisterMouseSensitivity(float sensitivity);
 void  rfInput_SetVirtualNotches(bool enabled);

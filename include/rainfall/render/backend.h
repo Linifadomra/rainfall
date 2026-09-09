@@ -31,6 +31,7 @@ typedef enum RFBackendKind {
     RF_BACKEND_KIND_SDL3GPU = 1,
     RF_BACKEND_KIND_OPENGL  = 2,
     RF_BACKEND_KIND_DEKO3D  = 3,
+    RF_BACKEND_KIND_C3D     = 4,
 } RFBackendKind;
 
 typedef enum RFBackendChoice {
@@ -38,6 +39,7 @@ typedef enum RFBackendChoice {
     RF_BACKEND_CHOICE_SDL3GPU = 1,
     RF_BACKEND_CHOICE_OPENGL  = 2,
     RF_BACKEND_CHOICE_DEKO3D  = 3,
+    RF_BACKEND_CHOICE_C3D     = 4,
 } RFBackendChoice;
 
 typedef struct RFBackendInitParams {
@@ -183,6 +185,7 @@ extern std::atomic<float> s_pendingRenderScale;
 RF_EXPORT IRFBackend* rfBackendCreate_SDL3();
 RF_EXPORT IRFBackend* rfBackendCreate_GL();
 RF_EXPORT IRFBackend* rfBackendCreate_Deko3d();
+RF_EXPORT IRFBackend* rfBackendCreate_C3D();
 
 RF_EXPORT IRFBackend* rfBackendSelect(RFBackendChoice choice,
                                       const RFBackendInitParams* params);

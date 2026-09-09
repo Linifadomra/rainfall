@@ -1,0 +1,17 @@
+.out outpos position
+.out outclr color
+.out outtc0 texcoord0
+
+.constf blitconst(0.0, 0.0, 0.0, 1.0)
+
+.alias inpos v0
+.alias intc0 v1
+
+.proc main
+    mov outpos.xyz, inpos
+    mov outpos.w, blitconst.wwww
+    mov outclr, blitconst.wwww
+    mov outtc0.xy, intc0
+    mov outtc0.zw, blitconst.xxxx
+    end
+.end

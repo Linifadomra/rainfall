@@ -1,4 +1,4 @@
-if(RAINFALL_SWITCH_BUILD)
+if(RAINFALL_SWITCH_BUILD OR RAINFALL_3DS_BUILD)
     include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/switch.cmake)
     return()
 endif()

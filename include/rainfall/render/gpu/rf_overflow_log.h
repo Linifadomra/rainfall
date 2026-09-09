@@ -23,6 +23,7 @@ typedef struct RFOverflowStats {
     u64 textureDecodeOrCreateFail;
     u64 gpuTextureCreateFail;
     u64 gpuTransferMapFail;
+    u64 n3dsIndexPackFail;
 } RFOverflowStats;
 
 extern RFOverflowStats g_rfOverflowStats;

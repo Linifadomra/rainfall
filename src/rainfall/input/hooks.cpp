@@ -162,6 +162,7 @@ static RFInputLocalState* rfHooks_LocalState(void) {
 }
 
 void rfInput_RegisterBindings(RF_InputBinding* bindings, int actionCount) { rfInputHooks_SetBindings(rfHooks_LocalState(), bindings, actionCount); }
+void rfInput_RegisterGamepadDevice(int deviceIndex)                       { rfInputHooks_SetGamepadDevice(rfHooks_LocalState(), deviceIndex); }
 void rfInput_RegisterDeadzones(float left, float right)                   { rfInputHooks_SetDeadzones(rfHooks_LocalState(), left, right); }
 void rfInput_RegisterMouseSensitivity(float sensitivity)                  { rfInputHooks_SetMouseSensitivity(rfHooks_LocalState(), sensitivity); }
 void rfInput_SetVirtualNotches(bool enabled)                              { rfInputHooks_SetVirtualNotches(rfHooks_LocalState(), enabled); }

@@ -33,6 +33,7 @@ option(RAINFALL_DEV_IMGUI "Enable development mode ImGUI (REQUIRES DEV_MODE TO T
 option(RAINFALL_INCLUDE_GX_API "Include GX API implementations (disable if host provides them)" ON)
 option(RAINFALL_SHARED "Build rainfall as a shared library (.dll/.so)" OFF)
 option(RAINFALL_OBJECT "Build rainfall as an object library (.obj/.o)" OFF)
+option(RAINFALL_3DS_BUILD "Build for New Nintendo 3DS (citro3d backend, requires devkitARM toolchain)" OFF)
 option(RAINFALL_POST_PROCESSING "Enable post-processing for Rainfall" OFF)
 option(RAINFALL_USE_INICPP "Use vendored INI-cpp from Rainfall" OFF)
 option(RAINFALL_USE_TRACY "Enable Tracy profiler instrumentation (host must provide Tracy::TracyClient)" OFF)
@@ -44,7 +45,11 @@ option(RAINFALL_INSTALL "Generate install() and export() rules for packaging" OF
 
 set(RAINFALL_OS_BUILD_VERSION "20011217" CACHE STRING "Dolphin SDK OS build date (YYYYMMDD)")
 
-include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/dependencies.cmake)
+if(RAINFALL_3DS_BUILD)
+    include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/n3ds.cmake)
+else()
+    include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/dependencies.cmake)
+endif()
 
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/backend/render.cmake)
 
@@ -98,6 +103,7 @@ target_include_directories(rainfall PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src
     ${CMAKE_CURRENT_SOURCE_DIR}/src/rainfall/render/sdl
     ${CMAKE_CURRENT_SOURCE_DIR}/src/rainfall/render/gl
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/rainfall/render/c3d
     ${CMAKE_CURRENT_SOURCE_DIR}/src/rainfall/render/deko3d
     ${CMAKE_CURRENT_SOURCE_DIR}/src/rainfall/input
     ${CMAKE_CURRENT_SOURCE_DIR}/external/stb
@@ -128,6 +134,13 @@ if(RAINFALL_SWITCH_BUILD)
         HAS_SDL3_GPU=0
         RAINFALL_SWITCH_BUILD=1
     )
+elseif(RAINFALL_3DS_BUILD)
+    target_compile_definitions(rainfall PUBLIC
+        HAS_SDL3=0
+        HAS_SDL3_GPU=0
+        RAINFALL_3DS_BUILD=1
+        HAS_C3D_BACKEND=1
+    )
 elseif(NOT RAINFALL_USE_SDL3_GPU)
     target_compile_definitions(rainfall PUBLIC
         HAS_SDL3=1
@@ -156,7 +169,7 @@ if(HAS_DEKO3D)
     target_compile_definitions(rainfall PUBLIC HAS_DEKO3D_BACKEND=1)
 endif()
 
-if(APPLE AND NOT RAINFALL_SWITCH_BUILD)
+if(APPLE AND NOT RAINFALL_SWITCH_BUILD AND NOT RAINFALL_3DS_BUILD)
     target_link_libraries(rainfall PUBLIC
         "-framework Metal"
         "-framework Foundation"
@@ -166,6 +179,37 @@ if(APPLE AND NOT RAINFALL_SWITCH_BUILD)
     set_source_files_properties(src/rainfall/render/sdl/metalfx.mm PROPERTIES
         COMPILE_FLAGS "-fobjc-arc"
     )
+endif()
+
+if(RAINFALL_3DS_BUILD)
+    enable_language(ASM)
+    target_compile_options(rainfall PRIVATE -fno-short-enums)
+    target_link_libraries(rainfall PUBLIC rainfall_ctr_sdk)
+
+    set(RAINFALL_C3D_SHADER_SRC_DIR ${CMAKE_CURRENT_SOURCE_DIR}/src/rainfall/render/c3d/shaders)
+    set(RAINFALL_C3D_SHADER_BIN_DIR ${CMAKE_CURRENT_BINARY_DIR}/c3d_shaders)
+    file(MAKE_DIRECTORY ${RAINFALL_C3D_SHADER_BIN_DIR})
+
+    foreach(RAINFALL_C3D_SHADER vshader_basic vshader_skinned vshader_efb_blit)
+        add_custom_command(
+            OUTPUT ${RAINFALL_C3D_SHADER_BIN_DIR}/${RAINFALL_C3D_SHADER}.shbin
+            COMMAND ${RAINFALL_PICASSO_EXE}
+                -o ${RAINFALL_C3D_SHADER_BIN_DIR}/${RAINFALL_C3D_SHADER}.shbin
+                ${RAINFALL_C3D_SHADER_SRC_DIR}/${RAINFALL_C3D_SHADER}.v.pica
+            DEPENDS ${RAINFALL_C3D_SHADER_SRC_DIR}/${RAINFALL_C3D_SHADER}.v.pica
+            VERBATIM
+        )
+        add_custom_command(
+            OUTPUT ${RAINFALL_C3D_SHADER_BIN_DIR}/${RAINFALL_C3D_SHADER}.shbin.s
+            COMMAND sh -c
+                "'${RAINFALL_BIN2S_EXE}' -a 4 '${RAINFALL_C3D_SHADER}.shbin' > '${RAINFALL_C3D_SHADER}.shbin.s'"
+            DEPENDS ${RAINFALL_C3D_SHADER_BIN_DIR}/${RAINFALL_C3D_SHADER}.shbin
+            WORKING_DIRECTORY ${RAINFALL_C3D_SHADER_BIN_DIR}
+            VERBATIM
+        )
+        target_sources(rainfall PRIVATE
+            ${RAINFALL_C3D_SHADER_BIN_DIR}/${RAINFALL_C3D_SHADER}.shbin.s)
+    endforeach()
 endif()
 
 if(HAS_SHADERCROSS)
@@ -197,7 +241,7 @@ if(HAS_DEKO3D)
     target_link_libraries(rainfall PRIVATE deko3d uam-nx)
 endif()
 
-if(NOT RAINFALL_SWITCH_BUILD)
+if(NOT RAINFALL_SWITCH_BUILD AND NOT RAINFALL_3DS_BUILD)
     target_link_libraries(rainfall PUBLIC SDL3::SDL3)
 endif()
 

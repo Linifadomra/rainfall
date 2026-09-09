@@ -891,7 +891,11 @@ RFTexture RFTextureCache::decodeEntryOutsideLock(const void* imagePtr, u16 width
                 width, height, format, paletteRGBA, palFmt, palEntries)) {
             return result;
         }
-        gpuTex = callbacks.textureCreate(width, height, rgba, numLevels);
+        if (callbacks.textureCreateFmt)
+            gpuTex = callbacks.textureCreateFmt(width, height, rgba, numLevels,
+                                                format, 0);
+        else
+            gpuTex = callbacks.textureCreate(width, height, rgba, numLevels);
         if (!gpuTex) return result;
     }
 

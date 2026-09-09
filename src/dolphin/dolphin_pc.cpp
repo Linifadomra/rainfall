@@ -114,10 +114,17 @@ void OSTicksToCalendarTime(OSTime ticks, OSCalendarTime* cal) {
 
 // TODO: move to OSArena.c
 
+#if defined(__3DS__)
+static constexpr std::size_t kN3dsArenaSize = 48 * 1024 * 1024;
+static std::byte* const s_n3dsArena =
+    static_cast<std::byte*>(::malloc(kN3dsArenaSize));
+static void* s_arenaLo = s_n3dsArena;
+static void* s_arenaHi = s_n3dsArena + kN3dsArenaSize;
+#else
 static std::array<std::byte, 256 * 1024 * 1024> s_arena;
-
 static void* s_arenaLo = s_arena.data();
 static void* s_arenaHi = s_arena.data() + s_arena.size();
+#endif
 
 void* OSGetMEM1ArenaLo() { return s_arenaLo; }
 void* OSGetMEM1ArenaHi() { return s_arenaHi; }

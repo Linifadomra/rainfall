@@ -3,6 +3,9 @@
 #include "rainfall/render/gpu/rf_overflow_log.h"
 #include "rainfall/heap_diag.h"
 #include "rainfall/log.h"
+#ifdef __3DS__
+#include "rainfall/platform/ctru_compat.h"
+#endif
 #include <string.h>
 #include <thread>
 #include <chrono>
@@ -15,10 +18,58 @@
 #include <chrono>
 #include "cpu_track.h"
 
+#ifdef RF_GPU_FRAME_TEST_ALLOCATOR
+static int s_rfGPUFrameFailAfter = -1;
+
+extern "C" void rfGPUFrameTestSetFailAfter(int count) {
+    s_rfGPUFrameFailAfter = count;
+}
+
+static void* rfGPUFrameMalloc(size_t size) {
+    if (s_rfGPUFrameFailAfter == 0) return NULL;
+    if (s_rfGPUFrameFailAfter > 0) s_rfGPUFrameFailAfter--;
+    return malloc(size);
+}
+#else
+static void* rfGPUFrameMalloc(size_t size) {
+    return malloc(size);
+}
+#endif
+
 #ifndef RF_GPU_STATE_VTX_DEDUP
 #define RF_GPU_STATE_VTX_DEDUP 0
 #endif
 #include "rainfall/render/common/gpu_threaded_internal.h"
+
+static u8* rfGPUFrameAllocCpuBuffer(u32 size) {
+#ifdef __3DS__
+    return (u8*)linearAlloc(size);
+#else
+    return (u8*)rfGPUFrameMalloc(size);
+#endif
+}
+
+static void rfGPUFrameFreeCpuBuffer(u8* buffer) {
+    if (!buffer) return;
+#ifdef __3DS__
+    linearFree(buffer);
+#else
+    free(buffer);
+#endif
+}
+
+static u8* rfGPUFrameGrowCpuBuffer(u8* oldBuffer, u32 oldSize, u32 newSize) {
+#ifdef __3DS__
+    u8* newBuffer = (u8*)linearAlloc(newSize);
+    if (!newBuffer) return NULL;
+    if (oldBuffer && oldSize) memcpy(newBuffer, oldBuffer, oldSize);
+    if (oldBuffer) linearFree(oldBuffer);
+    return newBuffer;
+#else
+    (void)oldSize;
+    return (u8*)realloc(oldBuffer, newSize);
+#endif
+}
 
 RFOverflowStats g_rfOverflowStats = {};
 
@@ -143,101 +194,9 @@ namespace rainfall::frame {
 #define RF_GPU_PALETTE_SNAPSHOTS_INITIAL_COUNT  256u
 #define RF_GPU_PALETTE_MAX_ENTRIES              16384u
 
-void init(RFGPUFrameData* frame, u32 ringSize, u32 uniformSize, u32 maxCommands) {
-    memset(frame, 0, sizeof(*frame));
-
-    frame->cpuBufferCapacity = ringSize;
-    frame->cpuBuffer = (u8*)malloc(frame->cpuBufferCapacity);
-    if (!frame->cpuBuffer) {
-        frame->cpuBufferCapacity = 0;
-        return;
-    }
-
-    frame->indexBufferCapacity = ringSize / 4;
-    frame->cpuIndexBuffer = (u8*)malloc(frame->indexBufferCapacity);
-    if (!frame->cpuIndexBuffer) {
-        free(frame->cpuBuffer);
-        frame->cpuBuffer = NULL;
-        frame->cpuBufferCapacity = 0;
-        return;
-    }
-
-    frame->uniformBufferCapacity = uniformSize;
-    frame->uniformBuffer = (u8*)malloc(frame->uniformBufferCapacity);
-    if (!frame->uniformBuffer) {
-        free(frame->cpuBuffer);
-        frame->cpuBuffer = NULL;
-        frame->cpuBufferCapacity = 0;
-        return;
-    }
-
-    frame->commandCapacity = maxCommands;
-    frame->commands = (RFGPUDrawCommand*)malloc(frame->commandCapacity * sizeof(RFGPUDrawCommand));
-    if (!frame->commands) {
-        free(frame->cpuBuffer);
-        free(frame->uniformBuffer);
-        frame->cpuBuffer = NULL;
-        frame->cpuBufferCapacity = 0;
-        frame->uniformBuffer = NULL;
-        frame->uniformBufferCapacity = 0;
-        return;
-    }
-
-    frame->renderCommandBufferCapacity = RF_GPU_RENDER_COMMAND_BUFFER_SIZE;
-    frame->renderCommandBuffer = (u8*)malloc(frame->renderCommandBufferCapacity);
-    if (!frame->renderCommandBuffer) {
-        free(frame->commands);
-        free(frame->cpuBuffer);
-        free(frame->uniformBuffer);
-        frame->commands = NULL;
-        frame->commandCapacity = 0;
-        frame->cpuBuffer = NULL;
-        frame->cpuBufferCapacity = 0;
-        frame->uniformBuffer = NULL;
-        frame->uniformBufferCapacity = 0;
-        return;
-    }
-
-    frame->texBindingsPoolCapacity = RF_GPU_TEXBINDINGS_POOL_INITIAL_CAPACITY;
-    frame->texBindingsPool = (u8*)malloc(frame->texBindingsPoolCapacity);
-    if (!frame->texBindingsPool) {
-        free(frame->renderCommandBuffer);
-        free(frame->commands);
-        free(frame->cpuBuffer);
-        free(frame->uniformBuffer);
-        frame->renderCommandBuffer = NULL;
-        frame->renderCommandBufferCapacity = 0;
-        frame->commands = NULL;
-        frame->commandCapacity = 0;
-        frame->cpuBuffer = NULL;
-        frame->cpuBufferCapacity = 0;
-        frame->uniformBuffer = NULL;
-        frame->uniformBufferCapacity = 0;
-        return;
-    }
-    frame->texBindingsPoolWriteOffset = 0;
-    frame->cachedTexBindingsOffset = RF_GPU_TEXBINDINGS_OFFSET_NONE;
-    frame->cachedTexBindingsCount = 0;
-
-    frame->paletteArenaCapacity = RF_GPU_PALETTE_ARENA_INITIAL_CAPACITY;
-    frame->paletteArena = (u8*)malloc(frame->paletteArenaCapacity);
-    frame->paletteArenaWriteOffset = 0;
-    frame->paletteSnapshotCapacity = RF_GPU_PALETTE_SNAPSHOTS_INITIAL_COUNT;
-    frame->paletteSnapshots = (RFGPUPaletteSnapshotHeader*)malloc(
-        frame->paletteSnapshotCapacity * sizeof(RFGPUPaletteSnapshotHeader));
-    frame->paletteSnapshotCount = 0;
-    if (!frame->paletteArena || !frame->paletteSnapshots) {
-        free(frame->paletteArena);
-        free(frame->paletteSnapshots);
-        frame->paletteArena = NULL;
-        frame->paletteSnapshots = NULL;
-        frame->paletteArenaCapacity = 0;
-        frame->paletteSnapshotCapacity = 0;
-    }
-}
-
-void shutdown(RFGPUFrameData* frame) {
-    free(frame->cpuBuffer);
+static void rfGPUFrameReleaseAllocations(RFGPUFrameData* frame) {
+    if (!frame) return;
+    rfGPUFrameFreeCpuBuffer(frame->cpuBuffer);
     free(frame->cpuIndexBuffer);
     free(frame->uniformBuffer);
     free(frame->commands);
@@ -246,6 +205,74 @@ void shutdown(RFGPUFrameData* frame) {
     free(frame->paletteArena);
     free(frame->paletteSnapshots);
     memset(frame, 0, sizeof(*frame));
+}
+
+void init(RFGPUFrameData* frame, u32 ringSize, u32 uniformSize, u32 maxCommands) {
+    memset(frame, 0, sizeof(*frame));
+
+    frame->cpuBufferCapacity = ringSize;
+    frame->cpuBuffer = rfGPUFrameAllocCpuBuffer(frame->cpuBufferCapacity);
+    if (!frame->cpuBuffer) {
+        frame->cpuBufferCapacity = 0;
+        return;
+    }
+
+    frame->indexBufferCapacity = ringSize / 4;
+    frame->cpuIndexBuffer = (u8*)rfGPUFrameMalloc(frame->indexBufferCapacity);
+    if (!frame->cpuIndexBuffer) {
+        rfGPUFrameFreeCpuBuffer(frame->cpuBuffer);
+        frame->cpuBuffer = NULL;
+        frame->cpuBufferCapacity = 0;
+        return;
+    }
+
+    frame->uniformBufferCapacity = uniformSize;
+    frame->uniformBuffer = (u8*)rfGPUFrameMalloc(frame->uniformBufferCapacity);
+    if (!frame->uniformBuffer) {
+        rfGPUFrameReleaseAllocations(frame);
+        return;
+    }
+
+    frame->commandCapacity = maxCommands;
+    frame->commands = (RFGPUDrawCommand*)rfGPUFrameMalloc(
+        frame->commandCapacity * sizeof(RFGPUDrawCommand));
+    if (!frame->commands) {
+        rfGPUFrameReleaseAllocations(frame);
+        return;
+    }
+
+    frame->renderCommandBufferCapacity = RF_GPU_RENDER_COMMAND_BUFFER_SIZE;
+    frame->renderCommandBuffer = (u8*)rfGPUFrameMalloc(frame->renderCommandBufferCapacity);
+    if (!frame->renderCommandBuffer) {
+        rfGPUFrameReleaseAllocations(frame);
+        return;
+    }
+
+    frame->texBindingsPoolCapacity = RF_GPU_TEXBINDINGS_POOL_INITIAL_CAPACITY;
+    frame->texBindingsPool = (u8*)rfGPUFrameMalloc(frame->texBindingsPoolCapacity);
+    if (!frame->texBindingsPool) {
+        rfGPUFrameReleaseAllocations(frame);
+        return;
+    }
+    frame->texBindingsPoolWriteOffset = 0;
+    frame->cachedTexBindingsOffset = RF_GPU_TEXBINDINGS_OFFSET_NONE;
+    frame->cachedTexBindingsCount = 0;
+
+    frame->paletteArenaCapacity = RF_GPU_PALETTE_ARENA_INITIAL_CAPACITY;
+    frame->paletteArena = (u8*)rfGPUFrameMalloc(frame->paletteArenaCapacity);
+    frame->paletteArenaWriteOffset = 0;
+    frame->paletteSnapshotCapacity = RF_GPU_PALETTE_SNAPSHOTS_INITIAL_COUNT;
+    frame->paletteSnapshots = (RFGPUPaletteSnapshotHeader*)rfGPUFrameMalloc(
+        frame->paletteSnapshotCapacity * sizeof(RFGPUPaletteSnapshotHeader));
+    frame->paletteSnapshotCount = 0;
+    if (!frame->paletteArena || !frame->paletteSnapshots) {
+        rfGPUFrameReleaseAllocations(frame);
+        return;
+    }
+}
+
+void shutdown(RFGPUFrameData* frame) {
+    rfGPUFrameReleaseAllocations(frame);
 }
 
 void reset(RFGPUFrameData* frame) {
@@ -493,7 +520,8 @@ u8* allocVertices(RFGPUFrameData* frame, u32 numVerts, u32* outOffset) {
             }
             newCap *= 2u;
         }
-        u8* newBuf = (u8*)realloc(frame->cpuBuffer, newCap);
+        u8* newBuf = rfGPUFrameGrowCpuBuffer(frame->cpuBuffer,
+                                             frame->cpuWriteOffset, newCap);
         if (!newBuf) {
             g_rfOverflowStats.vertexRingGrowFail++;
             RF_OVERFLOW_WARN("vertex ring grow failed: need=%u newCap=%u", size, newCap);

@@ -8,7 +8,12 @@ if(RAINFALL_INCLUDE_AUDIO_SINK_ONLY AND NOT RAINFALL_SWITCH_BUILD AND NOT RAINFA
 endif()
 
 if(RAINFALL_INCLUDE_AUDIO)
-    if(RAINFALL_SWITCH_BUILD)
+    if(RAINFALL_3DS_BUILD)
+        set(RAINFALL_AUDIO_SOURCES
+            ${CMAKE_CURRENT_SOURCE_DIR}/src/rainfall/audio/n3ds/audio_core.cpp
+            ${CMAKE_CURRENT_SOURCE_DIR}/src/rainfall/audio/audio_n3ds.cpp
+        )
+    elseif(RAINFALL_SWITCH_BUILD)
         set(RAINFALL_AUDIO_SOURCES
             ${CMAKE_CURRENT_SOURCE_DIR}/src/rainfall/audio/audio.cpp
             ${CMAKE_CURRENT_SOURCE_DIR}/src/rainfall/audio/audio_nx.cpp

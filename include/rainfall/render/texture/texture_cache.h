@@ -66,6 +66,8 @@ typedef struct RFTextureCacheCallbacks {
     SDL_GPUTexture* (*textureCreate)(u16 width, u16 height, const u8* rgbaData, int numLevels);
     SDL_GPUTexture* (*textureCreateExplicit)(u16 width, u16 height, int numLevels,
                                              const u8* const* mipData);
+    SDL_GPUTexture* (*textureCreateFmt)(u16 width, u16 height, const u8* rgbaData,
+                                        int numLevels, u8 gxFormat, u8 dynamic);
     void (*textureDestroy)(SDL_GPUTexture* tex);
     SDL_GPUTexture* (*textureOverride)(const void* imagePtr, u16 w, u16 h,
                                         u8 format, u16* outW, u16* outH, u32* outMipLevels);

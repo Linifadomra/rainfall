@@ -1,0 +1,154 @@
+#pragma once
+
+#include "dolphin/types.h"
+#include "rainfall/render/backend.h"
+#include "rainfall/render/gpu/gpu.h"
+
+#define RF_C3D_SCREEN_W 400
+#define RF_C3D_SCREEN_H 240
+
+#define RF_C3D_EFB_SRC_W 640.0f
+#define RF_C3D_EFB_SRC_H 480.0f
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef struct RFC3DEfbRect {
+    u16 dstW;
+    u16 dstH;
+    s32 fxStart;
+    s32 fxStep;
+    s32 fyStart;
+    s32 fyStep;
+    u8  boxFilter;
+    u8  isIntensity;
+    u8  hasAlpha;
+    u8  isDepth;
+} RFC3DEfbRect;
+
+u16 rfC3DEfbPotDim(u16 v);
+
+u32 rfC3DEfbMortonIndex(u32 x, u32 y);
+
+u32 rfC3DEfbTileIndex(u16 potW, u32 dx, u32 dy);
+
+int rfC3DEfbIsIntensity(const RFGPUEFBCopyCmd* cmd);
+
+bool rfC3DEfbRectBuild(const RFGPUEFBCopyCmd* cmd, u16 dstW, u16 dstH,
+                       RFC3DEfbRect* out);
+
+void rfC3DEfbRectMap(const RFC3DEfbRect* rect, u32 dx, u32 dy,
+                     int fbW, int fbH, int* outFx, int* outFy);
+
+void rfC3DEfbBlitUV(const RFGPUEFBCopyCmd* cmd, u16 fbW, u16 fbH,
+                    float out[4]);
+
+u32 rfC3DEfbIntensityEncode(u32 rgba, int hasAlpha);
+
+u32 rfC3DEfbDepthEncode(u32 picaRaw, u8 dstFmt);
+
+#ifdef __cplusplus
+}
+#endif
+
+#ifdef __3DS__
+
+#define RF_CTRU_COMPAT_CITRO3D
+#include <rainfall/platform/ctru_compat.h>
+
+#if defined(N3DS_PROFILE_O3DS)
+#define RF_C3D_RING_BUFFER_SIZE    (3u * 1024u * 1024u)
+#define RF_C3D_UNIFORM_BUFFER_SIZE (1u * 1024u * 1024u)
+#else
+#define RF_C3D_RING_BUFFER_SIZE    (6u * 1024u * 1024u)
+#define RF_C3D_UNIFORM_BUFFER_SIZE (2u * 1024u * 1024u)
+#endif
+#if defined(N3DS_PROFILE_O3DS)
+#define RF_C3D_MAX_DRAW_COMMANDS   4096u
+#else
+#define RF_C3D_MAX_DRAW_COMMANDS   8192u
+#endif
+
+struct RFC3DTexture {
+    C3D_Tex tex;
+    float uScale;
+    float vScale;
+    u16 origW;
+    u16 origH;
+};
+
+struct RFC3DShaderProgram {
+    DVLB_s* dvlb;
+    shaderProgram_s program;
+    s8 locProjection;
+    s8 locModelView;
+    s8 locUvScale;
+    s8 locBones;
+    s8 locMatCol;
+    s8 locAmbCol;
+    s8 locCfgA;
+    s8 locCfgB;
+    s8 locCfgC;
+    s8 locLights;
+    s8 locTexGen;
+    s8 locTgCfg;
+    u8 maxLights;
+    bool valid;
+};
+
+bool rfC3DShaderProgramsInit(void);
+void rfC3DShaderProgramsShutdown(void);
+RFC3DShaderProgram* rfC3DGetBasicProgram(void);
+RFC3DShaderProgram* rfC3DGetSkinnedProgram(void);
+
+bool rfC3DTexturesInit(void);
+void rfC3DTexturesShutdown(void);
+RFC3DTexture* rfC3DGetWhiteTexture(void);
+RFC3DTexture* rfC3DGetGrayTexture(void);
+RFC3DTexture* rfC3DTextureCreateInternal(u16 width, u16 height,
+                                         const u8* rgbaData, int numLevels);
+void rfC3DTextureDestroyInternal(RFC3DTexture* tex);
+void rfC3DTextureTrackAllocation(RFC3DTexture* tex);
+void rfC3DApplySamplerToTexture(RFC3DTexture* tex,
+                                u8 wrapS, u8 wrapT, u8 minFilter, u8 magFilter);
+u32 rfC3DTextureLiveCount(void);
+u32 rfC3DTextureLiveBytes(void);
+
+RFC3DTexture* rfC3DEFBGetSharedTexture(void);
+int rfC3DEFBIsEFBTexture(const RFC3DTexture* tex);
+void rfC3DEFBInit(void);
+void rfC3DEFBBeginFrame(const RFGPUFrameData* frame);
+void rfC3DEFBShutdown(void);
+RFC3DTexture* rfC3DEFBLookupColorTexture(const void* destPtr, u16 w, u16 h);
+int rfC3DEFBIsKnownDest(const void* destPtr);
+int rfC3DEFBSourceIsColorEFB(const void* sourceData);
+void rfC3DEFBCaptureColor(const RFGPUEFBCopyCmd* cmd,
+                         void* colorBuf, u16 fbW, u16 fbH);
+void rfC3DEFBCaptureColorRT(const RFGPUEFBCopyCmd* cmd, void* srcRenderTarget);
+void rfC3DEFBSetColorGPU(int on);
+void rfC3DEFBCaptureDepth(const RFGPUEFBCopyCmd* cmd,
+                         void* depthBuf, u16 fbW, u16 fbH);
+void rfC3DEFBCleanup(void);
+void rfC3DEFBReclaimStale(void);
+
+void rfC3DBuildProjection(C3D_Mtx* out, const float projGX[16]);
+void rfC3DLoadMtx(C3D_Mtx* out, const float src[16]);
+
+void rfC3DFlushDrawCommandRangeInternal(RFGPUFrameData* frame,
+                                        u32 startCmd, u32 endCmd,
+                                        bool indicesReady = true);
+void rfC3DSetRouteTargets(void* screenTarget, void* offscreenTarget);
+void rfC3DBeginOffscreenFrame(void);
+bool rfC3DLastFlushEndedOffscreen(void);
+void rfC3DInvalidateCachedDrawState(void);
+u8* rfC3DResolvePersistentVertexBase(u64 vertexBufferHandle);
+void rfC3DDestroyPersistentVertexPages(void);
+u32 rfC3DGetSkippedPrimCount(void);
+bool rfC3DPrepareIndices(RFGPUFrameData* frame);
+void rfC3DShutdownIndices(void);
+u32 rfC3DIndexBytesUsed(void);
+u32 rfC3DIndexBytesPeak(void);
+const u16* rfC3DNativeIndices(u32 commandIndex);
+
+#endif

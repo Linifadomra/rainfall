@@ -14,7 +14,7 @@
 #include <pmmintrin.h>
 #endif
 
-#if defined(__GNUC__) || defined(__clang__)
+#if (defined(__GNUC__) || defined(__clang__)) && (defined(__i386__) || defined(__x86_64__))
 __attribute__((target("sse3")))
 #endif
 static void pcSetDenormalFlush(void) {

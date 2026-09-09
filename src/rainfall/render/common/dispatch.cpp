@@ -77,6 +77,7 @@ static const char* rfBackendChoiceName(RFBackendChoice c) {
         case RF_BACKEND_CHOICE_SDL3GPU: return "sdl3gpu";
         case RF_BACKEND_CHOICE_OPENGL:  return "opengl";
         case RF_BACKEND_CHOICE_DEKO3D:  return "deko3d";
+        case RF_BACKEND_CHOICE_C3D:     return "c3d";
     }
     return "?";
 }
@@ -84,6 +85,27 @@ static const char* rfBackendChoiceName(RFBackendChoice c) {
 IRFBackend* rfBackendSelect(RFBackendChoice          choice,
                             const RFBackendInitParams* params) {
     IRFBackend* backend = nullptr;
+
+#if HAS_C3D_BACKEND
+    if (choice == RF_BACKEND_CHOICE_C3D || choice == RF_BACKEND_CHOICE_AUTO) {
+        backend = rfBackendCreate_C3D();
+        if (backend) {
+            if (backend->init(params)) {
+                RF_INFO("render", "backend = %s", backend->name);
+                return backend;
+            }
+            backend->shutdown();
+            backend = nullptr;
+            if (choice == RF_BACKEND_CHOICE_C3D) {
+                RF_ERROR("render", "hardcoded backend 'c3d' failed to init");
+                return nullptr;
+            }
+        } else if (choice == RF_BACKEND_CHOICE_C3D) {
+            RF_ERROR("render", "backend 'c3d' is not built into this binary");
+            return nullptr;
+        }
+    }
+#endif
 
 #if HAS_SDL3_GPU
     if (choice == RF_BACKEND_CHOICE_SDL3GPU || choice == RF_BACKEND_CHOICE_AUTO) {
