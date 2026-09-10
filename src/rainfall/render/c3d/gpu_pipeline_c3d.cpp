@@ -201,6 +201,8 @@ struct RFC3DDrawStateCache {
     u32 tevFragOffset;
     float uvScaleU;
     float uvScaleV;
+    float uvScaleU1;
+    float uvScaleV1;
     bool  uvScaleSet;
     RFC3DTexture* boundUnitTex[3];
     u8 boundUnitWrapS[3];
@@ -1284,6 +1286,7 @@ void rfC3DFlushDrawCommandRangeInternal(RFGPUFrameData* frame,
         }
 
         RFC3DTexture* firstTex = nullptr;
+        RFC3DTexture* secondTex = nullptr;
         bool skipGrayDraw = false;
         if (cmd.numTexBindings > 0 &&
             cmd.texBindingsOffset != RF_GPU_TEXBINDINGS_OFFSET_NONE) {
@@ -1337,6 +1340,7 @@ void rfC3DFlushDrawCommandRangeInternal(RFGPUFrameData* frame,
                     st.boundUnitMag[unit]   = magFilter;
                 }
                 if (unit == 0) firstTex = t;
+                if (unit == 1) secondTex = t;
             }
         }
         if (skipGrayDraw) continue;
@@ -1430,8 +1434,13 @@ void rfC3DFlushDrawCommandRangeInternal(RFGPUFrameData* frame,
         if (prog->locUvScale >= 0) {
             float u0 = tex ? tex->uScale : 1.0f;
             float v0 = tex ? tex->vScale : 1.0f;
-            if (!st.uvScaleSet || u0 != st.uvScaleU || v0 != st.uvScaleV) {
-                C3D_FVUnifSet(GPU_VERTEX_SHADER, prog->locUvScale, u0, v0, u0, v0);
+            float u1 = secondTex ? secondTex->uScale : u0;
+            float v1 = secondTex ? secondTex->vScale : v0;
+            if (!st.uvScaleSet || u0 != st.uvScaleU || v0 != st.uvScaleV ||
+                u1 != st.uvScaleU1 || v1 != st.uvScaleV1) {
+                C3D_FVUnifSet(GPU_VERTEX_SHADER, prog->locUvScale, u0, v0, u1, v1);
+                st.uvScaleU1  = u1;
+                st.uvScaleV1  = v1;
                 st.uvScaleU   = u0;
                 st.uvScaleV   = v0;
                 st.uvScaleSet = true;
