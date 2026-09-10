@@ -215,11 +215,18 @@ const u8* g_rfDLReplayCpuBase = nullptr;
 u64 g_rfDLReplayCpuHandle = 0;
 u32 g_rfDLReplayCpuBaseOffset = 0;
 
+#ifdef __3DS__
+void rfC3DRequestPersistentVertexReset(void);
+#endif
+
 extern "C" void rfDLCacheClear(void) {
     s_dlCaptureFailures.clear();
     s_dlCache.clear();
     if (g_rfBackend) g_rfBackend->resetPersistentVertices();
     g_rfDLCacheGeneration++;
+#ifdef __3DS__
+    rfC3DRequestPersistentVertexReset();
+#endif
 }
 
 extern "C" void rfDLCacheInvalidateRange(const void* start, const void* end) {
