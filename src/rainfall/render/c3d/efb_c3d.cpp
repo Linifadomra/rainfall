@@ -106,8 +106,8 @@ extern "C" void rfC3DEfbBlitUV(const RFGPUEFBCopyCmd* cmd, u16 fbW, u16 fbH,
 
     out[0] = ((float)RF_C3D_SCREEN_H - scaleY * srcY) / (float)fbW;
     out[1] = ((float)RF_C3D_SCREEN_H - scaleY * (srcY + srcH)) / (float)fbW;
-    out[2] = (scaleX * srcX) / (float)fbH;
-    out[3] = (scaleX * (srcX + srcW)) / (float)fbH;
+    out[2] = 1.0f - (scaleX * (srcX + srcW)) / (float)fbH;
+    out[3] = 1.0f - (scaleX * srcX) / (float)fbH;
 }
 
 extern "C" u32 rfC3DEfbIntensityEncode(u32 rgba, int hasAlpha) {
@@ -176,6 +176,10 @@ static DVLB_s*          s_blitDvlb    = nullptr;
 static shaderProgram_s  s_blitProgram = {};
 static bool             s_blitReady   = false;
 static RFC3DEFBBlitVertex* s_blitVerts = nullptr;
+static C3D_Tex             s_efbScratch;
+static bool                s_efbScratchReady = false;
+#define RF_C3D_EFB_SCRATCH_W 256
+#define RF_C3D_EFB_SCRATCH_H 512
 static u32              s_blitVertHead = 0;
 
 extern "C" const u8 vshader_efb_blit_shbin[];
@@ -452,8 +456,35 @@ void rfC3DEFBInit(void) {
         return;
     }
 
+    s_efbScratchReady =
+        C3D_TexInitVRAM(&s_efbScratch, RF_C3D_EFB_SCRATCH_W, RF_C3D_EFB_SCRATCH_H,
+                        GPU_RGBA8);
+    if (!s_efbScratchReady) {
+        printf("[efbgpu] scratch texture alloc failed\n");
+    }
+
     s_blitReady = true;
 }
+
+static bool rfC3DEFBRestride(const void* colorBuf, u16 fbW, u16 fbH) {
+    if (!s_efbScratchReady || !colorBuf) return false;
+    if (fbW != 240 || fbH != 400) return false;
+
+    const u32 srcRowBytes = ((u32)fbW >> 3) * 256u;
+    const u32 dstRowBytes = ((u32)RF_C3D_EFB_SCRATCH_W >> 3) * 256u;
+    const u32 tileRows    = (u32)fbH >> 3;
+    const u32 gapBytes    = dstRowBytes - srcRowBytes;
+
+    C3D_SyncTextureCopy((u32*)colorBuf,
+                        GX_BUFFER_DIM(srcRowBytes >> 4, 0),
+                        (u32*)s_efbScratch.data,
+                        GX_BUFFER_DIM(srcRowBytes >> 4, gapBytes >> 4),
+                        tileRows * dstRowBytes,
+                        (1 << 3) | (1 << 2));
+    return true;
+}
+
+static void rfC3DEFBSplitOnce(const RFGPUEFBCopyCmd* cmd, const void* srcBuf);
 
 static void rfC3DEFBBlit(RFC3DEFBEntry* entry, const RFGPUEFBCopyCmd* cmd,
                          void* colorBuf, u16 fbW, u16 fbH) {
@@ -462,11 +493,18 @@ static void rfC3DEFBBlit(RFC3DEFBEntry* entry, const RFGPUEFBCopyCmd* cmd,
         return;
     }
 
+    rfC3DEFBSplitOnce(cmd, colorBuf);
+
+    if (!rfC3DEFBRestride(colorBuf, fbW, fbH)) {
+        rfC3DEFBCaptureColor(cmd, colorBuf, fbW, fbH);
+        return;
+    }
+
     const u16 dstW = entry->dstW;
     const u16 dstH = entry->dstH;
 
     float uv[4];
-    rfC3DEfbBlitUV(cmd, fbW, fbH, uv);
+    rfC3DEfbBlitUV(cmd, RF_C3D_EFB_SCRATCH_W, RF_C3D_EFB_SCRATCH_H, uv);
     const float uTop = uv[0], uBot = uv[1], vLeft = uv[2], vRight = uv[3];
 
     const int firstVertex = (int)(s_blitVertHead * 4);
@@ -479,13 +517,7 @@ static void rfC3DEFBBlit(RFC3DEFBEntry* entry, const RFGPUEFBCopyCmd* cmd,
     q[3].x =  1.0f; q[3].y =  1.0f; q[3].z = 0.0f; q[3].u = uTop; q[3].v = vLeft;
     GSPGPU_FlushDataCache(q, sizeof(RFC3DEFBBlitVertex) * 4);
 
-    static C3D_Tex fbTex;
-    memset(&fbTex, 0, sizeof(fbTex));
-    fbTex.data   = colorBuf;
-    fbTex.fmt    = GPU_RGBA8;
-    fbTex.size   = (u32)fbW * (u32)fbH * 4u;
-    fbTex.width  = fbW;
-    fbTex.height = fbH;
+    C3D_Tex& fbTex = s_efbScratch;
 
     const bool downscale = (cmd->srcW == 0) || (dstW < cmd->srcW);
     const GPU_TEXTURE_FILTER_PARAM filt = downscale ? GPU_LINEAR : GPU_NEAREST;
@@ -493,7 +525,7 @@ static void rfC3DEFBBlit(RFC3DEFBEntry* entry, const RFGPUEFBCopyCmd* cmd,
     C3D_TexSetWrap(&fbTex, GPU_CLAMP_TO_EDGE, GPU_CLAMP_TO_EDGE);
 
     C3D_FrameDrawOn(entry->rt);
-    C3D_SetViewport(0, 0, dstW, dstH);
+    C3D_SetViewport(0, (u32)(rfC3DEfbPotDim(dstH) - dstH), dstW, dstH);
     C3D_SetScissor(GPU_SCISSOR_DISABLE, 0, 0, 0, 0);
     C3D_DepthTest(false, GPU_ALWAYS,
                   (GPU_WRITEMASK)(GPU_WRITE_COLOR | GPU_WRITE_ALPHA));
