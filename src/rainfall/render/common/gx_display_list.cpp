@@ -781,7 +781,7 @@ static void rfGXDLEmitIndices(u32* dst, u8 primType, u32 vertexCount, u32 baseAb
     case GX_TRIANGLESTRIP: {
         u32 d = 0;
         for (u32 si = 0; si + 2 < vertexCount; si++) {
-            if (si & 1) {
+            if (!(si & 1)) {
                 dst[d++] = baseAbs + si + 1;
                 dst[d++] = baseAbs + si;
             } else {
