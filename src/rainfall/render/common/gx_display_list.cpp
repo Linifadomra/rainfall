@@ -764,7 +764,11 @@ static u32  s_dlBatchIndexCount    = 0;
 static int  s_dlBatchMtx           = -1;
 static bool s_dlBatchMtxMixed      = false;
 
+#ifdef __3DS__
+static const u32 k_dlBatchReserveVerts = 16384;
+#else
 static const u32 k_dlBatchReserveVerts = 65536;
+#endif
 static const u32 k_dlBatchReserveIndices = 196608;
 
 static u32 rfGXDLIndexCountFor(u8 primType, u32 vertexCount) {
