@@ -83,29 +83,34 @@ static inline u32 mortonIndex8(u32 x, u32 y) {
 
 extern "C" RFPicaTexFormat rfPicaSelectFormat(u8 gxFormat, const u8* rgba,
                                               u32 texelCount, int uiQuality) {
-    if (uiQuality || !rgba || texelCount == 0) {
+    if (uiQuality) {
         return RF_PICA_RGBA8;
+    }
+
+    int anyAlpha = 0;
+    if (rgba && texelCount) {
+        for (u32 i = 0; i < texelCount; i++) {
+            if (rgba[i * 4 + 3] != 255) { anyAlpha = 1; break; }
+        }
     }
 
     switch (gxFormat) {
         case GX_TF_I4:
         case GX_TF_I8:
-            return rfPicaExactGray(rgba, texelCount, 1) ? RF_PICA_L8 : RF_PICA_RGBA8;
+            return anyAlpha ? RF_PICA_LA8 : RF_PICA_L8;
         case GX_TF_IA4:
         case GX_TF_IA8:
-            return rfPicaExactGray(rgba, texelCount, 0) ? RF_PICA_LA8 : RF_PICA_RGBA8;
+            return RF_PICA_LA8;
         case GX_TF_RGB565:
-            return rfPicaExactRGB565(rgba, texelCount) ? RF_PICA_RGB565 : RF_PICA_RGBA8;
+            return RF_PICA_RGB565;
         case GX_TF_CMPR:
-            return RF_PICA_RGBA8;
+            return anyAlpha ? RF_PICA_RGBA4 : RF_PICA_ETC1;
         case GX_TF_RGB5A3:
         case GX_TF_RGBA8:
         case GX_TF_C4:
         case GX_TF_C8:
         case GX_TF_C14X2:
-            if (rfPicaExactRGB565(rgba, texelCount)) return RF_PICA_RGB565;
-            if (rfPicaExactRGBA4(rgba, texelCount)) return RF_PICA_RGBA4;
-            return RF_PICA_RGBA8;
+            return anyAlpha ? RF_PICA_RGBA4 : RF_PICA_RGB565;
         default:
             return RF_PICA_RGBA8;
     }
