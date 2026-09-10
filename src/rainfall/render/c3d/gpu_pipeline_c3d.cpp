@@ -1225,7 +1225,7 @@ void rfC3DFlushDrawCommandRangeInternal(RFGPUFrameData* frame,
                 float d = mv[0] * (mv[5] * mv[10] - mv[6] * mv[9])
                         - mv[1] * (mv[4] * mv[10] - mv[6] * mv[8])
                         + mv[2] * (mv[4] * mv[9]  - mv[5] * mv[8]);
-                cmdCullFlip = (d < 0.0f);
+                (void)d;
             }
         }
         if (cmdCullFlip) s_dbgCullFlipN++;
