@@ -7,8 +7,8 @@
 #define RF_C3D_SCREEN_W 400
 #define RF_C3D_SCREEN_H 240
 
-#define RF_C3D_EFB_SRC_W 640.0f
-#define RF_C3D_EFB_SRC_H 480.0f
+#define RF_C3D_EFB_SRC_W 608.0f
+#define RF_C3D_EFB_SRC_H 448.0f
 
 #ifdef __cplusplus
 extern "C" {

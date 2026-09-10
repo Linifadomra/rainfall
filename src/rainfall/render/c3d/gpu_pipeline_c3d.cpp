@@ -493,16 +493,16 @@ static void rfC3DApplyCullState(const RFGPURenderState& state, bool flip) {
 
 static void rfC3DMapRect(float gameX, float gameY, float gameW, float gameH,
                          u32* outX, u32* outY, u32* outW, u32* outH,
-                         bool conservative) {
-    const float scaleX = (float)RF_C3D_SCREEN_W / 640.0f;
-    const float scaleY = (float)RF_C3D_SCREEN_H / 480.0f;
+                         bool conservative, bool clampExtent) {
+    const float scaleX = (float)RF_C3D_SCREEN_W / RF_C3D_EFB_SRC_W;
+    const float scaleY = (float)RF_C3D_SCREEN_H / RF_C3D_EFB_SRC_H;
     float sx = gameX * scaleX;
     float sy = gameY * scaleY;
     float sw = gameW * scaleX;
     float sh = gameH * scaleY;
 
     float fbX = (float)RF_C3D_SCREEN_H - (sy + sh);
-    float fbY = sx;
+    float fbY = (float)RF_C3D_SCREEN_W - (sx + sw);
     float fbW = sh;
     float fbH = sw;
 
@@ -531,8 +531,10 @@ static void rfC3DMapRect(float gameX, float gameY, float gameW, float gameH,
 
     if (ix0 < 0) ix0 = 0;
     if (iy0 < 0) iy0 = 0;
-    if (ix1 > (int)RF_C3D_SCREEN_H) ix1 = (int)RF_C3D_SCREEN_H;
-    if (iy1 > (int)RF_C3D_SCREEN_W) iy1 = (int)RF_C3D_SCREEN_W;
+    if (clampExtent) {
+        if (ix1 > (int)RF_C3D_SCREEN_H) ix1 = (int)RF_C3D_SCREEN_H;
+        if (iy1 > (int)RF_C3D_SCREEN_W) iy1 = (int)RF_C3D_SCREEN_W;
+    }
     if (ix1 < ix0) ix1 = ix0;
     if (iy1 < iy0) iy1 = iy0;
 
@@ -545,7 +547,7 @@ static void rfC3DMapRect(float gameX, float gameY, float gameW, float gameH,
 static void rfC3DApplyViewport(const RFGPUViewport& vp) {
     u32 x, y, w, h;
     if (vp.w > 0.0f && vp.h > 0.0f) {
-        rfC3DMapRect(vp.x, vp.y, vp.w, vp.h, &x, &y, &w, &h, false);
+        rfC3DMapRect(vp.x, vp.y, vp.w, vp.h, &x, &y, &w, &h, false, false);
     } else {
         x = 0;
         y = 0;
@@ -564,7 +566,7 @@ static void rfC3DApplyViewport(const RFGPUViewport& vp) {
 static void rfC3DApplyScissor(const RFGPUScissor& sc) {
     u32 x, y, w, h;
     if (sc.w > 0 && sc.h > 0) {
-        rfC3DMapRect((float)sc.x, (float)sc.y, (float)sc.w, (float)sc.h, &x, &y, &w, &h, true);
+        rfC3DMapRect((float)sc.x, (float)sc.y, (float)sc.w, (float)sc.h, &x, &y, &w, &h, true, true);
     } else {
         x = 0;
         y = 0;
@@ -1122,7 +1124,7 @@ void rfC3DFlushDrawCommandRangeInternal(RFGPUFrameData* frame,
             s_dbgBigOrtho = cmd.orthographicProjection;
             u32 mx, my, mw, mh;
             rfC3DMapRect(cmd.viewport.x, cmd.viewport.y, cmd.viewport.w, cmd.viewport.h,
-                         &mx, &my, &mw, &mh, false);
+                         &mx, &my, &mw, &mh, false, false);
             s_dbgBigMapVp[0] = mx; s_dbgBigMapVp[1] = my; s_dbgBigMapVp[2] = mw; s_dbgBigMapVp[3] = mh;
             u8* vbBase = frame->cpuBuffer;
             if (cmd.vertexBufferHandle != 0) {
