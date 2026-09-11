@@ -1313,62 +1313,6 @@ void rfC3DFlushDrawCommandRangeInternal(RFGPUFrameData* frame,
         if (cmd.shaderConfigOffset != 0xFFFFFFFFu) s_dbgDrawCfg++;
 
 
-        if (cmd.vertexCount >= 300) {
-            s_dbgDrawBigVtx++;
-            s_dbgBigVp[0] = cmd.viewport.x; s_dbgBigVp[1] = cmd.viewport.y;
-            s_dbgBigVp[2] = cmd.viewport.w; s_dbgBigVp[3] = cmd.viewport.h;
-            s_dbgBigSc[0] = (float)cmd.scissor.x; s_dbgBigSc[1] = (float)cmd.scissor.y;
-            s_dbgBigSc[2] = (float)cmd.scissor.w; s_dbgBigSc[3] = (float)cmd.scissor.h;
-            s_dbgBigOrtho = cmd.orthographicProjection;
-            u32 mx, my, mw, mh;
-            rfC3DMapRect(cmd.viewport.x, cmd.viewport.y, cmd.viewport.w, cmd.viewport.h,
-                         &mx, &my, &mw, &mh, false, false);
-            s_dbgBigMapVp[0] = mx; s_dbgBigMapVp[1] = my; s_dbgBigMapVp[2] = mw; s_dbgBigMapVp[3] = mh;
-            u8* vbBase = frame->cpuBuffer;
-            if (cmd.vertexBufferHandle != 0) {
-                u8* pb = rfC3DResolvePersistentVertexBase(cmd.vertexBufferHandle);
-                if (pb) vbBase = pb;
-            }
-            const float* v0 = (const float*)(vbBase + cmd.vertexOffset);
-            s_dbgBigV0[0] = v0[0]; s_dbgBigV0[1] = v0[1]; s_dbgBigV0[2] = v0[2];
-            if (cmd.drawVtxUniformOffset != 0xFFFFFFFFu &&
-                cmd.stateVtxUniformOffset != 0xFFFFFFFFu) {
-                const float* mv = (const float*)(frame->uniformBuffer + cmd.drawVtxUniformOffset);
-                const float* pj = (const float*)(frame->uniformBuffer + cmd.stateVtxUniformOffset);
-                float ex = mv[0]*v0[0] + mv[1]*v0[1] + mv[2]*v0[2] + mv[3];
-                float ey = mv[4]*v0[0] + mv[5]*v0[1] + mv[6]*v0[2] + mv[7];
-                float ez = mv[8]*v0[0] + mv[9]*v0[1] + mv[10]*v0[2] + mv[11];
-                float ew = mv[12]*v0[0] + mv[13]*v0[1] + mv[14]*v0[2] + mv[15];
-                s_dbgBigClipY = pj[4]*ex + pj[5]*ey + pj[6]*ez + pj[7]*ew;
-                s_dbgBigClipZ = pj[8]*ex + pj[9]*ey + pj[10]*ez + pj[11]*ew;
-                s_dbgBigClipW = pj[12]*ex + pj[13]*ey + pj[14]*ez + pj[15]*ew;
-                (void)pj;
-                const u16* ni = rfC3DNativeIndices(i);
-                if (ni) {
-                    const float* p0 = (const float*)(vbBase + cmd.vertexOffset + (u32)ni[0]*60);
-                    const float* p1 = (const float*)(vbBase + cmd.vertexOffset + (u32)ni[1]*60);
-                    const float* p2 = (const float*)(vbBase + cmd.vertexOffset + (u32)ni[2]*60);
-                    s_dbgBigProjZW[0]=p0[0]; s_dbgBigProjZW[1]=p0[1]; s_dbgBigProjZW[2]=p0[2];
-                    s_dbgBigProjZW[3]=p1[0]; s_dbgBigProjZW[4]=p1[1]; s_dbgBigProjZW[5]=p1[2];
-                    s_dbgBigProjZW[6]=p2[0]; s_dbgBigProjZW[7]=p2[1];
-                    float ax=p1[0]-p0[0], ay=p1[1]-p0[1], az=p1[2]-p0[2];
-                    float bx=p2[0]-p0[0], by=p2[1]-p0[1], bz=p2[2]-p0[2];
-                    float cx=ay*bz-az*by, cy=az*bx-ax*bz, cz=ax*by-ay*bx;
-                    s_dbgBigTriArea = 0.5f*sqrtf(cx*cx+cy*cy+cz*cz);
-                    s_dbgBigIdx0 = ni[0]; s_dbgBigIdx1 = ni[1]; s_dbgBigIdx2 = ni[2];
-                }
-                s_dbgBigVOff = cmd.vertexOffset;
-                s_dbgBigLightMask = ((const u32*)pj)[512];
-            }
-            const u8* vc = vbBase + cmd.vertexOffset + 24;
-            s_dbgBigVColor = ((u32)vc[0] << 24) | ((u32)vc[1] << 16) | ((u32)vc[2] << 8) | vc[3];
-            s_dbgBigDepth = (cmd.renderState.depthTest ? 1u : 0u)
-                          | ((u32)(cmd.renderState.depthFunc & 7u) << 1)
-                          | (cmd.renderState.depthWrite ? 0x10u : 0u)
-                          | (cmd.renderState.blendMode ? 0x100u : 0u)
-                          | ((u32)cmd.numTexBindings << 12);
-        }
-
         bool reduceQuad = rfC3DCmdIsReduceQuad(frame, i);
         if (reduceQuad && !s_routeOffscreenTarget) {
             continue;
@@ -1414,21 +1358,7 @@ void rfC3DFlushDrawCommandRangeInternal(RFGPUFrameData* frame,
             st.dstAlphaEnabled = cmd.renderState.dstAlphaEnabled;
         }
 
-        bool cmdCullFlip = false;
-        {
-            const RFGPUBoneVtxUniforms* bvu = (cmd.boneVtxUniformOffset != 0xFFFFFFFFu)
-                ? (const RFGPUBoneVtxUniforms*)(frame->uniformBuffer + cmd.boneVtxUniformOffset)
-                : nullptr;
-            if (!(bvu && bvu->hasBones) && cmd.drawVtxUniformOffset != 0xFFFFFFFFu) {
-                const float* mv =
-                    (const float*)(frame->uniformBuffer + cmd.drawVtxUniformOffset);
-                float d = mv[0] * (mv[5] * mv[10] - mv[6] * mv[9])
-                        - mv[1] * (mv[4] * mv[10] - mv[6] * mv[8])
-                        + mv[2] * (mv[4] * mv[9]  - mv[5] * mv[8]);
-                (void)d;
-            }
-        }
-        if (cmdCullFlip) s_dbgCullFlipN++;
+        const bool cmdCullFlip = false;
         if (cmd.renderState.cullMode != st.cullMode || cmdCullFlip != st.cullFlip) {
             rfC3DApplyCullState(cmd.renderState, cmdCullFlip);
             st.cullMode = cmd.renderState.cullMode;
@@ -1562,8 +1492,13 @@ void rfC3DFlushDrawCommandRangeInternal(RFGPUFrameData* frame,
             if (!bones->hasBones) bones = nullptr;
         }
 
+        RFC3DLightCfg lc;
+        rfC3DComputeLightCfg(tevCfg, &lc);
+        const u32 lightCount =
+            lc.needsLights ? (u32)__builtin_popcount(lc.colorLightMask) : 0u;
+
         RFC3DShaderProgram* prog = bones ? rfC3DGetSkinnedProgram()
-                                         : rfC3DGetBasicProgram();
+                                         : rfC3DGetBasicProgramLights(lightCount);
         if (!prog || !prog->valid) continue;
 
         bool programChanged = (prog != st.program);
@@ -1619,9 +1554,6 @@ void rfC3DFlushDrawCommandRangeInternal(RFGPUFrameData* frame,
             const RFGPUStateVtxUniforms* suState =
                 (const RFGPUStateVtxUniforms*)(frame->uniformBuffer +
                                                cmd.stateVtxUniformOffset);
-            RFC3DLightCfg lc;
-            rfC3DComputeLightCfg(tevCfg, &lc);
-
             if (programChanged ||
                 cmd.stateVtxUniformOffset != st.lightStateOffset ||
                 lc.colorLightMask != st.lightStateMask ||
@@ -1705,8 +1637,6 @@ void rfC3DFlushDrawCommandRangeInternal(RFGPUFrameData* frame,
             indices = rfC3DNativeIndices(i);
             if (!indices) continue;
             drawVertexBase = vertexBase + cmd.vertexOffset;
-            u32 vp = osConvertVirtToPhys(drawVertexBase);
-            if (vp > s_dbgMaxVtxPhys) s_dbgMaxVtxPhys = vp;
         }
 
         if (drawVertexBase != st.vertexBase) {
@@ -1717,12 +1647,6 @@ void rfC3DFlushDrawCommandRangeInternal(RFGPUFrameData* frame,
             st.vertexBase = drawVertexBase;
         }
 
-        if (cmd.vertexCount >= 300) {
-            s_dbgBigReached++;
-            s_dbgBigLastVBH = (u32)cmd.vertexBufferHandle;
-            s_dbgBigIdxPhys = osConvertVirtToPhys(indices);
-            s_dbgBigVtxPhys = osConvertVirtToPhys(drawVertexBase);
-        }
         if (cmd.indexCount > 0) {
             C3D_DrawElements(GPU_TRIANGLES, static_cast<int>(cmd.indexCount),
                              C3D_UNSIGNED_SHORT, indices);

@@ -755,13 +755,11 @@ void addDrawCommand(RFGPUFrameData* frame,
     if (!fragDirty && frame->cachedFragOffset != 0xFFFFFFFF) {
         fragOff = frame->cachedFragOffset;
     }
-#if RF_GPU_STATE_VTX_DEDUP
     else if (fragUniforms && frame->cachedFragOffset != 0xFFFFFFFF &&
                memcmp(frame->uniformBuffer + frame->cachedFragOffset,
                       fragUniforms, sizeof(RFGPUFragUniforms)) == 0) {
         fragOff = frame->cachedFragOffset;
     }
-#endif
     else {
         fragOff = rfGPUFrameAllocUniform(frame, sizeof(RFGPUFragUniforms));
         if (fragOff == 0xFFFFFFFF) return;

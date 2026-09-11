@@ -190,7 +190,7 @@ if(RAINFALL_3DS_BUILD)
     set(RAINFALL_C3D_SHADER_BIN_DIR ${CMAKE_CURRENT_BINARY_DIR}/c3d_shaders)
     file(MAKE_DIRECTORY ${RAINFALL_C3D_SHADER_BIN_DIR})
 
-    foreach(RAINFALL_C3D_SHADER vshader_basic vshader_skinned vshader_efb_blit)
+    foreach(RAINFALL_C3D_SHADER vshader_basic vshader_basic_l0 vshader_basic_l2 vshader_basic_l4 vshader_skinned vshader_efb_blit)
         add_custom_command(
             OUTPUT ${RAINFALL_C3D_SHADER_BIN_DIR}/${RAINFALL_C3D_SHADER}.shbin
             COMMAND ${RAINFALL_PICASSO_EXE}

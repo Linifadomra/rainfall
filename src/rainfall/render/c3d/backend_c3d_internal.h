@@ -103,6 +103,7 @@ struct RFC3DShaderProgram {
 bool rfC3DShaderProgramsInit(void);
 void rfC3DShaderProgramsShutdown(void);
 RFC3DShaderProgram* rfC3DGetBasicProgram(void);
+RFC3DShaderProgram* rfC3DGetBasicProgramLights(u32 lightCount);
 RFC3DShaderProgram* rfC3DGetSkinnedProgram(void);
 
 bool rfC3DTexturesInit(void);

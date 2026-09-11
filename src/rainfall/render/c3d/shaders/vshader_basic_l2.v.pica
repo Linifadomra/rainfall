@@ -1,0 +1,224 @@
+.out outpos position
+.out outclr color
+.out outtc0 texcoord0
+.out outtc1 texcoord1
+.out outtc2 texcoord2
+
+.fvec proj[4]
+.fvec mv[4]
+.fvec uvScale0
+.fvec uvScale1
+.fvec u_matCol
+.fvec u_ambCol
+.fvec cfgA
+.fvec cfgB
+.fvec cfgC
+.fvec light[8]
+.fvec texgen[9]
+.fvec tgCfg[3]
+
+.constf consts0(0.00392156862, 0.0, 1.0, 0.0001)
+.alias inv255 consts0.xxxx
+.alias zero   consts0.yyyy
+.alias one    consts0.zzzz
+.alias eps    consts0.wwww
+
+.alias inpos v0
+.alias innrm v1
+.alias incol v2
+.alias intc0 v4
+.alias intc1 v5
+
+.proc main
+    mov r0.xyz, inpos
+    mov r0.w, one
+
+    dp4 r1.x, mv[0], r0
+    dp4 r1.y, mv[1], r0
+    dp4 r1.z, mv[2], r0
+    dp4 r1.w, mv[3], r0
+
+    dp4 outpos.x, proj[0], r1
+    dp4 outpos.y, proj[1], r1
+    dp4 outpos.z, proj[2], r1
+    dp4 outpos.w, proj[3], r1
+
+    dp3 r2.x, mv[0], innrm
+    dp3 r2.y, mv[1], innrm
+    dp3 r2.z, mv[2], innrm
+    dp3 r9.x, r2, r2
+    max r9.x, eps, r9.x
+    rsq r9.x, r9.x
+    mul r2.xyz, r2, r9.xxx
+
+    mul r9, inv255, incol
+    mov r6, cfgA
+    mov r7, cfgB
+    mov r8, cfgC
+    mov r10, u_matCol
+    mov r11, u_ambCol
+    add r12, r9, -r10
+    mad r3.xyz, r12.xyz, r6.zzzz, r10.xyz
+    mad r3.w, r12.w, r6.wwww, r10.w
+    add r12, r9, -r11
+    mad r4.xyz, r12.xyz, r7.xxxx, r11.xyz
+    mad r4.w, r12.w, r7.yyyy, r11.w
+    mov r5, zero
+
+    add r9.xyz, light[0], -r1
+    dp3 r10.x, r9, r9
+    max r10.x, eps, r10.x
+    rsq r11.x, r10.x
+    mul r9.xyz, r9, r11.xxx
+    mul r10.y, r10.x, r11.x
+    dp3 r12.x, light[1], r9
+    max r12.x, zero, r12.x
+    mov r13.x, one
+    mov r13.y, r12.x
+    mul r13.z, r12.x, r12.x
+    mov r0.x, light[0].wwww
+    mov r0.y, light[1].wwww
+    mov r0.z, light[2].wwww
+    dp3 r14.x, r0, r13
+    mov r13.x, one
+    mov r13.y, r10.y
+    mov r13.z, r10.x
+    dp3 r14.y, light[2], r13
+    max r14.y, eps, r14.y
+    rcp r14.z, r14.y
+    mul r14.x, r14.x, r14.z
+    max r14.x, zero, r14.x
+    add r14.w, one, -r14.x
+    mad r14.x, r14.w, r7.zzzz, r14.x
+    dp3 r15.x, r9, r2
+    max r15.y, zero, r15.x
+    add r15.z, r15.y, -r15.x
+    mad r15.x, r15.z, r8.xxxx, r15.x
+    add r15.w, one, -r15.x
+    mad r15.x, r15.w, r7.wwww, r15.x
+    mul r12.x, r14.x, r15.x
+    mad r5, r12.xxxx, light[3], r5
+
+    add r9.xyz, light[4], -r1
+    dp3 r10.x, r9, r9
+    max r10.x, eps, r10.x
+    rsq r11.x, r10.x
+    mul r9.xyz, r9, r11.xxx
+    mul r10.y, r10.x, r11.x
+    dp3 r12.x, light[5], r9
+    max r12.x, zero, r12.x
+    mov r13.x, one
+    mov r13.y, r12.x
+    mul r13.z, r12.x, r12.x
+    mov r0.x, light[4].wwww
+    mov r0.y, light[5].wwww
+    mov r0.z, light[6].wwww
+    dp3 r14.x, r0, r13
+    mov r13.x, one
+    mov r13.y, r10.y
+    mov r13.z, r10.x
+    dp3 r14.y, light[6], r13
+    max r14.y, eps, r14.y
+    rcp r14.z, r14.y
+    mul r14.x, r14.x, r14.z
+    max r14.x, zero, r14.x
+    add r14.w, one, -r14.x
+    mad r14.x, r14.w, r7.zzzz, r14.x
+    dp3 r15.x, r9, r2
+    max r15.y, zero, r15.x
+    add r15.z, r15.y, -r15.x
+    mad r15.x, r15.z, r8.xxxx, r15.x
+    add r15.w, one, -r15.x
+    mad r15.x, r15.w, r7.wwww, r15.x
+    mul r12.x, r14.x, r15.x
+    mad r5, r12.xxxx, light[7], r5
+
+
+    add r9.xyz, r4.xyz, r5.xyz
+    max r9.xyz, zero, r9.xyz
+    min r9.xyz, one, r9.xyz
+    mul r9.xyz, r3.xyz, r9.xyz
+    add r10.xyz, r9.xyz, -r3.xyz
+    mad r9.xyz, r10.xyz, r6.xxxx, r3.xyz
+    add r10.w, r4.w, r5.w
+    max r10.w, zero, r10.w
+    min r10.w, one, r10.w
+    mul r10.w, r3.w, r10.w
+    add r11.w, r10.w, -r3.w
+    mad r9.w, r11.w, r6.yyyy, r3.w
+    mov outclr, r9
+
+    mov r0, tgCfg[0]
+    mov r1.xyz, inpos
+    add r7.xyz, innrm, -r1
+    mad r1.xyz, r7.xyz, r0.yyyy, r1
+    mov r1.w, one
+    mov r2.xy, intc0
+    add r7.xy, intc1, -r2
+    mad r2.xy, r7.xy, r0.zzzz, r2
+    mov r2.z, zero
+    mov r2.w, one
+    add r3.x, r0.x, r0.y
+    add r4, r1, -r2
+    mad r4, r4, r3.xxxx, r2
+    dp4 r5.x, texgen[0], r4
+    dp4 r5.y, texgen[1], r4
+    dp4 r3.x, texgen[2], r4
+    max r3.x, eps, r3.x
+    rcp r3.x, r3.x
+    mul r5.xy, r5.xy, r3.xxx
+    mov r6, zero
+    mul r6.xy, uvScale0, r5
+    add r6.y, one, -r6.y
+    mov outtc0, r6
+
+    mov r0, tgCfg[1]
+    mov r1.xyz, inpos
+    add r7.xyz, innrm, -r1
+    mad r1.xyz, r7.xyz, r0.yyyy, r1
+    mov r1.w, one
+    mov r2.xy, intc0
+    add r7.xy, intc1, -r2
+    mad r2.xy, r7.xy, r0.zzzz, r2
+    mov r2.z, zero
+    mov r2.w, one
+    add r3.x, r0.x, r0.y
+    add r4, r1, -r2
+    mad r4, r4, r3.xxxx, r2
+    dp4 r5.x, texgen[3], r4
+    dp4 r5.y, texgen[4], r4
+    dp4 r3.x, texgen[5], r4
+    max r3.x, eps, r3.x
+    rcp r3.x, r3.x
+    mul r5.xy, r5.xy, r3.xxx
+    mov r6, zero
+    mul r6.xy, uvScale0.zwww, r5
+    add r6.y, one, -r6.y
+    mov outtc1, r6
+
+    mov r0, tgCfg[2]
+    mov r1.xyz, inpos
+    add r7.xyz, innrm, -r1
+    mad r1.xyz, r7.xyz, r0.yyyy, r1
+    mov r1.w, one
+    mov r2.xy, intc0
+    add r7.xy, intc1, -r2
+    mad r2.xy, r7.xy, r0.zzzz, r2
+    mov r2.z, zero
+    mov r2.w, one
+    add r3.x, r0.x, r0.y
+    add r4, r1, -r2
+    mad r4, r4, r3.xxxx, r2
+    dp4 r5.x, texgen[6], r4
+    dp4 r5.y, texgen[7], r4
+    dp4 r3.x, texgen[8], r4
+    max r3.x, eps, r3.x
+    rcp r3.x, r3.x
+    mul r5.xy, r5.xy, r3.xxx
+    mov r6, zero
+    mul r6.xy, uvScale1, r5
+    add r6.y, one, -r6.y
+    mov outtc2, r6
+
+    end
+.end
