@@ -80,7 +80,7 @@ extern "C" bool rfMemoryIsReadable(const void* ptr, size_t len) {
         cur = regionEnd;
     }
     return true;
-#elif !defined(__SWITCH__)
+#elif !defined(__SWITCH__) && !defined(__3DS__)
     int fds[2];
     if (pipe(fds) < 0) return true;
     bool ok = (write(fds[1], ptr, 1) >= 0);
