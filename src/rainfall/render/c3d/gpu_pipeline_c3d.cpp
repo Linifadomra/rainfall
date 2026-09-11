@@ -467,7 +467,7 @@ extern "C" void rfC3DFogForceDisable(void) {
     s_fogApplied.known   = true;
 }
 
-static bool s_fogEnable = false;
+static bool s_fogEnable = true;
 
 static void rfC3DApplyFogState(u8 fogType, const RFGPUFragUniforms* frag) {
     if (!s_fogEnable || !s_projPersp) fogType = GX_FOG_NONE;
