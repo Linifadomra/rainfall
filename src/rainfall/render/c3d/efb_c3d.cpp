@@ -493,7 +493,7 @@ static bool rfC3DEFBRestride(const void* colorBuf, u16 fbW, u16 fbH) {
                         GX_BUFFER_DIM(srcRowBytes >> 4, 0),
                         (u32*)s_efbScratch.data,
                         GX_BUFFER_DIM(srcRowBytes >> 4, gapBytes >> 4),
-                        tileRows * dstRowBytes,
+                        tileRows * srcRowBytes,
                         (1 << 3) | (1 << 2));
     return true;
 }
