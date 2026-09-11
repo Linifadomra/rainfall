@@ -44,3 +44,12 @@ target_include_directories(rainfall_gpu_frame_failure_test PRIVATE
 )
 add_test(NAME rainfall.gpu-frame-failure COMMAND rainfall_gpu_frame_failure_test)
 set_tests_properties(rainfall.gpu-frame-failure PROPERTIES TIMEOUT 30)
+
+if(NOT CMAKE_CROSSCOMPILING)
+    find_package(Python3 COMPONENTS Interpreter REQUIRED)
+    foreach(name IN ITEMS n3ds_dma_handoff n3ds_dma_pacing c3d_vertex_layout)
+        add_test(NAME rainfall.${name}
+            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_${name}.py)
+        set_tests_properties(rainfall.${name} PROPERTIES TIMEOUT 30)
+    endforeach()
+endif()

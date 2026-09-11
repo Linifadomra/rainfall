@@ -62,8 +62,7 @@ std::atomic<AIDCallback> g_dmaCallback{nullptr};
 std::atomic<uint32_t> g_rateSelector{AI_SAMPLERATE_32KHZ};
 std::atomic<bool>     g_muted{false};
 
-s16  g_produceBlock[kAudioBlockSamples];
-bool g_inDmaCallback = false;
+std::mutex g_dmaSubmitMutex;
 
 std::atomic<uint32_t> g_decodeMicrosMax{0};
 std::atomic<uint32_t> g_workerMicrosMax{0};
@@ -230,25 +229,13 @@ void devicePrimeSilence(void*) noexcept {
 void invokeProducer() noexcept {
     const u64 start = nowMicros();
 
-    g_inDmaCallback = true;
     {
         std::lock_guard<std::mutex> mixerLock(g_audioMixerMutex);
         const AIDCallback callback = g_dmaCallback.load(std::memory_order_acquire);
         if (callback != nullptr) callback();
     }
-    g_inDmaCallback = false;
 
     raiseMax(g_decodeMicrosMax, nowMicros() - start);
-}
-
-void produceVoicesOnly() noexcept {
-    std::memset(g_produceBlock, 0, sizeof(g_produceBlock));
-    g_voices.mix(g_produceBlock, kAudioBlockFrames);
-    mixSources(g_produceBlock, kAudioBlockFrames);
-    if (g_muted.load(std::memory_order_relaxed)) {
-        std::memset(g_produceBlock, 0, sizeof(g_produceBlock));
-    }
-    g_queue.push(g_produceBlock, kAudioBlockFrames);
 }
 
 void workerProc(void*) noexcept {
@@ -257,18 +244,6 @@ void workerProc(void*) noexcept {
 
         if (!g_paused.load(std::memory_order_acquire) &&
             g_life.acceptsProduction()) {
-            for (uint32_t i = 0; i < kAudioQueueBlocks; i++) {
-                if (g_queue.depth() >= kAudioQueueBlocks) break;
-                if (!g_workerRunning.load(std::memory_order_acquire)) break;
-
-                if (g_ai.dmaEnabled() &&
-                    g_dmaCallback.load(std::memory_order_acquire) != nullptr) {
-                    invokeProducer();
-                } else {
-                    produceVoicesOnly();
-                }
-            }
-
             uint32_t freeAtPassStart = 0;
             for (uint32_t i = 0; i < kWaveBufCount; i++) {
                 const u8 st = g_wave[i].status;
@@ -286,8 +261,14 @@ void workerProc(void*) noexcept {
                     continue;
                 }
 
+                if (g_ai.dmaEnabled() &&
+                    g_dmaCallback.load(std::memory_order_acquire) != nullptr) {
+                    invokeProducer();
+                }
                 s16* dst = g_linearSamples + static_cast<size_t>(i) * kAudioBlockSamples;
                 g_queue.pop(dst, kAudioBlockFrames);
+                g_voices.mix(dst, kAudioBlockFrames);
+                mixSources(dst, kAudioBlockFrames);
                 if (g_muted.load(std::memory_order_relaxed)) {
                     std::memset(dst, 0, kAudioBlockSamples * sizeof(s16));
                 }
@@ -451,40 +432,22 @@ AIDCallback AIRegisterDMACallback(AIDCallback callback) {
 }
 
 void AIInitDMA(uintptr_t start_addr, u32 length) {
-    g_ai.setDmaRegisters(start_addr, length);
-
-    if (!g_inDmaCallback || start_addr == 0) {
-        g_lastError.store(RF_N3DS_AUDIO_ERROR_UNSUPPORTED, std::memory_order_relaxed);
-        return;
-    }
-
-    if ((start_addr % (sizeof(s16) * kAudioChannels)) != 0 ||
+    if (start_addr == 0 || (start_addr % (sizeof(s16) * kAudioChannels)) != 0 ||
         length == 0 || (length % (sizeof(s16) * kAudioChannels)) != 0) {
         g_lastError.store(RF_N3DS_AUDIO_ERROR_BUFFER, std::memory_order_relaxed);
         return;
     }
-
     const u32 frames = length / (sizeof(s16) * kAudioChannels);
     if (frames > kAudioBlockFrames) {
         g_lastError.store(RF_N3DS_AUDIO_ERROR_UNSUPPORTED, std::memory_order_relaxed);
         return;
     }
-
-    const s16* src = reinterpret_cast<const s16*>(start_addr);
-    const u32 samples = frames * kAudioChannels;
-    std::memcpy(g_produceBlock, src, samples * sizeof(s16));
-    if (samples < kAudioBlockSamples) {
-        std::memset(g_produceBlock + samples, 0,
-                    (kAudioBlockSamples - samples) * sizeof(s16));
+    std::lock_guard<std::mutex> lock(g_dmaSubmitMutex);
+    g_ai.setDmaRegisters(start_addr, length);
+    if (!g_ai.dmaEnabled()) return;
+    if (!g_queue.push(reinterpret_cast<const s16*>(start_addr), frames)) {
+        g_lastError.store(RF_N3DS_AUDIO_ERROR_BUFFER, std::memory_order_relaxed);
     }
-
-    g_voices.mix(g_produceBlock, frames);
-    mixSources(g_produceBlock, frames);
-    if (g_muted.load(std::memory_order_relaxed)) {
-        std::memset(g_produceBlock, 0, sizeof(g_produceBlock));
-    }
-
-    g_queue.push(g_produceBlock, frames);
 }
 
 BOOL AIGetDMAEnableFlag(void) {

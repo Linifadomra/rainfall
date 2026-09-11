@@ -1492,7 +1492,8 @@ void rfC3DFlushDrawCommandRangeInternal(RFGPUFrameData* frame,
         if (drawVertexBase != st.vertexBase) {
             C3D_BufInfo* bufInfo = C3D_GetBufInfo();
             BufInfo_Init(bufInfo);
-            BufInfo_Add(bufInfo, drawVertexBase, RF_GPU_FIXED_VERTEX_STRIDE, 7, 0x6543210);
+            static_assert(RF_GPU_FIXED_VERTEX_STRIDE == 52 + 8, "vertex loader padding must match stride");
+            BufInfo_Add(bufInfo, drawVertexBase, RF_GPU_FIXED_VERTEX_STRIDE, 8, 0xD6543210);
             st.vertexBase = drawVertexBase;
         }
 

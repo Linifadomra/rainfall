@@ -14,12 +14,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <unistd.h>
 #include <atomic>
-
-static void rf3dTrace1(const char* buf) {
-    write(2, buf, strlen(buf));
-}
 
 extern std::atomic<unsigned int> g_rfRenderThreadFramesDone;
 
@@ -187,42 +182,6 @@ static void rfC3DProcessFrame(RFGPUFrameData* frameData) {
         C3D_FrameDrawOn(s_topTarget);
     }
 
-    {
-        static unsigned s_n = 0;
-        if ((s_n++ % 30u) == 0u) {
-            u32 tev = 0, req = 0, res = 0, fb = 0, gray = 0;
-            u32 direct = 0, invalid = 0, cacheMiss = 0, cacheMissFormat[16] = {};
-            rfC3DGetTextureFrameStats(&tev, &req, &res, &fb, &gray, &direct, &invalid,
-                                      &cacheMiss, cacheMissFormat);
-            u32 dt = 0, dcfg = 0, dtn = 0, dbig = 0;
-            rfC3DGetDrawDbgStats(&dt, &dcfg, &dtn, &dbig);
-            u32 sSeen = 0, sV0 = 0, sNI = 0, sCull = 0, sNT = 0;
-            rfC3DGetDrawSkipStats(&sSeen, &sV0, &sNI, &sCull, &sNT);
-            float bvp[4] = {0}, bsc[4] = {0}, bv0[3] = {0}, bClip[3] = {0}, bPzw[8] = {0};
-            u32 bmap[4] = {0}, bOrtho = 0, bDepth = 0;
-            rfC3DGetBigDrawInfo(bvp, bsc, bmap, &bOrtho, bv0, bClip, &bDepth);
-            rfC3DGetBigDrawProjZW(bPzw);
-            u32 bLmask = 0, bVcol = 0, bVOff = 0, bReached = 0, bIphys = 0, bVphys = 0;
-            float bArea = 0;
-            rfC3DGetBigDrawLight(&bLmask, &bVcol);
-            rfC3DGetBigDrawVtx(&bVOff, &bArea, &bReached, &bIphys, &bVphys);
-            char b[1024];
-            snprintf(b, sizeof(b),
-                "[rf3d] pre=%u post=%u seen=%u drawn=%u efb=%u | cfg=%u big=%u flip=%u | tev=%u res=%u fb=%u miss=%u | map=%u,%u,%u,%u depth=0x%x ndcYZ=%.3f,%.3f | vOff=%u m60=%u bigReached=%u idxPhys=0x%x vtxPhys=0x%x d=%d area=%.2f p0=%.1f,%.1f,%.1f p1=%.1f,%.1f,%.1f p2=%.1f,%.1f\n",
-                (unsigned)s_lastPreMergeCount, (unsigned)s_lastDrawCount,
-                (unsigned)sSeen, (unsigned)dt, (unsigned)frameData->efbCopyCount,
-                (unsigned)dcfg, (unsigned)dbig, (unsigned)dtn,
-                (unsigned)tev, (unsigned)res, (unsigned)fb, (unsigned)cacheMiss,
-                (unsigned)bmap[0], (unsigned)bmap[1], (unsigned)bmap[2], (unsigned)bmap[3],
-                (unsigned)bDepth,
-                bClip[2] != 0.0f ? bClip[0]/bClip[2] : 0.0f,
-                bClip[2] != 0.0f ? bClip[1]/bClip[2] : 0.0f,
-                (unsigned)bVOff, (unsigned)(bVOff % 60u),
-                (unsigned)bReached, (unsigned)bIphys, (unsigned)bVphys, (int)((long)bIphys-(long)bVphys), bArea,
-                bPzw[0], bPzw[1], bPzw[2], bPzw[3], bPzw[4], bPzw[5], bPzw[6], bPzw[7]);
-            rf3dTrace1(b);
-        }
-    }
 
     g_rfC3DSubmitCommands = frameData->commandCount;
     g_rfC3DSubmitBytes    = frameData->cpuWriteOffset;
