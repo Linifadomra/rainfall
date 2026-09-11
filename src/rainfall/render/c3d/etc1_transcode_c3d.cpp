@@ -15,7 +15,7 @@ static const int kEtc1Inten[8][4] = {
     {-183, -47,  47, 183 }
 };
 
-static const u8 kSelIdxToEtc1[4] = { 2, 3, 1, 0 };
+static const u8 kSelIdxToEtc1[4] = { 3, 2, 0, 1 };
 
 static inline u8 clampByte(int v) {
     if (v < 0) return 0;
@@ -379,12 +379,15 @@ extern "C" void rfPicaPackNative(const u8* rgba, u16 srcW, u16 srcH,
                                               ((px[1] & 0xFC) << 3) |
                                               (px[2] >> 3));
                     break;
-                case RF_PICA_RGBA4:
-                    ((u16*)out)[elem] = (u16)(((px[0] & 0xF0) << 8) |
-                                              ((px[1] & 0xF0) << 4) |
-                                              (px[2] & 0xF0) |
-                                              (px[3] >> 4));
+                case RF_PICA_RGBA4: {
+                    const u16 r4 = (u16)((px[0] * 15 + 127) / 255);
+                    const u16 g4 = (u16)((px[1] * 15 + 127) / 255);
+                    const u16 b4 = (u16)((px[2] * 15 + 127) / 255);
+                    const u16 a4 = (u16)((px[3] * 15 + 127) / 255);
+                    ((u16*)out)[elem] = (u16)((r4 << 12) | (g4 << 8) |
+                                              (b4 << 4) | a4);
                     break;
+                }
                 case RF_PICA_RGBA8:
                     ((u32*)out)[elem] = ((u32)px[0] << 24) | ((u32)px[1] << 16) |
                                         ((u32)px[2] << 8) | (u32)px[3];
@@ -410,6 +413,7 @@ extern "C" void rfPicaBuildTiled(const u8* rgba, u16 srcW, u16 srcH,
 extern "C" u32 rfPicaHashDecoded(const u8* rgba, u16 srcW, u16 srcH,
                                  u8 gxFormat, RFPicaTexFormat picaFmt) {
     u32 h = 2166136261u;
+    h = (h ^ 2u) * 16777619u;
     h = (h ^ srcW) * 16777619u;
     h = (h ^ srcH) * 16777619u;
     h = (h ^ gxFormat) * 16777619u;
@@ -487,8 +491,11 @@ extern "C" bool rfC3DTexturePlanBuild(u16 width, u16 height, const u8* rgba,
 
     if (halfRes) return false;
 
+    const bool paletted = (gxFormat == GX_TF_C4 || gxFormat == GX_TF_C8 ||
+                           gxFormat == GX_TF_C14X2);
+    const int uiQuality = (paletted && width <= 64 && height <= 64) ? 1 : 0;
     RFPicaTexFormat fmt = rfPicaSelectFormat(gxFormat, rgba,
-                                             (u32)width * (u32)height, 0);
+                                             (u32)width * (u32)height, uiQuality);
     if (dynamic) {
         if (fmt == RF_PICA_ETC1)   fmt = RF_PICA_RGB565;
         if (fmt == RF_PICA_ETC1A4) fmt = RF_PICA_RGBA4;

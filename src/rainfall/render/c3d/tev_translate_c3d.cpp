@@ -41,9 +41,17 @@ struct TranslateCtx {
     const RFShaderConfig* cfg;
     u32 flags;
     u8 unitForTexMap[8];
-    u8 regMap[3];
+    u8 regMapColor[3];
+    u8 regMapAlpha[3];
+    bool regWritten[3];
+    bool prevHoldsRegColor[3];
+    bool prevHoldsRegAlpha[3];
+    bool prevValidColor;
+    bool prevValidAlpha;
     u8 bufferRegIdx;
     bool bufferElected;
+    bool bufferColorElected;
+    bool bufferAlphaElected;
     bool regSwapPlanned;
     bool swapAborted;
     bool swapColorEligible;
@@ -118,10 +126,14 @@ static void setRegColorArg(RArg& r, TranslateCtx& ctx, int idx) {
     if (ctx.swapColorActive && (int)ctx.swapRegIdx == idx) {
         r.src = RF_C3D_SRC_PREVIOUS;
         r.op = RF_C3D_OPD_SRC_COLOR;
-    } else if (ctx.regMap[idx] == REGMAP_BUFFER) {
+    } else if (ctx.prevHoldsRegColor[idx]) {
+        r.src = RF_C3D_SRC_PREVIOUS;
+        r.op = RF_C3D_OPD_SRC_COLOR;
+    } else if (ctx.regMapColor[idx] == REGMAP_BUFFER) {
         r.src = RF_C3D_SRC_PREVIOUS_BUFFER;
         r.op = RF_C3D_OPD_SRC_COLOR;
     } else {
+        if (ctx.regWritten[idx]) ctx.flags |= RF_C3D_TEV_RPT_REG_APPROX;
         r.src = RF_C3D_SRC_CONSTANT;
         r.op = RF_C3D_OPD_SRC_COLOR;
         r.cd.kind = RF_C3D_CONST_REG;
@@ -133,10 +145,14 @@ static void setRegAlphaArg(RArg& r, TranslateCtx& ctx, int idx) {
     if (ctx.swapAlphaActive && (int)ctx.swapRegIdx == idx) {
         r.src = RF_C3D_SRC_PREVIOUS;
         r.op = RF_C3D_OPD_SRC_ALPHA;
-    } else if (ctx.regMap[idx] == REGMAP_BUFFER) {
+    } else if (ctx.prevHoldsRegAlpha[idx]) {
+        r.src = RF_C3D_SRC_PREVIOUS;
+        r.op = RF_C3D_OPD_SRC_ALPHA;
+    } else if (ctx.regMapAlpha[idx] == REGMAP_BUFFER) {
         r.src = RF_C3D_SRC_PREVIOUS_BUFFER;
         r.op = RF_C3D_OPD_SRC_ALPHA;
     } else {
+        if (ctx.regWritten[idx]) ctx.flags |= RF_C3D_TEV_RPT_REG_APPROX;
         r.src = RF_C3D_SRC_CONSTANT;
         r.op = RF_C3D_OPD_SRC_ALPHA;
         r.cd.kind = RF_C3D_CONST_REG;
@@ -145,7 +161,8 @@ static void setRegAlphaArg(RArg& r, TranslateCtx& ctx, int idx) {
 }
 
 static RArg resolveColorArg(u8 arg, TranslateCtx& ctx,
-                            const RFShaderTevStageConfig& stage, u8 texUnit) {
+                            const RFShaderTevStageConfig& stage, u8 texUnit,
+                            bool texNeutralOne = true) {
     RArg r;
     memset(&r, 0, sizeof(r));
     r.src = RF_C3D_SRC_PREVIOUS;
@@ -173,7 +190,8 @@ static RArg resolveColorArg(u8 arg, TranslateCtx& ctx,
         case GX_CC_TEXC:
             if (texUnit == 0xFF) {
                 r.src = RF_C3D_SRC_CONSTANT; r.op = RF_C3D_OPD_SRC_COLOR;
-                r.cd.kind = RF_C3D_CONST_ONE; r.isOne = true;
+                if (texNeutralOne) { r.cd.kind = RF_C3D_CONST_ONE;  r.isOne = true; }
+                else               { r.cd.kind = RF_C3D_CONST_ZERO; r.isZero = true; }
             } else {
                 r.src = RF_C3D_SRC_TEXTURE;
                 r.op = swizzleColorOperand(texSwap, &ctx.flags);
@@ -182,7 +200,8 @@ static RArg resolveColorArg(u8 arg, TranslateCtx& ctx,
         case GX_CC_TEXA:
             if (texUnit == 0xFF) {
                 r.src = RF_C3D_SRC_CONSTANT; r.op = RF_C3D_OPD_SRC_COLOR;
-                r.cd.kind = RF_C3D_CONST_ONE; r.isOne = true;
+                if (texNeutralOne) { r.cd.kind = RF_C3D_CONST_ONE;  r.isOne = true; }
+                else               { r.cd.kind = RF_C3D_CONST_ZERO; r.isZero = true; }
             } else {
                 r.src = RF_C3D_SRC_TEXTURE;
                 r.op = channelOperand(texSwap.a);
@@ -193,7 +212,8 @@ static RArg resolveColorArg(u8 arg, TranslateCtx& ctx,
         case GX_CC_TEXBBB:
             if (texUnit == 0xFF) {
                 r.src = RF_C3D_SRC_CONSTANT; r.op = RF_C3D_OPD_SRC_COLOR;
-                r.cd.kind = RF_C3D_CONST_ONE; r.isOne = true;
+                if (texNeutralOne) { r.cd.kind = RF_C3D_CONST_ONE;  r.isOne = true; }
+                else               { r.cd.kind = RF_C3D_CONST_ZERO; r.isZero = true; }
             } else {
                 r.src = RF_C3D_SRC_TEXTURE;
                 if (arg == GX_CC_TEXRRR) r.op = channelOperand(texSwap.r);
@@ -241,7 +261,8 @@ static RArg resolveColorArg(u8 arg, TranslateCtx& ctx,
 }
 
 static RArg resolveAlphaArg(u8 arg, TranslateCtx& ctx,
-                            const RFShaderTevStageConfig& stage, u8 texUnit) {
+                            const RFShaderTevStageConfig& stage, u8 texUnit,
+                            bool texNeutralOne = true) {
     RArg r;
     memset(&r, 0, sizeof(r));
     r.src = RF_C3D_SRC_PREVIOUS;
@@ -262,7 +283,8 @@ static RArg resolveAlphaArg(u8 arg, TranslateCtx& ctx,
         case GX_CA_TEXA:
             if (texUnit == 0xFF) {
                 r.src = RF_C3D_SRC_CONSTANT; r.op = RF_C3D_OPD_SRC_ALPHA;
-                r.cd.kind = RF_C3D_CONST_ONE; r.isOne = true;
+                if (texNeutralOne) { r.cd.kind = RF_C3D_CONST_ONE;  r.isOne = true; }
+                else               { r.cd.kind = RF_C3D_CONST_ZERO; r.isZero = true; }
             } else {
                 r.src = RF_C3D_SRC_TEXTURE;
                 r.op = channelOperand(texSwap.a);
@@ -308,6 +330,87 @@ static void slotUnusedAlpha(ChanFold& f, int i) {
     f.op[i] = RF_C3D_OPD_SRC_ALPHA;
     f.cd[i].kind = RF_C3D_CONST_NONE;
     f.cd[i].sel = 0;
+}
+
+static void buildHalfFold(ChanFold& f, bool alpha) {
+    memset(&f, 0, sizeof(f));
+    f.func = RF_C3D_FUNC_MODULATE;
+    f.scale = RF_C3D_SCALE_1;
+    f.src[0] = RF_C3D_SRC_PREVIOUS;
+    f.op[0] = alpha ? (u8)RF_C3D_OPD_SRC_ALPHA : (u8)RF_C3D_OPD_SRC_COLOR;
+    f.cd[0].kind = RF_C3D_CONST_NONE;
+    f.cd[0].sel = 0;
+    f.src[1] = RF_C3D_SRC_CONSTANT;
+    f.op[1] = alpha ? (u8)RF_C3D_OPD_SRC_ALPHA : (u8)RF_C3D_OPD_SRC_COLOR;
+    f.cd[1].kind = RF_C3D_CONST_HALF;
+    f.cd[1].sel = 0;
+    if (alpha) slotUnusedAlpha(f, 2);
+    else slotUnusedColor(f, 2);
+}
+
+static bool gxCompareOpIsGreater(u8 gxOp) {
+    return gxOp >= GX_TEV_COMP_R8_GT && (gxOp & 1) == 0;
+}
+
+static u8 compareOperandForOp(u8 baseOp, u8 gxOp) {
+    if (gxOp == GX_TEV_COMP_RGB8_GT) return baseOp;
+    if (baseOp == RF_C3D_OPD_SRC_COLOR) return RF_C3D_OPD_SRC_R;
+    if (baseOp == RF_C3D_OPD_OM_SRC_COLOR) return RF_C3D_OPD_OM_SRC_R;
+    return baseOp;
+}
+
+static void buildCompareStepFold(ChanFold& f, const RArg& a, const RArg& b,
+                                 u8 gxOp) {
+    memset(&f, 0, sizeof(f));
+    f.func = RF_C3D_FUNC_SUBTRACT;
+    f.scale = RF_C3D_SCALE_4;
+    slotFrom(f, 0, a);
+    slotFrom(f, 1, b);
+    f.op[0] = compareOperandForOp(a.op, gxOp);
+    f.op[1] = compareOperandForOp(b.op, gxOp);
+    slotUnusedColor(f, 2);
+}
+
+static void buildCompareSelectFold(ChanFold& f, const RArg& c, const RArg& d,
+                                   bool& needsPrevBuf) {
+    memset(&f, 0, sizeof(f));
+    needsPrevBuf = false;
+    f.scale = RF_C3D_SCALE_1;
+
+    RArg cc = c;
+    RArg dd = d;
+    if (cc.src == RF_C3D_SRC_PREVIOUS) {
+        cc.src = RF_C3D_SRC_PREVIOUS_BUFFER;
+        needsPrevBuf = true;
+    }
+    if (dd.src == RF_C3D_SRC_PREVIOUS) {
+        dd.src = RF_C3D_SRC_PREVIOUS_BUFFER;
+        needsPrevBuf = true;
+    }
+
+    RArg step;
+    memset(&step, 0, sizeof(step));
+    step.src = RF_C3D_SRC_PREVIOUS;
+    step.op = RF_C3D_OPD_SRC_COLOR;
+    step.cd.kind = RF_C3D_CONST_NONE;
+    step.cd.sel = 0;
+
+    if (cc.isOne) {
+        f.func = RF_C3D_FUNC_ADD;
+        slotFrom(f, 0, step);
+        slotFrom(f, 1, dd);
+        slotUnusedColor(f, 2);
+    } else if (dd.isZero) {
+        f.func = RF_C3D_FUNC_MODULATE;
+        slotFrom(f, 0, cc);
+        slotFrom(f, 1, step);
+        slotUnusedColor(f, 2);
+    } else {
+        f.func = RF_C3D_FUNC_MULTIPLY_ADD;
+        slotFrom(f, 0, cc);
+        slotFrom(f, 1, step);
+        slotFrom(f, 2, dd);
+    }
 }
 
 static void foldChannel(ChanFold& f, const RArg& a, const RArg& b,
@@ -398,16 +501,28 @@ static void foldChannel(ChanFold& f, const RArg& a, const RArg& b,
             RArg cm = c; cm.op = oneMinus(c.op);
             slotFrom(f, 1, cm);
         } else if (za) {
-            f.func = RF_C3D_FUNC_MULTIPLY_ADD;
-            slotFrom(f, 0, b);
-            slotFrom(f, 1, c);
-            slotFrom(f, 2, d);
+            if (b.isOne) {
+                f.func = RF_C3D_FUNC_ADD;
+                slotFrom(f, 0, c);
+                slotFrom(f, 1, d);
+            } else {
+                f.func = RF_C3D_FUNC_MULTIPLY_ADD;
+                slotFrom(f, 0, b);
+                slotFrom(f, 1, c);
+                slotFrom(f, 2, d);
+            }
         } else if (zb) {
-            f.func = RF_C3D_FUNC_MULTIPLY_ADD;
-            slotFrom(f, 0, a);
             RArg cm = c; cm.op = oneMinus(c.op);
-            slotFrom(f, 1, cm);
-            slotFrom(f, 2, d);
+            if (a.isOne) {
+                f.func = RF_C3D_FUNC_ADD;
+                slotFrom(f, 0, cm);
+                slotFrom(f, 1, d);
+            } else {
+                f.func = RF_C3D_FUNC_MULTIPLY_ADD;
+                slotFrom(f, 0, a);
+                slotFrom(f, 1, cm);
+                slotFrom(f, 2, d);
+            }
         } else if (zd) {
             f.func = RF_C3D_FUNC_INTERPOLATE;
             slotFrom(f, 0, b);
@@ -501,6 +616,24 @@ static int regIdxOfAlphaArg(u8 arg) {
         case GX_CA_A0: return 0;
         case GX_CA_A1: return 1;
         case GX_CA_A2: return 2;
+        default: return -1;
+    }
+}
+
+static int colorChanRegIdxOfColorArg(u8 arg) {
+    switch (arg) {
+        case GX_CC_C0: return 0;
+        case GX_CC_C1: return 1;
+        case GX_CC_C2: return 2;
+        default: return -1;
+    }
+}
+
+static int alphaChanRegIdxOfColorArg(u8 arg) {
+    switch (arg) {
+        case GX_CC_A0: return 0;
+        case GX_CC_A1: return 1;
+        case GX_CC_A2: return 2;
         default: return -1;
     }
 }
@@ -722,20 +855,69 @@ static int planChannel(const ChanFold& f, bool alpha,
 
 }
 
+static u8 rfGxCompInvert(u8 c) {
+    switch (c) {
+        case GX_NEVER:   return GX_ALWAYS;
+        case GX_LESS:    return GX_GEQUAL;
+        case GX_EQUAL:   return GX_NEQUAL;
+        case GX_LEQUAL:  return GX_GREATER;
+        case GX_GREATER: return GX_LEQUAL;
+        case GX_NEQUAL:  return GX_EQUAL;
+        case GX_GEQUAL:  return GX_LESS;
+        default:         return GX_NEVER;
+    }
+}
+
+static bool rfGxCompAlwaysTrue(u8 c, u8 r) {
+    return c == GX_ALWAYS || (c == GX_GEQUAL && r == 0) || (c == GX_LEQUAL && r == 255);
+}
+
+static bool rfGxCompAlwaysFalse(u8 c, u8 r) {
+    return c == GX_NEVER || (c == GX_LESS && r == 0) || (c == GX_GREATER && r == 255);
+}
+
+static bool stageUsesTexture(const RFShaderTevStageConfig& st) {
+    const u8 ca = st.color.a, cb = st.color.b, cc = st.color.c, cd = st.color.d;
+    const u8 aa = st.alpha.a, ab = st.alpha.b, ac = st.alpha.c, ad = st.alpha.d;
+    const u8 cs[4] = { ca, cb, cc, cd };
+    for (int i = 0; i < 4; i++) {
+        if (cs[i] == GX_CC_TEXC || cs[i] == GX_CC_TEXA ||
+            cs[i] == GX_CC_TEXRRR || cs[i] == GX_CC_TEXGGG ||
+            cs[i] == GX_CC_TEXBBB)
+            return true;
+    }
+    if (aa == GX_CA_TEXA || ab == GX_CA_TEXA || ac == GX_CA_TEXA || ad == GX_CA_TEXA)
+        return true;
+    return false;
+}
+
 bool rfC3DTevTranslate(const RFShaderConfig* cfg, RFC3DTevPlan* out) {
     if (!cfg || !out) return false;
 
     memset(out, 0, sizeof(*out));
     for (int i = 0; i < 8; i++) out->unitForTexMap[i] = 0xFF;
+    for (int i = 0; i < 3; i++) { out->texMapForUnit[i] = 0xFF; out->texCoordForUnit[i] = 0xFF; }
 
     TranslateCtx ctx;
     memset(&ctx, 0, sizeof(ctx));
     ctx.cfg = cfg;
     ctx.flags = 0;
     for (int i = 0; i < 8; i++) ctx.unitForTexMap[i] = 0xFF;
-    ctx.regMap[0] = REGMAP_CONST;
-    ctx.regMap[1] = REGMAP_CONST;
-    ctx.regMap[2] = REGMAP_CONST;
+    ctx.regMapColor[0] = REGMAP_CONST;
+    ctx.regMapColor[1] = REGMAP_CONST;
+    ctx.regMapColor[2] = REGMAP_CONST;
+    ctx.regMapAlpha[0] = REGMAP_CONST;
+    ctx.regMapAlpha[1] = REGMAP_CONST;
+    ctx.regMapAlpha[2] = REGMAP_CONST;
+    ctx.bufferColorElected = false;
+    ctx.bufferAlphaElected = false;
+    for (int i = 0; i < 3; i++) {
+        ctx.regWritten[i] = false;
+        ctx.prevHoldsRegColor[i] = false;
+        ctx.prevHoldsRegAlpha[i] = false;
+    }
+    ctx.prevValidColor = true;
+    ctx.prevValidAlpha = true;
     ctx.bufferElected = false;
     ctx.bufferRegIdx = 0xFF;
     ctx.regSwapPlanned = false;
@@ -757,12 +939,117 @@ bool rfC3DTevTranslate(const RFShaderConfig* cfg, RFC3DTevPlan* out) {
     int survivorIdx[RF_SHADER_MAX_TEV_STAGES];
     int survivorCount = 0;
 
+    u8 allPairMap[RF_SHADER_MAX_TEV_STAGES];
+    u8 allPairCoord[RF_SHADER_MAX_TEV_STAGES];
+    int allPairCount = 0;
+    signed char pairOfStage[RF_SHADER_MAX_TEV_STAGES];
+    for (int i = 0; i < RF_SHADER_MAX_TEV_STAGES; i++) pairOfStage[i] = -1;
+
+    for (int i = 0; i < total; i++) {
+        const RFShaderTevStageConfig& st = cfg->tevStages[i];
+        if (!stageUsesTexture(st)) continue;
+        if (st.texMapId >= 8) continue;
+        const u8 tm = st.texMapId;
+        const u8 tc = (st.texCoordId < 8) ? st.texCoordId : 0;
+        int p = -1;
+        for (int k = 0; k < allPairCount; k++) {
+            if (allPairMap[k] == tm && allPairCoord[k] == tc) { p = k; break; }
+        }
+        if (p < 0) {
+            allPairMap[allPairCount]   = tm;
+            allPairCoord[allPairCount] = tc;
+            p = allPairCount++;
+        }
+        pairOfStage[i] = (signed char)p;
+    }
+
     if (total <= RF_C3D_TEV_MAX_STAGES) {
         for (int i = 0; i < total; i++) survivorIdx[survivorCount++] = i;
     } else {
-        for (int i = 0; i < RF_C3D_TEV_MAX_STAGES - 1; i++) survivorIdx[survivorCount++] = i;
+        for (int i = 0; i < total - 1 &&
+                        survivorCount < RF_C3D_TEV_MAX_STAGES - 1; i++) {
+            const RFShaderTevStageConfig& st = cfg->tevStages[i];
+            const bool pureTexAccum = (st.color.a == GX_CC_ZERO &&
+                                       st.color.b == GX_CC_TEXC &&
+                                       st.color.d == GX_CC_CPREV);
+            const bool alphaIdle = (st.alpha.a == GX_CA_ZERO &&
+                                    st.alpha.b == GX_CA_ZERO &&
+                                    st.alpha.c == GX_CA_ZERO &&
+                                    st.alpha.d == GX_CA_APREV);
+            if (pureTexAccum && alphaIdle &&
+                (pairOfStage[i] < 0 ||
+                 pairOfStage[i] >= RF_C3D_TEV_MAX_UNITS)) {
+                ctx.flags |= RF_C3D_TEV_RPT_TEXCOORD_DROPPED;
+                continue;
+            }
+            survivorIdx[survivorCount++] = i;
+        }
         survivorIdx[survivorCount++] = total - 1;
         ctx.flags |= RF_C3D_TEV_RPT_TRUNCATED;
+    }
+
+    int pairScore[RF_SHADER_MAX_TEV_STAGES];
+    int pairFirst[RF_SHADER_MAX_TEV_STAGES];
+    signed char unitOfPair[RF_SHADER_MAX_TEV_STAGES];
+    for (int k = 0; k < allPairCount; k++) {
+        pairScore[k] = 0;
+        pairFirst[k] = total;
+        unitOfPair[k] = -1;
+    }
+
+    for (int s = 0; s < survivorCount; s++) {
+        const int i = survivorIdx[s];
+        const int p = pairOfStage[i];
+        if (p < 0) continue;
+        const RFShaderTevStageConfig& st = cfg->tevStages[i];
+        int w = 1;
+        if (st.color.d == GX_CC_TEXC   || st.color.d == GX_CC_TEXA ||
+            st.color.d == GX_CC_TEXRRR || st.color.d == GX_CC_TEXGGG ||
+            st.color.d == GX_CC_TEXBBB || st.alpha.d == GX_CA_TEXA) {
+            w += 4;
+        }
+        if (s == survivorCount - 1) w += 2;
+        pairScore[p] += w;
+        if (i < pairFirst[p]) pairFirst[p] = i;
+    }
+
+    u8 pairMap[RF_C3D_TEV_MAX_UNITS], pairCoord[RF_C3D_TEV_MAX_UNITS];
+    int unitCount = 0;
+    while (unitCount < RF_C3D_TEV_MAX_UNITS) {
+        int best = -1;
+        for (int k = 0; k < allPairCount; k++) {
+            if (unitOfPair[k] >= 0 || pairScore[k] <= 0) continue;
+            if (best < 0 || pairScore[k] > pairScore[best] ||
+                (pairScore[k] == pairScore[best] &&
+                 pairFirst[k] < pairFirst[best])) {
+                best = k;
+            }
+        }
+        if (best < 0) break;
+        unitOfPair[best] = (signed char)unitCount;
+        pairMap[unitCount]   = allPairMap[best];
+        pairCoord[unitCount] = allPairCoord[best];
+        unitCount++;
+    }
+
+    for (int k = 0; k < allPairCount; k++) {
+        if (pairScore[k] > 0 && unitOfPair[k] < 0) {
+            ctx.flags |= RF_C3D_TEV_RPT_TEXMAP_DROPPED;
+        }
+    }
+
+    signed char unitOfStage[RF_SHADER_MAX_TEV_STAGES];
+    for (int i = 0; i < RF_SHADER_MAX_TEV_STAGES; i++) unitOfStage[i] = -1;
+    for (int s = 0; s < survivorCount; s++) {
+        const int i = survivorIdx[s];
+        if (pairOfStage[i] >= 0) unitOfStage[i] = unitOfPair[pairOfStage[i]];
+    }
+
+    for (int k = 0; k < unitCount; k++) {
+        ctx.unitForTexMap[pairMap[k]] = (u8)k;
+        out->unitForTexMap[pairMap[k]] = (u8)k;
+        out->texMapForUnit[k]   = pairMap[k];
+        out->texCoordForUnit[k] = pairCoord[k];
     }
 
     if (cfg->numIndStages > 0) {
@@ -777,112 +1064,93 @@ bool rfC3DTevTranslate(const RFShaderConfig* cfg, RFC3DTevPlan* out) {
         }
     }
 
-    u8 mapOrder[8];
-    int mapCount = 0;
-    bool mapSeen[8] = { false, false, false, false, false, false, false, false };
-    for (int s = 0; s < survivorCount; s++) {
-        const RFShaderTevStageConfig& stage = cfg->tevStages[survivorIdx[s]];
-        bool usesTex = false;
-        u8 ca = stage.color.a, cb = stage.color.b, cc = stage.color.c, cd = stage.color.d;
-        u8 aa = stage.alpha.a, ab = stage.alpha.b, ac = stage.alpha.c, ad = stage.alpha.d;
-        if (ca == GX_CC_TEXC || ca == GX_CC_TEXA || cb == GX_CC_TEXC || cb == GX_CC_TEXA ||
-            cc == GX_CC_TEXC || cc == GX_CC_TEXA || cd == GX_CC_TEXC || cd == GX_CC_TEXA) usesTex = true;
-        if (aa == GX_CA_TEXA || ab == GX_CA_TEXA || ac == GX_CA_TEXA || ad == GX_CA_TEXA) usesTex = true;
-        if (!usesTex) continue;
-        if (stage.texMapId >= 8) continue;
-        if (!mapSeen[stage.texMapId]) {
-            mapSeen[stage.texMapId] = true;
-            if (mapCount < 8) mapOrder[mapCount++] = stage.texMapId;
-        }
-    }
-    int assigned = 0;
-    for (int i = 0; i < mapCount; i++) {
-        if (assigned < 3) {
-            ctx.unitForTexMap[mapOrder[i]] = (u8)assigned;
-            out->unitForTexMap[mapOrder[i]] = (u8)assigned;
-            assigned++;
-        } else {
-            ctx.unitForTexMap[mapOrder[i]] = 0xFF;
-            out->unitForTexMap[mapOrder[i]] = 0xFF;
-            ctx.flags |= RF_C3D_TEV_RPT_TEXMAP_DROPPED;
-        }
-    }
-
     int writerCount[3] = { 0, 0, 0 };
     int writerStage[3] = { -1, -1, -1 };
     int firstReader[3] = { 1000, 1000, 1000 };
     int lastReader[3] = { -1, -1, -1 };
-    bool splitOut = false;
+    int firstColorReader[3] = { 1000, 1000, 1000 };
+    int firstAlphaReader[3] = { 1000, 1000, 1000 };
+    bool stalePrevColorRead = false;
+    bool stalePrevAlphaRead = false;
+    bool prevColorStale = false;
+    bool prevAlphaStale = false;
 
     for (int s = 0; s < survivorCount; s++) {
         const RFShaderTevStageConfig& stage = cfg->tevStages[survivorIdx[s]];
 
         int cOut = regIdxOfOutReg(stage.color.outReg);
         int aOut = regIdxOfOutReg(stage.alpha.outReg);
-        if (stage.color.outReg != stage.alpha.outReg) splitOut = true;
         if (cOut >= 0) { writerCount[cOut]++; if (writerStage[cOut] < 0) writerStage[cOut] = s; }
         if (aOut >= 0 && aOut != cOut) { writerCount[aOut]++; if (writerStage[aOut] < 0) writerStage[aOut] = s; }
 
-        int cri[4] = {
-            regIdxOfColorArg(stage.color.a), regIdxOfColorArg(stage.color.b),
-            regIdxOfColorArg(stage.color.c), regIdxOfColorArg(stage.color.d)
-        };
+        const u8 cArgs[4] = { stage.color.a, stage.color.b, stage.color.c, stage.color.d };
+        const u8 aArgs[4] = { stage.alpha.a, stage.alpha.b, stage.alpha.c, stage.alpha.d };
+
         for (int k = 0; k < 4; k++) {
-            if (cri[k] >= 0) {
-                if (s < firstReader[cri[k]]) firstReader[cri[k]] = s;
-                if (s > lastReader[cri[k]]) lastReader[cri[k]] = s;
+            const int ri = regIdxOfColorArg(cArgs[k]);
+            if (ri >= 0) {
+                if (s < firstReader[ri]) firstReader[ri] = s;
+                if (s > lastReader[ri]) lastReader[ri] = s;
             }
+            const int rc = colorChanRegIdxOfColorArg(cArgs[k]);
+            if (rc >= 0 && s < firstColorReader[rc]) firstColorReader[rc] = s;
+            const int ra = alphaChanRegIdxOfColorArg(cArgs[k]);
+            if (ra >= 0 && s < firstAlphaReader[ra]) firstAlphaReader[ra] = s;
+            if (prevColorStale && cArgs[k] == GX_CC_CPREV) stalePrevColorRead = true;
+            if (prevAlphaStale && cArgs[k] == GX_CC_APREV) stalePrevAlphaRead = true;
         }
-        int ari[4] = {
-            regIdxOfAlphaArg(stage.alpha.a), regIdxOfAlphaArg(stage.alpha.b),
-            regIdxOfAlphaArg(stage.alpha.c), regIdxOfAlphaArg(stage.alpha.d)
-        };
         for (int k = 0; k < 4; k++) {
-            if (ari[k] >= 0) {
-                if (s < firstReader[ari[k]]) firstReader[ari[k]] = s;
-                if (s > lastReader[ari[k]]) lastReader[ari[k]] = s;
+            const int ri = regIdxOfAlphaArg(aArgs[k]);
+            if (ri >= 0) {
+                if (s < firstReader[ri]) firstReader[ri] = s;
+                if (s > lastReader[ri]) lastReader[ri] = s;
+                if (s < firstAlphaReader[ri]) firstAlphaReader[ri] = s;
             }
+            if (prevAlphaStale && aArgs[k] == GX_CA_APREV) stalePrevAlphaRead = true;
         }
+
+        prevColorStale = (cOut >= 0);
+        prevAlphaStale = (aOut >= 0);
     }
 
     int writtenRegs = 0;
     int writtenRegIdx = -1;
     for (int i = 0; i < 3; i++) {
-        if (writerCount[i] > 0) { writtenRegs++; writtenRegIdx = i; }
+        if (writerCount[i] > 0 && firstReader[i] < 1000) {
+            writtenRegs++;
+            writtenRegIdx = i;
+        }
     }
 
     if (writtenRegs == 1 && writerCount[writtenRegIdx] == 1) {
-        int reg = writtenRegIdx;
-        int w = writerStage[reg];
-        int fr = firstReader[reg];
-        int lr = lastReader[reg];
-        bool prevReadAfterWriter = false;
-        for (int s = w + 1; s < survivorCount; s++) {
-            const RFShaderTevStageConfig& stage = cfg->tevStages[survivorIdx[s]];
-            u8 cca[4] = { stage.color.a, stage.color.b, stage.color.c, stage.color.d };
-            for (int k = 0; k < 4; k++) {
-                if (cca[k] == GX_CC_CPREV || cca[k] == GX_CC_APREV) prevReadAfterWriter = true;
-            }
-            if (stage.alpha.a == GX_CA_APREV || stage.alpha.b == GX_CA_APREV ||
-                stage.alpha.c == GX_CA_APREV || stage.alpha.d == GX_CA_APREV) {
-                prevReadAfterWriter = true;
-            }
-        }
-        bool electOk = !splitOut && w >= 1 && w <= 3 && fr >= w + 2 &&
-                       fr < 1000 && !prevReadAfterWriter;
-        if (electOk) {
-            ctx.regMap[reg] = REGMAP_BUFFER;
+        const int reg = writtenRegIdx;
+        const int w = writerStage[reg];
+        const int fr = firstReader[reg];
+        const int lr = lastReader[reg];
+        const RFShaderTevStageConfig& wr = cfg->tevStages[survivorIdx[w]];
+        const u8 regEnum = (u8)(GX_TEVREG0 + reg);
+        const bool wrTakesColor = (wr.color.outReg == regEnum);
+        const bool wrTakesAlpha = (wr.alpha.outReg == regEnum);
+
+        const bool timingOk = w >= 1 && w <= 3 && fr >= w + 2 && fr < 1000;
+        const bool electColor = timingOk && wrTakesColor && firstColorReader[reg] < 1000;
+        const bool electAlpha = timingOk && wrTakesAlpha && firstAlphaReader[reg] < 1000;
+
+        if (electColor || electAlpha) {
+            if (electColor) ctx.regMapColor[reg] = REGMAP_BUFFER;
+            if (electAlpha) ctx.regMapAlpha[reg] = REGMAP_BUFFER;
             ctx.bufferElected = true;
+            ctx.bufferColorElected = electColor;
+            ctx.bufferAlphaElected = electAlpha;
             ctx.bufferRegIdx = (u8)reg;
             out->usesPrevBuffer = 1;
+            if (stalePrevColorRead || stalePrevAlphaRead) {
+                ctx.flags |= RF_C3D_TEV_RPT_REG_APPROX;
+            }
         } else if (w >= 1 && fr == w + 1 && lr == w + 1 && fr < survivorCount) {
-            const RFShaderTevStageConfig& wr = cfg->tevStages[survivorIdx[w]];
             const RFShaderTevStageConfig& setup = cfg->tevStages[survivorIdx[w - 1]];
-            u8 regEnum = (u8)(GX_TEVREG0 + reg);
-            bool colorElig = (wr.color.outReg == regEnum) &&
-                             (setup.color.outReg == GX_TEVPREV);
-            bool alphaElig = (wr.alpha.outReg == regEnum) &&
-                             (setup.alpha.outReg == GX_TEVPREV);
+            bool colorElig = wrTakesColor && (setup.color.outReg == GX_TEVPREV);
+            bool alphaElig = wrTakesAlpha && (setup.alpha.outReg == GX_TEVPREV);
             if (colorElig || alphaElig) {
                 ctx.regSwapPlanned = true;
                 ctx.swapColorEligible = colorElig;
@@ -894,18 +1162,6 @@ bool rfC3DTevTranslate(const RFShaderConfig* cfg, RFC3DTevPlan* out) {
             }
         }
     }
-
-    if (!ctx.bufferElected && !ctx.regSwapPlanned) {
-        for (int i = 0; i < 3; i++) {
-            if (writerCount[i] > 0) {
-                ctx.flags |= RF_C3D_TEV_RPT_REG_APPROX;
-                break;
-            }
-        }
-    } else if (ctx.bufferElected && (writtenRegs > 1 || splitOut)) {
-        ctx.flags |= RF_C3D_TEV_RPT_REG_APPROX;
-    }
-    if (splitOut) ctx.flags |= RF_C3D_TEV_RPT_REG_APPROX;
 
     int emit = 0;
     for (int s = 0; s < survivorCount; s++) {
@@ -933,21 +1189,51 @@ bool rfC3DTevTranslate(const RFShaderConfig* cfg, RFC3DTevPlan* out) {
         }
 
         u8 texUnit = 0xFF;
-        if (stage.texMapId < 8) texUnit = ctx.unitForTexMap[stage.texMapId];
+        if (unitOfStage[survivorIdx[s]] >= 0)
+            texUnit = (u8)unitOfStage[survivorIdx[s]];
 
-        RArg ca = resolveColorArg(stage.color.a, ctx, stage, texUnit);
-        RArg cb = resolveColorArg(stage.color.b, ctx, stage, texUnit);
-        RArg cc = resolveColorArg(stage.color.c, ctx, stage, texUnit);
-        RArg cd = resolveColorArg(stage.color.d, ctx, stage, texUnit);
+        u8 colorBSel = stage.color.b;
+        if (texUnit == 0xFF &&
+            stage.color.a == GX_CC_ZERO &&
+            stage.color.b == GX_CC_TEXC &&
+            stage.color.d == GX_CC_CPREV) {
+            colorBSel = GX_CC_ZERO;
+            ctx.flags |= RF_C3D_TEV_RPT_TEXCOORD_DROPPED;
+        }
 
-        RArg aa = resolveAlphaArg(stage.alpha.a, ctx, stage, texUnit);
-        RArg ab = resolveAlphaArg(stage.alpha.b, ctx, stage, texUnit);
-        RArg ac = resolveAlphaArg(stage.alpha.c, ctx, stage, texUnit);
-        RArg ad = resolveAlphaArg(stage.alpha.d, ctx, stage, texUnit);
+        const bool texDropped = (texUnit == 0xFF) && (stage.texMapId < 8) &&
+                                stageUsesTexture(stage);
+
+        const bool cZeroA = (stage.color.a == GX_CC_ZERO);
+        const bool cZeroB = (stage.color.b == GX_CC_ZERO);
+        const bool cZeroD = (stage.color.d == GX_CC_ZERO);
+        const bool aZeroA = (stage.alpha.a == GX_CA_ZERO);
+        const bool aZeroB = (stage.alpha.b == GX_CA_ZERO);
+        const bool aZeroD = (stage.alpha.d == GX_CA_ZERO);
+
+        const bool cOneA = !texDropped || (cZeroB && cZeroD);
+        const bool cOneB = !texDropped || (cZeroA && cZeroD);
+        const bool cOneC = !texDropped || (cZeroA && cZeroD);
+        const bool cOneD = !texDropped;
+        const bool aOneA = !texDropped || (aZeroB && aZeroD);
+        const bool aOneB = !texDropped || (aZeroA && aZeroD);
+        const bool aOneC = !texDropped || (aZeroA && aZeroD);
+        const bool aOneD = !texDropped;
+
+        RArg ca = resolveColorArg(stage.color.a, ctx, stage, texUnit, cOneA);
+        RArg cb = resolveColorArg(colorBSel,     ctx, stage, texUnit, cOneB);
+        RArg cc = resolveColorArg(stage.color.c, ctx, stage, texUnit, cOneC);
+        RArg cd = resolveColorArg(stage.color.d, ctx, stage, texUnit, cOneD);
+
+        RArg aa = resolveAlphaArg(stage.alpha.a, ctx, stage, texUnit, aOneA);
+        RArg ab = resolveAlphaArg(stage.alpha.b, ctx, stage, texUnit, aOneB);
+        RArg ac = resolveAlphaArg(stage.alpha.c, ctx, stage, texUnit, aOneC);
+        RArg ad = resolveAlphaArg(stage.alpha.d, ctx, stage, texUnit, aOneD);
 
         ChanFold cf;
         memset(&cf, 0, sizeof(cf));
-        if (stage.color.op >= GX_TEV_COMP_R8_GT) {
+        const bool colorIsCompare = (stage.color.op >= GX_TEV_COMP_R8_GT);
+        if (colorIsCompare) {
             cf.func = RF_C3D_FUNC_REPLACE;
             slotFrom(cf, 0, cd);
             slotUnusedColor(cf, 1);
@@ -961,7 +1247,8 @@ bool rfC3DTevTranslate(const RFShaderConfig* cfg, RFC3DTevPlan* out) {
 
         ChanFold af;
         memset(&af, 0, sizeof(af));
-        if (stage.alpha.op >= GX_TEV_COMP_R8_GT) {
+        const bool alphaIsCompare = (stage.alpha.op >= GX_TEV_COMP_R8_GT);
+        if (alphaIsCompare) {
             af.func = RF_C3D_FUNC_REPLACE;
             slotFrom(af, 0, ad);
             slotUnusedAlpha(af, 1);
@@ -974,14 +1261,51 @@ bool rfC3DTevTranslate(const RFShaderConfig* cfg, RFC3DTevPlan* out) {
         }
 
         bool didSplit = false;
+
+        if (colorIsCompare && gxCompareOpIsGreater(stage.color.op) &&
+            !ca.isZero && !cc.isZero && !ctx.bufferElected &&
+            emit + 2 + (survivorCount - s - 1) <= RF_C3D_TEV_MAX_STAGES) {
+            ChanFold cmpStep, cmpSel, cmpAlphaPass;
+            bool cmpNeedsBuf = false;
+            buildCompareStepFold(cmpStep, ca, cb, stage.color.op);
+            buildCompareSelectFold(cmpSel, cc, cd, cmpNeedsBuf);
+            passthroughFold(cmpAlphaPass, true);
+
+            bool ok = true;
+            if (cmpNeedsBuf && (emit < 1 || emit - 1 >= 4)) ok = false;
+            if (cmpNeedsBuf && (ctx.swapColorActive || ctx.swapAlphaActive)) ok = false;
+
+            if (ok) {
+                RFC3DTevStagePlan spA;
+                RFC3DTevStagePlan spB;
+                memset(&spA, 0, sizeof(spA));
+                memset(&spB, 0, sizeof(spB));
+                spA.texUnit = texUnit;
+                spB.texUnit = texUnit;
+                const bool confA = fillStage(spA, cmpStep, cmpAlphaPass);
+                const bool confB = fillStage(spB, cmpSel, af);
+                if (!confA && !confB) {
+                    if (cmpNeedsBuf) {
+                        out->stages[emit - 1].bufUpdateRgb = 1;
+                        out->stages[emit - 1].bufUpdateAlpha = 1;
+                        out->usesPrevBuffer = 1;
+                    }
+                    out->stages[emit++] = spA;
+                    out->stages[emit++] = spB;
+                    didSplit = true;
+                    if (af.dSplit) ctx.flags |= RF_C3D_TEV_RPT_COMBINE_APPROX;
+                }
+            }
+        }
+
         ChanFold cA, cB, aA, aB;
         bool cNeedsBuf = false;
         bool aNeedsBuf = false;
         int cKind = planChannel(cf, false, cA, cB, cNeedsBuf);
         int aKind = planChannel(af, true, aA, aB, aNeedsBuf);
-        bool wantSplit = (cKind != 0) || (aKind != 0);
+        bool wantSplit = !didSplit && ((cKind != 0) || (aKind != 0));
 
-        if (wantSplit && !ctx.bufferElected &&
+        if (wantSplit && (!ctx.bufferElected || !(cNeedsBuf || aNeedsBuf)) &&
             emit + 2 + (survivorCount - s - 1) <= RF_C3D_TEV_MAX_STAGES) {
             if (cKind == 0) {
                 passthroughFold(cA, false);
@@ -1045,13 +1369,42 @@ bool rfC3DTevTranslate(const RFShaderConfig* cfg, RFC3DTevPlan* out) {
             out->stages[emit++] = sp;
         }
 
+        {
+            const bool halveC = !colorIsCompare &&
+                                stage.color.scale == GX_CS_DIVIDE_2;
+            const bool halveA = !alphaIsCompare &&
+                                stage.alpha.scale == GX_CS_DIVIDE_2;
+            if ((halveC || halveA) &&
+                emit + 1 + (survivorCount - s - 1) <= RF_C3D_TEV_MAX_STAGES) {
+                ChanFold hc, ha;
+                if (halveC) buildHalfFold(hc, false);
+                else passthroughFold(hc, false);
+                if (halveA) buildHalfFold(ha, true);
+                else passthroughFold(ha, true);
+                RFC3DTevStagePlan hp;
+                memset(&hp, 0, sizeof(hp));
+                hp.texUnit = texUnit;
+                if (!fillStage(hp, hc, ha)) {
+                    out->stages[emit++] = hp;
+                }
+            }
+        }
+
         if (ctx.bufferElected && s == writerStage[ctx.bufferRegIdx]) {
-            out->stages[emit - 1].bufUpdateRgb = 1;
-            out->stages[emit - 1].bufUpdateAlpha = 1;
+            if (emit - 1 < 4) {
+                if (ctx.bufferColorElected) out->stages[emit - 1].bufUpdateRgb = 1;
+                if (ctx.bufferAlphaElected) out->stages[emit - 1].bufUpdateAlpha = 1;
+            } else {
+                ctx.regMapColor[ctx.bufferRegIdx] = REGMAP_CONST;
+                ctx.regMapAlpha[ctx.bufferRegIdx] = REGMAP_CONST;
+                ctx.bufferColorElected = false;
+                ctx.bufferAlphaElected = false;
+                ctx.flags |= RF_C3D_TEV_RPT_REG_APPROX;
+            }
         }
 
         if (ctx.regSwapPlanned && !ctx.swapAborted && s == ctx.swapSetupStage) {
-            if (didSplit) {
+            if (didSplit || emit - 1 >= 4) {
                 ctx.swapAborted = true;
                 ctx.flags |= RF_C3D_TEV_RPT_REG_APPROX;
             } else {
@@ -1071,6 +1424,27 @@ bool rfC3DTevTranslate(const RFShaderConfig* cfg, RFC3DTevPlan* out) {
             ctx.swapColorActive = false;
             ctx.swapAlphaActive = false;
         }
+
+        {
+            const int cOutIdx = regIdxOfOutReg(stage.color.outReg);
+            const int aOutIdx = regIdxOfOutReg(stage.alpha.outReg);
+            for (int i = 0; i < 3; i++) {
+                ctx.prevHoldsRegColor[i] = false;
+                ctx.prevHoldsRegAlpha[i] = false;
+            }
+            if (cOutIdx >= 0) ctx.prevHoldsRegColor[cOutIdx] = true;
+            if (aOutIdx >= 0) ctx.prevHoldsRegAlpha[aOutIdx] = true;
+            ctx.prevValidColor = (cOutIdx < 0);
+            ctx.prevValidAlpha = (aOutIdx < 0);
+        }
+    }
+
+    for (int i = 4; i < emit && i < RF_C3D_TEV_MAX_STAGES; i++) {
+        if (out->stages[i].bufUpdateRgb || out->stages[i].bufUpdateAlpha) {
+            out->stages[i].bufUpdateRgb = 0;
+            out->stages[i].bufUpdateAlpha = 0;
+            ctx.flags |= RF_C3D_TEV_RPT_REG_APPROX;
+        }
     }
 
     out->numStages = (u8)emit;
@@ -1078,20 +1452,52 @@ bool rfC3DTevTranslate(const RFShaderConfig* cfg, RFC3DTevPlan* out) {
     out->alphaTestEnabled = cfg->alphaCompareEnabled ? 1 : 0;
     if (cfg->alphaCompareEnabled) {
         u8 comp0 = cfg->alphaCompare.comp0;
-        u8 ref0 = cfg->alphaCompare.ref0;
+        u8 ref0  = cfg->alphaCompare.ref0;
         u8 comp1 = cfg->alphaCompare.comp1;
-        u8 ref1 = cfg->alphaCompare.ref1;
-        if (comp0 == GX_ALWAYS && comp1 != GX_ALWAYS) {
-            out->alphaTestFunc = comp1;
-            out->alphaTestRef = ref1;
-        } else if (comp1 != GX_ALWAYS && comp0 != GX_ALWAYS) {
-            out->alphaTestFunc = comp0;
-            out->alphaTestRef = ref0;
-            ctx.flags |= RF_C3D_TEV_RPT_DUAL_ALPHA_TEST;
+        u8 ref1  = cfg->alphaCompare.ref1;
+        const u8 aop = cfg->alphaCompare.op;
+
+        if (rfGxCompAlwaysTrue(comp0, ref0))       { comp0 = GX_ALWAYS; ref0 = 0; }
+        else if (rfGxCompAlwaysFalse(comp0, ref0)) { comp0 = GX_NEVER;  ref0 = 0; }
+        if (rfGxCompAlwaysTrue(comp1, ref1))       { comp1 = GX_ALWAYS; ref1 = 0; }
+        else if (rfGxCompAlwaysFalse(comp1, ref1)) { comp1 = GX_NEVER;  ref1 = 0; }
+
+        u8 func = GX_ALWAYS;
+        u8 ref  = 0;
+        bool exact = true;
+
+        if (aop == GX_AOP_AND) {
+            if (comp0 == GX_NEVER || comp1 == GX_NEVER)  { func = GX_NEVER; }
+            else if (comp0 == GX_ALWAYS)                 { func = comp1; ref = ref1; }
+            else if (comp1 == GX_ALWAYS)                 { func = comp0; ref = ref0; }
+            else if (comp0 == comp1 && ref0 == ref1)     { func = comp0; ref = ref0; }
+            else { func = comp0; ref = ref0; exact = false; }
+        } else if (aop == GX_AOP_OR) {
+            if (comp0 == GX_ALWAYS || comp1 == GX_ALWAYS) { func = GX_ALWAYS; }
+            else if (comp0 == GX_NEVER)                   { func = comp1; ref = ref1; }
+            else if (comp1 == GX_NEVER)                   { func = comp0; ref = ref0; }
+            else if (comp0 == comp1 && ref0 == ref1)      { func = comp0; ref = ref0; }
+            else { func = comp0; ref = ref0; exact = false; }
+        } else if (aop == GX_AOP_XOR) {
+            if (comp0 == GX_NEVER)                        { func = comp1; ref = ref1; }
+            else if (comp1 == GX_NEVER)                   { func = comp0; ref = ref0; }
+            else if (comp0 == GX_ALWAYS)                  { func = rfGxCompInvert(comp1); ref = ref1; }
+            else if (comp1 == GX_ALWAYS)                  { func = rfGxCompInvert(comp0); ref = ref0; }
+            else if (comp0 == comp1 && ref0 == ref1)      { func = GX_NEVER; }
+            else { func = comp0; ref = ref0; exact = false; }
         } else {
-            out->alphaTestFunc = comp0;
-            out->alphaTestRef = ref0;
+            if (comp0 == GX_ALWAYS)                       { func = comp1; ref = ref1; }
+            else if (comp1 == GX_ALWAYS)                  { func = comp0; ref = ref0; }
+            else if (comp0 == GX_NEVER)                   { func = rfGxCompInvert(comp1); ref = ref1; }
+            else if (comp1 == GX_NEVER)                   { func = rfGxCompInvert(comp0); ref = ref0; }
+            else if (comp0 == comp1 && ref0 == ref1)      { func = GX_ALWAYS; }
+            else { func = comp0; ref = ref0; exact = false; }
         }
+
+        if (!exact) ctx.flags |= RF_C3D_TEV_RPT_DUAL_ALPHA_TEST;
+        out->alphaTestFunc = func;
+        out->alphaTestRef  = ref;
+        if (func == GX_ALWAYS) out->alphaTestEnabled = 0;
     } else {
         out->alphaTestFunc = GX_ALWAYS;
         out->alphaTestRef = 0;
@@ -1325,6 +1731,7 @@ static GPU_TEVSCALE scaleToC3D(u8 s) {
 }
 
 }
+
 
 void rfC3DTevApply(const RFC3DTevPlan* prog, const RFGPUFragUniforms* frag) {
     if (!prog) return;

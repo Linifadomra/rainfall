@@ -28,6 +28,8 @@ typedef struct RFC3DEfbRect {
 } RFC3DEfbRect;
 
 u16 rfC3DEfbPotDim(u16 v);
+void rfC3DEFBInvalidateScratch(void);
+void rfC3DFogForceDisable(void);
 
 u32 rfC3DEfbMortonIndex(u32 x, u32 y);
 
@@ -84,6 +86,7 @@ struct RFC3DShaderProgram {
     s8 locProjection;
     s8 locModelView;
     s8 locUvScale;
+    s8 locUvScale1;
     s8 locBones;
     s8 locMatCol;
     s8 locAmbCol;

@@ -34,6 +34,7 @@ static bool rfC3DLoadProgram(RFC3DShaderProgram* prog,
     prog->locProjection = shaderInstanceGetUniformLocation(prog->program.vertexShader, "proj");
     prog->locModelView  = shaderInstanceGetUniformLocation(prog->program.vertexShader, "mv");
     prog->locUvScale    = shaderInstanceGetUniformLocation(prog->program.vertexShader, "uvScale0");
+    prog->locUvScale1   = shaderInstanceGetUniformLocation(prog->program.vertexShader, "uvScale1");
     prog->locBones      = shaderInstanceGetUniformLocation(prog->program.vertexShader, "bone");
     prog->locMatCol     = shaderInstanceGetUniformLocation(prog->program.vertexShader, "u_matCol");
     prog->locAmbCol     = shaderInstanceGetUniformLocation(prog->program.vertexShader, "u_ambCol");

@@ -12,6 +12,7 @@ extern "C" {
 #endif
 
 #define RF_C3D_TEV_MAX_STAGES 6
+#define RF_C3D_TEV_MAX_UNITS 3
 
 enum RFC3DTevReport {
     RF_C3D_TEV_RPT_TRUNCATED        = 1u << 0,
@@ -23,6 +24,7 @@ enum RFC3DTevReport {
     RF_C3D_TEV_RPT_KONST_CONFLICT   = 1u << 6,
     RF_C3D_TEV_RPT_DUAL_ALPHA_TEST  = 1u << 7,
     RF_C3D_TEV_RPT_COMBINE_APPROX   = 1u << 8,
+    RF_C3D_TEV_RPT_TEXCOORD_DROPPED = 1u << 9,
 };
 
 enum RFC3DTevSrcKind {
@@ -106,6 +108,8 @@ typedef struct RFC3DTevPlan {
     u16 _pad1;
     u32 reportFlags;
     u8 unitForTexMap[8];
+    u8 texMapForUnit[3];
+    u8 texCoordForUnit[3];
     RFC3DTevStagePlan stages[RF_C3D_TEV_MAX_STAGES];
 } RFC3DTevPlan;
 

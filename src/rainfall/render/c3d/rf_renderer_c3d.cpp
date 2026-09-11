@@ -155,9 +155,16 @@ static void rfC3DProcessFrame(RFGPUFrameData* frameData) {
                                          s_topTarget->frameBuf.width, s_topTarget->frameBuf.height);
                 }
                 if (efb.clear) {
-                    const u32 ec = ((u32)efb.clearR << 24) | ((u32)efb.clearG << 16) |
-                                   ((u32)efb.clearB << 8) | (u32)efb.clearA;
-                    C3D_RenderTargetClear(srcTarget, C3D_CLEAR_ALL, ec, 0);
+                    const bool fullRect =
+                        (efb.srcW == 0 || efb.srcH == 0) ||
+                        ((float)efb.srcW >= RF_C3D_EFB_SRC_W - 8.0f &&
+                         (float)efb.srcH >= RF_C3D_EFB_SRC_H - 8.0f);
+                    if (fullRect) {
+                        const u32 ec = ((u32)efb.clearR << 24) | ((u32)efb.clearG << 16) |
+                                       ((u32)efb.clearB << 8) | (u32)efb.clearA;
+                        C3D_RenderTargetClear(srcTarget, C3D_CLEAR_ALL, ec, 0);
+                        rfC3DEFBInvalidateScratch();
+                    }
                 }
                 C3D_FrameDrawOn(s_topTarget);
                 rfC3DInvalidateCachedDrawState();
@@ -181,6 +188,7 @@ static void rfC3DProcessFrame(RFGPUFrameData* frameData) {
     if (s_offscreenTarget) {
         C3D_FrameDrawOn(s_topTarget);
     }
+
 
 
     g_rfC3DSubmitCommands = frameData->commandCount;

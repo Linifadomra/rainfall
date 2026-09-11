@@ -1,5 +1,6 @@
 
 #include "backend_c3d_internal.h"
+#include "rainfall/render/texture/texture_cache.h"
 
 #include <string.h>
 
@@ -192,6 +193,9 @@ void rfC3DEFBSetColorGPU(int on) {
 static u32         s_efbSplitBoundary = 0xFFFFFFFFu;
 static bool        s_efbSplitValid    = false;
 static const void* s_efbSplitSrc      = nullptr;
+static u32         s_efbScratchBoundary = 0xFFFFFFFFu;
+static const void* s_efbScratchSrc      = nullptr;
+static bool        s_efbScratchValid    = false;
 
 RFC3DTexture* rfC3DEFBGetSharedTexture(void) {
     return rfC3DGetGrayTexture();
@@ -206,6 +210,8 @@ void rfC3DEFBReclaimStale(void) {
             C3D_RenderTargetDelete(e.rt);
             e.rt = nullptr;
         }
+        rfTextureCacheUntrackValid(e.tex);
+        if (e.destPtr) g_rfTextureCache.invalidate(e.destPtr);
         rfC3DTextureDestroyInternal(e.tex);
         e.tex = nullptr;
         e.destPtr = nullptr;
@@ -216,9 +222,14 @@ void rfC3DEFBReclaimStale(void) {
     }
 }
 
+extern "C" void rfC3DEFBInvalidateScratch(void) {
+    s_efbScratchValid = false;
+}
+
 void rfC3DEFBBeginFrame(const RFGPUFrameData* frame) {
-    s_efbSplitValid = false;
-    s_blitVertHead  = 0;
+    s_efbSplitValid   = false;
+    s_efbScratchValid = false;
+    s_blitVertHead    = 0;
     s_efbFrameCounter++;
     for (int i = 0; i < s_efbEntryCount; i++) {
         s_efbEntries[i].sampledThisFrame = 0;
@@ -495,9 +506,16 @@ static void rfC3DEFBBlit(RFC3DEFBEntry* entry, const RFGPUEFBCopyCmd* cmd,
 
     rfC3DEFBSplitOnce(cmd, colorBuf);
 
-    if (!rfC3DEFBRestride(colorBuf, fbW, fbH)) {
-        rfC3DEFBCaptureColor(cmd, colorBuf, fbW, fbH);
-        return;
+    if (!s_efbScratchValid ||
+        s_efbScratchBoundary != cmd->afterCommandIndex ||
+        s_efbScratchSrc != colorBuf) {
+        if (!rfC3DEFBRestride(colorBuf, fbW, fbH)) {
+            rfC3DEFBCaptureColor(cmd, colorBuf, fbW, fbH);
+            return;
+        }
+        s_efbScratchBoundary = cmd->afterCommandIndex;
+        s_efbScratchSrc      = colorBuf;
+        s_efbScratchValid    = true;
     }
 
     const u16 dstW = entry->dstW;
@@ -520,7 +538,8 @@ static void rfC3DEFBBlit(RFC3DEFBEntry* entry, const RFGPUEFBCopyCmd* cmd,
     C3D_Tex& fbTex = s_efbScratch;
 
     const bool downscale = (cmd->srcW == 0) || (dstW < cmd->srcW);
-    const GPU_TEXTURE_FILTER_PARAM filt = downscale ? GPU_LINEAR : GPU_NEAREST;
+    const bool wantLinear = downscale && !cmd->nearestFilter;
+    const GPU_TEXTURE_FILTER_PARAM filt = wantLinear ? GPU_LINEAR : GPU_NEAREST;
     C3D_TexSetFilter(&fbTex, filt, filt);
     C3D_TexSetWrap(&fbTex, GPU_CLAMP_TO_EDGE, GPU_CLAMP_TO_EDGE);
 
@@ -533,6 +552,7 @@ static void rfC3DEFBBlit(RFC3DEFBEntry* entry, const RFGPUEFBCopyCmd* cmd,
     C3D_AlphaBlend(GPU_BLEND_ADD, GPU_BLEND_ADD, GPU_ONE, GPU_ZERO,
                    GPU_ONE, GPU_ZERO);
     C3D_CullFace(GPU_CULL_NONE);
+    rfC3DFogForceDisable();
     C3D_BindProgram(&s_blitProgram);
 
     C3D_AttrInfo* attr = C3D_GetAttrInfo();
