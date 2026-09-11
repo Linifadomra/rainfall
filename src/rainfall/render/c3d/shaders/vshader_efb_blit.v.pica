@@ -1,8 +1,11 @@
 .out outpos position
 .out outclr color
 .out outtc0 texcoord0
+.out outtc1 texcoord1
+.out outtc2 texcoord2
 
 .constf blitconst(0.0, 0.0, 0.0, 1.0)
+.fvec tapOfs
 
 .alias inpos v0
 .alias intc0 v1
@@ -13,5 +16,12 @@
     mov outclr, blitconst.wwww
     mov outtc0.xy, intc0
     mov outtc0.zw, blitconst.xxxx
+    mov r2, tapOfs
+    add r0.xy, intc0, r2
+    mov outtc1.xy, r0
+    mov outtc1.zw, blitconst.xxxx
+    add r1.xy, intc0, -r2
+    mov outtc2.xy, r1
+    mov outtc2.zw, blitconst.xxxx
     end
 .end

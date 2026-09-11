@@ -175,6 +175,7 @@ struct RFC3DEFBBlitVertex {
 
 static DVLB_s*          s_blitDvlb    = nullptr;
 static shaderProgram_s  s_blitProgram = {};
+static int              s_blitTapLoc  = -1;
 static bool             s_blitReady   = false;
 static RFC3DEFBBlitVertex* s_blitVerts = nullptr;
 static C3D_Tex             s_efbScratch;
@@ -456,6 +457,8 @@ void rfC3DEFBInit(void) {
 
     shaderProgramInit(&s_blitProgram);
     shaderProgramSetVsh(&s_blitProgram, &s_blitDvlb->DVLE[0]);
+    s_blitTapLoc = shaderInstanceGetUniformLocation(s_blitProgram.vertexShader,
+                                                    "tapOfs");
 
     s_blitVerts = (RFC3DEFBBlitVertex*)linearAlloc(
         sizeof(RFC3DEFBBlitVertex) * 4 * RF_GPU_MAX_EFB_COPIES);
@@ -560,16 +563,45 @@ static void rfC3DEFBBlit(RFC3DEFBEntry* entry, const RFGPUEFBCopyCmd* cmd,
     AttrInfo_AddLoader(attr, 0, GPU_FLOAT, 3);
     AttrInfo_AddLoader(attr, 1, GPU_FLOAT, 2);
 
+    const bool tapFilter = downscale && s_blitTapLoc >= 0;
+    if (tapFilter) {
+        const float uSpan = (uTop > uBot) ? (uTop - uBot) : (uBot - uTop);
+        const float tapU = (dstH > 0) ? (uSpan / (float)dstH) * 0.5f : 0.0f;
+        C3D_FVUnifSet(GPU_VERTEX_SHADER, s_blitTapLoc, tapU, 0.0f, 0.0f, 0.0f);
+    } else if (s_blitTapLoc >= 0) {
+        C3D_FVUnifSet(GPU_VERTEX_SHADER, s_blitTapLoc, 0.0f, 0.0f, 0.0f, 0.0f);
+    }
+
     C3D_TexEnv* env = C3D_GetTexEnv(0);
     C3D_TexEnvInit(env);
-    C3D_TexEnvSrc(env, C3D_Both, GPU_TEXTURE0, GPU_PRIMARY_COLOR,
-                  GPU_PRIMARY_COLOR);
-    C3D_TexEnvFunc(env, C3D_Both, GPU_REPLACE);
-    for (int i = 1; i < RF_C3D_TEV_MAX_STAGES; i++) {
-        C3D_TexEnvInit(C3D_GetTexEnv(i));
+    if (tapFilter) {
+        C3D_TexEnvSrc(env, C3D_Both, GPU_TEXTURE1, GPU_TEXTURE2, GPU_CONSTANT);
+        C3D_TexEnvFunc(env, C3D_Both, GPU_INTERPOLATE);
+        C3D_TexEnvColor(env, 0x80808080u);
+
+        C3D_TexEnv* env1 = C3D_GetTexEnv(1);
+        C3D_TexEnvInit(env1);
+        C3D_TexEnvSrc(env1, C3D_Both, GPU_PREVIOUS, GPU_TEXTURE0, GPU_CONSTANT);
+        C3D_TexEnvFunc(env1, C3D_Both, GPU_INTERPOLATE);
+        C3D_TexEnvColor(env1, 0x80808080u);
+
+        for (int i = 2; i < RF_C3D_TEV_MAX_STAGES; i++) {
+            C3D_TexEnvInit(C3D_GetTexEnv(i));
+        }
+    } else {
+        C3D_TexEnvSrc(env, C3D_Both, GPU_TEXTURE0, GPU_PRIMARY_COLOR,
+                      GPU_PRIMARY_COLOR);
+        C3D_TexEnvFunc(env, C3D_Both, GPU_REPLACE);
+        for (int i = 1; i < RF_C3D_TEV_MAX_STAGES; i++) {
+            C3D_TexEnvInit(C3D_GetTexEnv(i));
+        }
     }
 
     C3D_TexBind(0, &fbTex);
+    if (tapFilter) {
+        C3D_TexBind(1, &fbTex);
+        C3D_TexBind(2, &fbTex);
+    }
 
     C3D_BufInfo* buf = C3D_GetBufInfo();
     BufInfo_Init(buf);
@@ -679,7 +711,9 @@ void rfC3DEFBCaptureDepth(const RFGPUEFBCopyCmd* cmd,
                 rfC3DEfbDepthEncode(raw, fmt);
         }
     }
-    GSPGPU_FlushDataCache(tex->tex.data, tex->tex.size);
+    const u32 wroteBytes = (u32)potW * (u32)rfC3DEfbPotDim(rect.dstH) * 4u;
+    GSPGPU_FlushDataCache(tex->tex.data,
+                          wroteBytes < tex->tex.size ? wroteBytes : tex->tex.size);
 }
 
 void rfC3DEFBCleanup(void) {
