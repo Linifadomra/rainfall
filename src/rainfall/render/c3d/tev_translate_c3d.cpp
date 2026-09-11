@@ -7,6 +7,8 @@
 #include <string.h>
 #include <unordered_map>
 
+extern "C" u8 g_rfC3DTevRegSchedule = 1;
+
 namespace {
 
 struct RArg {
@@ -876,6 +878,56 @@ static bool rfGxCompAlwaysFalse(u8 c, u8 r) {
     return c == GX_NEVER || (c == GX_LESS && r == 0) || (c == GX_GREATER && r == 255);
 }
 
+static bool colorChanIsPassthrough(const RFShaderTevColorConfig& c) {
+    return c.a == GX_CC_ZERO && c.b == GX_CC_ZERO && c.c == GX_CC_ZERO &&
+           c.d == GX_CC_CPREV && c.op == GX_TEV_ADD && c.bias == GX_TB_ZERO &&
+           c.scale == GX_CS_SCALE_1 && c.outReg == GX_TEVPREV;
+}
+
+static bool alphaChanIsPassthrough(const RFShaderTevAlphaConfig& a) {
+    return a.a == GX_CA_ZERO && a.b == GX_CA_ZERO && a.c == GX_CA_ZERO &&
+           a.d == GX_CA_APREV && a.op == GX_TEV_ADD && a.bias == GX_TB_ZERO &&
+           a.scale == GX_CS_SCALE_1 && a.outReg == GX_TEVPREV;
+}
+
+static bool stageReadsPrevColor(const RFShaderTevStageConfig& st) {
+    const u8 c[4] = { st.color.a, st.color.b, st.color.c, st.color.d };
+    for (int i = 0; i < 4; i++) {
+        if (c[i] == GX_CC_CPREV) return true;
+    }
+    return false;
+}
+
+static bool stageReadsPrevAlpha(const RFShaderTevStageConfig& st) {
+    const u8 c[4] = { st.color.a, st.color.b, st.color.c, st.color.d };
+    for (int i = 0; i < 4; i++) {
+        if (c[i] == GX_CC_APREV) return true;
+    }
+    const u8 a[4] = { st.alpha.a, st.alpha.b, st.alpha.c, st.alpha.d };
+    for (int i = 0; i < 4; i++) {
+        if (a[i] == GX_CA_APREV) return true;
+    }
+    return false;
+}
+
+static bool stageIsHoistable(const RFShaderTevStageConfig& st) {
+    if (!colorChanIsPassthrough(st.color)) {
+        const u8 c[4] = { st.color.a, st.color.b, st.color.c, st.color.d };
+        for (int i = 0; i < 4; i++) {
+            if (c[i] == GX_CC_CPREV || c[i] == GX_CC_APREV) return false;
+            if (regIdxOfColorArg(c[i]) >= 0) return false;
+        }
+    }
+    if (!alphaChanIsPassthrough(st.alpha)) {
+        const u8 a[4] = { st.alpha.a, st.alpha.b, st.alpha.c, st.alpha.d };
+        for (int i = 0; i < 4; i++) {
+            if (a[i] == GX_CA_APREV) return false;
+            if (regIdxOfAlphaArg(a[i]) >= 0) return false;
+        }
+    }
+    return true;
+}
+
 static bool stageUsesTexture(const RFShaderTevStageConfig& st) {
     const u8 ca = st.color.a, cb = st.color.b, cc = st.color.c, cd = st.color.d;
     const u8 aa = st.alpha.a, ab = st.alpha.b, ac = st.alpha.c, ad = st.alpha.d;
@@ -986,6 +1038,112 @@ bool rfC3DTevTranslate(const RFShaderConfig* cfg, RFC3DTevPlan* out) {
         }
         survivorIdx[survivorCount++] = total - 1;
         ctx.flags |= RF_C3D_TEV_RPT_TRUNCATED;
+    }
+
+    bool deadColorOut[RF_SHADER_MAX_TEV_STAGES];
+    bool deadAlphaOut[RF_SHADER_MAX_TEV_STAGES];
+    for (int i = 0; i < RF_SHADER_MAX_TEV_STAGES; i++) {
+        deadColorOut[i] = false;
+        deadAlphaOut[i] = false;
+    }
+    if (g_rfC3DTevRegSchedule) {
+        bool liveColor[3] = { false, false, false };
+        bool liveAlpha[3] = { false, false, false };
+        bool dropStage[RF_SHADER_MAX_TEV_STAGES];
+        for (int i = 0; i < RF_SHADER_MAX_TEV_STAGES; i++) dropStage[i] = false;
+        for (int s = survivorCount - 1; s >= 0; s--) {
+            const RFShaderTevStageConfig& st = cfg->tevStages[survivorIdx[s]];
+            const int co = regIdxOfOutReg(st.color.outReg);
+            const int ao = regIdxOfOutReg(st.alpha.outReg);
+            const bool cInert = (co >= 0) && !liveColor[co];
+            const bool aInert = (ao >= 0) && !liveAlpha[ao];
+            const bool cNoOp = cInert || (co < 0 && colorChanIsPassthrough(st.color));
+            const bool aNoOp = aInert || (ao < 0 && alphaChanIsPassthrough(st.alpha));
+            if (cNoOp && aNoOp) {
+                dropStage[s] = true;
+                continue;
+            }
+            deadColorOut[s] = cInert;
+            deadAlphaOut[s] = aInert;
+            if (co >= 0 && !cInert) liveColor[co] = false;
+            if (ao >= 0 && !aInert) liveAlpha[ao] = false;
+            const u8 cargs[4] = { st.color.a, st.color.b, st.color.c, st.color.d };
+            const u8 aargs[4] = { st.alpha.a, st.alpha.b, st.alpha.c, st.alpha.d };
+            if (!cInert) {
+                for (int k = 0; k < 4; k++) {
+                    int r = colorChanRegIdxOfColorArg(cargs[k]);
+                    if (r >= 0) liveColor[r] = true;
+                    r = alphaChanRegIdxOfColorArg(cargs[k]);
+                    if (r >= 0) liveAlpha[r] = true;
+                }
+            }
+            if (!aInert) {
+                for (int k = 0; k < 4; k++) {
+                    const int r = regIdxOfAlphaArg(aargs[k]);
+                    if (r >= 0) liveAlpha[r] = true;
+                }
+            }
+        }
+        int keep = 0;
+        for (int s = 0; s < survivorCount; s++) {
+            if (dropStage[s]) continue;
+            survivorIdx[keep] = survivorIdx[s];
+            deadColorOut[keep] = deadColorOut[s];
+            deadAlphaOut[keep] = deadAlphaOut[s];
+            keep++;
+        }
+        survivorCount = keep;
+    }
+
+    bool hoistedRegWriter = false;
+    if (g_rfC3DTevRegSchedule) {
+        int regWriter[3]    = { -1, -1, -1 };
+        int regWrites[3]    = { 0, 0, 0 };
+        int regFirstRead[3] = { 1000, 1000, 1000 };
+        for (int s = 0; s < survivorCount; s++) {
+            const RFShaderTevStageConfig& st = cfg->tevStages[survivorIdx[s]];
+            const int co = regIdxOfOutReg(st.color.outReg);
+            const int ao = regIdxOfOutReg(st.alpha.outReg);
+            if (co >= 0) { regWrites[co]++; if (regWriter[co] < 0) regWriter[co] = s; }
+            if (ao >= 0 && ao != co) { regWrites[ao]++; if (regWriter[ao] < 0) regWriter[ao] = s; }
+            const u8 ca[4] = { st.color.a, st.color.b, st.color.c, st.color.d };
+            const u8 aa[4] = { st.alpha.a, st.alpha.b, st.alpha.c, st.alpha.d };
+            for (int k = 0; k < 4; k++) {
+                int ri = regIdxOfColorArg(ca[k]);
+                if (ri >= 0 && s < regFirstRead[ri]) regFirstRead[ri] = s;
+                ri = regIdxOfAlphaArg(aa[k]);
+                if (ri >= 0 && s < regFirstRead[ri]) regFirstRead[ri] = s;
+            }
+        }
+        int liveRegs = 0;
+        int liveReg  = -1;
+        for (int i = 0; i < 3; i++) {
+            if (regWrites[i] > 0 && regFirstRead[i] < 1000) { liveRegs++; liveReg = i; }
+        }
+        if (liveRegs == 1 && regWrites[liveReg] == 1 &&
+            regWriter[liveReg] >= 1 && regFirstRead[liveReg] > regWriter[liveReg]) {
+            const int w = regWriter[liveReg];
+            const RFShaderTevStageConfig& wr = cfg->tevStages[survivorIdx[w]];
+            const RFShaderTevStageConfig& s0 = cfg->tevStages[survivorIdx[0]];
+            const bool safeColor = colorChanIsPassthrough(wr.color) ||
+                                   !stageReadsPrevColor(s0);
+            const bool safeAlpha = alphaChanIsPassthrough(wr.alpha) ||
+                                   !stageReadsPrevAlpha(s0);
+            if (stageIsHoistable(wr) && safeColor && safeAlpha) {
+                const int wi = survivorIdx[w];
+                const bool wc = deadColorOut[w];
+                const bool wa = deadAlphaOut[w];
+                for (int s = w; s > 0; s--) {
+                    survivorIdx[s]  = survivorIdx[s - 1];
+                    deadColorOut[s] = deadColorOut[s - 1];
+                    deadAlphaOut[s] = deadAlphaOut[s - 1];
+                }
+                survivorIdx[0]  = wi;
+                deadColorOut[0] = wc;
+                deadAlphaOut[0] = wa;
+                hoistedRegWriter = true;
+            }
+        }
     }
 
     int pairScore[RF_SHADER_MAX_TEV_STAGES];
@@ -1116,6 +1274,7 @@ bool rfC3DTevTranslate(const RFShaderConfig* cfg, RFC3DTevPlan* out) {
     int writtenRegs = 0;
     int writtenRegIdx = -1;
     for (int i = 0; i < 3; i++) {
+        ctx.regWritten[i] = (writerCount[i] > 0);
         if (writerCount[i] > 0 && firstReader[i] < 1000) {
             writtenRegs++;
             writtenRegIdx = i;
@@ -1132,7 +1291,8 @@ bool rfC3DTevTranslate(const RFShaderConfig* cfg, RFC3DTevPlan* out) {
         const bool wrTakesColor = (wr.color.outReg == regEnum);
         const bool wrTakesAlpha = (wr.alpha.outReg == regEnum);
 
-        const bool timingOk = w >= 1 && w <= 3 && fr >= w + 2 && fr < 1000;
+        const bool timingOk = w >= (hoistedRegWriter ? 0 : 1) && w <= 3 &&
+                              fr >= w + 2 && fr < 1000;
         const bool electColor = timingOk && wrTakesColor && firstColorReader[reg] < 1000;
         const bool electAlpha = timingOk && wrTakesAlpha && firstAlphaReader[reg] < 1000;
 
@@ -1232,8 +1392,11 @@ bool rfC3DTevTranslate(const RFShaderConfig* cfg, RFC3DTevPlan* out) {
 
         ChanFold cf;
         memset(&cf, 0, sizeof(cf));
-        const bool colorIsCompare = (stage.color.op >= GX_TEV_COMP_R8_GT);
-        if (colorIsCompare) {
+        const bool colorIsCompare = !deadColorOut[s] &&
+                                    (stage.color.op >= GX_TEV_COMP_R8_GT);
+        if (deadColorOut[s]) {
+            passthroughFold(cf, false);
+        } else if (colorIsCompare) {
             cf.func = RF_C3D_FUNC_REPLACE;
             slotFrom(cf, 0, cd);
             slotUnusedColor(cf, 1);
@@ -1247,8 +1410,11 @@ bool rfC3DTevTranslate(const RFShaderConfig* cfg, RFC3DTevPlan* out) {
 
         ChanFold af;
         memset(&af, 0, sizeof(af));
-        const bool alphaIsCompare = (stage.alpha.op >= GX_TEV_COMP_R8_GT);
-        if (alphaIsCompare) {
+        const bool alphaIsCompare = !deadAlphaOut[s] &&
+                                    (stage.alpha.op >= GX_TEV_COMP_R8_GT);
+        if (deadAlphaOut[s]) {
+            passthroughFold(af, true);
+        } else if (alphaIsCompare) {
             af.func = RF_C3D_FUNC_REPLACE;
             slotFrom(af, 0, ad);
             slotUnusedAlpha(af, 1);

@@ -120,6 +120,8 @@ const RFC3DTevPlan* rfC3DTevPlanCacheGet(u64 shaderHash,
 
 void rfC3DTevPlanCacheClear(void);
 
+extern u8 g_rfC3DTevRegSchedule;
+
 #ifdef __3DS__
 void rfC3DTevApply(const RFC3DTevPlan* plan, const RFGPUFragUniforms* frag);
 #endif
