@@ -112,7 +112,7 @@ static void rfC3DProcessFrame(RFGPUFrameData* frameData) {
 
     const u32 clearColor = rfC3DPackClearColor(frameData->clearColor);
 
-    C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
+    C3D_FrameBegin(0);
     const bool indicesReady = rfC3DPrepareIndices(frameData);
     rfC3DApplyPersistentVertexResetIfPending();
     C3D_RenderTargetClear(s_topTarget, C3D_CLEAR_ALL, clearColor, 0);

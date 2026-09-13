@@ -15,7 +15,7 @@
 
 extern "C" u16 rfC3DEfbPotDim(u16 v) {
     u16 pot = 8;
-    while (pot < v && pot < 1024) pot = (u16)(pot << 1);
+    while (pot < v && pot < RF_C3D_EFB_MAX_DIM) pot = (u16)(pot << 1);
     return pot;
 }
 
@@ -138,6 +138,66 @@ extern "C" u32 rfC3DEfbDepthEncode(u32 picaRaw, u8 dstFmt) {
     const u32 hi = (gxZ24 >> 16) & 0xFFu;
     const u32 lo = (gxZ24 >> 8) & 0xFFu;
     return (hi << 24) | (hi << 16) | (hi << 8) | lo;
+}
+
+static inline int rfC3DEfbClampFixed(s64 fixed, int limit) {
+    const s64 value = fixed >> 16;
+    if (value < 0) return 0;
+    if (value >= limit) return limit - 1;
+    return (int)value;
+}
+
+extern "C" bool rfC3DEfbDepthCopyOptimized(const RFC3DEfbRect* rect,
+                                             const u32* dsrc, u32* texData,
+                                             u16 fbW, u16 fbH, u8 dstFmt) {
+    if (!rect || !dsrc || !texData || fbW == 0 || fbH == 0 ||
+        rect->dstW == 0 || rect->dstH == 0 ||
+        rect->dstW > RF_C3D_EFB_MAX_DIM ||
+        rect->dstH > RF_C3D_EFB_MAX_DIM ||
+        fbW > RF_C3D_EFB_MAX_DIM || fbH > RF_C3D_EFB_MAX_DIM) {
+        return false;
+    }
+
+    const u16 potW = rfC3DEfbPotDim(rect->dstW);
+    const u16 potH = rfC3DEfbPotDim(rect->dstH);
+    if (potW < rect->dstW || potH < rect->dstH) return false;
+
+    u32 sourceY[RF_C3D_EFB_MAX_DIM];
+    u32 sourceX[RF_C3D_EFB_MAX_DIM];
+    u32 destX[RF_C3D_EFB_MAX_DIM];
+    u32 destY[RF_C3D_EFB_MAX_DIM];
+    const u32 srcTilesPerRow = (u32)fbW >> 3;
+    const u32 dstTilesPerRow = (u32)potW >> 3;
+
+    for (u32 dx = 0; dx < rect->dstW; dx++) {
+        const s64 fyFixed = (s64)rect->fyStart +
+                            (s64)dx * (s64)rect->fyStep;
+        const u32 fy = (u32)rfC3DEfbClampFixed(fyFixed, (int)fbH);
+        sourceY[dx] = (fy >> 3) * srcTilesPerRow * 64u +
+                      rfC3DEfbMortonIndex(0, fy & 7u);
+        destX[dx] = (dx >> 3) * 64u +
+                    rfC3DEfbMortonIndex(dx & 7u, 0);
+    }
+    for (u32 dy = 0; dy < rect->dstH; dy++) {
+        const s64 fxFixed = (s64)rect->fxStart -
+                            (s64)dy * (s64)rect->fxStep;
+        const u32 fx = (u32)rfC3DEfbClampFixed(fxFixed, (int)fbW);
+        sourceX[dy] = (fx >> 3) * 64u +
+                      rfC3DEfbMortonIndex(fx & 7u, 0);
+        destY[dy] = (dy >> 3) * dstTilesPerRow * 64u +
+                    rfC3DEfbMortonIndex(0, dy & 7u);
+    }
+
+    for (u32 dy = 0; dy < rect->dstH; dy++) {
+        const u32 sourceXIndex = sourceX[dy];
+        const u32 destYIndex = destY[dy];
+        for (u32 dx = 0; dx < rect->dstW; dx++) {
+            const u32 raw = dsrc[sourceXIndex + sourceY[dx]];
+            texData[destYIndex + destX[dx]] =
+                rfC3DEfbDepthEncode(raw, dstFmt);
+        }
+    }
+    return true;
 }
 
 #ifdef __3DS__
@@ -291,6 +351,10 @@ static RFC3DEFBEntry* rfC3DEFBFindAnyByDest(const void* destPtr) {
 static RFC3DTexture* rfC3DEFBCreateTexture(u16 w, u16 h, u8 isDepth,
                                           C3D_RenderTarget** outRt) {
     if (outRt) *outRt = nullptr;
+    if (w == 0 || h == 0 || w > RF_C3D_EFB_MAX_DIM ||
+        h > RF_C3D_EFB_MAX_DIM) {
+        return nullptr;
+    }
 
     RFC3DTexture* tex = (RFC3DTexture*)calloc(1, sizeof(RFC3DTexture));
     if (!tex) return nullptr;
@@ -333,7 +397,8 @@ static RFC3DTexture* rfC3DEFBCreateTexture(u16 w, u16 h, u8 isDepth,
 
 RFGPUHandle RFBackendC3D::efbGetOrCreate(const void* destPtr,
                                          u16 w, u16 h, u8 isDepth) {
-    if (!destPtr || w == 0 || h == 0) {
+    if (!destPtr || w == 0 || h == 0 || w > RF_C3D_EFB_MAX_DIM ||
+        h > RF_C3D_EFB_MAX_DIM) {
         return (RFGPUHandle)(uintptr_t)rfC3DGetGrayTexture();
     }
 
@@ -701,14 +766,16 @@ void rfC3DEFBCaptureDepth(const RFGPUEFBCopyCmd* cmd,
     const int fbWi = (int)fbW;
     const int fbHi = (int)fbH;
 
-    for (u32 dy = 0; dy < rect.dstH; dy++) {
-        for (u32 dx = 0; dx < rect.dstW; dx++) {
-            int fx, fy;
-            rfC3DEfbRectMap(&rect, dx, dy, fbWi, fbHi, &fx, &fy);
-            const u32 raw =
-                rfC3DEFBFetchTexel(dsrc, fx, fy, fbWi, fbHi, srcTilesPerRow);
-            texData[rfC3DEfbTileIndex(potW, dx, dy)] =
-                rfC3DEfbDepthEncode(raw, fmt);
+    if (!rfC3DEfbDepthCopyOptimized(&rect, dsrc, texData, fbW, fbH, fmt)) {
+        for (u32 dy = 0; dy < rect.dstH; dy++) {
+            for (u32 dx = 0; dx < rect.dstW; dx++) {
+                int fx, fy;
+                rfC3DEfbRectMap(&rect, dx, dy, fbWi, fbHi, &fx, &fy);
+                const u32 raw = rfC3DEFBFetchTexel(
+                    dsrc, fx, fy, fbWi, fbHi, srcTilesPerRow);
+                texData[rfC3DEfbTileIndex(potW, dx, dy)] =
+                    rfC3DEfbDepthEncode(raw, fmt);
+            }
         }
     }
     const u32 wroteBytes = (u32)potW * (u32)rfC3DEfbPotDim(rect.dstH) * 4u;

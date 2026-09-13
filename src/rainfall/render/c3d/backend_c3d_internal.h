@@ -6,6 +6,7 @@
 
 #define RF_C3D_SCREEN_W 400
 #define RF_C3D_SCREEN_H 240
+#define RF_C3D_EFB_MAX_DIM 1024u
 
 #define RF_C3D_EFB_SRC_W 608.0f
 #define RF_C3D_EFB_SRC_H 448.0f
@@ -49,6 +50,10 @@ void rfC3DEfbBlitUV(const RFGPUEFBCopyCmd* cmd, u16 fbW, u16 fbH,
 u32 rfC3DEfbIntensityEncode(u32 rgba, int hasAlpha);
 
 u32 rfC3DEfbDepthEncode(u32 picaRaw, u8 dstFmt);
+
+bool rfC3DEfbDepthCopyOptimized(const RFC3DEfbRect* rect, const u32* dsrc,
+                                u32* texData, u16 fbW, u16 fbH,
+                                u8 dstFmt);
 
 #ifdef __cplusplus
 }

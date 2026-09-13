@@ -54,6 +54,14 @@ std::string rainfall::utils::normalizePathCasing(const std::string& path) {
             return it->second;
     }
 
+#ifdef __3DS__
+    if (std::error_code ec; std::filesystem::exists(path, ec) && !ec) {
+        std::lock_guard<std::mutex> lock(s_pathCacheMutex);
+        s_normalizedPathCache[path] = path;
+        return path;
+    }
+#endif
+
     std::filesystem::path result = path.front() == '/' ? "/" : "";
     std::filesystem::path parent = result;
     const std::filesystem::path relative = std::filesystem::path(path).relative_path();
