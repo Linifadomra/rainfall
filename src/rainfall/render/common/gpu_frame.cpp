@@ -291,6 +291,7 @@ void reset(RFGPUFrameData* frame) {
     frame->cachedDrawVtxOffset = 0xFFFFFFFF;
     frame->cachedBoneVtxOffset = 0xFFFFFFFF;
     frame->cachedStateVtxOffset = 0xFFFFFFFF;
+    frame->cachedStateVtxVersion = 0;
     frame->stateVtxDedupCount = 0;
     frame->cachedFragOffset = 0xFFFFFFFF;
     frame->cachedShaderConfigOffset = 0xFFFFFFFF;
@@ -648,6 +649,7 @@ void addDrawCommand(RFGPUFrameData* frame,
                                int boneVtxDirty,
                                const RFGPUStateVtxUniforms* stateVtxUniforms,
                                int stateVtxDirty,
+                               u64 stateVtxVersion,
                                const RFGPUFragUniforms* fragUniforms,
                                int fragDirty,
                                const RFGPUFragPaletteUniforms* fragPaletteUniforms,
@@ -714,10 +716,16 @@ void addDrawCommand(RFGPUFrameData* frame,
 #if RF_GPU_STATE_VTX_DEDUP
     u64 stateHash = 0;
 #endif
-    if (!stateVtxDirty && frame->cachedStateVtxOffset != 0xFFFFFFFF) {
+    if (frame->cachedStateVtxOffset != 0xFFFFFFFF && stateVtxVersion != 0 &&
+        frame->cachedStateVtxVersion == stateVtxVersion) {
         stateOff = frame->cachedStateVtxOffset;
     }
-    else if (stateVtxUniforms && frame->cachedStateVtxOffset != 0xFFFFFFFF &&
+    else if (!stateVtxDirty && frame->cachedStateVtxOffset != 0xFFFFFFFF) {
+        stateOff = frame->cachedStateVtxOffset;
+        frame->cachedStateVtxVersion = stateVtxVersion;
+    }
+    else if (stateVtxUniforms && stateVtxVersion == 0 &&
+               frame->cachedStateVtxOffset != 0xFFFFFFFF &&
                memcmp(frame->uniformBuffer + frame->cachedStateVtxOffset,
                       stateVtxUniforms, sizeof(RFGPUStateVtxUniforms)) == 0) {
         stateOff = frame->cachedStateVtxOffset;
@@ -750,6 +758,7 @@ void addDrawCommand(RFGPUFrameData* frame,
             }
         }
         frame->cachedStateVtxOffset = stateOff;
+        frame->cachedStateVtxVersion = stateVtxVersion;
     }
 
     u32 fragOff;

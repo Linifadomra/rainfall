@@ -44,6 +44,7 @@ static RFGPUBoneVtxUniforms s_boneVtxUniforms;
 static bool s_boneVtxDirty = true;
 static RFGPUStateVtxUniforms s_stateVtxUniforms;
 static bool s_stateVtxDirty = true;
+static u64 s_stateVtxVersion = 1;
 static bool s_fragUniformDirty = true;
 static bool s_fragInitialized = false;
 #if RF_GPU_MOTION_VECTORS
@@ -200,6 +201,7 @@ static bool s_stateVtxInitialized = false;
 
 static void rfBuildStateVtxUniforms(RFGPUStateVtxUniforms* su, const RFShaderConfig* config, u32 dirty, bool shaderChanged) {
     auto& device = rainfall::gx::GetDevice();
+    s_stateVtxVersion++;
     if (!s_stateVtxInitialized) {
         memset(su, 0, sizeof(RFGPUStateVtxUniforms));
         device.GetStateVtxUniformsProjection(su);
@@ -221,6 +223,7 @@ static void rfBuildStateVtxUniforms(RFGPUStateVtxUniforms* su, const RFShaderCon
 
 void rfDrawSubmitBeginFrame(void) {
     s_stateVtxInitialized = false;
+    s_stateVtxVersion++;
     s_fragInitialized = false;
     s_forceTexBindingRebuild = true;
     s_scissor.x = 0;
@@ -366,6 +369,7 @@ void rfSubmitDrawWithVertexBuffer(u64 vertexBufferHandle, u32 ringOffset,
         s_stateVtxUniforms.resolutionY = s_frameRenderH;
         s_stateVtxUniforms._timePad = 0.0f;
         s_stateVtxDirty = true;
+        s_stateVtxVersion++;
     }
     if (dirty & RF_RSTATE_DIRTY) {
         rainfall::gx::GetDevice().GetRenderState(&s_renderState);
@@ -431,6 +435,7 @@ void rfSubmitDrawWithVertexBuffer(u64 vertexBufferHandle, u32 ringOffset,
             if (s_stateVtxUniforms.lightMask[i] != mask) {
                 s_stateVtxUniforms.lightMask[i] = mask;
                 s_stateVtxDirty = true;
+                s_stateVtxVersion++;
             }
         }
     }
@@ -488,7 +493,7 @@ void rfSubmitDrawWithVertexBuffer(u64 vertexBufferHandle, u32 ringOffset,
         s_shaderHash, &s_shaderConfig,
         &s_drawVtxUniforms,
         s_shaderConfig.useBones ? &s_boneVtxUniforms : nullptr, s_boneVtxDirty ? 1 : 0,
-        &s_stateVtxUniforms, s_stateVtxDirty ? 1 : 0,
+        &s_stateVtxUniforms, s_stateVtxDirty ? 1 : 0, s_stateVtxVersion,
         &s_fragUniforms, s_fragUniformDirty ? 1 : 0,
         needPalette ? &s_palUniforms : nullptr,
         &s_renderState,

@@ -324,6 +324,7 @@ typedef struct RFGPUFrameData {
     u32 cachedDrawVtxOffset;
     u32 cachedBoneVtxOffset;
     u32 cachedStateVtxOffset;
+    u64 cachedStateVtxVersion;
     u32 stateVtxDedupOffsets[RF_GPU_STATE_VTX_DEDUP_MAX];
     u64 stateVtxDedupHashes[RF_GPU_STATE_VTX_DEDUP_MAX];
     u32 stateVtxDedupCount;
@@ -412,6 +413,7 @@ void addDrawCommand(RFGPUFrameData* frame,
                                int boneVtxDirty,
                                const RFGPUStateVtxUniforms* stateVtxUniforms,
                                int stateVtxDirty,
+                               u64 stateVtxVersion,
                                const RFGPUFragUniforms* fragUniforms,
                                int fragDirty,
                                const RFGPUFragPaletteUniforms* fragPaletteUniforms,
