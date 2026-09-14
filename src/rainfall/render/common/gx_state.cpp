@@ -308,6 +308,7 @@ void init(RFGXState* state) {
 
 void setDirty(RFGXState* state, u32 flags) {
     state->dirtyFlags |= flags;
+    if (flags & RF_DIRTY_VERTEX) state->vtxLayoutGen++;
 }
 
 u32 isDirty(const RFGXState* state, u32 flags) {
@@ -389,7 +390,8 @@ static_assert(sizeof(RFVtxArray) == 12);
 static_assert(sizeof(RFTexObjState) == 60);
 static_assert(offsetof(RFTexObjState, data) == 4);
 static_assert(offsetof(RFTexObjState, gpuTexture) == 56);
-static_assert(sizeof(RFGXState) == 10320);
+static_assert(sizeof(RFGXState) == 10324);
+static_assert(offsetof(RFGXState, vtxLayoutGen) == 10320);
 static_assert(offsetof(RFGXState, vtxDesc) == 0);
 static_assert(offsetof(RFGXState, vtxFmts) == 104);
 static_assert(offsetof(RFGXState, vtxArrays) == 2600);
@@ -409,7 +411,8 @@ static_assert(sizeof(RFVtxArray) == 16);
 static_assert(sizeof(RFTexObjState) == 72);
 static_assert(offsetof(RFTexObjState, data) == 8);
 static_assert(offsetof(RFTexObjState, gpuTexture) == 64);
-static_assert(sizeof(RFGXState) == 10528);
+static_assert(sizeof(RFGXState) == 10532);
+static_assert(offsetof(RFGXState, vtxLayoutGen) == 10524);
 static_assert(offsetof(RFGXState, vtxDesc) == 0);
 static_assert(offsetof(RFGXState, vtxFmts) == 104);
 static_assert(offsetof(RFGXState, vtxArrays) == 2600);

@@ -297,6 +297,7 @@ typedef struct RFGXState {
     u32 clearZ;
 
     u32 dirtyFlags;
+    u32 vtxLayoutGen;
 } RFGXState;
 
 #endif

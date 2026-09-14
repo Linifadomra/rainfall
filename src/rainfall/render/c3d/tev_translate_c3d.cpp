@@ -1677,12 +1677,20 @@ namespace {
 
 std::unordered_map<u64, RFC3DTevPlan> g_tevCache;
 
+static u64 s_lastTevHash = 0;
+static const RFC3DTevPlan* s_lastTevPlan = nullptr;
+
 }
 
 const RFC3DTevPlan* rfC3DTevPlanCacheGet(u64 shaderHash,
                                                const RFShaderConfig* cfg) {
+    if (shaderHash == s_lastTevHash && s_lastTevPlan) {
+        return s_lastTevPlan;
+    }
     auto it = g_tevCache.find(shaderHash);
     if (it != g_tevCache.end()) {
+        s_lastTevHash = shaderHash;
+        s_lastTevPlan = &it->second;
         return &it->second;
     }
     RFC3DTevPlan prog;
@@ -1691,11 +1699,15 @@ const RFC3DTevPlan* rfC3DTevPlanCacheGet(u64 shaderHash,
     }
     auto res = g_tevCache.emplace(shaderHash, prog);
     const RFC3DTevPlan* stored = &res.first->second;
+    s_lastTevHash = shaderHash;
+    s_lastTevPlan = stored;
     return stored;
 }
 
 void rfC3DTevPlanCacheClear(void) {
     g_tevCache.clear();
+    s_lastTevHash = 0;
+    s_lastTevPlan = nullptr;
 }
 
 #ifdef __3DS__

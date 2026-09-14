@@ -421,9 +421,17 @@ void rfSubmitDrawWithVertexBuffer(u64 vertexBufferHandle, u32 ringOffset,
 #endif
         s_boneVtxDirty = true;
     }
-    if ((dirty & RF_STATE_VTX_DIRTY) || shaderChanged) {
+    if ((dirty & RF_STATE_VTX_DIRTY) || !s_stateVtxInitialized) {
         rfBuildStateVtxUniforms(&s_stateVtxUniforms, &s_shaderConfig, dirty, shaderChanged);
         s_stateVtxDirty = true;
+    } else if (shaderChanged) {
+        for (int i = 0; i < 4; i++) {
+            const u32 mask = s_shaderConfig.colorChans[i].lightMask;
+            if (s_stateVtxUniforms.lightMask[i] != mask) {
+                s_stateVtxUniforms.lightMask[i] = mask;
+                s_stateVtxDirty = true;
+            }
+        }
     }
 
     if (dirty & RF_DIRTY_VIEWPORT) {

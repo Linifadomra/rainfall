@@ -581,7 +581,7 @@ static inline void DL_ReadTexCoord(const u8* array, u32 index, u32 stride, GXCom
     }
 }
 
-static u32 DL_CalcVertexSize(const RFGXState* state, GXVtxFmt vtxfmt) {
+static u32 DL_CalcVertexSizeUncached(const RFGXState* state, GXVtxFmt vtxfmt) {
     u32 size = 0;
 
     if (state->vtxDesc[GX_VA_PNMTXIDX] == GX_DIRECT)
@@ -691,6 +691,24 @@ static u32 DL_CalcVertexSize(const RFGXState* state, GXVtxFmt vtxfmt) {
     }
 
     size = size > 0 ? size : 1;
+    return size;
+}
+
+static u32 DL_CalcVertexSize(const RFGXState* state, GXVtxFmt vtxfmt) {
+    static const RFGXState* cachedState = nullptr;
+    static u32 cachedGen = 0xFFFFFFFFu;
+    static u32 cachedSize[GX_MAX_VTXFMT];
+    static u32 cachedValid = 0;
+    if (state != cachedState || state->vtxLayoutGen != cachedGen) {
+        cachedState = state;
+        cachedGen = state->vtxLayoutGen;
+        cachedValid = 0;
+    }
+    if ((u32)vtxfmt >= GX_MAX_VTXFMT) return DL_CalcVertexSizeUncached(state, vtxfmt);
+    if (cachedValid & (1u << vtxfmt)) return cachedSize[vtxfmt];
+    const u32 size = DL_CalcVertexSizeUncached(state, vtxfmt);
+    cachedSize[vtxfmt] = size;
+    cachedValid |= (1u << vtxfmt);
     return size;
 }
 
@@ -1584,6 +1602,7 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
 
         switch (cmd) {
         case GX_LOAD_CP_REG: {
+            state->vtxLayoutGen++;
             if (pos + 5 > nbytes)
                 goto done;
             u8 cpAddr = data[pos];
