@@ -17,6 +17,7 @@
 #include <condition_variable>
 #include <chrono>
 #include "cpu_track.h"
+#include "rainfall/render/gx_internal/device.hpp"
 
 #ifdef RF_GPU_FRAME_TEST_ALLOCATOR
 static int s_rfGPUFrameFailAfter = -1;
@@ -891,6 +892,12 @@ void finalizeCommands(RFGPUFrameData* frame) {
 RFGPUFrameData* getData(RFGPUFrameData* frame) {
     return frame;
 }
+
+extern "C" u32 rfGPUFrameLiveCommandCount(void) {
+    const RFGPUFrameData* f = rainfall::gx::GetDevice().GPUFrameData();
+    return f ? f->commandCount : 0u;
+}
+
 
 u32 mergeCommands(RFGPUFrameData* frame) {
     u32 cmdCount = frame->commandCount;

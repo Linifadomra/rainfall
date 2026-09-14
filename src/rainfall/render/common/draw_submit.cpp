@@ -373,7 +373,8 @@ void rfSubmitDrawWithVertexBuffer(u64 vertexBufferHandle, u32 ringOffset,
     }
 
     static RFGPUFragPaletteUniforms s_palUniforms;
-    bool needPalette = (s_shaderConfig.texIndexedSampling != 0);
+    bool needPalette = (g_rfBackend == nullptr || g_rfBackend->kind != RF_BACKEND_KIND_C3D) &&
+                       (s_shaderConfig.texIndexedSampling != 0);
     if (needPalette) {
         int srcStage = -1;
         for (int t = 0; t < 8; t++) {
