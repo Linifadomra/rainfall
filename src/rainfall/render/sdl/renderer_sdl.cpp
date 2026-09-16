@@ -34,6 +34,7 @@ extern "C" bool rfGPUTextureHasDeferredMacOSWork(void);
 #include <atomic>
 #include <chrono>
 #include <vector>
+#include <new>
 #if defined(__APPLE__)
 #include <pthread/qos.h>
 #endif
@@ -924,7 +925,10 @@ static void rfSDLGPUClearSwapchainToBlack(void) {
 
 static u32 rfSDLGPUGetPersistentVertexPageCapacity(u32 size) {
     u32 capacity = RF_SDL_PERSISTENT_VERTEX_PAGE_SIZE;
-    while (capacity < size) capacity <<= 1;
+    while (capacity < size) {
+        if (capacity > 0x80000000u) return 0;
+        capacity <<= 1;
+    }
     return capacity;
 }
 
@@ -1637,10 +1641,17 @@ extern "C" bool sdlgpu_allocPersistentVertices(const void* data, u32 size,
                 rfSDLGPUReclaimPersistentVertexPagesLocked();
                 pageIndex = 0;
             }
+            const u32 capacity = rfSDLGPUGetPersistentVertexPageCapacity(size);
+            if (capacity < size) return false;
             RFSDLGPUVertexPage& page = s_persistentVertexPages[pageIndex];
             page = {};
-            page.capacity = rfSDLGPUGetPersistentVertexPageCapacity(size);
-            page.shadow.resize(page.capacity);
+            try {
+                page.shadow.resize(capacity);
+            } catch (const std::bad_alloc&) {
+                page = {};
+                return false;
+            }
+            page.capacity = capacity;
             s_persistentVertexPageCount.store(pageIndex + 1, std::memory_order_release);
         }
 
