@@ -25,6 +25,7 @@
 #include <mutex>
 #include <atomic>
 #include <condition_variable>
+#include <new>
 
 using namespace rainfall::gx::state;
 using namespace rainfall::frame;
@@ -243,7 +244,10 @@ static void snapshotFrameClearColor(RFGPUFrameData* frameData) {
 
 static u32 rfGLGetPersistentVertexPageCapacity(u32 size) {
     u32 capacity = RF_GL_PERSISTENT_VERTEX_PAGE_SIZE;
-    while (capacity < size) capacity <<= 1;
+    while (capacity < size) {
+        if (capacity > 0x80000000u) return 0;
+        capacity <<= 1;
+    }
     return capacity;
 }
 
@@ -266,10 +270,17 @@ bool RFBackendGL::allocPersistentVertices(const void* data, u32 size,
 
         if (pageIndex == s_persistentVertexPageCount.load(std::memory_order_relaxed)) {
             if (pageIndex >= RF_GL_MAX_PERSISTENT_VERTEX_PAGES) return false;
+            const u32 capacity = rfGLGetPersistentVertexPageCapacity(size);
+            if (capacity < size) return false;
             RFGLPersistentVertexPage& page = s_persistentVertexPages[pageIndex];
             page = {};
-            page.capacity = rfGLGetPersistentVertexPageCapacity(size);
-            page.shadow.resize(page.capacity);
+            try {
+                page.shadow.resize(capacity);
+            } catch (const std::bad_alloc&) {
+                page = {};
+                return false;
+            }
+            page.capacity = capacity;
             s_persistentVertexPageCount.store(pageIndex + 1, std::memory_order_release);
         }
 

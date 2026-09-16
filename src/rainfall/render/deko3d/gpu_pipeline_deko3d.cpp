@@ -21,6 +21,7 @@
 #include <string.h>
 #include <unordered_map>
 #include <vector>
+#include <new>
 
 extern "C" bool rfDeko3dShaderGetOrCreate(u64 hash,
                                           const RFShaderConfig* config,
@@ -2247,6 +2248,9 @@ static u32 s_persistentVertexPageCount = 0;
 static u32 rfDeko3dGetPersistentVertexPageCapacity(u32 size) {
     u32 capacity = kPersistentVertexPageSize;
     while (capacity < size) {
+        if (capacity > 0x80000000u) {
+            return 0;
+        }
         capacity <<= 1;
     }
     return capacity;
@@ -2274,10 +2278,19 @@ bool RFBackendDeko3d::allocPersistentVertices(const void* data, u32 size,
             if (pageIndex >= kMaxPersistentVertexPages) {
                 return false;
             }
+            const u32 capacity = rfDeko3dGetPersistentVertexPageCapacity(size);
+            if (capacity < size) {
+                return false;
+            }
             RFDeko3dPersistentVertexPage& page = s_persistentVertexPages[pageIndex];
             page = {};
-            page.capacity = rfDeko3dGetPersistentVertexPageCapacity(size);
-            page.shadow.resize(page.capacity);
+            try {
+                page.shadow.resize(capacity);
+            } catch (const std::bad_alloc&) {
+                page = {};
+                return false;
+            }
+            page.capacity = capacity;
             s_persistentVertexPageCount++;
         }
         RFDeko3dPersistentVertexPage& page = s_persistentVertexPages[pageIndex];
