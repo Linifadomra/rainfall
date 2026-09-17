@@ -2299,8 +2299,8 @@ bool RFBackendDeko3d::allocPersistentVertices(const void* data, u32 size,
         targetPage = &page;
         *outBufferHandle = static_cast<u64>(pageIndex + 1u);
         *outOffset = offset;
+        memcpy(targetPage->shadow.data() + offset, data, size);
     }
-    memcpy(targetPage->shadow.data() + offset, data, size);
     return true;
 }
 

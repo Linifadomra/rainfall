@@ -1662,8 +1662,8 @@ extern "C" bool sdlgpu_allocPersistentVertices(const void* data, u32 size,
 
         *outBufferHandle = (u64)pageIndex + 1u;
         *outOffset = offset;
+        memcpy(targetPage->shadow.data() + offset, data, size);
     }
-    memcpy(targetPage->shadow.data() + offset, data, size);
     return true;
 }
 
