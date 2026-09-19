@@ -383,6 +383,12 @@ extern u8 __OSReport_enable;
 // Language
 // =============================================================================
 
+#define OS_LANGUAGE_ENGLISH 0
+#define OS_LANGUAGE_GERMAN  1
+#define OS_LANGUAGE_FRENCH  2
+#define OS_LANGUAGE_SPANISH 3
+#define OS_LANGUAGE_ITALIAN 4
+
 u8 OSGetLanguage(void);
 void OSSetLanguage(u8 language);
 void OSSetEuRgb60Mode(u32 mode);
