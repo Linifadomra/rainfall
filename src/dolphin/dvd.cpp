@@ -6,6 +6,7 @@
 #include <mutex>
 #include <string.h>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 
 #include "rainfall/platform/macros.h"
@@ -163,18 +164,31 @@ BOOL DVDReadAsyncPrio(DVDFileInfo* fileInfo, void* buffer, s32 length, s32 offse
 static char* g_dvdPathTable[4096] = { nullptr };
 static int g_dvdEntryCount = 0;
 
+struct DvdPathHash {
+    using is_transparent = void;
+    size_t operator()(std::string_view path) const {
+        return std::hash<std::string_view>{}(path);
+    }
+};
+
+static std::unordered_map<std::string, s32, DvdPathHash, std::equal_to<>> g_dvdEntryLookup;
+static std::mutex g_dvdEntryMutex;
+
 s32 DVDConvertPathToEntrynum(const char* path) {
     if (!path) return -1;
 
-    for (int i = 0; i < g_dvdEntryCount; i++) {
-        if (g_dvdPathTable[i] && strcmp(g_dvdPathTable[i], path) == 0) {
-            return i;
-        }
+    const std::string_view key(path);
+
+    std::lock_guard<std::mutex> lock(g_dvdEntryMutex);
+
+    if (auto it = g_dvdEntryLookup.find(key); it != g_dvdEntryLookup.end()) {
+        return it->second;
     }
 
     if (g_dvdEntryCount < 4096) {
-        int entryNum = g_dvdEntryCount++;
+        s32 entryNum = g_dvdEntryCount++;
         g_dvdPathTable[entryNum] = strdup(path);
+        g_dvdEntryLookup.emplace(std::string(key), entryNum);
         return entryNum;
     }
 
@@ -182,6 +196,7 @@ s32 DVDConvertPathToEntrynum(const char* path) {
 }
 
 extern "C" const char* DVDGetPathFromEntrynum(s32 entryNum) {
+    std::lock_guard<std::mutex> lock(g_dvdEntryMutex);
     if (entryNum >= 0 && entryNum < g_dvdEntryCount) {
         return g_dvdPathTable[entryNum];
     }

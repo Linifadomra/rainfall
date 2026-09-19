@@ -63,15 +63,21 @@ struct OSThread {
     char name[32];
 };
 
+#define RF_OS_NATIVE_MAGIC 0x4F534D58u
+
 struct OSMutex {
     OSThreadQueue queue;
     OSThread* thread;
     s32 count;
     OSMutexLink link;
+    void* pcNative;
+    u32 pcNativeMagic;
 };
 
 struct OSCond {
     OSThreadQueue queue;
+    void* pcNative;
+    u32 pcNativeMagic;
 };
 
 #define OS_THREAD_ATTR_DETACH 1
