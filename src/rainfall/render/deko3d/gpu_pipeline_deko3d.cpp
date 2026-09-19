@@ -2242,6 +2242,7 @@ struct RFDeko3dPersistentVertexPage {
 };
 
 static RFDeko3dPersistentVertexPage s_persistentVertexPages[kMaxPersistentVertexPages];
+static std::vector<RFDeko3dGpuMem> s_retiredVertexPageMem;
 static std::mutex s_persistentVertexMutex;
 static u32 s_persistentVertexPageCount = 0;
 
@@ -2304,8 +2305,18 @@ bool RFBackendDeko3d::allocPersistentVertices(const void* data, u32 size,
     return true;
 }
 
+static void rfDeko3dFreeRetiredVertexPagesLocked(void) {
+    for (RFDeko3dGpuMem& retired : s_retiredVertexPageMem) {
+        deko3dGpuMemFree(&retired);
+    }
+    s_retiredVertexPageMem.clear();
+}
+
 extern "C" void rfDeko3dFlushPersistentVertexUploads(void) {
     std::lock_guard<std::mutex> lock(s_persistentVertexMutex);
+
+    rfDeko3dFreeRetiredVertexPagesLocked();
+
     DkDevice device = deko3dGetDevice();
     for (u32 i = 0; i < s_persistentVertexPageCount; i++) {
         RFDeko3dPersistentVertexPage& page = s_persistentVertexPages[i];
@@ -2361,8 +2372,15 @@ void RFBackendDeko3d::resetPersistentVertices() {
 extern "C" void deko3d_resetPersistentVertices(void* /*state*/) {
     std::lock_guard<std::mutex> lock(s_persistentVertexMutex);
     for (u32 i = 0; i < s_persistentVertexPageCount; i++) {
-        deko3dGpuMemFree(&s_persistentVertexPages[i].mem);
-        s_persistentVertexPages[i] = {};
+        RFDeko3dPersistentVertexPage& page = s_persistentVertexPages[i];
+        if (deko3dGpuMemValid(&page.mem)) {
+            try {
+                s_retiredVertexPageMem.push_back(page.mem);
+            } catch (const std::bad_alloc&) {
+                deko3dGpuMemFree(&page.mem);
+            }
+        }
+        page = {};
     }
     s_persistentVertexPageCount = 0;
 }
@@ -2459,6 +2477,10 @@ extern "C" void rfDeko3dBackendBootstrapShutdown(void) {
     }
 
     deko3d_resetPersistentVertices(nullptr);
+    {
+        std::lock_guard<std::mutex> lock(s_persistentVertexMutex);
+        rfDeko3dFreeRetiredVertexPagesLocked();
+    }
 
     if (g_rfBackend) {
         g_rfBackend->efbCopyCleanup();

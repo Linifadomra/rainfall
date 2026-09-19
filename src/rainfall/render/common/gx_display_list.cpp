@@ -187,6 +187,7 @@ u32 g_rfDLReplayCpuBaseOffset = 0;
 extern "C" void rfDLCacheClear(void) {
     s_dlCaptureFailures.clear();
     s_dlCache.clear();
+    if (g_rfBackend) g_rfBackend->resetPersistentVertices();
     g_rfDLCacheGeneration++;
 }
 

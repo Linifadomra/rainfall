@@ -998,8 +998,11 @@ static void rfSDLGPUShutdownPersistentVertices(void) {
     s_persistentVertexPageCount.store(0, std::memory_order_release);
 }
 
+static void rfSDLGPUReclaimPersistentVertexPagesLocked(void);
+
 extern "C" void sdlgpu_resetPersistentVertices(void*) {
-    rfSDLGPUShutdownPersistentVertices();
+    std::lock_guard<std::mutex> lock(s_persistentVertexMutex);
+    rfSDLGPUReclaimPersistentVertexPagesLocked();
 }
 
 extern "C" SDL_GPUBuffer* rfSDLGPUResolveVertexBufferHandle(u64 vertexBufferHandle,
@@ -1626,7 +1629,7 @@ extern "C" bool sdlgpu_allocPersistentVertices(const void* data, u32 size,
     RFSDLGPUVertexPage* targetPage = nullptr;
     u32 offset = 0;
     u32 pageIndex = 0;
-    {
+    try {
         std::lock_guard<std::mutex> lock(s_persistentVertexMutex);
 
         pageIndex = s_persistentVertexPageCount.load(std::memory_order_relaxed);
@@ -1663,6 +1666,8 @@ extern "C" bool sdlgpu_allocPersistentVertices(const void* data, u32 size,
         *outBufferHandle = (u64)pageIndex + 1u;
         *outOffset = offset;
         memcpy(targetPage->shadow.data() + offset, data, size);
+    } catch (...) {
+        return false;
     }
     return true;
 }
