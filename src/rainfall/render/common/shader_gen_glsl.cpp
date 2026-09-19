@@ -997,7 +997,7 @@ std::string rfShaderGenFragmentGLSL(const RFShaderConfig& config, const RFShader
             switch (stage.alpha.op) {
                 case GX_TEV_COMP_R8_GT: case GX_TEV_COMP_GR16_GT:
                 case GX_TEV_COMP_BGR24_GT: case GX_TEV_COMP_RGB8_GT:
-                    fs << "        float alphaResult = aD + ((aA > aB) ? aC : 0.0);\n"; break;
+                    fs << "        float alphaResult = aD + ((floor(aA * 255.0 + 0.5) > floor(aB * 255.0 + 0.5)) ? aC : 0.0);\n"; break;
                 case GX_TEV_COMP_R8_EQ: case GX_TEV_COMP_GR16_EQ:
                 case GX_TEV_COMP_BGR24_EQ: case GX_TEV_COMP_RGB8_EQ:
                     fs << "        float alphaResult = aD + ((floor(aA * 255.0 + 0.5) == floor(aB * 255.0 + 0.5)) ? aC : 0.0);\n"; break;

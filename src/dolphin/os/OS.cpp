@@ -16,66 +16,6 @@ u8 __OSReport_Warning_disable = 0;
 u8 __OSReport_System_disable  = 0;
 u8 __OSReport_enable          = 0;
 
-static std::mutex& getMutexTableLock_PC() {
-    static std::mutex tableLock;
-    return tableLock;
-}
-
-#ifdef _WIN32
-RFMutexTable& getMutexTable_PC() {
-    static RFMutexTable table;
-    return table;
-}
-
-CRITICAL_SECTION* getMutexCS_PC(OSMutex* mutex) {
-    std::lock_guard<std::mutex> guard(getMutexTableLock_PC());
-    auto& table = getMutexTable_PC();
-    auto it = table.find(mutex);
-    if (it != table.end()) {
-        return it->second;
-    }
-    return nullptr;
-}
-
-void registerMutex_PC(OSMutex* mutex, CRITICAL_SECTION* cs) {
-    std::lock_guard<std::mutex> guard(getMutexTableLock_PC());
-    getMutexTable_PC()[mutex] = cs;
-}
-#else
-
-RFMutexTable& getMutexTable_PC() {
-    static RFMutexTable table;
-    return table;
-}
-
-pthread_mutex_t* getMutexPT_PC(OSMutex* mutex) {
-    std::lock_guard<std::mutex> guard(getMutexTableLock_PC());
-    auto& table = getMutexTable_PC();
-    auto it = table.find(mutex);
-    if (it != table.end())
-        return it->second;
-    return nullptr;
-}
-
-void registerMutex_PC(OSMutex* mutex, pthread_mutex_t* pm) {
-    std::lock_guard<std::mutex> guard(getMutexTableLock_PC());
-    getMutexTable_PC()[mutex] = pm;
-}
-
-RFCondTable& getCondTable_PC() {
-    static RFCondTable table;
-    return table;
-}
-
-pthread_cond_t* getCondPT_PC(OSCond* cond) {
-    auto& table = getCondTable_PC();
-    auto it = table.find(cond);
-    if (it != table.end())
-        return it->second;
-    return nullptr;
-}
-#endif
-
 // taken from decomp
 
 #define NOP 0x60000000

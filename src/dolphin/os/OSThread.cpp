@@ -306,10 +306,12 @@ void OSInitCond(OSCond* cond) {
         return;
     cond->queue.head = NULL;
     cond->queue.tail = NULL;
+    cond->pcNative = NULL;
+    cond->pcNativeMagic = 0;
 #ifndef _WIN32
     pthread_cond_t* pc = new pthread_cond_t;
     pthread_cond_init(pc, NULL);
-    getCondTable_PC()[cond] = pc;
+    registerCond_PC(cond, pc);
 #endif
 }
 
