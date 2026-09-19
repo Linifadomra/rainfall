@@ -100,7 +100,7 @@ namespace {
 std::unordered_map<uintptr_t, uint32_t, std::hash<uintptr_t>, std::equal_to<uintptr_t>,
                    RFHostAllocator<std::pair<const uintptr_t, uint32_t> > >
     s_blobSizes;
-std::mutex s_blobMutex;
+std::shared_mutex s_blobMutex;
 
 void (*s_hostInvalidateRange)(uintptr_t, uintptr_t) = nullptr;
 
@@ -181,7 +181,7 @@ extern "C" void pcEmbeddedBlobRegister(const void* ptr, uint32_t byteSize) {
     if (!ptr || byteSize == 0) {
         return;
     }
-    std::lock_guard<std::mutex> lock(s_blobMutex);
+    std::unique_lock<std::shared_mutex> lock(s_blobMutex);
     s_blobSizes[reinterpret_cast<uintptr_t>(ptr)] = byteSize;
 }
 
@@ -189,18 +189,15 @@ extern "C" uint32_t pcEmbeddedBlobByteSize(const void* ptr) {
     if (!ptr) {
         return 0;
     }
-    std::lock_guard<std::mutex> lock(s_blobMutex);
+    std::shared_lock<std::shared_mutex> lock(s_blobMutex);
     auto it = s_blobSizes.find(reinterpret_cast<uintptr_t>(ptr));
     return it != s_blobSizes.end() ? it->second : 0;
 }
 
-extern "C" void pcEmbeddedTexClampDims(const void* ptr, uint8_t format, uint16_t* width, uint16_t* height) {
-    if (!ptr || !width || !height || *width == 0 || *height == 0) {
-        return;
-    }
+namespace {
 
-    const uint32_t cap = pcEmbeddedBlobByteSize(ptr);
-    if (cap == 0) {
+void clampTexDimsToCap(uint32_t cap, uint8_t format, uint16_t* width, uint16_t* height) {
+    if (cap == 0 || !width || !height || *width == 0 || *height == 0) {
         return;
     }
 
@@ -245,21 +242,13 @@ extern "C" void pcEmbeddedTexClampDims(const void* ptr, uint8_t format, uint16_t
     *height = 1;
 }
 
-u32 RFTextureCache::gcnEncodedBytesPerBlock(u8 format) {
-    switch (format) {
-        case GX_TF_RGBA8: return 64;
-        default: return 32;
-    }
-}
-
-u32 RFTextureCache::computeDataHash(const void* data, u16 width, u16 height, u8 format) {
+u32 textureDataHashCapped(const void* data, u16 width, u16 height, u8 format, u32 blobCap) {
     if (!data || width == 0 || height == 0) return 0;
 
     const u8* p = (const u8*)data;
     u32 dataSize = Rainfall::getMipByteSize(format, width, height);
     if (dataSize == 0) return 0;
 
-    const u32 blobCap = pcEmbeddedBlobByteSize(data);
     if (blobCap > 0 && blobCap < dataSize) {
         dataSize = blobCap;
     }
@@ -290,6 +279,28 @@ u32 RFTextureCache::computeDataHash(const void* data, u16 width, u16 height, u8 
     h ^= dataSize;
     h *= 0x01000193;
     return h;
+}
+
+}
+
+extern "C" void pcEmbeddedTexClampDims(const void* ptr, uint8_t format, uint16_t* width,
+                                       uint16_t* height) {
+    if (!ptr || !width || !height || *width == 0 || *height == 0) {
+        return;
+    }
+    clampTexDimsToCap(pcEmbeddedBlobByteSize(ptr), format, width, height);
+}
+
+u32 RFTextureCache::gcnEncodedBytesPerBlock(u8 format) {
+    switch (format) {
+        case GX_TF_RGBA8: return 64;
+        default: return 32;
+    }
+}
+
+u32 RFTextureCache::computeDataHash(const void* data, u16 width, u16 height, u8 format) {
+    if (!data || width == 0 || height == 0) return 0;
+    return textureDataHashCapped(data, width, height, format, pcEmbeddedBlobByteSize(data));
 }
 
 void RFTextureCache::deferDestroyImpl(SDL_GPUTexture* tex) {
@@ -430,9 +441,13 @@ void* RFTextureCache::getOrDecodeImpl(const void* imagePtr, u16 width, u16 heigh
                                        const u8* paletteRGBA, u8 paletteFormat,
                                        u16 paletteEntries, u64 paletteHash, u32 tlutIdx,
                                        u8 maxLOD, bool* outIsEFB, u32* outDataHash) {
+    const u32 blobCap = pcEmbeddedBlobByteSize(imagePtr);
+
     u16 clampW = width;
     u16 clampH = height;
-    pcEmbeddedTexClampDims(imagePtr, format, &clampW, &clampH);
+    if (imagePtr) {
+        clampTexDimsToCap(blobCap, format, &clampW, &clampH);
+    }
 
     if (!imagePtr || clampW == 0 || clampH == 0 || clampW > 4096 || clampH > 4096) {
         static std::atomic<u32> s_invalidParamLogs{0};
@@ -444,10 +459,7 @@ void* RFTextureCache::getOrDecodeImpl(const void* imagePtr, u16 width, u16 heigh
     }
 
     u32 probeBytes = Rainfall::getMipByteSize(format, clampW, clampH);
-    {
-        const u32 blobCap = pcEmbeddedBlobByteSize(imagePtr);
-        if (blobCap > 0 && blobCap < probeBytes) probeBytes = blobCap;
-    }
+    if (blobCap > 0 && blobCap < probeBytes) probeBytes = blobCap;
     if (probeBytes == 0 || !rfMemoryIsReadable(imagePtr, probeBytes)) {
         static std::atomic<u32> s_unreadableLogs{0};
         if (s_unreadableLogs.fetch_add(1, std::memory_order_relaxed) < 32) {
@@ -464,7 +476,7 @@ void* RFTextureCache::getOrDecodeImpl(const void* imagePtr, u16 width, u16 heigh
         key ^= (uintptr_t)(paletteHash ^ (paletteHash >> 32));
     }
 
-    const u32 currentHash = computeDataHash(imagePtr, clampW, clampH, format);
+    const u32 currentHash = textureDataHashCapped(imagePtr, clampW, clampH, format, blobCap);
 
     bool isEFBDest = false;
     {

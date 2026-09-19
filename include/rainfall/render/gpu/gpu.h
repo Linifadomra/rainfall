@@ -149,6 +149,7 @@ typedef struct RFGPURenderState {
 } RFGPURenderState;
 
 #define RF_GPU_PALETTE_SNAPSHOT_NONE 0xFFFFu
+#define RF_GPU_PALETTE_HASH_SLOTS 1024u
 
 typedef struct RFGPUTexBinding {
     void* texture;
@@ -336,6 +337,8 @@ typedef struct RFGPUFrameData {
     RFGPUPaletteSnapshotHeader* paletteSnapshots;
     u32 paletteSnapshotCount;
     u32 paletteSnapshotCapacity;
+    u64 paletteHashKeys[RF_GPU_PALETTE_HASH_SLOTS];
+    u16 paletteHashSlots[RF_GPU_PALETTE_HASH_SLOTS];
 
     u32 cachedDrawVtxOffset;
     u32 cachedBoneVtxOffset;
@@ -344,6 +347,7 @@ typedef struct RFGPUFrameData {
     u64 stateVtxDedupHashes[RF_GPU_STATE_VTX_DEDUP_MAX];
     u32 stateVtxDedupCount;
     u32 cachedFragOffset;
+    u32 cachedFragPaletteOffset;
     u32 cachedShaderConfigOffset;
     u64 cachedShaderConfigHash;
     float clearColor[4];

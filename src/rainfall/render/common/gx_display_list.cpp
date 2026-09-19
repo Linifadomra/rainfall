@@ -108,6 +108,7 @@ struct RFDLCachedList {
     u32                         uploadGeneration        = 0;
     u64                         keyDecodeStateHash      = 0;
     u64                         arrayStamp              = 0;
+    u32                         lastUsedEpoch           = 0;
 };
 
 struct RFDLCacheKey {
@@ -373,7 +374,7 @@ static inline u16 DL_ReadU16(const u8* data) {
 }
 
 static inline u32 DL_ReadU32(const u8* data) {
-    return (data[0] << 24) | (data[1] << 16) | (data[2] << 8) | data[3];
+    return ((u32)data[0] << 24) | ((u32)data[1] << 16) | ((u32)data[2] << 8) | (u32)data[3];
 }
 
 static inline f32 DL_ReadF32(const u8* data) {
@@ -2467,6 +2468,78 @@ void rfGXReplayDisplayListStateOnlyEx(RFGXState* state, GXBool nativeEndian, con
 }
 
 static constexpr size_t RF_DL_CACHE_MAX_ENTRIES = 4000;
+static constexpr size_t RF_DL_CACHE_TARGET_ENTRIES = 3000;
+static constexpr u32 RF_DL_CACHE_AGE_BUCKETS = 256;
+
+static u32 s_dlEvictBlockedEpoch = 0xFFFFFFFFu;
+
+static void DL_EvictLeastRecentlyUsed(void) {
+    const size_t total = s_dlCache.entries.size();
+    if (total <= RF_DL_CACHE_TARGET_ENTRIES)
+        return;
+
+    const u32 curEpoch = rainfall::gx::GetDevice().FrameEpoch();
+    if (s_dlEvictBlockedEpoch == curEpoch)
+        return;
+
+    size_t wanted = total - RF_DL_CACHE_TARGET_ENTRIES;
+
+    size_t ageCounts[RF_DL_CACHE_AGE_BUCKETS] = {};
+    for (const auto& kv : s_dlCache.entries) {
+        u32 age = curEpoch - kv.second.lastUsedEpoch;
+        if (age == 0)
+            continue;
+        if (age >= RF_DL_CACHE_AGE_BUCKETS)
+            age = RF_DL_CACHE_AGE_BUCKETS - 1;
+        ageCounts[age]++;
+    }
+
+    size_t evictable = 0;
+    u32 cutoff = RF_DL_CACHE_AGE_BUCKETS - 1;
+    for (u32 age = RF_DL_CACHE_AGE_BUCKETS - 1; age >= 1; age--) {
+        evictable += ageCounts[age];
+        cutoff = age;
+        if (evictable >= wanted)
+            break;
+    }
+    if (evictable == 0) {
+        s_dlEvictBlockedEpoch = curEpoch;
+        return;
+    }
+    if (wanted > evictable)
+        wanted = evictable;
+
+    size_t removed = 0;
+    for (auto it = s_dlCache.entries.begin();
+         it != s_dlCache.entries.end() && removed < wanted;) {
+        u32 age = curEpoch - it->second.lastUsedEpoch;
+        if (age >= RF_DL_CACHE_AGE_BUCKETS)
+            age = RF_DL_CACHE_AGE_BUCKETS - 1;
+        if (age >= cutoff) {
+            free(it->second.vertexData);
+            it = s_dlCache.entries.erase(it);
+            removed++;
+        } else {
+            ++it;
+        }
+    }
+
+    if (removed == 0) {
+        s_dlEvictBlockedEpoch = curEpoch;
+        return;
+    }
+
+    for (auto it = s_dlCaptureFailures.begin(); it != s_dlCaptureFailures.end();) {
+        it = (it->second != curEpoch) ? s_dlCaptureFailures.erase(it) : std::next(it);
+    }
+
+    if (g_rfBackend) {
+        g_rfBackend->resetPersistentVertices();
+        rfRendererBumpResourceGeneration();
+    }
+
+    g_rfDLCacheGeneration++;
+}
 
 #ifdef __GNUC__
 __attribute__((hot))
@@ -2477,7 +2550,7 @@ void GXCallDisplayList(const void* list, u32 nbytes) {
     rfGXDLFlushBatch(nullptr, 0);
 
     if (s_dlCache.entries.size() >= RF_DL_CACHE_MAX_ENTRIES) {
-        rfDLCacheClear();
+        DL_EvictLeastRecentlyUsed();
     }
 
     RFGXState* state = DL_GetState();
@@ -2499,6 +2572,7 @@ void GXCallDisplayList(const void* list, u32 nbytes) {
     }
     if (it != s_dlCache.entries.end()) {
         RFDLCachedList& entry = it->second;
+        entry.lastUsedEpoch = rainfall::gx::GetDevice().FrameEpoch();
         if (entry.draws.empty()) {
             rfGXParseDisplayListInternal(list, nbytes, false);
             return;
@@ -2593,6 +2667,7 @@ void GXCallDisplayList(const void* list, u32 nbytes) {
     DL_NoteCaptureSettled(key);
     entry.keyDecodeStateHash = key.decodeStateHash;
     entry.arrayStamp = arrayStamp;
+    entry.lastUsedEpoch = rainfall::gx::GetDevice().FrameEpoch();
     s_dlCache.entries[key] = entry;
 }
 
@@ -2605,7 +2680,7 @@ void GXCallDisplayListFast(const void* list, u32 nbytes, void** cachePtr, u32* c
     rfGXDLFlushBatch(nullptr, 0);
 
     if (s_dlCache.entries.size() >= RF_DL_CACHE_MAX_ENTRIES) {
-        rfDLCacheClear();
+        DL_EvictLeastRecentlyUsed();
     }
 
     if (DL_HasDynamicVertexArrays(DL_GetState())) {
@@ -2614,7 +2689,7 @@ void GXCallDisplayListFast(const void* list, u32 nbytes, void** cachePtr, u32* c
     }
 
     if (s_dlCache.entries.size() >= RF_DL_CACHE_MAX_ENTRIES) {
-        rfDLCacheClear();
+        DL_EvictLeastRecentlyUsed();
     }
 
     RFDLCachedList* cachedList = nullptr;
@@ -2699,6 +2774,7 @@ void GXCallDisplayListFast(const void* list, u32 nbytes, void** cachePtr, u32* c
     }
 
     if (cachedList) {
+        cachedList->lastUsedEpoch = rainfall::gx::GetDevice().FrameEpoch();
         if (cachedList->draws.empty()) {
             rfGXParseDisplayListInternal(list, nbytes, false);
             return;

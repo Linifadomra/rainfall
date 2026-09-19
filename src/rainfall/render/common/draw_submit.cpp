@@ -377,6 +377,8 @@ void rfSubmitDrawWithVertexBuffer(u64 vertexBufferHandle, u32 ringOffset,
     }
 
     static RFGPUFragPaletteUniforms s_palUniforms;
+    static u32 s_palUniformsTlut = 0xFFFFFFFFu;
+    static u64 s_palUniformsHash = 0;
     bool needPalette = (s_shaderConfig.texIndexedSampling != 0);
     if (needPalette) {
         int srcStage = -1;
@@ -392,17 +394,27 @@ void rfSubmitDrawWithVertexBuffer(u64 vertexBufferHandle, u32 ringOffset,
                 u16 n = g_palettes[tlut].numEntries;
                 if (n > 256)
                     n = 256;
-                for (int i = 0; i < 256; i++) {
-                    if (i < n) {
-                        s_palUniforms.palette[i][0] = g_palettes[tlut].rgba[i][0] * (1.0f / 255.0f);
-                        s_palUniforms.palette[i][1] = g_palettes[tlut].rgba[i][1] * (1.0f / 255.0f);
-                        s_palUniforms.palette[i][2] = g_palettes[tlut].rgba[i][2] * (1.0f / 255.0f);
-                        s_palUniforms.palette[i][3] = g_palettes[tlut].rgba[i][3] * (1.0f / 255.0f);
-                    } else {
-                        s_palUniforms.palette[i][0] = 0.0f;
-                        s_palUniforms.palette[i][1] = 0.0f;
-                        s_palUniforms.palette[i][2] = 0.0f;
-                        s_palUniforms.palette[i][3] = 0.0f;
+                const u64 palHash = rainfall::gpu::hashBytes64(
+                    g_palettes[tlut].rgba, (u32)n * 4u, 0x9e3779b97f4a7c15ULL ^ n);
+                if (tlut != s_palUniformsTlut || palHash != s_palUniformsHash) {
+                    s_palUniformsTlut = tlut;
+                    s_palUniformsHash = palHash;
+                    for (int i = 0; i < 256; i++) {
+                        if (i < n) {
+                            s_palUniforms.palette[i][0] =
+                                g_palettes[tlut].rgba[i][0] * (1.0f / 255.0f);
+                            s_palUniforms.palette[i][1] =
+                                g_palettes[tlut].rgba[i][1] * (1.0f / 255.0f);
+                            s_palUniforms.palette[i][2] =
+                                g_palettes[tlut].rgba[i][2] * (1.0f / 255.0f);
+                            s_palUniforms.palette[i][3] =
+                                g_palettes[tlut].rgba[i][3] * (1.0f / 255.0f);
+                        } else {
+                            s_palUniforms.palette[i][0] = 0.0f;
+                            s_palUniforms.palette[i][1] = 0.0f;
+                            s_palUniforms.palette[i][2] = 0.0f;
+                            s_palUniforms.palette[i][3] = 0.0f;
+                        }
                     }
                 }
             } else {
