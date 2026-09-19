@@ -150,7 +150,13 @@ struct RFGLPersistentVertexPage {
     std::vector<u8> shadow;
 };
 
+struct RFGLRetiredVertexPage {
+    GLuint buffer = 0;
+    GLuint vao = 0;
+};
+
 static RFGLPersistentVertexPage s_persistentVertexPages[RF_GL_MAX_PERSISTENT_VERTEX_PAGES];
+static std::vector<RFGLRetiredVertexPage> s_retiredVertexPages;
 static std::mutex s_persistentVertexMutex;
 alignas(64) static std::atomic<u32> s_persistentVertexPageCount = 0;
 
@@ -296,8 +302,18 @@ bool RFBackendGL::allocPersistentVertices(const void* data, u32 size,
     return true;
 }
 
+static void rfGLDeleteRetiredVertexPagesLocked(void) {
+    for (RFGLRetiredVertexPage& retired : s_retiredVertexPages) {
+        if (retired.buffer) glDeleteBuffers(1, &retired.buffer);
+        if (retired.vao) glDeleteVertexArrays(1, &retired.vao);
+    }
+    s_retiredVertexPages.clear();
+}
+
 static void rfGLFlushPersistentVertexUploads(void) {
     std::lock_guard<std::mutex> lock(s_persistentVertexMutex);
+
+    rfGLDeleteRetiredVertexPagesLocked();
 
     const u32 pageCount = s_persistentVertexPageCount.load(std::memory_order_relaxed);
     for (u32 i = 0; i < pageCount; i++) {
@@ -330,6 +346,8 @@ static void rfGLFlushPersistentVertexUploads(void) {
 static void rfGLDiscardPersistentVertexPages(void) {
     std::lock_guard<std::mutex> lock(s_persistentVertexMutex);
 
+    s_retiredVertexPages.clear();
+
     const u32 pageCount = s_persistentVertexPageCount.load(std::memory_order_relaxed);
     for (u32 i = 0; i < pageCount; i++) {
         s_persistentVertexPages[i] = {};
@@ -339,6 +357,8 @@ static void rfGLDiscardPersistentVertexPages(void) {
 
 static void rfGLDestroyPersistentVertexPages(void) {
     std::lock_guard<std::mutex> lock(s_persistentVertexMutex);
+
+    rfGLDeleteRetiredVertexPagesLocked();
 
     const u32 pageCount = s_persistentVertexPageCount.load(std::memory_order_relaxed);
     for (u32 i = 0; i < pageCount; i++) {
@@ -355,7 +375,20 @@ static void rfGLDestroyPersistentVertexPages(void) {
 }
 
 extern "C" void gl_resetPersistentVertices(void*) {
-    rfGLDestroyPersistentVertexPages();
+    std::lock_guard<std::mutex> lock(s_persistentVertexMutex);
+
+    const u32 pageCount = s_persistentVertexPageCount.load(std::memory_order_relaxed);
+    for (u32 i = 0; i < pageCount; i++) {
+        RFGLPersistentVertexPage& page = s_persistentVertexPages[i];
+        if (page.buffer || page.vao) {
+            try {
+                s_retiredVertexPages.push_back({page.buffer, page.vao});
+            } catch (const std::bad_alloc&) {
+            }
+        }
+        page = {};
+    }
+    s_persistentVertexPageCount.store(0, std::memory_order_release);
 }
 
 extern "C" unsigned int rfGLResolveVertexArrayHandle(u64 vertexBufferHandle) {
