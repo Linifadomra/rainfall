@@ -35,6 +35,7 @@ if(RAINFALL_INCLUDE_GX_API)
         src/rainfall/render/gx_internal/api/device_texture.cpp
         src/rainfall/render/gx_internal/api/device_immediate.cpp
         src/rainfall/render/gx_internal/api/device_fifo.cpp
+        src/rainfall/render/gx_internal/api/device_submit_state.cpp
         src/rainfall/render/gx_internal/draw/device_pixel.cpp
         src/rainfall/render/gx_internal/draw/device_shader.cpp
         src/rainfall/render/gx_internal/draw/device_frag.cpp
