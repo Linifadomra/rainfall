@@ -4,7 +4,7 @@
 namespace rainfall::gx {
 
 void Device::GetFragUniforms(RFGPUFragUniforms* frag, u32 dirty, bool dlFogCoefValid, f32 dlFogA, f32 dlFogB, f32 dlFogC) {
-    if (dirty & RF_DIRTY_TEV) {
+    if (dirty & (RF_DIRTY_TEV | RF_DIRTY_TEVREG)) {
         for (int i = 0; i < 4; i++) {
             frag->tevReg[i][0] = m_submitState.tevRegs[i].r * (1.0f / 255.0f);
             frag->tevReg[i][1] = m_submitState.tevRegs[i].g * (1.0f / 255.0f);

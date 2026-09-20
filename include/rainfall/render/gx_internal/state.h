@@ -33,6 +33,8 @@ typedef enum RFDirtyFlags {
     RF_DIRTY_INDIRECT   = 1 << 12,
     RF_DIRTY_POSMTX     = 1 << 13,
     RF_DIRTY_ZTEX       = 1 << 14,
+    RF_DIRTY_TEVREG     = 1 << 15,
+    RF_DIRTY_TEXBIND    = 1 << 16,
     RF_DIRTY_ALL        = 0xFFFFFFFF
 } RFDirtyFlags;
 

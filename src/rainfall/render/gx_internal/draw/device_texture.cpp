@@ -33,7 +33,8 @@ void Device::GetTexBinding(RFGPUTexBinding* dst, const RFTexObjState* src) {
             if (entries == 0) entries = formatMax;
             if (entries > formatMax) entries = formatMax;
             dst->paletteSnapshotIdx = rainfall::frame::snapshotPalette(
-                m_gpuFrameData, (const u8*)g_palettes[slot].rgba, (u16)entries, (u8)src->format);
+                m_gpuFrameData, (const u8*)g_palettes[slot].rgba, (u16)entries, (u8)src->format,
+                g_palettes[slot].contentHash);
         }
     }
     s32 mipIdx = (s32)(src->maxLOD + 0.5f);
