@@ -800,13 +800,14 @@ extern "C" void rfGXDLResetStats(void) {
 }
 
 static void rfGXDLFlushBatch(RFDLCachedList* captureTarget, u32 thisDrawCommandIndex) {
-    if (s_dlBatchVertCount == 0 || !rainfall::gx::GetDevice().GPUFrameData()) {
+    auto& dev = rainfall::gx::GetDevice();
+    if (s_dlBatchVertCount == 0 || !dev.GPUFrameData()) {
         if (s_dlBatchRingReserved > 0) {
-            trimVertices(rainfall::gx::GetDevice().GPUFrameData(), s_dlBatchRingReserved, s_dlBatchVertCount);
+            trimVertices(dev.GPUFrameData(), s_dlBatchRingReserved, s_dlBatchVertCount);
             s_dlBatchRingReserved = 0;
         }
         if (s_dlBatchIndexReserved > 0) {
-            trimIndices(rainfall::gx::GetDevice().GPUFrameData(), s_dlBatchIndexReserved, s_dlBatchIndexCount);
+            trimIndices(dev.GPUFrameData(), s_dlBatchIndexReserved, s_dlBatchIndexCount);
             s_dlBatchIndexReserved = 0;
         }
         s_dlBatchVertCount = 0;
@@ -816,9 +817,9 @@ static void rfGXDLFlushBatch(RFDLCachedList* captureTarget, u32 thisDrawCommandI
         return;
     }
 
-    trimVertices(rainfall::gx::GetDevice().GPUFrameData(), s_dlBatchRingReserved, s_dlBatchVertCount);
+    trimVertices(dev.GPUFrameData(), s_dlBatchRingReserved, s_dlBatchVertCount);
     s_dlBatchRingReserved = 0;
-    trimIndices(rainfall::gx::GetDevice().GPUFrameData(), s_dlBatchIndexReserved, s_dlBatchIndexCount);
+    trimIndices(dev.GPUFrameData(), s_dlBatchIndexReserved, s_dlBatchIndexCount);
     s_dlBatchIndexReserved = 0;
 
     int batchMtx = (!s_dlBatchMtxMixed && s_dlBatchMtx >= 0) ? s_dlBatchMtx : -1;
@@ -848,7 +849,7 @@ static void rfGXDLFlushBatch(RFDLCachedList* captureTarget, u32 thisDrawCommandI
             if (s_dlBatchIndexCount > 0) {
                 draw.indexDataOffset = (u32)captureTarget->indexData.size();
                 u32 baseAbs = s_dlBatchRingOffset / RF_GPU_FIXED_VERTEX_STRIDE;
-                const u32* src = (const u32*)(rainfall::gx::GetDevice().GPUFrameData()->cpuIndexBuffer + s_dlBatchIndexOffset);
+                const u32* src = (const u32*)(dev.GPUFrameData()->cpuIndexBuffer + s_dlBatchIndexOffset);
                 for (u32 k = 0; k < s_dlBatchIndexCount; k++) {
                     captureTarget->indexData.push_back(src[k] - baseAbs);
                 }
@@ -897,6 +898,7 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
     if (!list || nbytes == 0)
         return;
 
+    auto& dev = rainfall::gx::GetDevice();
     RFGXState* state = DL_GetState();
     const u8* data = (const u8*)list;
     u32 pos = 0;
@@ -1107,7 +1109,7 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
             u32 directRingOffset = 0;
             bool directIsDirect = false;
             bool directCanBatch = false;
-            if (emitDraws && rainfall::gx::GetDevice().GPUFrameData() && outVertCount > 0) {
+            if (emitDraws && dev.GPUFrameData() && outVertCount > 0) {
                 directCanBatch = (sdlPrim == 0) && !stateChanged;
 
                 if (!directCanBatch || (s_dlBatchVertCount > 0 && s_dlBatchSdlPrim != sdlPrim))
@@ -1118,10 +1120,10 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                         s_dlBatchIndexCount + idxCount > s_dlBatchIndexReserved) {
                         rfGXDLFlushBatch(captureTarget, thisDrawCommandIndex);
                         u32 reserve = k_dlBatchReserveVerts > vertsToWrite ? k_dlBatchReserveVerts : vertsToWrite;
-                        directWriteBuf = allocVertices(rainfall::gx::GetDevice().GPUFrameData(), reserve, &s_dlBatchRingOffset);
+                        directWriteBuf = allocVertices(dev.GPUFrameData(), reserve, &s_dlBatchRingOffset);
                         u32 idxReserve = k_dlBatchReserveIndices > idxCount ? k_dlBatchReserveIndices : idxCount;
                         u32* idxBuf = directWriteBuf
-                            ? allocIndices(rainfall::gx::GetDevice().GPUFrameData(), idxReserve, &s_dlBatchIndexOffset)
+                            ? allocIndices(dev.GPUFrameData(), idxReserve, &s_dlBatchIndexOffset)
                             : nullptr;
                         if (directWriteBuf && idxBuf) {
                             s_dlBatchRingReserved = reserve;
@@ -1129,12 +1131,12 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                             directRingOffset = s_dlBatchRingOffset;
                         } else {
                             if (directWriteBuf)
-                                trimVertices(rainfall::gx::GetDevice().GPUFrameData(), reserve, 0);
+                                trimVertices(dev.GPUFrameData(), reserve, 0);
                             directWriteBuf = nullptr;
                             directCanBatch = false;
                         }
                     } else {
-                        directWriteBuf = rainfall::gx::GetDevice().GPUFrameData()->cpuBuffer + s_dlBatchRingOffset +
+                        directWriteBuf = dev.GPUFrameData()->cpuBuffer + s_dlBatchRingOffset +
                                          s_dlBatchVertCount * RF_GPU_FIXED_VERTEX_STRIDE;
                         directRingOffset = s_dlBatchRingOffset;
                     }
@@ -1143,7 +1145,7 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                     }
                 }
                 if (!directCanBatch) {
-                    directWriteBuf = allocVertices(rainfall::gx::GetDevice().GPUFrameData(), vertsToWrite, &directRingOffset);
+                    directWriteBuf = allocVertices(dev.GPUFrameData(), vertsToWrite, &directRingOffset);
                     directIsDirect = true;
                 }
 
@@ -1471,9 +1473,9 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                 }
             }
 
-            if (emitDraws && rainfall::gx::GetDevice().GPUFrameData() && outVertCount > 0 && directWriteBuf) {
+            if (emitDraws && dev.GPUFrameData() && outVertCount > 0 && directWriteBuf) {
                 if (directCanBatch) {
-                    u32* idst = (u32*)(rainfall::gx::GetDevice().GPUFrameData()->cpuIndexBuffer + s_dlBatchIndexOffset) +
+                    u32* idst = (u32*)(dev.GPUFrameData()->cpuIndexBuffer + s_dlBatchIndexOffset) +
                                 s_dlBatchIndexCount;
                     rfGXDLEmitIndices(idst, primType, vertexCount,
                                       s_dlBatchRingOffset / RF_GPU_FIXED_VERTEX_STRIDE +
@@ -1484,7 +1486,7 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                     u32 outSize = vertsToWrite * RF_GPU_FIXED_VERTEX_STRIDE;
                     if (sdlPrim == 0) {
                         u32 idxOff = 0;
-                        u32* idst = allocIndices(rainfall::gx::GetDevice().GPUFrameData(), idxCount, &idxOff);
+                        u32* idst = allocIndices(dev.GPUFrameData(), idxCount, &idxOff);
                         if (idst) {
                             u32 baseAbs = directRingOffset / RF_GPU_FIXED_VERTEX_STRIDE;
                             rfGXDLEmitIndices(idst, primType, vertexCount, baseAbs);
@@ -1500,7 +1502,7 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                                     draw.vertexDataSize = outSize;
                                     draw.indexDataOffset = (u32)captureTarget->indexData.size();
                                     draw.indexCount = idxCount;
-                                    const u32* isrc = (const u32*)(rainfall::gx::GetDevice().GPUFrameData()->cpuIndexBuffer + idxOff);
+                                    const u32* isrc = (const u32*)(dev.GPUFrameData()->cpuIndexBuffer + idxOff);
                                     for (u32 k = 0; k < idxCount; k++) {
                                         captureTarget->indexData.push_back(isrc[k] - baseAbs);
                                     }
