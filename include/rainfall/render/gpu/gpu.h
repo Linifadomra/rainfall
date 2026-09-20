@@ -429,7 +429,8 @@ void addDrawCommandClone(RFGPUFrameData* frame,
                                     u32 vertexOffset, u32 vertexCount,
                                     u8 primitiveType);
 
-u16 snapshotPalette(RFGPUFrameData* frame, const u8* rgba, u16 numEntries, u8 format);
+u16 snapshotPalette(RFGPUFrameData* frame, const u8* rgba, u16 numEntries, u8 format,
+                    u64 contentHash);
 const u8* getPaletteSnapshot(const RFGPUFrameData* frame, u16 idx,
                                        u8* outFormat, u16* outEntries, u64* outHash);
 

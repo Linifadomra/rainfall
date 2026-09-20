@@ -19,10 +19,11 @@
 #define RF_SHADER_DIRTY                                                                            \
     (RF_DIRTY_TEV | RF_DIRTY_TEXGEN | RF_DIRTY_LIGHTING | RF_DIRTY_ALPHA | RF_DIRTY_FOG |          \
      RF_DIRTY_INDIRECT | RF_DIRTY_CULL | RF_DIRTY_TEXTURE)
-#define RF_TEXBIND_DIRTY (RF_DIRTY_TEV | RF_DIRTY_TEXTURE)
+#define RF_TEXBIND_DIRTY (RF_DIRTY_TEV | RF_DIRTY_TEXTURE | RF_DIRTY_TEXBIND)
 #define RF_DRAW_VTX_DIRTY (RF_DIRTY_POSMTX)
 #define RF_STATE_VTX_DIRTY (RF_DIRTY_MATRIX | RF_DIRTY_LIGHTING)
-#define RF_FRAG_DIRTY (RF_DIRTY_TEV | RF_DIRTY_FOG | RF_DIRTY_LIGHTING | RF_DIRTY_INDIRECT)
+#define RF_FRAG_DIRTY                                                                              \
+    (RF_DIRTY_TEV | RF_DIRTY_TEVREG | RF_DIRTY_FOG | RF_DIRTY_LIGHTING | RF_DIRTY_INDIRECT)
 #define RF_RSTATE_DIRTY (RF_DIRTY_BLEND | RF_DIRTY_ZMODE | RF_DIRTY_CULL)
 
 static f32 s_dlFogA = 0, s_dlFogB = 0.5f, s_dlFogC = 0;
@@ -374,7 +375,7 @@ void rfSubmitDrawWithVertexBuffer(u64 vertexBufferHandle, u32 ringOffset,
 
     static RFGPUFragPaletteUniforms s_palUniforms;
     static u32 s_palUniformsTlut = 0xFFFFFFFFu;
-    static u64 s_palUniformsHash = 0;
+    static u32 s_palUniformsVersion = 0;
     bool needPalette = (s_shaderConfig.texIndexedSampling != 0);
     if (needPalette) {
         int srcStage = -1;
@@ -390,11 +391,10 @@ void rfSubmitDrawWithVertexBuffer(u64 vertexBufferHandle, u32 ringOffset,
                 u16 n = g_palettes[tlut].numEntries;
                 if (n > 256)
                     n = 256;
-                const u64 palHash = rainfall::gpu::hashBytes64(
-                    g_palettes[tlut].rgba, (u32)n * 4u, 0x9e3779b97f4a7c15ULL ^ n);
-                if (tlut != s_palUniformsTlut || palHash != s_palUniformsHash) {
+                const u32 palVersion = g_palettes[tlut].version;
+                if (tlut != s_palUniformsTlut || palVersion != s_palUniformsVersion) {
                     s_palUniformsTlut = tlut;
-                    s_palUniformsHash = palHash;
+                    s_palUniformsVersion = palVersion;
                     for (int i = 0; i < 256; i++) {
                         if (i < n) {
                             s_palUniforms.palette[i][0] =

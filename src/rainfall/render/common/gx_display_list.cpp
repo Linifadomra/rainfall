@@ -2142,7 +2142,7 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                         }
                     }
                 }
-                setDirty(state, RF_DIRTY_TEV);
+                setDirty(state, RF_DIRTY_TEVREG);
             } else if (bpReg >= 0xEE && bpReg <= 0xF2) {
                 static u32 fogHW_a = 0, fogHW_bm = 0, fogHW_bexp = 0;
                 switch (bpReg) {

@@ -111,7 +111,7 @@ void Device::GXSetTevColor(GXTevRegID id, GXColor color) {
         m_submitState.tevRegs[id].g = color.g;
         m_submitState.tevRegs[id].b = color.b;
         m_submitState.tevRegs[id].a = color.a;
-        state::setDirty(&m_submitState, RF_DIRTY_TEV);
+        state::setDirty(&m_submitState, RF_DIRTY_TEVREG);
     }
 }
 
@@ -124,7 +124,7 @@ void Device::GXSetTevColorS10(GXTevRegID id, GXColorS10 color) {
         m_submitState.tevRegs[id].g = color.g;
         m_submitState.tevRegs[id].b = color.b;
         m_submitState.tevRegs[id].a = color.a;
-        state::setDirty(&m_submitState, RF_DIRTY_TEV);
+        state::setDirty(&m_submitState, RF_DIRTY_TEVREG);
     }
 }
 
@@ -137,7 +137,7 @@ void Device::GXSetTevKColor(GXTevKColorID id, GXColor color) {
         m_submitState.tevKColors[id].g = color.g;
         m_submitState.tevKColors[id].b = color.b;
         m_submitState.tevKColors[id].a = color.a;
-        state::setDirty(&m_submitState, RF_DIRTY_TEV);
+        state::setDirty(&m_submitState, RF_DIRTY_TEVREG);
     }
 }
 

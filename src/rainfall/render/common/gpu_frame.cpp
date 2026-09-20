@@ -352,7 +352,8 @@ static u32 rfGPUFrameAllocTexBindings(RFGPUFrameData* frame,
     return offset;
 }
 
-u16 snapshotPalette(RFGPUFrameData* frame, const u8* rgba, u16 numEntries, u8 format) {
+u16 snapshotPalette(RFGPUFrameData* frame, const u8* rgba, u16 numEntries, u8 format,
+                    u64 contentHash) {
     if (!frame || !frame->paletteArena || !frame->paletteSnapshots || !rgba || numEntries == 0) {
         return RF_GPU_PALETTE_SNAPSHOT_NONE;
     }
@@ -361,7 +362,9 @@ u16 snapshotPalette(RFGPUFrameData* frame, const u8* rgba, u16 numEntries, u8 fo
     }
 
     const u32 bytes = (u32)numEntries * 4u;
-    const u64 contentHash = rainfall::gpu::hashBytes64(rgba, bytes, 0x9e3779b97f4a7c15ULL ^ numEntries);
+    if (contentHash == 0) {
+        contentHash = rainfall::gpu::hashBytes64(rgba, bytes, 0x9e3779b97f4a7c15ULL ^ numEntries);
+    }
 
     u32 insertSlot = RF_GPU_PALETTE_HASH_SLOTS;
     if (frame->paletteSnapshotCount < (RF_GPU_PALETTE_HASH_SLOTS / 2u)) {
