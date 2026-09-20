@@ -380,6 +380,8 @@ public:
     void InitState();
 };
 
-Device& GetDevice();
+extern Device g_device;
+
+inline Device& GetDevice() { return g_device; }
 
 } // namespace rainfall::gx
