@@ -1,3 +1,11 @@
+/**
+ * @file dolphin/thp.h
+ *
+ * THP is the Dolphin SDK's video format,
+ * and the name of the subsystem that interprets,
+ * decodes, and displays the format. On PC,
+ * it uses stb_image to decode the image data.
+ */
 #ifndef _DOLPHIN_THP_H_
 #define _DOLPHIN_THP_H_
 
@@ -81,9 +89,34 @@ typedef struct THPHeader {
 #define THP_READ_BUFFER_COUNT  10
 #define THP_TEXTURE_SET_COUNT  3
 
+/**
+ * @brief Decodes a THP video file.
+ *
+ * @param file   Pointer to the THP video file.
+ * @param tileY  Pointer to the output tile for Y component.
+ * @param tileU  Pointer to the output tile for U component.
+ * @param tileV  Pointer to the output tile for V component.
+ * @param work   Pointer to the work area.
+ * @return       Error code indicating the success or failure of the decoding
+ * process.
+ */
 s32 THPVideoDecode(void* file, void* tileY, void* tileU, void* tileV, void* work);
+
+/**
+ * @brief Initializes the THP subsystem.
+ *
+ * @return TRUE, unconditionally
+ */
 BOOL THPInit(void);
 
+/**
+ * @brief Decodes THP audio
+ *
+ * @param audioBuffer A pointer to the audio buffer
+ * @param audioFrame A pointer to the raw, compressed audio chunk
+ * @param flag Controls the output sample layout
+ * @return The number of decoded samples per-channel
+ */
 u32 THPAudioDecode(s16* audioBuffer, u8* audioFrame, s32 flag);
 
 #ifdef __cplusplus
