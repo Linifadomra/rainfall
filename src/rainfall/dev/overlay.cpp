@@ -1,0 +1,1012 @@
+#include "rainfall/dev/overlay.h"
+#include "rainfall/dev/core.h"
+#include "rainfall/dev/stats.h"
+#include "rainfall/dev/tweaker.h"
+#include "rainfall/dev/console.h"
+#include "rainfall/render/gx_internal/state.h"
+#include "rainfall/render/gpu/gpu_pipeline.h"
+#include "rainfall/log.h"
+
+#if RAINFALL_DEV_MODE
+
+#include <SDL3/SDL.h>
+#include <stdio.h>
+
+#include "rainfall/render/gx_internal/device.hpp"
+
+#ifdef RAINFALL_HAS_IMGUI
+#include "imgui.h"
+#include "imgui_internal.h"
+#include "imgui_impl_sdl3.h"
+#include "imgui_impl_sdlgpu3.h"
+#if HAS_OPENGL_BACKEND
+#include "imgui_impl_opengl3.h"
+#endif
+#endif
+
+enum class RFDevOverlayBackend { None, SDLGPU, GL };
+
+static bool s_visible = false;
+static bool s_initialized = false;
+static RFDevOverlayBackend s_backend = RFDevOverlayBackend::None;
+static SDL_GPUDevice* s_device = nullptr;
+static SDL_Window* s_window = nullptr;
+static SDL_GPUTextureFormat s_swapchainFormat = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+
+static bool s_showStats = false;
+static bool s_showTweaker = false;
+static bool s_showLog = false;
+static bool s_showGXState = false;
+static bool s_showShaders = false;
+static bool s_showFPSCounter    = false;
+static bool s_fpsCounterDetailed = true;
+
+#define FPS_HISTORY_LEN 128
+static float s_loopMsHistory[FPS_HISTORY_LEN]   = {};
+static float s_fpsHistory[FPS_HISTORY_LEN]       = {};
+static float s_renderMsHistory[FPS_HISTORY_LEN]  = {};
+static int   s_perfHistIdx     = 0;
+static int   s_perfHistCount   = 0;
+static float s_lastRenderMs    = 0.0f;
+static float s_lastRenderWaitMs = 0.0f;
+static u32   s_lastDraws       = 0;
+static u32   s_lastPreMerge    = 0;
+
+static void (*s_hostOverlayCallback)(void) = nullptr;
+static void (*s_hostFrameCallback)(void) = nullptr;
+static void (*s_hostMenuCallback)(void) = nullptr;
+static bool s_frameVisible = false;
+static bool s_frameStarted = false;
+
+static float s_deltaTime = 0.0f;
+static float s_smoothedFps = 0.0f;
+
+static float getFPS() {
+    return s_smoothedFps;
+}
+
+#ifdef RAINFALL_HAS_IMGUI
+static void rfDevOverlayUploadPendingTextures(ImDrawData* drawData) {
+    if (s_backend != RFDevOverlayBackend::SDLGPU) return;
+    if (!drawData || drawData->Textures == nullptr) return;
+
+    bool needsUpload = false;
+    for (ImTextureData* tex : *drawData->Textures) {
+        if (tex->Status != ImTextureStatus_OK) {
+            needsUpload = true;
+            break;
+        }
+    }
+    if (!needsUpload) return;
+
+    RFGPUDeviceScopeLock lock;
+    for (ImTextureData* tex : *drawData->Textures) {
+        if (tex->Status != ImTextureStatus_OK)
+            ImGui_ImplSDLGPU3_UpdateTexture(tex);
+    }
+}
+
+struct RFDevPanel;
+
+static void applyTheme(void);
+
+static void drawMenuBar(void);
+static void drawStatsPanel(const RFDevPanel&);
+static void drawTweakerPanel(const RFDevPanel&);
+static void drawLogPanel(const RFDevPanel&);
+static void drawGXStatePanel(const RFDevPanel&);
+static void drawShaderPanel(const RFDevPanel&);
+static void drawFPSCounter(void);
+
+struct RFDevPanel {
+    const char* menuLabel;
+    const char* windowTitle;
+    bool*       visible;
+    ImVec2      defaultPos;
+    ImVec2      defaultSize;
+    void        (*draw)(const RFDevPanel&);
+};
+
+static bool BeginPanel(const RFDevPanel& panel) {
+    ImGui::SetNextWindowPos(panel.defaultPos, ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize(panel.defaultSize, ImGuiCond_FirstUseEver);
+    return ImGui::Begin(panel.windowTitle, panel.visible);
+}
+
+static RFDevPanel s_panels[] = {
+    { "Stats",      "Stats",              &s_showStats,   ImVec2(10, 30),   ImVec2(340, 480), drawStatsPanel },
+    { "GX Tweaker", "GX Tweaker",         &s_showTweaker, ImVec2(340, 30),  ImVec2(320, 500), drawTweakerPanel },
+    { "Dev Log",    "Dev Log",            &s_showLog,     ImVec2(10, 450),  ImVec2(650, 250), drawLogPanel },
+    { "GX State",   "GX State Inspector", &s_showGXState, ImVec2(670, 30),  ImVec2(400, 600), drawGXStatePanel },
+    { "Shaders",    "Shader Cache",       &s_showShaders, ImVec2(670, 300), ImVec2(500, 400), drawShaderPanel },
+};
+
+static void applyTheme(void) {
+    ImGui::StyleColorsDark();
+    ImGuiStyle& style = ImGui::GetStyle();
+
+    style.WindowRounding    = 6.0f;
+    style.ChildRounding     = 6.0f;
+    style.PopupRounding     = 6.0f;
+    style.FrameRounding     = 4.0f;
+    style.ScrollbarRounding = 6.0f;
+    style.GrabRounding      = 4.0f;
+    style.TabRounding       = 4.0f;
+
+    style.WindowBorderSize  = 0.0f;
+    style.ChildBorderSize   = 0.0f;
+    style.PopupBorderSize   = 1.0f;
+    style.FrameBorderSize   = 0.0f;
+
+    style.WindowPadding     = ImVec2(10, 10);
+    style.FramePadding      = ImVec2(8, 4);
+    style.ItemSpacing       = ImVec2(8, 6);
+    style.ItemInnerSpacing  = ImVec2(6, 6);
+    style.ScrollbarSize     = 14.0f;
+    style.GrabMinSize       = 10.0f;
+    style.IndentSpacing     = 18.0f;
+
+    style.WindowTitleAlign  = ImVec2(0.0f, 0.5f);
+    style.Alpha             = 1.0f;
+
+    ImVec4* c = style.Colors;
+    const ImVec4 bg        (0.098f, 0.106f, 0.129f, 1.00f);
+    const ImVec4 bgElevated(0.129f, 0.141f, 0.169f, 1.00f);
+    const ImVec4 bgSunken  (0.075f, 0.082f, 0.102f, 1.00f);
+    const ImVec4 border    (0.220f, 0.235f, 0.271f, 0.60f);
+    const ImVec4 textMain  (0.882f, 0.894f, 0.910f, 1.00f);
+    const ImVec4 textDim   (0.557f, 0.576f, 0.616f, 1.00f);
+    const ImVec4 accent    (0.317f, 0.541f, 0.976f, 1.00f);
+    const ImVec4 accentDim (0.317f, 0.541f, 0.976f, 0.60f);
+    const ImVec4 accentHi  (0.420f, 0.620f, 1.000f, 1.00f);
+
+    c[ImGuiCol_Text]                  = textMain;
+    c[ImGuiCol_TextDisabled]          = textDim;
+    c[ImGuiCol_WindowBg]              = bg;
+    c[ImGuiCol_ChildBg]               = ImVec4(0, 0, 0, 0);
+    c[ImGuiCol_PopupBg]               = bgElevated;
+    c[ImGuiCol_Border]                = border;
+    c[ImGuiCol_BorderShadow]          = ImVec4(0, 0, 0, 0);
+    c[ImGuiCol_FrameBg]               = bgSunken;
+    c[ImGuiCol_FrameBgHovered]        = ImVec4(0.110f, 0.122f, 0.153f, 1.00f);
+    c[ImGuiCol_FrameBgActive]         = ImVec4(0.125f, 0.141f, 0.180f, 1.00f);
+    c[ImGuiCol_TitleBg]               = bgSunken;
+    c[ImGuiCol_TitleBgActive]         = bgElevated;
+    c[ImGuiCol_TitleBgCollapsed]      = bgSunken;
+    c[ImGuiCol_MenuBarBg]             = bgElevated;
+    c[ImGuiCol_ScrollbarBg]           = ImVec4(0, 0, 0, 0);
+    c[ImGuiCol_ScrollbarGrab]         = ImVec4(0.235f, 0.251f, 0.290f, 1.00f);
+    c[ImGuiCol_ScrollbarGrabHovered]  = ImVec4(0.290f, 0.310f, 0.357f, 1.00f);
+    c[ImGuiCol_ScrollbarGrabActive]   = accentDim;
+    c[ImGuiCol_CheckMark]             = accentHi;
+    c[ImGuiCol_SliderGrab]            = accent;
+    c[ImGuiCol_SliderGrabActive]      = accentHi;
+    c[ImGuiCol_Button]                = ImVec4(0.176f, 0.192f, 0.235f, 1.00f);
+    c[ImGuiCol_ButtonHovered]         = ImVec4(0.220f, 0.239f, 0.290f, 1.00f);
+    c[ImGuiCol_ButtonActive]          = accentDim;
+    c[ImGuiCol_Header]                = ImVec4(0.176f, 0.192f, 0.235f, 1.00f);
+    c[ImGuiCol_HeaderHovered]         = ImVec4(0.220f, 0.239f, 0.290f, 1.00f);
+    c[ImGuiCol_HeaderActive]          = accentDim;
+    c[ImGuiCol_Separator]             = border;
+    c[ImGuiCol_SeparatorHovered]      = accentDim;
+    c[ImGuiCol_SeparatorActive]       = accent;
+    c[ImGuiCol_ResizeGrip]            = ImVec4(0, 0, 0, 0);
+    c[ImGuiCol_ResizeGripHovered]     = accentDim;
+    c[ImGuiCol_ResizeGripActive]      = accent;
+    c[ImGuiCol_Tab]                   = ImVec4(0, 0, 0, 0);
+    c[ImGuiCol_TabHovered]            = ImVec4(0.220f, 0.239f, 0.290f, 1.00f);
+    c[ImGuiCol_TabSelected]           = bgElevated;
+    c[ImGuiCol_TabSelectedOverline]   = accent;
+    c[ImGuiCol_TabDimmed]             = ImVec4(0, 0, 0, 0);
+    c[ImGuiCol_TabDimmedSelected]     = bgElevated;
+    c[ImGuiCol_TabDimmedSelectedOverline] = accentDim;
+    c[ImGuiCol_PlotLines]             = accent;
+    c[ImGuiCol_PlotLinesHovered]      = accentHi;
+    c[ImGuiCol_PlotHistogram]         = accent;
+    c[ImGuiCol_PlotHistogramHovered]  = accentHi;
+    c[ImGuiCol_TableHeaderBg]         = bgElevated;
+    c[ImGuiCol_TableBorderStrong]     = border;
+    c[ImGuiCol_TableBorderLight]      = ImVec4(border.x, border.y, border.z, 0.30f);
+    c[ImGuiCol_TableRowBg]            = ImVec4(0, 0, 0, 0);
+    c[ImGuiCol_TableRowBgAlt]         = ImVec4(1, 1, 1, 0.02f);
+    c[ImGuiCol_TextLink]              = accentHi;
+    c[ImGuiCol_TextSelectedBg]        = accentDim;
+    c[ImGuiCol_DragDropTarget]        = accent;
+    c[ImGuiCol_NavCursor]             = accent;
+}
+#endif
+
+#if RAINFALL_DEV_MODE
+extern "C" int rfDevShaderGetCacheSize(void);
+extern "C" int rfDevShaderGetCacheEntries(u64* outHashes, int maxEntries);
+extern "C" const char* rfDevShaderGetVertexSource(u64 hash);
+extern "C" const char* rfDevShaderGetFragmentSource(u64 hash);
+extern "C" void rfDevShaderGetCacheStats(u32* hits, u32* misses);
+extern "C" u32 rfTextureCacheGetSize(void);
+#endif
+
+#ifdef RAINFALL_HAS_IMGUI
+static void rfDevOverlayInitCommon(void) {
+    IMGUI_CHECKVERSION();
+    ImGui::CreateContext();
+    ImGuiIO& io = ImGui::GetIO();
+    io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
+
+    applyTheme();
+}
+
+static void rfDevOverlayInitFinish(void) {
+    s_initialized = true;
+
+    ImGuiSettingsHandler h = {};
+    h.TypeName   = "RFDevOverlay";
+    h.TypeHash   = ImHashStr("RFDevOverlay");
+    h.ReadOpenFn = [](ImGuiContext*, ImGuiSettingsHandler*, const char*) -> void* { return (void*)1; };
+    h.ReadLineFn = [](ImGuiContext*, ImGuiSettingsHandler*, void*, const char* line) {
+        int v;
+        if (sscanf(line, "ShowFPS=%d",  &v) == 1) s_showFPSCounter     = (v != 0);
+        if (sscanf(line, "Detailed=%d", &v) == 1) s_fpsCounterDetailed = (v != 0);
+    };
+    h.WriteAllFn = [](ImGuiContext*, ImGuiSettingsHandler* handler, ImGuiTextBuffer* buf) {
+        buf->appendf("[%s][Data]\n", handler->TypeName);
+        buf->appendf("ShowFPS=%d\n",  (int)s_showFPSCounter);
+        buf->appendf("Detailed=%d\n", (int)s_fpsCounterDetailed);
+        buf->append("\n");
+    };
+    ImGui::AddSettingsHandler(&h);
+    if (ImGui::GetIO().IniFilename)
+        ImGui::LoadIniSettingsFromDisk(ImGui::GetIO().IniFilename);
+
+    RF_INFO("dev", "Overlay initialized (F9=panels, `=console)");
+}
+#endif
+
+void rfDevOverlayInit(SDL_GPUDevice* device, SDL_Window* window) {
+    s_device = device;
+    s_window = window;
+    s_swapchainFormat = SDL_GetGPUSwapchainTextureFormat(device, window);
+
+#ifdef RAINFALL_HAS_IMGUI
+    rfDevOverlayInitCommon();
+
+    ImGui_ImplSDL3_InitForSDLGPU(window);
+    ImGui_ImplSDLGPU3_InitInfo gpuInfo = {};
+    gpuInfo.Device = device;
+    gpuInfo.ColorTargetFormat = s_swapchainFormat;
+    gpuInfo.MSAASamples = SDL_GPU_SAMPLECOUNT_1;
+    ImGui_ImplSDLGPU3_Init(&gpuInfo);
+
+    s_backend = RFDevOverlayBackend::SDLGPU;
+    rfDevOverlayInitFinish();
+#endif
+}
+
+void rfDevOverlayInitGL(SDL_Window* window) {
+    s_window = window;
+
+#if defined(RAINFALL_HAS_IMGUI) && HAS_OPENGL_BACKEND
+    rfDevOverlayInitCommon();
+
+    ImGui_ImplSDL3_InitForOpenGL(window, nullptr);
+    ImGui_ImplOpenGL3_Init("#version 330 core");
+
+    s_backend = RFDevOverlayBackend::GL;
+    rfDevOverlayInitFinish();
+#endif
+}
+
+void rfDevOverlayShutdown(void) {
+    if (!s_initialized) return;
+
+#ifdef RAINFALL_HAS_IMGUI
+    if (s_backend == RFDevOverlayBackend::GL) {
+#if HAS_OPENGL_BACKEND
+        ImGui_ImplOpenGL3_Shutdown();
+#endif
+    } else {
+        ImGui_ImplSDLGPU3_Shutdown();
+    }
+    ImGui_ImplSDL3_Shutdown();
+    ImGui::DestroyContext();
+#endif
+
+    s_backend = RFDevOverlayBackend::None;
+    s_initialized = false;
+}
+
+void rfDevOverlayProcessEvent(SDL_Event* event) {
+    if (!s_initialized) return;
+
+    if (event->type == SDL_EVENT_KEY_DOWN) {
+        if (event->key.key == SDLK_F9 && !event->key.repeat) {
+            s_visible = !s_visible;
+            return;
+        }
+        if (event->key.key == SDLK_GRAVE && !event->key.repeat) {
+            rfDevConsoleToggle();
+            return;
+        }
+    }
+
+    if (event->type == SDL_EVENT_TEXT_INPUT) {
+        if (event->text.text[0] == '`' || event->text.text[0] == '~')
+            return;
+    }
+
+#ifdef RAINFALL_HAS_IMGUI
+    if (s_visible || rfDevConsoleIsOpen()) {
+        ImGui_ImplSDL3_ProcessEvent(event);
+    }
+#endif
+}
+
+static void rfDevOverlayUpdateTiming(void) {
+    static Uint64 lastCounter = 0;
+    Uint64 freq = SDL_GetPerformanceFrequency();
+    Uint64 now = SDL_GetPerformanceCounter();
+    if (lastCounter != 0 && freq != 0) {
+        s_deltaTime = (float)((double)(now - lastCounter) / (double)freq);
+        if (s_deltaTime > 0.0f) {
+            float instantFps = 1.0f / s_deltaTime;
+            s_smoothedFps = s_smoothedFps == 0.0f
+                ? instantFps
+                : s_smoothedFps + (instantFps - s_smoothedFps) * 0.1f;
+        }
+    }
+    lastCounter = now;
+}
+
+static void rfDevOverlayNewFrameForBackend(void) {
+    s_frameVisible = (s_visible || rfDevConsoleIsOpen() || s_showFPSCounter);
+    if (!s_frameVisible) {
+        s_frameStarted = false;
+        return;
+    }
+
+#ifdef RAINFALL_HAS_IMGUI
+    if (s_backend == RFDevOverlayBackend::GL) {
+#if HAS_OPENGL_BACKEND
+        ImGui_ImplOpenGL3_NewFrame();
+#endif
+    } else {
+        ImGui_ImplSDLGPU3_NewFrame();
+    }
+    ImGui_ImplSDL3_NewFrame();
+    ImGui::NewFrame();
+    s_frameStarted = true;
+#endif
+}
+
+void rfDevOverlayBeginFrame(void) {
+    if (!s_initialized) return;
+
+    rfDevOverlayUpdateTiming();
+
+    if (s_hostFrameCallback)
+        s_hostFrameCallback();
+
+    if (s_backend == RFDevOverlayBackend::GL) {
+        return;
+    }
+
+    rfDevOverlayNewFrameForBackend();
+}
+
+void rfDevOverlayBeginFrameGL(void) {
+    if (!s_initialized) return;
+    rfDevOverlayNewFrameForBackend();
+}
+
+void* rfDevOverlayEndFrameUI(void) {
+#ifdef RAINFALL_HAS_IMGUI
+    if (!s_frameStarted) return nullptr;
+
+    if (s_visible && s_hostOverlayCallback) {
+        s_hostOverlayCallback();
+    }
+
+    if (s_visible) {
+        drawMenuBar();
+        for (const RFDevPanel& panel : s_panels) {
+            if (*panel.visible) panel.draw(panel);
+        }
+    }
+
+    drawFPSCounter();
+
+    if (rfDevConsoleIsOpen()) {
+        rfDevConsoleDrawImGui();
+    }
+
+    ImGui::Render();
+    ImDrawData* drawData = ImGui::GetDrawData();
+    if (!drawData) return nullptr;
+
+    rfDevOverlayUploadPendingTextures(drawData);
+
+    if (drawData->TotalVtxCount == 0) return nullptr;
+
+    ImDrawData* clone = IM_NEW(ImDrawData)();
+    *clone = *drawData;
+    clone->CmdLists.Data = nullptr;
+    clone->CmdLists.Size = clone->CmdLists.Capacity = 0;
+    for (int i = 0; i < drawData->CmdLists.Size; i++)
+        clone->CmdLists.push_back(drawData->CmdLists[i]->CloneOutput());
+
+    return clone;
+#else
+    return nullptr;
+#endif
+}
+
+void rfDevOverlayFreeDrawData(void* drawDataPtr) {
+#ifdef RAINFALL_HAS_IMGUI
+    ImDrawData* drawData = (ImDrawData*)drawDataPtr;
+    if (!drawData) return;
+    for (int i = 0; i < drawData->CmdLists.Size; i++)
+        IM_DELETE(drawData->CmdLists[i]);
+    IM_DELETE(drawData);
+#endif
+}
+
+#ifdef RAINFALL_HAS_IMGUI
+
+static void drawMenuBar(void) {
+    if (ImGui::BeginMainMenuBar()) {
+        if (ImGui::BeginMenu("Rainfall")) {
+            for (const RFDevPanel& panel : s_panels) {
+                ImGui::MenuItem(panel.menuLabel, NULL, panel.visible);
+            }
+            ImGui::Separator();
+            ImGui::MenuItem("FPS Counter", NULL, &s_showFPSCounter);
+            if (s_showFPSCounter) {
+                ImGui::MenuItem("  Detailed", NULL, &s_fpsCounterDetailed);
+            }
+            ImGui::EndMenu();
+        }
+        if (s_hostMenuCallback && ImGui::BeginMenu("Game")) {
+            s_hostMenuCallback();
+            ImGui::EndMenu();
+        }
+
+        const RFDevStats* st = rfDevStatsGet();
+        if (st) {
+            char buf[128];
+            snprintf(buf, sizeof(buf), "  |  F%u  D:%u  S:%u  VB:%.0f%%",
+                     st->frameNumber, st->drawCalls, st->shaderSwitches, st->ringBufferUsagePercent);
+            ImGui::TextUnformatted(buf);
+        }
+
+        ImGui::EndMainMenuBar();
+    }
+}
+
+static void drawStatsPanel(const RFDevPanel& panel) {
+    const RFDevStats* stats = rfDevStatsGet();
+    if (!stats) return;
+
+    if (BeginPanel(panel)) {
+        ImGui::Text("Frame: %u", stats->frameNumber);
+        ImGui::Separator();
+
+        ImGui::Columns(2, "statsCol", false);
+        ImGui::SetColumnWidth(0, 180);
+        ImGui::Text("Draw calls:");        ImGui::NextColumn(); ImGui::Text("%u", stats->drawCalls); ImGui::NextColumn();
+        ImGui::Text("Sent to GPU:");       ImGui::NextColumn(); ImGui::Text("%u", stats->gpuCommands - stats->gpuCommandsMerged); ImGui::NextColumn();
+        ImGui::Text("Merged:");     ImGui::NextColumn(); ImGui::Text("%u", stats->gpuCommandsMerged); ImGui::NextColumn();
+        ImGui::Text("Shader switches:");  ImGui::NextColumn(); ImGui::Text("%u", stats->shaderSwitches); ImGui::NextColumn();
+        ImGui::Text("Texture switches:"); ImGui::NextColumn(); ImGui::Text("%u", stats->textureSwitches); ImGui::NextColumn();
+        ImGui::Text("Pipeline switches:");ImGui::NextColumn(); ImGui::Text("%u", stats->pipelineSwitches); ImGui::NextColumn();
+        ImGui::Text("Shaders compiled:"); ImGui::NextColumn(); ImGui::Text("%u", stats->shadersCompiled); ImGui::NextColumn();
+        ImGui::Columns(1);
+
+        ImGui::Separator();
+        ImGui::Text("Caches:");
+        ImGui::Columns(2, "cacheCol", false);
+        ImGui::SetColumnWidth(0, 180);
+
+        u32 textureCacheSize = rfTextureCacheGetSize();
+        ImGui::Text("Texture cache:"); ImGui::NextColumn();
+        ImGui::Text("%u entries", textureCacheSize); ImGui::NextColumn();
+
+        int shaderCacheSize = rfDevShaderGetCacheSize();
+        u32 shaderHits = 0, shaderMisses = 0;
+        rfDevShaderGetCacheStats(&shaderHits, &shaderMisses);
+        u32 shaderTotal = shaderHits + shaderMisses;
+        float shaderHitRate = shaderTotal > 0 ? (float)shaderHits / (float)shaderTotal * 100.0f : 0.0f;
+        ImGui::Text("Shader cache:"); ImGui::NextColumn();
+        ImGui::Text("%d entries (%.1f%% hit rate)", shaderCacheSize, shaderHitRate); ImGui::NextColumn();
+        ImGui::Columns(1);
+
+        ImGui::Separator();
+        ImGui::Text("Vertex buffer:");
+        ImGui::ProgressBar(stats->ringBufferUsagePercent / 100.0f, ImVec2(-1, 0),
+                           nullptr);
+        ImGui::Text("%u bytes (%.1f%%)", stats->vertexBytesUsed, stats->ringBufferUsagePercent);
+
+        ImGui::Text("Uniform buffer:");
+        ImGui::ProgressBar(stats->uniformBufferUsagePercent / 100.0f, ImVec2(-1, 0),
+                           nullptr);
+        ImGui::Text("%u bytes (%.1f%%)", stats->uniformBytesUsed, stats->uniformBufferUsagePercent);
+
+        if (stats->validationErrors > 0)
+            ImGui::TextColored(ImVec4(1,0.3f,0.3f,1), "ERRORS: %u", stats->validationErrors);
+        if (stats->validationWarnings > 0)
+            ImGui::TextColored(ImVec4(1,1,0.3f,1), "WARNINGS: %u", stats->validationWarnings);
+
+        ImGui::Separator();
+        ImGui::PlotLines("##Draws", stats->drawCallHistory, RF_DEV_STATS_HISTORY_SIZE,
+                         stats->historyIndex % RF_DEV_STATS_HISTORY_SIZE, "Draw calls", 0, 2000, ImVec2(-1, 50));
+        ImGui::PlotLines("##VBytes", stats->vertexBytesHistory, RF_DEV_STATS_HISTORY_SIZE,
+                         stats->historyIndex % RF_DEV_STATS_HISTORY_SIZE, "VB bytes", 0, 0, ImVec2(-1, 50));
+        ImGui::PlotLines("##ShaderSwitches", stats->shaderSwitchHistory, RF_DEV_STATS_HISTORY_SIZE,
+                         stats->historyIndex % RF_DEV_STATS_HISTORY_SIZE, "Shader switches", 0, 0, ImVec2(-1, 50));
+    }
+    ImGui::End();
+}
+
+static void drawTweakerPanel(const RFDevPanel& panel) {
+    RFDevGXOverrides* ov = rfDevTweakerGetOverrides();
+    if (!ov) return;
+
+    if (BeginPanel(panel)) {
+        if (ImGui::Button("Reset All")) rfDevTweakerReset();
+        ImGui::SameLine();
+        if (ov->freezeFrame)
+            ImGui::TextColored(ImVec4(1,0.3f,0.3f,1), "FROZEN");
+
+        if (ImGui::CollapsingHeader("Render Overrides", ImGuiTreeNodeFlags_DefaultOpen)) {
+            ImGui::Checkbox("Wireframe",       &ov->forceWireframe);
+            ImGui::Checkbox("No textures",     &ov->forceNoTextures);
+            ImGui::Checkbox("No blending",     &ov->forceNoBlend);
+            ImGui::Checkbox("No depth write",  &ov->forceNoDepthWrite);
+            ImGui::Checkbox("No depth test",   &ov->forceNoDepthTest);
+            ImGui::Checkbox("No culling",      &ov->forceNoCull);
+            ImGui::Checkbox("No fog",          &ov->forceNoFog);
+            ImGui::Checkbox("No lighting",     &ov->forceNoLighting);
+        }
+
+        if (ImGui::CollapsingHeader("Texture Debug")) {
+            ImGui::Checkbox("Checkerboard textures", &ov->replaceTexturesCheckerboard);
+            ImGui::Checkbox("UV gradient textures",  &ov->replaceTexturesUVGradient);
+        }
+
+        if (ImGui::CollapsingHeader("TEV Debug")) {
+            ImGui::SliderInt("Isolate TEV stage", &ov->isolateTevStage, -1, 15);
+            if (ov->isolateTevStage >= 0)
+                ImGui::TextColored(ImVec4(1,1,0,1), "Showing only stage %d", ov->isolateTevStage);
+            ImGui::Checkbox("Alpha as grayscale", &ov->showAlphaAsGrayscale);
+            ImGui::SliderFloat("Alpha override", &ov->alphaOverride, -1.0f, 1.0f, "%.2f");
+        }
+
+        if (ImGui::CollapsingHeader("Shader Filter")) {
+            ImGui::Text("Hash: 0x%016llX", (unsigned long long)ov->filterShaderHash);
+            ImGui::Checkbox("Invert filter", &ov->invertShaderFilter);
+            if (ImGui::Button("Clear filter")) ov->filterShaderHash = 0;
+            ImGui::SameLine();
+            ImGui::Text(ov->filterShaderHash ? "ACTIVE" : "off");
+        }
+
+        if (ImGui::CollapsingHeader("Frame Control")) {
+            ImGui::Checkbox("FPS count (terminal)", &ov->outputFPS);
+            ImGui::Checkbox("Freeze frame", &ov->freezeFrame);
+            if (ov->freezeFrame) {
+                ImGui::TextColored(ImVec4(1,0.5f,0,1), "Game rendering is frozen!");
+                ImGui::TextWrapped("Disable to resume. The game still runs, but draw commands are discarded.");
+            }
+        }
+    }
+    ImGui::End();
+}
+
+static void drawLogPanel(const RFDevPanel& panel) {
+    if (BeginPanel(panel)) {
+        static const char* catNames[] = {
+            "GX", "TEV", "TEX", "PIPE", "DRAW",
+            "PERF", "VALID", "CRASH", "CAPT", "TWEAK"
+        };
+
+        for (int i = 0; i < RF_LOG_CAT_COUNT; i++) {
+            bool enabled = rfDevIsCategoryEnabled((RFDevLogCategory)i);
+            if (ImGui::Checkbox(catNames[i], &enabled))
+                rfDevSetCategoryEnabled((RFDevLogCategory)i, enabled);
+            if (i < RF_LOG_CAT_COUNT - 1) ImGui::SameLine();
+        }
+
+        ImGui::Separator();
+
+        u32 count = 0, head = 0;
+        const RFDevLogEntry* ring = rfDevGetLogRing(&count, &head);
+        if (ring && count > 0) {
+            u32 cap = 0;
+            rfDevGetLogRing(&cap, NULL);
+            u32 showCount = count < 200 ? count : 200;
+            u32 start = head >= showCount ? head - showCount : 0;
+
+            ImGui::BeginChild("LogScroll", ImVec2(0, 0), false, ImGuiWindowFlags_HorizontalScrollbar);
+            for (u32 i = start; i < head && i < start + showCount; i++) {
+                u32 idx = i % cap;
+                const RFDevLogEntry* e = &ring[idx];
+                if (!rfDevIsCategoryEnabled(e->category)) continue;
+                ImVec4 color(0.85f, 0.85f, 0.85f, 1.0f);
+                if (e->level == RF_LOG_ERROR) color = ImVec4(1,0.3f,0.3f,1);
+                else if (e->level == RF_LOG_WARN) color = ImVec4(1,1,0.3f,1);
+                else if (e->level == RF_LOG_DEBUG) color = ImVec4(0.5f,0.5f,0.5f,1);
+                ImGui::TextColored(color, "[F%u D%u] %s", e->frameNumber, e->drawCallIndex, e->message);
+            }
+            if (ImGui::GetScrollY() >= ImGui::GetScrollMaxY())
+                ImGui::SetScrollHereY(1.0f);
+            ImGui::EndChild();
+        }
+    }
+    ImGui::End();
+}
+
+static const char* gxTexFmtStr(u32 fmt) {
+    switch (fmt) {
+        case 0: return "I4";     case 1: return "I8";     case 2: return "IA4";
+        case 3: return "IA8";    case 4: return "RGB565";  case 5: return "RGB5A3";
+        case 6: return "RGBA8";  case 8: return "CI4";    case 9: return "CI8";
+        case 10: return "CI14X2"; case 14: return "CMPR";
+        default: return "???";
+    }
+}
+
+static void drawGXStatePanel(const RFDevPanel& panel) {
+    const RFGXState& g_gxState = *rainfall::gx::GetDevice().SubmitState();
+
+    if (BeginPanel(panel)) {
+        if (ImGui::CollapsingHeader("TEV Pipeline", ImGuiTreeNodeFlags_DefaultOpen)) {
+            ImGui::Text("Active stages: %u", g_gxState.numTevStages);
+            for (int i = 0; i < g_gxState.numTevStages && i < 16; i++) {
+                char label[32];
+                snprintf(label, sizeof(label), "Stage %d", i);
+                if (ImGui::TreeNode(label)) {
+                    const RFTevStage* s = &g_gxState.tevStages[i];
+                    ImGui::Text("TexMap: %d  TexCoord: %d  Channel: %d",
+                                (int)s->texMapId, (int)s->texCoordId, (int)s->channelId);
+                    ImGui::Text("Color: in(%u,%u,%u,%u) op=%u bias=%u scale=%u out=%u",
+                                (u32)s->colorIn.a, (u32)s->colorIn.b, (u32)s->colorIn.c, (u32)s->colorIn.d,
+                                (u32)s->colorOp.op, (u32)s->colorOp.bias, (u32)s->colorOp.scale, (u32)s->colorOp.outReg);
+                    ImGui::Text("Alpha: in(%u,%u,%u,%u) op=%u bias=%u scale=%u out=%u",
+                                (u32)s->alphaIn.a, (u32)s->alphaIn.b, (u32)s->alphaIn.c, (u32)s->alphaIn.d,
+                                (u32)s->alphaOp.op, (u32)s->alphaOp.bias, (u32)s->alphaOp.scale, (u32)s->alphaOp.outReg);
+                    ImGui::Text("KCSel: %u  KASel: %u  RasSwap: %u  TexSwap: %u",
+                                (u32)s->kcSel, (u32)s->kaSel, (u32)s->rasSwap, (u32)s->texSwap);
+                    ImGui::TreePop();
+                }
+            }
+        }
+
+        if (ImGui::CollapsingHeader("Textures")) {
+            ImGui::Text("Active texGens: %u", g_gxState.numTexGens);
+            for (int i = 0; i < 8; i++) {
+                if (!g_gxState.textures[i].valid) continue;
+                const RFTexObjState* t = &g_gxState.textures[i];
+                ImGui::Text("[%d] %s %ux%u gpu=%s data=%p",
+                            i, gxTexFmtStr(t->format), t->width, t->height,
+                            t->gpuTexture ? "yes" : "NO", t->data);
+            }
+        }
+
+        if (ImGui::CollapsingHeader("Blend / Depth / Cull")) {
+            static const char* blendModes[] = {"NONE","BLEND","LOGIC","SUBTRACT"};
+            static const char* cullModes[] = {"NONE","FRONT","BACK","ALL"};
+            static const char* cmpFuncs[] = {"NEVER","LESS","EQUAL","LEQUAL","GREATER","NEQUAL","GEQUAL","ALWAYS"};
+
+            u8 bm = (u8)g_gxState.blend.mode;
+            u8 cm = (u8)g_gxState.cullMode;
+            u8 df = (u8)g_gxState.zMode.func;
+            ImGui::Text("Blend: %s (src=%u dst=%u)", bm < 4 ? blendModes[bm] : "???",
+                        (u32)g_gxState.blend.srcFactor, (u32)g_gxState.blend.dstFactor);
+            ImGui::Text("Depth: test=%s func=%s write=%s",
+                        g_gxState.zMode.enable ? "ON" : "OFF",
+                        df < 8 ? cmpFuncs[df] : "???",
+                        g_gxState.zMode.updateEnable ? "ON" : "OFF");
+            ImGui::Text("Cull: %s", cm < 4 ? cullModes[cm] : "???");
+            ImGui::Text("Color write: %s  Alpha write: %s",
+                        g_gxState.colorUpdate ? "ON" : "OFF",
+                        g_gxState.alphaUpdate ? "ON" : "OFF");
+        }
+
+        if (ImGui::CollapsingHeader("Lighting")) {
+            ImGui::Text("Channels: %u", g_gxState.numChans);
+            for (int i = 0; i < 4; i++) {
+                const RFChannelConfig* ch = &g_gxState.channelConfig[i];
+                if (!ch->lightingEnabled && ch->lightMask == 0) continue;
+                ImGui::Text("Chan %d: lit=%s mask=0x%02X diff=%u attn=%u matSrc=%u ambSrc=%u",
+                            i, ch->lightingEnabled ? "ON" : "OFF", ch->lightMask,
+                            (u32)ch->diffFn, (u32)ch->attnFn, (u32)ch->matSrc, (u32)ch->ambSrc);
+            }
+            ImGui::Text("Mat colors: (%u,%u,%u,%u) (%u,%u,%u,%u)",
+                        g_gxState.chanMatColor[0].r, g_gxState.chanMatColor[0].g,
+                        g_gxState.chanMatColor[0].b, g_gxState.chanMatColor[0].a,
+                        g_gxState.chanMatColor[1].r, g_gxState.chanMatColor[1].g,
+                        g_gxState.chanMatColor[1].b, g_gxState.chanMatColor[1].a);
+            ImGui::Text("Amb colors: (%u,%u,%u,%u) (%u,%u,%u,%u)",
+                        g_gxState.chanAmbColor[0].r, g_gxState.chanAmbColor[0].g,
+                        g_gxState.chanAmbColor[0].b, g_gxState.chanAmbColor[0].a,
+                        g_gxState.chanAmbColor[1].r, g_gxState.chanAmbColor[1].g,
+                        g_gxState.chanAmbColor[1].b, g_gxState.chanAmbColor[1].a);
+        }
+
+        if (ImGui::CollapsingHeader("Fog")) {
+            ImGui::Text("Type: %u", (u32)g_gxState.fog.type);
+            if (g_gxState.fog.type != 0) {
+                ImGui::Text("Start: %.1f  End: %.1f", g_gxState.fog.startZ, g_gxState.fog.endZ);
+                ImGui::Text("Near: %.1f  Far: %.1f", g_gxState.fog.nearZ, g_gxState.fog.farZ);
+                ImGui::Text("Color: (%.2f, %.2f, %.2f, %.2f)",
+                            g_gxState.fog.color.r, g_gxState.fog.color.g,
+                            g_gxState.fog.color.b, g_gxState.fog.color.a);
+            }
+        }
+
+        if (ImGui::CollapsingHeader("Viewport / Scissor")) {
+            ImGui::Text("VP: %.0f,%.0f %.0fx%.0f (depth %.3f-%.3f)",
+                        g_gxState.vpLeft, g_gxState.vpTop, g_gxState.vpWidth, g_gxState.vpHeight,
+                        g_gxState.vpNearZ, g_gxState.vpFarZ);
+            ImGui::Text("Scissor: %u,%u %ux%u",
+                        g_gxState.scissorLeft, g_gxState.scissorTop,
+                        g_gxState.scissorWidth, g_gxState.scissorHeight);
+        }
+
+        if (ImGui::CollapsingHeader("Matrices")) {
+            ImGui::Text("Current PnMtx: %u", g_gxState.currentPnMtx);
+            u32 idx = g_gxState.currentPnMtx;
+            if (idx < RF_MAX_PNMTX) {
+                const f32 (*mv)[4] = g_gxState.pnMtx[idx].pos;
+                ImGui::Text("ModelView:");
+                for (int r = 0; r < 3; r++)
+                    ImGui::Text("  [%.3f  %.3f  %.3f  %.3f]", mv[r][0], mv[r][1], mv[r][2], mv[r][3]);
+            }
+            ImGui::Text("Projection:");
+            const f32 (*pr)[4] = (const f32(*)[4])g_gxState.projection;
+            for (int r = 0; r < 4; r++)
+                ImGui::Text("  [%.3f  %.3f  %.3f  %.3f]", pr[r][0], pr[r][1], pr[r][2], pr[r][3]);
+
+            int validTexMtx = 0;
+            for (int i = 0; i < RF_MAX_TEXMTX; i++)
+                if (g_gxState.texMtxValid[i]) validTexMtx++;
+            ImGui::Text("Valid TexMtx: %d / %d", validTexMtx, RF_MAX_TEXMTX);
+        }
+
+        if (ImGui::CollapsingHeader("TEV Registers")) {
+            for (int i = 0; i < 4; i++) {
+                ImGui::Text("TevReg[%d]: (%d, %d, %d, %d)", i,
+                            g_gxState.tevRegs[i].r, g_gxState.tevRegs[i].g,
+                            g_gxState.tevRegs[i].b, g_gxState.tevRegs[i].a);
+            }
+            for (int i = 0; i < 4; i++) {
+                ImGui::Text("KColor[%d]: (%u, %u, %u, %u)", i,
+                            g_gxState.tevKColors[i].r, g_gxState.tevKColors[i].g,
+                            g_gxState.tevKColors[i].b, g_gxState.tevKColors[i].a);
+            }
+        }
+
+        if (ImGui::CollapsingHeader("Dirty Flags")) {
+            u32 d = g_gxState.dirtyFlags;
+            ImGui::Text("Raw: 0x%04X", d);
+            if (d & RF_DIRTY_TEV)      ImGui::SameLine(); ImGui::TextColored(d & RF_DIRTY_TEV ? ImVec4(1,1,0,1) : ImVec4(0.3f,0.3f,0.3f,1), "TEV");
+            ImGui::SameLine(); ImGui::TextColored(d & RF_DIRTY_TEXTURE ? ImVec4(1,1,0,1) : ImVec4(0.3f,0.3f,0.3f,1), "TEX");
+            ImGui::SameLine(); ImGui::TextColored(d & RF_DIRTY_BLEND ? ImVec4(1,1,0,1) : ImVec4(0.3f,0.3f,0.3f,1), "BLEND");
+            ImGui::SameLine(); ImGui::TextColored(d & RF_DIRTY_VERTEX ? ImVec4(1,1,0,1) : ImVec4(0.3f,0.3f,0.3f,1), "VTX");
+            ImGui::SameLine(); ImGui::TextColored(d & RF_DIRTY_MATRIX ? ImVec4(1,1,0,1) : ImVec4(0.3f,0.3f,0.3f,1), "MTX");
+            ImGui::SameLine(); ImGui::TextColored(d & RF_DIRTY_VIEWPORT ? ImVec4(1,1,0,1) : ImVec4(0.3f,0.3f,0.3f,1), "VP");
+            ImGui::SameLine(); ImGui::TextColored(d & RF_DIRTY_LIGHTING ? ImVec4(1,1,0,1) : ImVec4(0.3f,0.3f,0.3f,1), "LIT");
+        }
+    }
+    ImGui::End();
+}
+
+static void drawShaderPanel(const RFDevPanel& panel) {
+    if (BeginPanel(panel)) {
+        int cacheSize = rfDevShaderGetCacheSize();
+        u32 hits = 0, misses = 0;
+        rfDevShaderGetCacheStats(&hits, &misses);
+        ImGui::Text("Cached shaders: %d  (hits: %u  misses: %u)", cacheSize, hits, misses);
+        ImGui::Separator();
+
+        static u64 s_shaderHashes[256];
+        static int s_numHashes = 0;
+        static u64 s_selectedHash = 0;
+        static bool s_showVS = true;
+
+        if (ImGui::Button("Refresh list")) {
+            s_numHashes = rfDevShaderGetCacheEntries(s_shaderHashes, 256);
+        }
+
+        ImGui::BeginChild("ShaderList", ImVec2(160, -1), true);
+        for (int i = 0; i < s_numHashes; i++) {
+            char label[32];
+            snprintf(label, sizeof(label), "%04X..%04X",
+                     (u32)(s_shaderHashes[i] >> 48),
+                     (u32)(s_shaderHashes[i] & 0xFFFF));
+            if (ImGui::Selectable(label, s_selectedHash == s_shaderHashes[i])) {
+                s_selectedHash = s_shaderHashes[i];
+            }
+            if (ImGui::IsItemHovered()) {
+                ImGui::SetTooltip("0x%016llX", (unsigned long long)s_shaderHashes[i]);
+            }
+        }
+        ImGui::EndChild();
+
+        ImGui::SameLine();
+
+        ImGui::BeginChild("ShaderSource", ImVec2(0, -1));
+        if (s_selectedHash != 0) {
+            ImGui::Text("Hash: 0x%016llX", (unsigned long long)s_selectedHash);
+
+            RFDevGXOverrides* ov = rfDevTweakerGetOverrides();
+            if (ov) {
+                ImGui::SameLine();
+                if (ImGui::SmallButton("Filter this")) {
+                    ov->filterShaderHash = s_selectedHash;
+                    ov->invertShaderFilter = false;
+                }
+                ImGui::SameLine();
+                if (ImGui::SmallButton("Hide this")) {
+                    ov->filterShaderHash = s_selectedHash;
+                    ov->invertShaderFilter = true;
+                }
+            }
+
+            if (ImGui::RadioButton("Vertex", s_showVS)) s_showVS = true;
+            ImGui::SameLine();
+            if (ImGui::RadioButton("Fragment", !s_showVS)) s_showVS = false;
+
+            ImGui::Separator();
+
+            const char* src = s_showVS ?
+                rfDevShaderGetVertexSource(s_selectedHash) :
+                rfDevShaderGetFragmentSource(s_selectedHash);
+            if (src) {
+                ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.05f, 0.05f, 0.08f, 1.0f));
+                ImGui::BeginChild("SourceScroll", ImVec2(0, 0), false, ImGuiWindowFlags_HorizontalScrollbar);
+                ImGui::PushFont(nullptr);
+                ImGui::TextUnformatted(src);
+                ImGui::PopFont();
+                ImGui::EndChild();
+                ImGui::PopStyleColor();
+            } else {
+                ImGui::TextColored(ImVec4(1,0.5f,0,1), "No source available");
+            }
+        } else {
+            ImGui::TextColored(ImVec4(0.5f,0.5f,0.5f,1), "Select a shader from the list");
+            ImGui::TextWrapped("Click 'Refresh list' to load shader cache entries.");
+        }
+        ImGui::EndChild();
+    }
+    ImGui::End();
+}
+
+static void drawFPSCounter(void) {
+    if (!s_showFPSCounter) return;
+
+    ImGuiIO& io = ImGui::GetIO();
+    ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x - 10.0f, 10.0f), ImGuiCond_Always, ImVec2(1.0f, 0.0f));
+    ImGui::SetNextWindowBgAlpha(0.7f);
+    ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration |
+                             ImGuiWindowFlags_NoInputs |
+                             ImGuiWindowFlags_NoNav |
+                             ImGuiWindowFlags_NoMove |
+                             ImGuiWindowFlags_NoSavedSettings |
+                             ImGuiWindowFlags_NoBringToFrontOnFocus |
+                             ImGuiWindowFlags_AlwaysAutoResize;
+    if (ImGui::Begin("##fps_counter", nullptr, flags)) {
+        float fps = getFPS();
+        ImVec4 col;
+        if      (fps >= 55.0f) col = ImVec4(0.2f, 1.0f, 0.2f, 1.0f);
+        else if (fps >= 30.0f) col = ImVec4(1.0f, 1.0f, 0.2f, 1.0f);
+        else                   col = ImVec4(1.0f, 0.3f, 0.3f, 1.0f);
+
+        ImGui::SetWindowFontScale(1.4f);
+        ImGui::TextColored(col, "%.0f FPS", fps);
+        ImGui::SetWindowFontScale(1.0f);
+
+        if (s_fpsCounterDetailed && s_perfHistCount > 0) {
+            int dispCount = s_perfHistCount < FPS_HISTORY_LEN ? s_perfHistCount : FPS_HISTORY_LEN;
+            int offset    = (s_perfHistIdx - dispCount + FPS_HISTORY_LEN) % FPS_HISTORY_LEN;
+            float lastLoop   = s_loopMsHistory[(s_perfHistIdx - 1 + FPS_HISTORY_LEN) % FPS_HISTORY_LEN];
+            float lastRender = s_renderMsHistory[(s_perfHistIdx - 1 + FPS_HISTORY_LEN) % FPS_HISTORY_LEN];
+
+            ImGui::Separator();
+
+            ImGui::Text("Loop:        %.2f ms", lastLoop);
+            ImGui::Text("Render:      %.2f ms", lastRender);
+            ImGui::Text("Render wait: %.2f ms", s_lastRenderWaitMs);
+            ImGui::Text("Delta:       %.4f", s_deltaTime);
+            ImGui::Text("Draws:       %u -> %u", s_lastPreMerge, s_lastDraws);
+
+            ImGui::Spacing();
+
+            char ov[32];
+            snprintf(ov, sizeof(ov), "loop %.1fms", lastLoop);
+            ImGui::PlotLines("##loop", s_loopMsHistory, dispCount, offset,
+                             ov, 0.0f, 50.0f, ImVec2(200, 45));
+
+            snprintf(ov, sizeof(ov), "render %.1fms", lastRender);
+            ImGui::PlotLines("##render", s_renderMsHistory, dispCount, offset,
+                             ov, 0.0f, 50.0f, ImVec2(200, 45));
+        }
+    }
+    ImGui::End();
+}
+
+#endif
+
+void rfDevOverlayRender(SDL_GPUCommandBuffer* cmd, SDL_GPUTexture* target, void* drawDataPtr) {
+    if (!s_initialized || !cmd || !target) return;
+    if (!drawDataPtr) return;
+
+#ifdef RAINFALL_HAS_IMGUI
+    ImDrawData* drawData = (ImDrawData*)drawDataPtr;
+    if (drawData && drawData->TotalVtxCount > 0) {
+        ImGui_ImplSDLGPU3_PrepareDrawData(drawData, cmd);
+
+        SDL_GPUColorTargetInfo ct = {};
+        ct.texture = target;
+        ct.load_op = SDL_GPU_LOADOP_LOAD;
+        ct.store_op = SDL_GPU_STOREOP_STORE;
+
+        SDL_GPURenderPass* rp = SDL_BeginGPURenderPass(cmd, &ct, 1, nullptr);
+        if (rp) {
+            ImGui_ImplSDLGPU3_RenderDrawData(drawData, cmd, rp, nullptr);
+            SDL_EndGPURenderPass(rp);
+        }
+    }
+#else
+    (void)cmd;
+    (void)target;
+    (void)drawDataPtr;
+#endif
+}
+
+void rfDevOverlayRenderGL(void* drawDataPtr) {
+    if (!s_initialized || !drawDataPtr) return;
+
+#if defined(RAINFALL_HAS_IMGUI) && HAS_OPENGL_BACKEND
+    ImDrawData* drawData = (ImDrawData*)drawDataPtr;
+    if (drawData && drawData->TotalVtxCount > 0) {
+        ImGui_ImplOpenGL3_RenderDrawData(drawData);
+    }
+#else
+    (void)drawDataPtr;
+#endif
+}
+
+void rfDevOverlaySetHostCallbacks(void (*overlayFn)(void), void (*frameFn)(void), void (*menuFn)(void)) {
+    s_hostOverlayCallback = overlayFn;
+    s_hostFrameCallback = frameFn;
+    s_hostMenuCallback = menuFn;
+}
+
+bool rfDevOverlayIsVisible(void) { return s_visible; }
+void rfDevOverlaySetVisible(bool visible) { s_visible = visible; }
+void rfDevOverlaySetFpsCounterVisible(bool visible) { s_showFPSCounter = visible; }
+
+void rfDevOverlayPushFrameSample(float loopMs) {
+    s_loopMsHistory[s_perfHistIdx]  = loopMs;
+    s_fpsHistory[s_perfHistIdx]     = getFPS();
+    s_renderMsHistory[s_perfHistIdx] = s_lastRenderMs;
+    s_perfHistIdx = (s_perfHistIdx + 1) % FPS_HISTORY_LEN;
+    if (s_perfHistCount < FPS_HISTORY_LEN) s_perfHistCount++;
+}
+
+void rfDevOverlaySetRenderStats(float renderMs, float renderWaitMs, u32 draws, u32 preMerge) {
+    s_lastRenderMs     = renderMs;
+    s_lastRenderWaitMs = renderWaitMs;
+    s_lastDraws        = draws;
+    s_lastPreMerge     = preMerge;
+}
+
+bool rfDevOverlayWantsInput(void) {
+#ifdef RAINFALL_HAS_IMGUI
+    if (!s_initialized) return false;
+    if (!s_visible && !rfDevConsoleIsOpen()) return false;
+    return ImGui::GetIO().WantCaptureKeyboard || ImGui::GetIO().WantCaptureMouse;
+#else
+    return false;
+#endif
+}
+
+#endif

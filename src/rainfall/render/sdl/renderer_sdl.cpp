@@ -1,0 +1,2410 @@
+#include "rainfall/render/rf_host_alloc.h"
+#include "rainfall/render/rf/renderer.h"
+#include "rainfall/render/gpu/gpu_pipeline.h"
+#include "rainfall/render/gpu/gpu.h"
+#include "rainfall/render/gpu/rf_overflow_log.h"
+#include "rainfall/render/gpu/viewport_math.h"
+#include "rainfall/render/common/efb_copy_policy.h"
+#include "rainfall/render/common/efb_frame_split.h"
+#include "rainfall/render/texture/texture_cache.h"
+#include "dolphin/gx.h"
+#include "rainfall/render/gx_internal/internal.h"
+#include "rainfall/render/backend.h"
+#include "rainfall/dev/dev.h"
+#include "rainfall/profiling.h"
+#include "rainfall/render/common/gpu_threaded_internal.h"
+#include "rainfall/window.h"
+#include "rainfall/platform.h"
+#include "backend_sdlgpu_internal.h"
+#include "post_process_sdl3_internal.h"
+#include "rainfall/render/rf/post_process.h"
+#include "rainfall/heap_diag.h"
+#include "rainfall/log.h"
+#include <SDL3/SDL_gpu.h>
+#include "gpu_track_sdl.h"
+
+#if defined(__APPLE__) && !PLATFORM_IOS
+extern "C" bool rfGPUTextureHasDeferredMacOSWork(void);
+#endif
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <thread>
+#include <mutex>
+#include <atomic>
+#include <chrono>
+#include <vector>
+#if defined(__APPLE__)
+#include <pthread/qos.h>
+#endif
+#include "rainfall/render/common/cpu_track.h"
+
+using namespace rainfall::gpu;
+using namespace rainfall::frame;
+
+static bool s_initialized = false;
+#if RAINFALL_DEV_MODE
+static bool s_devInitialized = false;
+#endif
+static RFBackendInitParams s_initParams = {};
+static void (*s_onEvent)(void*) = NULL;
+static void (*s_getClearColor)(float*, float*, float*, float*) = NULL;
+static void (*s_onDepthEFBCopy)(SDL_GPUCommandBuffer*, SDL_GPUTexture*,
+                                SDL_GPUTexture*, u16, u16, u16, u16) = NULL;
+static void (*s_onSwapchainOverlay)(SDL_GPUCommandBuffer*, SDL_GPUTexture*,
+                                    SDL_GPUTexture*, int, int) = NULL;
+
+static SDL_GPUShader* s_depthToIA8VS = nullptr;
+static SDL_GPUShader* s_depthToIA8FS = nullptr;
+static SDL_GPUGraphicsPipeline* s_depthToIA8Pipeline = nullptr;
+static SDL_GPUSampler* s_depthSampler = nullptr;
+static SDL_GPUShader* s_clearVS = nullptr;
+static SDL_GPUShader* s_clearFS = nullptr;
+static SDL_GPUGraphicsPipeline* s_clearPipeline = nullptr;
+static SDL_GPUGraphicsPipeline* s_clearPipelineMRT = nullptr;
+static SDL_GPUBuffer* s_fullscreenVtxBuffer = nullptr;
+
+static const char* s_depthToIA8VSSource =
+    "struct VSOutput {\n"
+    "    float4 position : SV_Position;\n"
+    "    float2 texcoord : TEXCOORD0;\n"
+    "};\n"
+    "VSOutput VSMain(uint vertexID : SV_VertexID) {\n"
+    "    VSOutput o;\n"
+    "    float2 uv = float2((vertexID << 1) & 2, vertexID & 2);\n"
+    "    o.position = float4(uv * 2.0 - 1.0, 0.0, 1.0);\n"
+    "    o.texcoord = float2(uv.x, 1.0 - uv.y);\n"
+    "    return o;\n"
+    "}\n";
+
+static const char* s_depthToIA8FSSource =
+    "cbuffer DepthParams : register(b0, space3) {\n"
+    "    float4 srcRect;\n"
+    "};\n"
+    "Texture2D<float> depthTex : register(t0, space2);\n"
+    "SamplerState depthSamp : register(s0, space2);\n"
+    "float4 PSMain(float4 pos : SV_Position, float2 uv : TEXCOORD0) : SV_Target0 {\n"
+    "    float2 srcUV = srcRect.xy + uv * srcRect.zw;\n"
+    "    float depth = depthTex.Sample(depthSamp, srcUV);\n"
+    "    float z16 = depth * 65535.0;\n"
+    "    float intensity = floor(z16 / 256.0) / 255.0;\n"
+    "    float alpha = fmod(z16, 256.0) / 255.0;\n"
+    "    return float4(intensity, intensity, intensity, alpha);\n"
+    "}\n";
+
+static const char* s_clearVSSource =
+    "struct VSInput {\n"
+    "    float2 pos : TEXCOORD0;\n"
+    "};\n"
+    "struct VSOutput {\n"
+    "    float4 position : SV_Position;\n"
+    "};\n"
+    "VSOutput VSMain(VSInput input) {\n"
+    "    VSOutput o;\n"
+    "    o.position = float4(input.pos, 0.0, 1.0);\n"
+    "    return o;\n"
+    "}\n";
+
+static const char* s_clearFSSource =
+    "cbuffer ClearParams : register(b0, space3) {\n"
+    "    float4 color;\n"
+    "};\n"
+    "float4 PSMain() : SV_Target0 {\n"
+    "    return color;\n"
+    "}\n";
+
+static RFWindow s_ownedWindow;
+static RFWindow* s_window = nullptr;
+static bool s_ownsWindow = false;
+static SDL_GPUDevice* s_gpuDevice = nullptr;
+
+static int s_renderWidth = 640;
+static int s_renderHeight = 480;
+static float s_renderScale = 1.0f;
+static int s_windowWidth = 640;
+static int s_windowHeight = 480;
+
+static const float GAME_ASPECT_RATIO_DEFAULT = 4.0f / 3.0f;
+static std::atomic<float> s_gameAspectRatio = 4.0f / 3.0f;
+
+static int s_viewportX = 0;
+static int s_viewportY = 0;
+static int s_viewportWidth = 640;
+static int s_viewportHeight = 480;
+
+static SDL_GPUTexture* s_depthTextureSlots[RF_GPU_FRAME_QUEUE_DEPTH] = {};
+static u32 s_curSlot = 0;
+static Uint32 s_depthWidth = 0;
+static Uint32 s_depthHeight = 0;
+static SDL_GPUTextureFormat s_depthFormat = SDL_GPU_TEXTUREFORMAT_D24_UNORM_S8_UINT;
+static SDL_GPUTextureFormat s_colorFormat = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+static bool s_depthIsSampleable = false;
+static bool s_hasStencil = true;
+
+static void rfSDLGPUEnsureFullscreenVertexBuffer(void) {
+    if (!s_gpuDevice || s_fullscreenVtxBuffer) return;
+
+    const float verts[6] = { -1.0f, -1.0f, 3.0f, -1.0f, -1.0f, 3.0f };
+    SDL_GPUBufferCreateInfo bci = {};
+    bci.usage = SDL_GPU_BUFFERUSAGE_VERTEX;
+    bci.size = sizeof(verts);
+    SDL_GPUBuffer* buffer = SDL_CreateGPUBuffer(s_gpuDevice, &bci);
+    if (!buffer) {
+        RF_ERROR("sdl", "failed to create fullscreen triangle buffer: %s", SDL_GetError());
+        return;
+    }
+
+    SDL_GPUTransferBufferCreateInfo tci = {};
+    tci.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
+    tci.size = sizeof(verts);
+    SDL_GPUTransferBuffer* tb = SDL_CreateGPUTransferBuffer(s_gpuDevice, &tci);
+    if (!tb) {
+        SDL_ReleaseGPUBuffer(s_gpuDevice, buffer);
+        return;
+    }
+    if (void* mapped = SDL_MapGPUTransferBuffer(s_gpuDevice, tb, false)) {
+        memcpy(mapped, verts, sizeof(verts));
+        SDL_UnmapGPUTransferBuffer(s_gpuDevice, tb);
+    }
+
+    SDL_GPUCommandBuffer* cb = SDL_AcquireGPUCommandBuffer(s_gpuDevice);
+    if (cb) {
+        SDL_GPUCopyPass* cp = SDL_BeginGPUCopyPass(cb);
+        if (cp) {
+            SDL_GPUTransferBufferLocation src = {};
+            src.transfer_buffer = tb;
+            src.offset = 0;
+            SDL_GPUBufferRegion dst = {};
+            dst.buffer = buffer;
+            dst.offset = 0;
+            dst.size = sizeof(verts);
+            SDL_UploadToGPUBuffer(cp, &src, &dst, false);
+            SDL_EndGPUCopyPass(cp);
+        }
+        SDL_SubmitGPUCommandBuffer(cb);
+    }
+    SDL_ReleaseGPUTransferBuffer(s_gpuDevice, tb);
+    s_fullscreenVtxBuffer = buffer;
+}
+
+static void rfSDLGPUDepthEFBCopy(SDL_GPUCommandBuffer* cmdBuf,
+                                  SDL_GPUTexture* depthTex, SDL_GPUTexture* destTex,
+                                  u16 srcX, u16 srcY, u16 srcW, u16 srcH) {
+    if (!s_depthToIA8Pipeline || !s_depthSampler) return;
+
+    SDL_GPUColorTargetInfo ia8ct = {};
+    ia8ct.texture = destTex;
+    ia8ct.load_op = SDL_GPU_LOADOP_DONT_CARE;
+    ia8ct.store_op = SDL_GPU_STOREOP_STORE;
+
+    SDL_GPURenderPass* ia8rp = SDL_BeginGPURenderPass(cmdBuf, &ia8ct, 1, nullptr);
+    if (ia8rp) {
+        SDL_BindGPUGraphicsPipeline(ia8rp, s_depthToIA8Pipeline);
+
+        float srcRect[4];
+        srcRect[0] = (float)srcX / 640.0f;
+        srcRect[1] = (float)srcY / 480.0f;
+        srcRect[2] = (float)srcW / 640.0f;
+        srcRect[3] = (float)srcH / 480.0f;
+        SDL_PushGPUFragmentUniformData(cmdBuf, 0, srcRect, sizeof(srcRect));
+
+        SDL_GPUTextureSamplerBinding tsb = {};
+        tsb.texture = depthTex;
+        tsb.sampler = s_depthSampler;
+        SDL_BindGPUFragmentSamplers(ia8rp, 0, &tsb, 1);
+
+        SDL_DrawGPUPrimitives(ia8rp, 3, 1, 0, 0);
+        SDL_EndGPURenderPass(ia8rp);
+    }
+}
+
+static void rfSDLGPUEFBClearRect(SDL_GPUCommandBuffer* cmdBuf, SDL_GPURenderPass* rp,
+                                 u32 numColorTargets,
+                                 u16 srcX, u16 srcY, u16 srcW, u16 srcH,
+                                 u8 clrR, u8 clrG, u8 clrB, u8 clrA) {
+    SDL_GPUGraphicsPipeline* pipeline = numColorTargets > 1 ? s_clearPipelineMRT : s_clearPipeline;
+    if (!pipeline || !s_fullscreenVtxBuffer || srcW == 0 || srcH == 0) return;
+
+    float scaleX = (float)s_renderWidth / 640.0f;
+    float scaleY = (float)s_renderHeight / 480.0f;
+
+    SDL_GPUViewport vp = {};
+    vp.x = 0.0f;
+    vp.y = 0.0f;
+    vp.w = (float)s_renderWidth;
+    vp.h = (float)s_renderHeight;
+    vp.min_depth = 0.0f;
+    vp.max_depth = 1.0f;
+    SDL_SetGPUViewport(rp, &vp);
+
+    SDL_Rect sc = {};
+    sc.x = (int)(srcX * scaleX);
+    sc.y = (int)(srcY * scaleY);
+    sc.w = (int)(srcW * scaleX);
+    sc.h = (int)(srcH * scaleY);
+    if (sc.x + sc.w > s_renderWidth) sc.w = s_renderWidth - sc.x;
+    if (sc.y + sc.h > s_renderHeight) sc.h = s_renderHeight - sc.y;
+    if (sc.x < 0) { sc.w += sc.x; sc.x = 0; }
+    if (sc.y < 0) { sc.h += sc.y; sc.y = 0; }
+    if (sc.w <= 0 || sc.h <= 0) return;
+    SDL_SetGPUScissor(rp, &sc);
+
+    SDL_BindGPUGraphicsPipeline(rp, pipeline);
+
+    SDL_GPUBufferBinding fsbb = {};
+    fsbb.buffer = s_fullscreenVtxBuffer;
+    fsbb.offset = 0;
+    SDL_BindGPUVertexBuffers(rp, 0, &fsbb, 1);
+
+    float clr[4];
+    clr[0] = clrR / 255.0f;
+    clr[1] = clrG / 255.0f;
+    clr[2] = clrB / 255.0f;
+    clr[3] = clrA / 255.0f;
+    SDL_PushGPUFragmentUniformData(cmdBuf, 0, clr, sizeof(clr));
+
+    SDL_DrawGPUPrimitives(rp, 3, 1, 0, 0);
+}
+
+static void rfSDLGPUInitDepthToIA8Shaders(void) {
+    if (!s_gpuDevice || !s_depthIsSampleable) return;
+
+    s_depthToIA8VS = rfGPUCompileShaderFromHLSL(s_gpuDevice, s_depthToIA8VSSource,
+        "VSMain", SDL_GPU_SHADERSTAGE_VERTEX, 0, 0);
+    s_depthToIA8FS = rfGPUCompileShaderFromHLSL(s_gpuDevice, s_depthToIA8FSSource,
+        "PSMain", SDL_GPU_SHADERSTAGE_FRAGMENT, 1, 1);
+
+    if (s_depthToIA8VS && s_depthToIA8FS) {
+        SDL_GPUGraphicsPipelineCreateInfo pci = {};
+        pci.vertex_shader = s_depthToIA8VS;
+        pci.fragment_shader = s_depthToIA8FS;
+        pci.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
+
+        SDL_GPUColorTargetDescription ctd = {};
+        ctd.format = s_colorFormat;
+        pci.target_info.num_color_targets = 1;
+        pci.target_info.color_target_descriptions = &ctd;
+        pci.target_info.has_depth_stencil_target = false;
+
+        pci.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
+        pci.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
+
+        s_depthToIA8Pipeline = SDL_CreateGPUGraphicsPipeline(s_gpuDevice, &pci);
+        if (!s_depthToIA8Pipeline) {
+            RF_ERROR("sdl", "Failed to create depth-to-IA8 pipeline: %s", SDL_GetError());
+        }
+    } else {
+        RF_ERROR("sdl", "Failed to compile depth-to-IA8 shaders");
+    }
+
+    SDL_GPUSamplerCreateInfo sci = {};
+    sci.min_filter = SDL_GPU_FILTER_NEAREST;
+    sci.mag_filter = SDL_GPU_FILTER_NEAREST;
+    sci.mipmap_mode = SDL_GPU_SAMPLERMIPMAPMODE_NEAREST;
+    sci.address_mode_u = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
+    sci.address_mode_v = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
+    sci.address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
+    s_depthSampler = SDL_CreateGPUSampler(s_gpuDevice, &sci);
+}
+
+static void rfSDLGPUShutdownDepthToIA8Shaders(void) {
+    if (!s_gpuDevice) return;
+    if (s_depthToIA8Pipeline) {
+        SDL_ReleaseGPUGraphicsPipeline(s_gpuDevice, s_depthToIA8Pipeline);
+        s_depthToIA8Pipeline = nullptr;
+    }
+    if (s_depthToIA8VS) {
+        SDL_ReleaseGPUShader(s_gpuDevice, s_depthToIA8VS);
+        s_depthToIA8VS = nullptr;
+    }
+    if (s_depthToIA8FS) {
+        SDL_ReleaseGPUShader(s_gpuDevice, s_depthToIA8FS);
+        s_depthToIA8FS = nullptr;
+    }
+    if (s_depthSampler) {
+        SDL_ReleaseGPUSampler(s_gpuDevice, s_depthSampler);
+        s_depthSampler = nullptr;
+    }
+}
+
+static void rfSDLGPUInitClearPipeline(void) {
+    if (!s_gpuDevice) return;
+
+    rfSDLGPUEnsureFullscreenVertexBuffer();
+
+    s_clearVS = rfGPUCompileShaderFromHLSL(s_gpuDevice, s_clearVSSource,
+        "VSMain", SDL_GPU_SHADERSTAGE_VERTEX, 0, 0);
+    s_clearFS = rfGPUCompileShaderFromHLSL(s_gpuDevice, s_clearFSSource,
+        "PSMain", SDL_GPU_SHADERSTAGE_FRAGMENT, 1, 0);
+
+    if (s_clearVS && s_clearFS) {
+        SDL_GPUGraphicsPipelineCreateInfo pci = {};
+        pci.vertex_shader = s_clearVS;
+        pci.fragment_shader = s_clearFS;
+        pci.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
+
+        SDL_GPUVertexBufferDescription fsVbDesc = {};
+        fsVbDesc.slot = 0;
+        fsVbDesc.pitch = 2 * sizeof(float);
+        fsVbDesc.input_rate = SDL_GPU_VERTEXINPUTRATE_VERTEX;
+        SDL_GPUVertexAttribute fsVAttr = {};
+        fsVAttr.location = 0;
+        fsVAttr.buffer_slot = 0;
+        fsVAttr.format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2;
+        fsVAttr.offset = 0;
+        SDL_GPUVertexInputState fsVertexInput = {};
+        fsVertexInput.num_vertex_buffers = 1;
+        fsVertexInput.vertex_buffer_descriptions = &fsVbDesc;
+        fsVertexInput.num_vertex_attributes = 1;
+        fsVertexInput.vertex_attributes = &fsVAttr;
+        pci.vertex_input_state = fsVertexInput;
+
+        SDL_GPUColorTargetDescription ctd = {};
+        ctd.format = s_colorFormat;
+        pci.target_info.num_color_targets = 1;
+        pci.target_info.color_target_descriptions = &ctd;
+        pci.target_info.has_depth_stencil_target = true;
+        pci.target_info.depth_stencil_format = s_depthFormat;
+
+        pci.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
+        pci.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
+
+        pci.depth_stencil_state.compare_op = SDL_GPU_COMPAREOP_ALWAYS;
+        pci.depth_stencil_state.enable_depth_test = false;
+        pci.depth_stencil_state.enable_depth_write = false;
+
+        s_clearPipeline = SDL_CreateGPUGraphicsPipeline(s_gpuDevice, &pci);
+        if (!s_clearPipeline) {
+            RF_ERROR("sdl", "failed to create EFB clear pipeline: %s", SDL_GetError());
+        }
+
+        SDL_GPUColorTargetDescription mrt[2] = {};
+        mrt[0] = ctd;
+        mrt[1].format = SDL_GPU_TEXTUREFORMAT_R16G16_FLOAT;
+        mrt[1].blend_state.enable_color_write_mask = true;
+        mrt[1].blend_state.color_write_mask = 0;
+        pci.target_info.num_color_targets = 2;
+        pci.target_info.color_target_descriptions = mrt;
+        s_clearPipelineMRT = SDL_CreateGPUGraphicsPipeline(s_gpuDevice, &pci);
+        if (!s_clearPipelineMRT) {
+            RF_ERROR("sdl", "failed to create EFB clear MRT pipeline: %s", SDL_GetError());
+        }
+    } else {
+        RF_ERROR("sdl", "failed to compile EFB clear shaders");
+    }
+}
+
+static void rfSDLGPUShutdownClearPipeline(void) {
+    if (!s_gpuDevice) return;
+    if (s_clearPipeline) {
+        SDL_ReleaseGPUGraphicsPipeline(s_gpuDevice, s_clearPipeline);
+        s_clearPipeline = nullptr;
+    }
+    if (s_clearPipelineMRT) {
+        SDL_ReleaseGPUGraphicsPipeline(s_gpuDevice, s_clearPipelineMRT);
+        s_clearPipelineMRT = nullptr;
+    }
+    if (s_clearVS) {
+        SDL_ReleaseGPUShader(s_gpuDevice, s_clearVS);
+        s_clearVS = nullptr;
+    }
+    if (s_clearFS) {
+        SDL_ReleaseGPUShader(s_gpuDevice, s_clearFS);
+        s_clearFS = nullptr;
+    }
+    if (s_fullscreenVtxBuffer) {
+        SDL_ReleaseGPUBuffer(s_gpuDevice, s_fullscreenVtxBuffer);
+        s_fullscreenVtxBuffer = nullptr;
+    }
+}
+
+static SDL_GPUTexture* s_offscreenColorSlots[RF_GPU_FRAME_QUEUE_DEPTH] = {};
+static Uint32 s_offscreenWidth = 0;
+static Uint32 s_offscreenHeight = 0;
+
+static SDL_GPUBuffer* s_vertexBufferSlots[RF_GPU_FRAME_QUEUE_DEPTH] = {};
+static SDL_GPUBuffer* s_indexBufferSlots[RF_GPU_FRAME_QUEUE_DEPTH] = {};
+static SDL_GPUTransferBuffer* s_transferBufferSlots[RF_GPU_FRAME_QUEUE_DEPTH] = {};
+static SDL_GPUTransferBuffer* s_indexTransferSlots[RF_GPU_FRAME_QUEUE_DEPTH] = {};
+static SDL_GPUBuffer* s_vertexBuffer = nullptr;
+static SDL_GPUTransferBuffer* s_transferBuffer = nullptr;
+static u32 s_vertexBufferSize = 0;
+static SDL_GPUBuffer* s_indexBuffer = nullptr;
+static SDL_GPUTransferBuffer* s_indexTransferBuffer = nullptr;
+static u32 s_indexBufferSize = 0;
+
+static constexpr u32 RF_SDL_PERSISTENT_VERTEX_PAGE_SIZE = 16u * 1024u * 1024u;
+static constexpr u32 RF_SDL_MAX_PERSISTENT_VERTEX_PAGES = 4u;
+
+struct RFSDLGPUVertexPage {
+    SDL_GPUBuffer* buffer = nullptr;
+    SDL_GPUTransferBuffer* transfer = nullptr;
+    u32 capacity = 0;
+    u32 writeOffset = 0;
+    u32 uploadedOffset = 0;
+    std::vector<u8, RFHostAllocator<u8> > shadow;
+};
+
+static RFSDLGPUVertexPage s_persistentVertexPages[RF_SDL_MAX_PERSISTENT_VERTEX_PAGES];
+static std::mutex s_persistentVertexMutex;
+alignas(64) static std::atomic<u32> s_persistentVertexPageCount = 0;
+
+static SDL_GPUCommandBuffer* s_cmdBuf = nullptr;
+static SDL_GPUTexture* s_swapchainTexture = nullptr;
+
+#if defined(__APPLE__)
+#include "rainfall/render/sdl/metalfx.h"
+#endif
+
+enum RFUpscaleType {
+    RF_UPSCALE_NONE = 0,
+    RF_UPSCALE_METALFX,
+};
+
+static RFUpscaleType s_upscaleType = RF_UPSCALE_NONE;
+static bool s_upscaleEnabled = false;
+static bool s_upscaleTemporal = false;
+static SDL_GPUTexture* s_velocityTextureSlots[RF_GPU_FRAME_QUEUE_DEPTH] = {};
+
+static SDL_GPUTransferBuffer* s_depthDownloadBuffer = nullptr;
+static float* s_cpuDepthBuffer = nullptr;
+static bool s_depthDownloadPending = false;
+static Uint32 s_peekZWidth = 0;
+static Uint32 s_peekZHeight = 0;
+static SDL_GPUFence* s_depthFence = nullptr;
+static std::mutex s_depthDownloadMutex;
+static SDL_GPUFence* s_prevFrameFence = nullptr;
+static u32 s_depthDownloadCount = 0;
+static s16 s_depthDownloadPx[64] = {0};
+static s16 s_depthDownloadPy[64] = {0};
+
+static SDL_GPUTransferBuffer* s_screenshotBuffer = nullptr;
+static Uint32 s_screenshotBufferSize = 0;
+static Uint32 s_screenshotWidth = 0;
+static Uint32 s_screenshotHeight = 0;
+static bool s_screenshotRequested = false;
+static bool s_screenshotPending = false;
+static SDL_GPUFence* s_screenshotFence = nullptr;
+static RFScreenshotCallback s_screenshotCallback = nullptr;
+static void* s_screenshotUser = nullptr;
+static std::mutex s_screenshotMutex;
+
+static RFGPUFrameTripleBuffer s_frameQueue = {};
+static bool s_pipelinesReady = false;
+static RFGPUThreadedSubmissionState s_threadedState = {};
+static std::thread s_renderThread = {};
+static thread_local bool s_rfIsRenderThread = false;
+
+extern "C" bool rfGPUIsOnRenderThread(void) {
+    return s_rfIsRenderThread;
+}
+
+extern "C" bool rfGPUIsRenderThreadReady(void) {
+    return s_threadedState.renderThreadRunning;
+}
+
+extern "C" void rfGPUTextureWakeRenderThread(void) {
+    if (!s_threadedState.renderThreadRunning)
+        return;
+    { std::lock_guard<std::mutex> lock(s_threadedState.frameMutex); }
+    s_threadedState.frameCv.notify_all();
+}
+
+struct SFRenderThreadGuard {
+    ~SFRenderThreadGuard() {
+        {
+            std::lock_guard<std::mutex> lock(s_threadedState.frameMutex);
+            s_threadedState.renderThreadStop = true;
+        }
+        s_threadedState.frameCv.notify_all();
+        if (s_threadedState.renderThreadRunning && s_renderThread.joinable()) {
+            s_renderThread.join();
+        } else if (s_renderThread.joinable()) {
+            s_renderThread.detach();
+        }
+        s_threadedState.renderThreadRunning = false;
+    }
+};
+static SFRenderThreadGuard s_renderThreadGuard;
+
+static u32 s_lastDrawCount = 0;
+static u32 s_lastPreMergeCount = 0;
+static u32 s_lastVertexBytes = 0;
+
+static int s_gameW = 640;
+static int s_gameH = 456;
+
+static void recalculateViewport(int windowWidth, int windowHeight) {
+    if (windowWidth <= 0 || windowHeight <= 0) return;
+    const float gameAspect = s_gameAspectRatio.load(std::memory_order_relaxed);
+    RFLetterboxViewport vp = rfComputeLetterboxViewport(windowWidth, windowHeight, gameAspect);
+
+    s_viewportX = vp.x;
+    s_viewportY = vp.y;
+    s_viewportWidth = vp.width;
+    s_viewportHeight = vp.height;
+
+    g_rfRenderState.viewportX      = s_viewportX;
+    g_rfRenderState.viewportY      = s_viewportY;
+    g_rfRenderState.viewportWidth  = s_viewportWidth;
+    g_rfRenderState.viewportHeight = s_viewportHeight;
+    g_rfRenderState.windowWidth    = windowWidth;
+    g_rfRenderState.windowHeight   = windowHeight;
+}
+
+static void createDepthTexture(Uint32 w, Uint32 h);
+static void createOffscreenColor(Uint32 w, Uint32 h);
+
+static void sdlgpu_applyRenderScaleNow(float scale) {
+#if PLATFORM_ANDROID || PLATFORM_IOS
+    if (scale < 0.25f) scale = 0.25f;
+#else
+    if (scale < 1.0f) scale = 1.0f;
+#endif
+    if (scale > 6.0f) scale = 6.0f;
+    if (scale == s_renderScale) return;
+
+    s_renderScale  = scale;
+    s_renderWidth  = (int)(s_gameW * scale);
+    s_renderHeight = (int)(s_gameH * scale);
+
+    {
+        RFGPUDeviceScopeLock deviceLock;
+        std::lock_guard<std::mutex> depthLock(s_depthDownloadMutex);
+        SDL_GPUFence* syncFence = s_prevFrameFence ? s_prevFrameFence : s_depthFence;
+        if (syncFence) {
+            SDL_WaitForGPUFences(s_gpuDevice, true, &syncFence, 1);
+        }
+        if (s_prevFrameFence) {
+            SDL_ReleaseGPUFence(s_gpuDevice, s_prevFrameFence);
+            s_prevFrameFence = nullptr;
+        }
+        if (s_depthFence) {
+            SDL_ReleaseGPUFence(s_gpuDevice, s_depthFence);
+            s_depthFence = nullptr;
+        }
+        s_depthDownloadPending = false;
+    }
+
+    createOffscreenColor(s_renderWidth, s_renderHeight);
+#if RF_POST_PROCESSING
+    rfPostProcessSDL3OnResize((u32)s_renderWidth, (u32)s_renderHeight);
+#endif
+
+    createDepthTexture(s_renderWidth, s_renderHeight);
+#if RF_POST_PROCESSING
+    rfPostProcessSDL3SetDepthTexture(s_depthTextureSlots[s_curSlot], s_depthIsSampleable);
+#endif
+    g_rfRenderState.renderWidth       = s_renderWidth;
+    g_rfRenderState.renderHeight      = s_renderHeight;
+    g_rfRenderState.cpuDepthBuffer    = s_cpuDepthBuffer;
+    g_rfRenderState.peekZWidth        = s_peekZWidth;
+    g_rfRenderState.peekZHeight       = s_peekZHeight;
+    g_rfRenderState.depthIsSampleable = s_depthIsSampleable;
+    g_rfRenderState.hasStencil        = s_hasStencil;
+
+    rfGPUSetWindowViewport(0, 0, s_renderWidth, s_renderHeight);
+}
+
+extern "C" bool sdlgpu_setVSync(void*, bool enabled) {
+    SDL_Window* nativeWindow = static_cast<SDL_Window*>(rfRendererGetWindow().getNativeHandle());
+    SDL_GPUPresentMode mode;
+    if (enabled) {
+        if (SDL_WindowSupportsGPUPresentMode(s_gpuDevice, nativeWindow, SDL_GPU_PRESENTMODE_MAILBOX)) {
+            mode = SDL_GPU_PRESENTMODE_MAILBOX;
+        } else {
+            mode = SDL_GPU_PRESENTMODE_VSYNC;
+        }
+    } else {
+        if (SDL_WindowSupportsGPUPresentMode(s_gpuDevice, nativeWindow, SDL_GPU_PRESENTMODE_IMMEDIATE)) {
+            mode = SDL_GPU_PRESENTMODE_IMMEDIATE;
+        } else {
+            mode = SDL_GPU_PRESENTMODE_VSYNC;
+        }
+    }
+    bool ok = SDL_SetGPUSwapchainParameters(
+        s_gpuDevice,
+        nativeWindow,
+        SDL_GPU_SWAPCHAINCOMPOSITION_SDR,
+        mode
+    );
+    if (!ok && mode != SDL_GPU_PRESENTMODE_VSYNC) {
+        static bool s_presentModeWarned = false;
+        if (!s_presentModeWarned) {
+            RF_WARN("sdl", "Present mode %d rejected (%s), falling back to VSYNC",
+                    (int)mode, SDL_GetError());
+            s_presentModeWarned = true;
+        }
+        ok = SDL_SetGPUSwapchainParameters(
+            s_gpuDevice,
+            nativeWindow,
+            SDL_GPU_SWAPCHAINCOMPOSITION_SDR,
+            SDL_GPU_PRESENTMODE_VSYNC
+        );
+    }
+    return ok;
+}
+
+static void createDepthTexture(Uint32 w, Uint32 h) {
+    RFGPUDeviceScopeLock lock;
+    for (u32 slot = 0; slot < RF_GPU_FRAME_QUEUE_DEPTH; slot++) {
+        if (s_depthTextureSlots[slot]) {
+            SDL_ReleaseGPUTexture(s_gpuDevice, s_depthTextureSlots[slot]);
+            s_depthTextureSlots[slot] = nullptr;
+        }
+    }
+    if (s_depthDownloadBuffer) {
+        SDL_ReleaseGPUTransferBuffer(s_gpuDevice, s_depthDownloadBuffer);
+        s_depthDownloadBuffer = nullptr;
+    }
+    if (s_cpuDepthBuffer) {
+        free(s_cpuDepthBuffer);
+        s_cpuDepthBuffer = nullptr;
+    }
+
+    Uint32 depthSamplerUsage = SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
+
+    SDL_GPUTextureFormat depthFmt = SDL_GPU_TEXTUREFORMAT_D32_FLOAT;
+    s_hasStencil = false;
+    s_depthIsSampleable = false;
+
+    const bool forceSampleableDepth = s_upscaleEnabled;
+
+    if (SDL_GPUTextureSupportsFormat(s_gpuDevice, depthFmt, SDL_GPU_TEXTURETYPE_2D, depthSamplerUsage)) {
+        s_depthIsSampleable = true;
+    } else if (!forceSampleableDepth &&
+               SDL_GPUTextureSupportsFormat(s_gpuDevice, depthFmt, SDL_GPU_TEXTURETYPE_2D,
+                                            SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET)) {
+        s_depthIsSampleable = false;
+    } else if (!forceSampleableDepth) {
+        depthFmt = SDL_GPU_TEXTUREFORMAT_D24_UNORM_S8_UINT;
+        s_hasStencil = true;
+        if (!SDL_GPUTextureSupportsFormat(s_gpuDevice, depthFmt, SDL_GPU_TEXTURETYPE_2D,
+                                          SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET)) {
+            depthFmt = SDL_GPU_TEXTUREFORMAT_D32_FLOAT_S8_UINT;
+            if (!SDL_GPUTextureSupportsFormat(s_gpuDevice, depthFmt, SDL_GPU_TEXTURETYPE_2D,
+                                              SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET)) {
+                depthFmt = SDL_GPU_TEXTUREFORMAT_D32_FLOAT;
+                s_hasStencil = false;
+            }
+        }
+    } else {
+        RF_WARN("sdl", "MetalFX: sampleable D32 depth unavailable, temporal may fall back to spatial");
+    }
+
+    SDL_GPUTextureCreateInfo ci = {};
+    ci.type = SDL_GPU_TEXTURETYPE_2D;
+    ci.format = depthFmt;
+    ci.width = w;
+    ci.height = h;
+    ci.layer_count_or_depth = 1;
+    ci.num_levels = 1;
+    ci.sample_count = SDL_GPU_SAMPLECOUNT_1;
+    ci.usage = s_depthIsSampleable ? depthSamplerUsage : SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET;
+    for (u32 slot = 0; slot < RF_GPU_FRAME_QUEUE_DEPTH; slot++) {
+        s_depthTextureSlots[slot] = SDL_CreateGPUTexture(s_gpuDevice, &ci);
+        if (!s_depthTextureSlots[slot]) {
+            RF_ERROR("sdl", "Failed to create depth texture: %s", SDL_GetError());
+        }
+    }
+    s_depthFormat = depthFmt;
+    s_depthWidth = w;
+    s_depthHeight = h;
+
+    s_peekZWidth = w;
+    s_peekZHeight = h;
+    s_cpuDepthBuffer = (float*)calloc(64, sizeof(float));
+    for (Uint32 i = 0; i < 64; i++) {
+        s_cpuDepthBuffer[i] = 1.0f;
+    }
+    rfRendererResetDepthCache();
+
+    if (depthFmt == SDL_GPU_TEXTUREFORMAT_D32_FLOAT) {
+        SDL_GPUTransferBufferCreateInfo tbci = {};
+        tbci.usage = SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD;
+        tbci.size = 64 * sizeof(float);
+        s_depthDownloadBuffer = SDL_CreateGPUTransferBuffer(s_gpuDevice, &tbci);
+    }
+}
+
+static void createOffscreenColor(Uint32 w, Uint32 h) {
+    RFGPUDeviceScopeLock lock;
+    for (u32 slot = 0; slot < RF_GPU_FRAME_QUEUE_DEPTH; slot++) {
+        if (s_offscreenColorSlots[slot]) {
+            SDL_ReleaseGPUTexture(s_gpuDevice, s_offscreenColorSlots[slot]);
+            s_offscreenColorSlots[slot] = nullptr;
+        }
+        if (s_velocityTextureSlots[slot]) {
+            SDL_ReleaseGPUTexture(s_gpuDevice, s_velocityTextureSlots[slot]);
+            s_velocityTextureSlots[slot] = nullptr;
+        }
+    }
+    SDL_GPUTextureCreateInfo ci = {};
+    ci.type = SDL_GPU_TEXTURETYPE_2D;
+    ci.format = s_colorFormat;
+    ci.width = w;
+    ci.height = h;
+    ci.layer_count_or_depth = 1;
+    ci.num_levels = 1;
+    ci.sample_count = SDL_GPU_SAMPLECOUNT_1;
+    ci.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
+    for (u32 slot = 0; slot < RF_GPU_FRAME_QUEUE_DEPTH; slot++) {
+        s_offscreenColorSlots[slot] = SDL_CreateGPUTexture(s_gpuDevice, &ci);
+        if (!s_offscreenColorSlots[slot]) {
+            RF_ERROR("sdl", "Failed to create offscreen color texture: %s", SDL_GetError());
+        }
+    }
+    if (s_upscaleTemporal) {
+        SDL_GPUTextureCreateInfo vci = ci;
+        vci.format = SDL_GPU_TEXTUREFORMAT_R16G16_FLOAT;
+        for (u32 slot = 0; slot < RF_GPU_FRAME_QUEUE_DEPTH; slot++) {
+            s_velocityTextureSlots[slot] = SDL_CreateGPUTexture(s_gpuDevice, &vci);
+            if (!s_velocityTextureSlots[slot]) {
+                RF_ERROR("sdl", "Failed to create velocity texture: %s", SDL_GetError());
+            }
+        }
+    }
+    s_offscreenWidth = w;
+    s_offscreenHeight = h;
+}
+
+static void snapshotFrameClearColor(RFGPUFrameData* frameData) {
+    if (!frameData) return;
+
+    float clearR = 0.0f;
+    float clearG = 0.0f;
+    float clearB = 0.0f;
+    float clearA = 1.0f;
+    if (s_getClearColor) {
+        s_getClearColor(&clearR, &clearG, &clearB, &clearA);
+    }
+    setClearColor(frameData, clearR, clearG, clearB, clearA);
+}
+
+static void rfSDLGPUPrimeFrameEFBTextures(const RFGPUFrameData* frameData) {
+    if (!frameData || !s_gpuDevice) return;
+
+    for (u32 i = 0; i < frameData->efbCopyCount; i++) {
+        const RFGPUEFBCopyCmd& efb = frameData->efbCopies[i];
+        if (!efb.destPtr) continue;
+        rfGPUEFBGetOrCreateTexture(s_gpuDevice, efb.destPtr, efb.dstW, efb.dstH, efb.isDepth);
+        rfGPUEFBNoteIsCtf(efb.destPtr, efb.isCtf);
+    }
+}
+
+static void rfSDLGPUResolvePendingDepthDownload(void) {
+    RFGPUDeviceScopeLock lock;
+    SDL_GPUFence* fence = nullptr;
+    SDL_GPUTransferBuffer* dlBuf = nullptr;
+    float* cpuBuf = nullptr;
+    u32 w = 0, h = 0;
+    u32 sparseCount = 0;
+    s16 px[64] = {0};
+    s16 py[64] = {0};
+    {
+        std::lock_guard<std::mutex> lock(s_depthDownloadMutex);
+        if (!s_depthFence || !s_depthDownloadPending || !s_depthDownloadBuffer || !s_cpuDepthBuffer)
+            return;
+        if (!SDL_QueryGPUFence(s_gpuDevice, s_depthFence))
+            return;
+        fence = s_depthFence;
+        s_depthFence = nullptr;
+        dlBuf = s_depthDownloadBuffer;
+        cpuBuf = s_cpuDepthBuffer;
+        w = s_peekZWidth;
+        h = s_peekZHeight;
+
+        sparseCount = s_depthDownloadCount;
+        if (sparseCount > 64) sparseCount = 64;
+        memcpy(px, s_depthDownloadPx, sparseCount * sizeof(px[0]));
+        memcpy(py, s_depthDownloadPy, sparseCount * sizeof(py[0]));
+    }
+    SDL_WaitForGPUFences(s_gpuDevice, true, &fence, 1);
+    SDL_ReleaseGPUFence(s_gpuDevice, fence);
+    void* mapped = SDL_MapGPUTransferBuffer(s_gpuDevice, dlBuf, false);
+    if (mapped) {
+        rfRendererPublishDepthSamples(sparseCount, px, py,
+                                      static_cast<const float*>(mapped));
+        memcpy(cpuBuf, mapped, sparseCount * sizeof(float));
+        SDL_UnmapGPUTransferBuffer(s_gpuDevice, dlBuf);
+    }
+    {
+        std::lock_guard<std::mutex> lock(s_depthDownloadMutex);
+        s_depthDownloadPending = false;
+    }
+}
+
+static bool rfSDLGPUAcquireSwapchainForPresent(void) {
+    if (!s_cmdBuf) return false;
+    Uint32 swW = 0, swH = 0;
+    RF_ZONE_NAMED("AcquireSwapchain");
+    if (!SDL_WaitAndAcquireGPUSwapchainTexture(s_cmdBuf,
+            static_cast<SDL_Window*>(s_window->getNativeHandle()),
+            &s_swapchainTexture, &swW, &swH)) {
+        static u64 s_lastAcquireErrorMs = 0;
+        const u64 nowMs = rfPlatformGetTicks();
+        if (nowMs - s_lastAcquireErrorMs > 1000) {
+            s_lastAcquireErrorMs = nowMs;
+            RF_ERROR("sdl", "Failed to acquire swapchain texture: %s", SDL_GetError());
+        }
+        SDL_CancelGPUCommandBuffer(s_cmdBuf);
+        s_cmdBuf = nullptr;
+#if PLATFORM_ANDROID
+        {
+            SDL_Window* win = static_cast<SDL_Window*>(s_window->getNativeHandle());
+            if (win) {
+                SDL_WaitForGPUIdle(s_gpuDevice);
+                SDL_ReleaseWindowFromGPUDevice(s_gpuDevice, win);
+                if (!SDL_ClaimWindowForGPUDevice(s_gpuDevice, win))
+                    RF_ERROR("sdl", "Swapchain reclaim failed: %s", SDL_GetError());
+                else
+                    RF_WARN("sdl", "Swapchain reclaimed after surface loss");
+            }
+        }
+#endif
+        return false;
+    }
+
+    if (!s_swapchainTexture) {
+        SDL_CancelGPUCommandBuffer(s_cmdBuf);
+        s_cmdBuf = nullptr;
+        return false;
+    }
+
+    s_windowWidth = (int)swW;
+    s_windowHeight = (int)swH;
+    recalculateViewport((int)swW, (int)swH);
+    return true;
+}
+
+static void rfSDLGPUSubmitAndReacquire(void) {
+    RFGPUDeviceScopeLock lock;
+    RF_ZONE_NAMED("SubmitSplit");
+    SDL_SubmitGPUCommandBuffer(s_cmdBuf);
+    s_cmdBuf = SDL_AcquireGPUCommandBuffer(s_gpuDevice);
+}
+
+static bool rfSDLGPUAcquireFrameCommandBuffer(void) {
+    {
+        RFGPUDeviceScopeLock lock;
+        s_cmdBuf = SDL_AcquireGPUCommandBuffer(s_gpuDevice);
+    }
+    if (!s_cmdBuf) {
+        RF_ERROR("sdl", "Failed to acquire command buffer: %s", SDL_GetError());
+        return false;
+    }
+    if (!s_offscreenColorSlots[s_curSlot]) {
+        if (!rfSDLGPUAcquireSwapchainForPresent()) {
+            RFGPUDeviceScopeLock lock;
+            SDL_SubmitGPUCommandBuffer(s_cmdBuf);
+            s_cmdBuf = nullptr;
+            return false;
+        }
+    }
+    return true;
+}
+
+static void rfSDLGPUClearSwapchainToBlack(void) {
+    if (!s_cmdBuf || !s_swapchainTexture) return;
+
+    SDL_GPUColorTargetInfo clearTarget = {};
+    clearTarget.texture = s_swapchainTexture;
+    clearTarget.clear_color.r = 0.0f;
+    clearTarget.clear_color.g = 0.0f;
+    clearTarget.clear_color.b = 0.0f;
+    clearTarget.clear_color.a = 1.0f;
+    clearTarget.load_op = SDL_GPU_LOADOP_CLEAR;
+    clearTarget.store_op = SDL_GPU_STOREOP_STORE;
+
+    SDL_GPURenderPass* clearPass = SDL_BeginGPURenderPass(s_cmdBuf, &clearTarget, 1, nullptr);
+    if (clearPass) {
+        SDL_EndGPURenderPass(clearPass);
+    }
+}
+
+static u32 rfSDLGPUGetPersistentVertexPageCapacity(u32 size) {
+    u32 capacity = RF_SDL_PERSISTENT_VERTEX_PAGE_SIZE;
+    while (capacity < size) capacity <<= 1;
+    return capacity;
+}
+
+static void rfSDLGPUFlushPersistentVertexUploads(SDL_GPUCommandBuffer* cmdBuf) {
+    if (!cmdBuf || !s_gpuDevice) return;
+
+    std::lock_guard<std::mutex> lock(s_persistentVertexMutex);
+    const u32 pageCount = s_persistentVertexPageCount.load(std::memory_order_relaxed);
+    SDL_GPUCopyPass* copyPass = nullptr;
+
+    for (u32 i = 0; i < pageCount; i++) {
+        RFSDLGPUVertexPage& page = s_persistentVertexPages[i];
+        if (page.uploadedOffset >= page.writeOffset) continue;
+
+        if (!page.buffer) {
+            SDL_GPUBufferCreateInfo vbCI = {};
+            vbCI.usage = SDL_GPU_BUFFERUSAGE_VERTEX;
+            vbCI.size = page.capacity;
+            page.buffer = SDL_CreateGPUBuffer(s_gpuDevice, &vbCI);
+        }
+        if (!page.transfer) {
+            SDL_GPUTransferBufferCreateInfo tbCI = {};
+            tbCI.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
+            tbCI.size = page.capacity;
+            page.transfer = SDL_CreateGPUTransferBuffer(s_gpuDevice, &tbCI);
+        }
+        if (!page.buffer || !page.transfer) continue;
+
+        const u32 uploadOffset = page.uploadedOffset;
+        const u32 uploadSize = page.writeOffset - uploadOffset;
+
+        void* mapped = SDL_MapGPUTransferBuffer(s_gpuDevice, page.transfer, true);
+        if (!mapped) continue;
+        memcpy((u8*)mapped + uploadOffset, page.shadow.data() + uploadOffset, uploadSize);
+        SDL_UnmapGPUTransferBuffer(s_gpuDevice, page.transfer);
+
+        if (!copyPass) {
+            copyPass = SDL_BeginGPUCopyPass(cmdBuf);
+            if (!copyPass) break;
+        }
+
+        SDL_GPUTransferBufferLocation src = {};
+        src.transfer_buffer = page.transfer;
+        src.offset = uploadOffset;
+        SDL_GPUBufferRegion dst = {};
+        dst.buffer = page.buffer;
+        dst.offset = uploadOffset;
+        dst.size = uploadSize;
+        SDL_UploadToGPUBuffer(copyPass, &src, &dst, false);
+        page.uploadedOffset = page.writeOffset;
+    }
+
+    if (copyPass) {
+        SDL_EndGPUCopyPass(copyPass);
+    }
+}
+
+static void rfSDLGPUShutdownPersistentVertices(void) {
+    std::lock_guard<std::mutex> lock(s_persistentVertexMutex);
+    const u32 pageCount = s_persistentVertexPageCount.load(std::memory_order_relaxed);
+    for (u32 i = 0; i < pageCount; i++) {
+        RFSDLGPUVertexPage& page = s_persistentVertexPages[i];
+        if (page.buffer) SDL_ReleaseGPUBuffer(s_gpuDevice, page.buffer);
+        if (page.transfer) SDL_ReleaseGPUTransferBuffer(s_gpuDevice, page.transfer);
+        page = {};
+    }
+    s_persistentVertexPageCount.store(0, std::memory_order_release);
+}
+
+extern "C" void sdlgpu_resetPersistentVertices(void*) {
+    rfSDLGPUShutdownPersistentVertices();
+}
+
+extern "C" SDL_GPUBuffer* rfSDLGPUResolveVertexBufferHandle(u64 vertexBufferHandle,
+                                                            SDL_GPUBuffer* transientBuffer) {
+    if (vertexBufferHandle == 0) return transientBuffer;
+    const u32 pageIndex = (u32)(vertexBufferHandle - 1u);
+    const u32 pageCount = s_persistentVertexPageCount.load(std::memory_order_acquire);
+    if (pageIndex >= pageCount) return nullptr;
+    return s_persistentVertexPages[pageIndex].buffer;
+}
+
+static void rfSDLGPUQueueScreenshotDownload(void) {
+    Uint32 w = s_offscreenWidth;
+    Uint32 h = s_offscreenHeight;
+    Uint32 needed = w * h * 4;
+    if (!s_offscreenColorSlots[s_curSlot] || needed == 0) {
+        std::lock_guard<std::mutex> lock(s_screenshotMutex);
+        s_screenshotRequested = false;
+        s_screenshotCallback = nullptr;
+        s_screenshotUser = nullptr;
+        return;
+    }
+
+    RFGPUDeviceScopeLock deviceLock;
+    if (!s_screenshotBuffer || s_screenshotBufferSize != needed) {
+        if (s_screenshotBuffer) {
+            SDL_ReleaseGPUTransferBuffer(s_gpuDevice, s_screenshotBuffer);
+            s_screenshotBuffer = nullptr;
+            s_screenshotBufferSize = 0;
+        }
+        SDL_GPUTransferBufferCreateInfo tbci = {};
+        tbci.usage = SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD;
+        tbci.size = needed;
+        s_screenshotBuffer = SDL_CreateGPUTransferBuffer(s_gpuDevice, &tbci);
+        if (s_screenshotBuffer) {
+            s_screenshotBufferSize = needed;
+        }
+    }
+
+    SDL_GPUFence* fence = nullptr;
+    if (s_screenshotBuffer) {
+        SDL_GPUCommandBuffer* cmdBuf = SDL_AcquireGPUCommandBuffer(s_gpuDevice);
+        if (cmdBuf) {
+            SDL_GPUCopyPass* copyPass = SDL_BeginGPUCopyPass(cmdBuf);
+            if (copyPass) {
+                SDL_GPUTextureRegion srcRegion = {};
+                srcRegion.texture = s_offscreenColorSlots[s_curSlot];
+                srcRegion.w = w;
+                srcRegion.h = h;
+                srcRegion.d = 1;
+
+                SDL_GPUTextureTransferInfo dstInfo = {};
+                dstInfo.transfer_buffer = s_screenshotBuffer;
+                dstInfo.offset = 0;
+                dstInfo.pixels_per_row = w;
+                dstInfo.rows_per_layer = h;
+
+                SDL_DownloadFromGPUTexture(copyPass, &srcRegion, &dstInfo);
+                SDL_EndGPUCopyPass(copyPass);
+                fence = SDL_SubmitGPUCommandBufferAndAcquireFence(cmdBuf);
+            } else {
+                SDL_SubmitGPUCommandBuffer(cmdBuf);
+            }
+        }
+    }
+
+    std::lock_guard<std::mutex> lock(s_screenshotMutex);
+    s_screenshotRequested = false;
+    if (fence) {
+        s_screenshotFence = fence;
+        s_screenshotWidth = w;
+        s_screenshotHeight = h;
+        s_screenshotPending = true;
+    } else {
+        s_screenshotCallback = nullptr;
+        s_screenshotUser = nullptr;
+    }
+}
+
+static u32 rfSDLGPUFillSceneColorTargets(SDL_GPUColorTargetInfo out[2],
+                                         SDL_GPUTexture* color,
+                                         bool needsClear,
+                                         float clearR, float clearG, float clearB, float clearA) {
+    out[0] = {};
+    out[0].texture = color;
+    if (needsClear) {
+        out[0].clear_color.r = clearR;
+        out[0].clear_color.g = clearG;
+        out[0].clear_color.b = clearB;
+        out[0].clear_color.a = clearA;
+        out[0].load_op = SDL_GPU_LOADOP_CLEAR;
+    } else {
+        out[0].load_op = SDL_GPU_LOADOP_LOAD;
+    }
+    out[0].store_op = SDL_GPU_STOREOP_STORE;
+
+    u32 count = 1;
+    if (s_upscaleTemporal && s_velocityTextureSlots[s_curSlot]) {
+        out[1] = {};
+        out[1].texture = s_velocityTextureSlots[s_curSlot];
+        out[1].clear_color.r = 0.0f;
+        out[1].clear_color.g = 0.0f;
+        out[1].clear_color.b = 0.0f;
+        out[1].clear_color.a = 0.0f;
+        out[1].load_op = needsClear ? SDL_GPU_LOADOP_CLEAR : SDL_GPU_LOADOP_LOAD;
+        out[1].store_op = SDL_GPU_STOREOP_STORE;
+        count = 2;
+    }
+    return count;
+}
+
+static bool rfSDLGPUPresentOffscreen(bool mirror) {
+    if (!s_swapchainTexture && !rfSDLGPUAcquireSwapchainForPresent()) {
+        RFGPUDeviceScopeLock lock;
+        SDL_SubmitGPUCommandBuffer(s_cmdBuf);
+        s_cmdBuf = nullptr;
+        return false;
+    }
+    SDL_GPUTexture* blitSrc = s_offscreenColorSlots[s_curSlot];
+#if RF_POST_PROCESSING
+    rfPostProcessSDL3SetDepthTexture(s_depthTextureSlots[s_curSlot], s_depthIsSampleable);
+    rfPostProcessSDL3Execute(s_cmdBuf, s_offscreenColorSlots[s_curSlot],
+                              (u32)s_renderWidth, (u32)s_renderHeight, &blitSrc);
+#endif
+    if (s_upscaleEnabled && !mirror &&
+        s_renderWidth < s_viewportWidth && s_renderHeight < s_viewportHeight) {
+        rfSDLGPUClearSwapchainToBlack();
+#if defined(__APPLE__)
+        if (s_upscaleType == RF_UPSCALE_METALFX &&
+            RF_MetalFXUpscale(s_gpuDevice, s_cmdBuf,
+                              blitSrc,
+                              (Uint32)s_renderWidth, (Uint32)s_renderHeight,
+                              s_depthTextureSlots[s_curSlot],
+                              s_upscaleTemporal ? s_velocityTextureSlots[s_curSlot] : nullptr,
+                              s_swapchainTexture, (Uint32)s_viewportX, (Uint32)s_viewportY,
+                              (Uint32)s_viewportWidth, (Uint32)s_viewportHeight)) {
+            return true;
+        }
+#endif
+    }
+    SDL_GPUBlitInfo finalBlit = {};
+    finalBlit.source.texture = blitSrc;
+    finalBlit.source.w = s_renderWidth;
+    finalBlit.source.h = s_renderHeight;
+    finalBlit.destination.texture = s_swapchainTexture;
+    finalBlit.destination.x = s_viewportX;
+    finalBlit.destination.y = s_viewportY;
+    finalBlit.destination.w = s_viewportWidth;
+    finalBlit.destination.h = s_viewportHeight;
+    finalBlit.filter = SDL_GPU_FILTER_LINEAR;
+    finalBlit.flip_mode = mirror ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE;
+    finalBlit.load_op = SDL_GPU_LOADOP_CLEAR;
+    finalBlit.clear_color.r = 0.0f;
+    finalBlit.clear_color.g = 0.0f;
+    finalBlit.clear_color.b = 0.0f;
+    finalBlit.clear_color.a = 1.0f;
+    SDL_PushGPUDebugGroup(s_cmdBuf, "final-blit");
+    SDL_BlitGPUTexture(s_cmdBuf, &finalBlit);
+    SDL_PopGPUDebugGroup(s_cmdBuf);
+    return true;
+}
+
+struct RFGPUFrameReleaseGuard {
+    ~RFGPUFrameReleaseGuard() {
+        RFGPUDeviceScopeLock deviceLock;
+        rfTextureCacheFlushDeferred();
+        rfGPUEFBFlushDeferredDestroy();
+        rfGPUTextureFlushDeferredRelease();
+        rfFlushDeferredReleases();
+    }
+};
+
+static void rfSDLGPUProcessFrame(RFGPUFrameData* frameData) {
+    RFGPUFrameReleaseGuard releaseGuard;
+    {
+        float pending = s_pendingRenderScale.exchange(-1.0f, std::memory_order_acq_rel);
+        if (pending >= 0.0f) sdlgpu_applyRenderScaleNow(pending);
+    }
+    RF_ZONE_NAMED("rfSDLGPUProcessFrame");
+    if (!frameData) return;
+    s_curSlot = (u32)(frameData - s_frameQueue.frames) % RF_GPU_FRAME_QUEUE_DEPTH;
+    if (s_vertexBufferSlots[s_curSlot]) s_vertexBuffer = s_vertexBufferSlots[s_curSlot];
+    if (s_indexBufferSlots[s_curSlot]) s_indexBuffer = s_indexBufferSlots[s_curSlot];
+    if (s_transferBufferSlots[s_curSlot]) s_transferBuffer = s_transferBufferSlots[s_curSlot];
+    if (s_indexTransferSlots[s_curSlot]) s_indexTransferBuffer = s_indexTransferSlots[s_curSlot];
+
+    int vsync = s_pendingVSync.exchange(-1, std::memory_order_acquire);
+    if (vsync >= 0) {
+        sdlgpu_setVSync(nullptr, vsync == 1);
+    }
+
+    if (!rfSDLGPUAcquireFrameCommandBuffer()) return;
+
+#if RAINFALL_DEV_MODE
+    rfDevBeginFrame();
+    rfDevStatsBeginFrame();
+    rfDevCaptureBeginFrame();
+#endif
+
+    g_rfRenderState.lastPreMergeCount = s_lastPreMergeCount;
+    g_rfRenderState.lastVertexBytes = s_lastVertexBytes;
+
+    rfGPUTextureFlushUploads();
+    rfSDLGPUPrimeFrameEFBTextures(frameData);
+    rfGPUPrepareAllDrawCommands(frameData);
+    rfGPUTextureFlushUploads();
+    g_rfRenderState.lastDrawCount = s_lastDrawCount;
+
+    if (frameData->commandCount > 0 && frameData->cpuWriteOffset > 0 &&
+        s_vertexBuffer && s_transferBuffer) {
+        RF_ZONE_NAMED("VertexUpload");
+        u32 uploadSize = frameData->cpuWriteOffset;
+        if (uploadSize > s_vertexBufferSize) {
+            g_rfOverflowStats.vertexUploadClamped++;
+            RF_OVERFLOW_WARN("vertex upload clamped: cpuWriteOffset=%u > GPU vbuf=%u "
+                             "(draws past clamp read stale geometry)",
+                             frameData->cpuWriteOffset, s_vertexBufferSize);
+            uploadSize = s_vertexBufferSize;
+        }
+
+        RFGPUDeviceScopeLock deviceLock;
+        void* mapped = SDL_MapGPUTransferBuffer(s_gpuDevice, s_transferBuffer, false);
+        if (mapped) {
+            memcpy(mapped, frameData->cpuBuffer, uploadSize);
+            SDL_UnmapGPUTransferBuffer(s_gpuDevice, s_transferBuffer);
+
+            SDL_GPUCopyPass* copyPass = SDL_BeginGPUCopyPass(s_cmdBuf);
+            if (copyPass) {
+                SDL_GPUTransferBufferLocation src = {};
+                src.transfer_buffer = s_transferBuffer;
+                src.offset = 0;
+                SDL_GPUBufferRegion dst = {};
+                dst.buffer = s_vertexBuffer;
+                dst.offset = 0;
+                dst.size = uploadSize;
+                SDL_UploadToGPUBuffer(copyPass, &src, &dst, false);
+                SDL_EndGPUCopyPass(copyPass);
+            }
+        }
+    }
+    if (frameData->commandCount > 0 && frameData->indexWriteOffset > 0 &&
+        s_indexBuffer && s_indexTransferBuffer) {
+        RF_ZONE_NAMED("IndexUpload");
+        u32 uploadSize = frameData->indexWriteOffset;
+        if (uploadSize > s_indexBufferSize) {
+            g_rfOverflowStats.vertexUploadClamped++;
+            RF_OVERFLOW_WARN("index upload clamped: indexWriteOffset=%u > GPU ibuf=%u",
+                             frameData->indexWriteOffset, s_indexBufferSize);
+            uploadSize = s_indexBufferSize;
+        }
+
+        RFGPUDeviceScopeLock deviceLock;
+        void* mapped = SDL_MapGPUTransferBuffer(s_gpuDevice, s_indexTransferBuffer, false);
+        if (mapped) {
+            memcpy(mapped, frameData->cpuIndexBuffer, uploadSize);
+            SDL_UnmapGPUTransferBuffer(s_gpuDevice, s_indexTransferBuffer);
+
+            SDL_GPUCopyPass* copyPass = SDL_BeginGPUCopyPass(s_cmdBuf);
+            if (copyPass) {
+                SDL_GPUTransferBufferLocation src = {};
+                src.transfer_buffer = s_indexTransferBuffer;
+                src.offset = 0;
+                SDL_GPUBufferRegion dst = {};
+                dst.buffer = s_indexBuffer;
+                dst.offset = 0;
+                dst.size = uploadSize;
+                SDL_UploadToGPUBuffer(copyPass, &src, &dst, false);
+                SDL_EndGPUCopyPass(copyPass);
+            }
+        }
+    }
+    rfSDLGPUFlushPersistentVertexUploads(s_cmdBuf);
+
+    rfGPUSetWindowViewport(0, 0, s_renderWidth, s_renderHeight);
+
+    SDL_GPUTexture* renderTarget = s_offscreenColorSlots[s_curSlot] ? s_offscreenColorSlots[s_curSlot] : s_swapchainTexture;
+    bool hasEFBCopies = (frameData->efbCopyCount > 0 && s_offscreenColorSlots[s_curSlot]);
+
+    if (hasEFBCopies && s_pipelinesReady) {
+        u32 cmdStart = 0;
+        bool firstPass = true;
+        bool efbClearPending = false;
+        u16 efbClearX = 0, efbClearY = 0, efbClearW = 0, efbClearH = 0;
+        u8 efbClearR = 0, efbClearG = 0, efbClearB = 0, efbClearA = 0;
+        u32 efbIdx = 0;
+        bool midSubmitDone = false;
+
+        while (cmdStart < frameData->commandCount || efbIdx < frameData->efbCopyCount) {
+            u32 curEfb = RF_EFB_SPLIT_NONE;
+            u32 cmdEnd = rfEfbSplitFindNext(frameData->efbCopies, frameData->efbCopyCount,
+                                            frameData->commandCount, cmdStart, efbIdx, &curEfb);
+
+            bool needsClear = firstPass || efbClearPending;
+
+            if (cmdStart < cmdEnd || needsClear) {
+                float cr, cg, cb, ca;
+                if (firstPass) {
+                    cr = frameData->clearColor[0];
+                    cg = frameData->clearColor[1];
+                    cb = frameData->clearColor[2];
+                    ca = frameData->clearColor[3];
+                } else {
+                    cr = cg = cb = ca = 0.0f;
+                }
+                SDL_GPUColorTargetInfo cts[2];
+                u32 numCts = rfSDLGPUFillSceneColorTargets(cts, renderTarget, firstPass, cr, cg, cb, ca);
+
+                SDL_GPUDepthStencilTargetInfo dt = {};
+                dt.texture = s_depthTextureSlots[s_curSlot];
+                dt.clear_depth = 1.0f;
+                dt.load_op = needsClear ? SDL_GPU_LOADOP_CLEAR : SDL_GPU_LOADOP_LOAD;
+                dt.store_op = SDL_GPU_STOREOP_STORE;
+                if (s_hasStencil) {
+                    dt.stencil_load_op = needsClear ? SDL_GPU_LOADOP_CLEAR : SDL_GPU_LOADOP_DONT_CARE;
+                    dt.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
+                }
+
+                char segLabel[64];
+                SDL_snprintf(segLabel, sizeof(segLabel), "seg %u-%u", cmdStart, cmdEnd);
+                SDL_PushGPUDebugGroup(s_cmdBuf, segLabel);
+                SDL_GPURenderPass* rp = SDL_BeginGPURenderPass(s_cmdBuf, cts, numCts, &dt);
+                if (rp) {
+                    if (efbClearPending) {
+                        rfSDLGPUEFBClearRect(s_cmdBuf, rp, numCts, efbClearX, efbClearY, efbClearW, efbClearH,
+                                             efbClearR, efbClearG, efbClearB, efbClearA);
+                    }
+                    if (cmdStart < cmdEnd) {
+                        RF_ZONE_NAMED("RenderPass:EFBSplit");
+                        rfGPUFlushDrawCommandRange(s_cmdBuf, rp, s_vertexBuffer, frameData, cmdStart, cmdEnd);
+                    }
+                    SDL_EndGPURenderPass(rp);
+                }
+                SDL_PopGPUDebugGroup(s_cmdBuf);
+                firstPass = false;
+                efbClearPending = false;
+            }
+
+            if (curEfb != RF_EFB_SPLIT_NONE) {
+                const RFGPUEFBCopyCmd& efb = frameData->efbCopies[curEfb];
+                if (efb.isDepth && !s_onDepthEFBCopy) {
+                    efbIdx = curEfb + 1;
+                    cmdStart = cmdEnd;
+                    continue;
+                }
+
+                SDL_GPUTexture* efbTex =
+                    rfGPUEFBGetOrCreateTexture(s_gpuDevice, efb.destPtr, efb.dstW, efb.dstH, efb.isDepth);
+                if (efbTex) {
+                    SDL_PushGPUDebugGroup(s_cmdBuf, efb.isDepth ? "efb-depth-copy" : "efb-blit");
+                    if (efb.isDepth && s_onDepthEFBCopy) {
+                        s_onDepthEFBCopy(s_cmdBuf, s_depthTextureSlots[s_curSlot], efbTex,
+                                         efb.srcX, efb.srcY, efb.srcW, efb.srcH);
+                        rfGPUEFBMarkContent(efb.destPtr, 1);
+                    } else if (!efb.isDepth) {
+                        int gameW = s_initParams.gameWidth > 0 ? s_initParams.gameWidth : 640;
+                        int gameH = s_initParams.gameHeight > 0 ? s_initParams.gameHeight : 480;
+                        RFEfbScaledSrcRect src = {};
+                        rfEfbCopyScaleSrcRect(efb.srcX, efb.srcY, efb.srcW, efb.srcH, s_renderWidth,
+                                              s_renderHeight, gameW, gameH, &src);
+                        SDL_GPUBlitInfo blit = {};
+                        blit.source.texture = renderTarget;
+                        blit.source.x = (Uint32)src.x;
+                        blit.source.y = (Uint32)src.yTop;
+                        blit.source.w = (Uint32)src.w;
+                        blit.source.h = (Uint32)src.h;
+                        u16 efbCapW = 0, efbCapH = 0;
+                        rfGPUEFBGetCopyExtent(efb.dstW, efb.dstH, &efbCapW, &efbCapH);
+                        blit.destination.texture = efbTex;
+                        blit.destination.x = 0;
+                        blit.destination.y = 0;
+                        blit.destination.w = (Uint32)efbCapW;
+                        blit.destination.h = (Uint32)efbCapH;
+                        blit.filter = rfEfbCopyUseNearestFilter(efb.isCtf, efb.nearestFilter)
+                                          ? SDL_GPU_FILTER_NEAREST
+                                          : SDL_GPU_FILTER_LINEAR;
+                        blit.load_op = SDL_GPU_LOADOP_DONT_CARE;
+                        SDL_BlitGPUTexture(s_cmdBuf, &blit);
+                        rfGPUEFBNoteIsCtf(efb.destPtr, efb.isCtf);
+                        rfGPUEFBMarkContent(efb.destPtr, 0);
+                    }
+                    SDL_PopGPUDebugGroup(s_cmdBuf);
+                }
+
+                if (efb.clear) {
+                    efbClearPending = true;
+                    efbClearX = efb.srcX;
+                    efbClearY = efb.srcY;
+                    efbClearW = efb.srcW;
+                    efbClearH = efb.srcH;
+                    efbClearR = efb.clearR;
+                    efbClearG = efb.clearG;
+                    efbClearB = efb.clearB;
+                    efbClearA = efb.clearA;
+                }
+                efbIdx = curEfb + 1;
+                cmdStart = cmdEnd;
+                if (s_cmdBuf && !midSubmitDone) {
+                    rfSDLGPUSubmitAndReacquire();
+                    midSubmitDone = true;
+                }
+                if (!s_cmdBuf)
+                    return;
+            } else {
+                cmdStart = cmdEnd;
+                break;
+            }
+        }
+
+        if (cmdStart < frameData->commandCount) {
+            bool needsClear = efbClearPending;
+            float cr = 0, cg = 0, cb = 0, ca = 0;
+            SDL_GPUColorTargetInfo cts[2];
+            u32 numCts = rfSDLGPUFillSceneColorTargets(cts, renderTarget, false, cr, cg, cb, ca);
+
+            SDL_GPUDepthStencilTargetInfo dt = {};
+            dt.texture = s_depthTextureSlots[s_curSlot];
+            dt.clear_depth = 1.0f;
+            dt.load_op = needsClear ? SDL_GPU_LOADOP_CLEAR : SDL_GPU_LOADOP_LOAD;
+            const bool tailKeepDepth = s_upscaleEnabled ||
+                (s_depthDownloadBuffer && frameData->peekZRequestCount > 0) || rfPostProcessNeedsDepth();
+            dt.store_op = tailKeepDepth ? SDL_GPU_STOREOP_STORE : SDL_GPU_STOREOP_DONT_CARE;
+            if (s_hasStencil) {
+                dt.stencil_load_op = needsClear ? SDL_GPU_LOADOP_CLEAR : SDL_GPU_LOADOP_DONT_CARE;
+                dt.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
+            }
+
+            SDL_PushGPUDebugGroup(s_cmdBuf, "seg-tail");
+            SDL_GPURenderPass* rp = SDL_BeginGPURenderPass(s_cmdBuf, cts, numCts, &dt);
+            if (rp) {
+                if (efbClearPending) {
+                    rfSDLGPUEFBClearRect(s_cmdBuf, rp, numCts, efbClearX, efbClearY, efbClearW, efbClearH,
+                                         efbClearR, efbClearG, efbClearB, efbClearA);
+                }
+                RF_ZONE_NAMED("RenderPass:EFBTail");
+                rfGPUFlushDrawCommandRange(s_cmdBuf, rp, s_vertexBuffer, frameData,
+                                           cmdStart, frameData->commandCount);
+                SDL_EndGPURenderPass(rp);
+            }
+            SDL_PopGPUDebugGroup(s_cmdBuf);
+        }
+
+        if (!rfSDLGPUPresentOffscreen(frameData->mirrorMode != 0))
+            return;
+    } else {
+        SDL_GPUColorTargetInfo cts[2];
+        u32 numCts = rfSDLGPUFillSceneColorTargets(
+            cts, renderTarget, true,
+            frameData->clearColor[0], frameData->clearColor[1],
+            frameData->clearColor[2], frameData->clearColor[3]);
+
+        SDL_GPUDepthStencilTargetInfo depthTarget = {};
+        depthTarget.texture = s_depthTextureSlots[s_curSlot];
+        depthTarget.clear_depth = 1.0f;
+        depthTarget.load_op = SDL_GPU_LOADOP_CLEAR;
+        const bool keepDepth = s_upscaleEnabled ||
+            (s_depthDownloadBuffer && frameData->peekZRequestCount > 0) || rfPostProcessNeedsDepth();
+        depthTarget.store_op = keepDepth ? SDL_GPU_STOREOP_STORE : SDL_GPU_STOREOP_DONT_CARE;
+        if (s_hasStencil) {
+            depthTarget.stencil_load_op = SDL_GPU_LOADOP_CLEAR;
+            depthTarget.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
+        }
+
+        SDL_GPURenderPass* rp = SDL_BeginGPURenderPass(s_cmdBuf, cts, numCts, &depthTarget);
+        if (rp) {
+            RF_ZONE_NAMED("RenderPass:Main");
+            if (frameData->commandCount > 0 && s_pipelinesReady) {
+                rfGPUFlushDrawCommands(s_cmdBuf, rp, s_vertexBuffer, frameData);
+            }
+            SDL_EndGPURenderPass(rp);
+        }
+
+        if (s_offscreenColorSlots[s_curSlot]) {
+            if (!rfSDLGPUPresentOffscreen(frameData->mirrorMode != 0))
+                return;
+        }
+    }
+
+#if RAINFALL_DEV_MODE
+    rfDevStatsEndFrame(frameData->preMergeCommandCount, frameData->postMergeCommandCount,
+                        frameData->cpuWriteOffset, frameData->uniformWriteOffset,
+                        RF_GPU_RING_BUFFER_SIZE, RF_GPU_UNIFORM_BUFFER_SIZE);
+    rfDevCaptureEndFrame();
+    rfDevOverlayRender(s_cmdBuf, s_swapchainTexture, frameData->imguiDrawData);
+    rfDevEndFrame();
+#endif
+
+    if (s_onSwapchainOverlay && s_swapchainTexture) {
+        s_onSwapchainOverlay(s_cmdBuf, s_swapchainTexture, s_offscreenColorSlots[s_curSlot],
+                             s_windowWidth, s_windowHeight);
+    }
+
+    // Keep one readback in flight until its fence is published. Reusing the
+    // transfer buffer or replacing its fence here can starve continuously
+    // submitted GXPeekZ requests; later frames will reissue coalesced requests.
+    bool depthDownloadAvailable = false;
+    {
+        std::lock_guard<std::mutex> lock(s_depthDownloadMutex);
+        depthDownloadAvailable = !s_depthDownloadPending;
+    }
+
+    bool copyQueued = false;
+    if (depthDownloadAvailable && s_depthDownloadBuffer && s_depthTextureSlots[s_curSlot] &&
+        s_cpuDepthBuffer) {
+        u32 sparseCount = frameData->peekZRequestCount;
+        if (sparseCount > 64) sparseCount = 64;
+        if (sparseCount > 0) {
+            RF_ZONE_NAMED("DepthDownload");
+            SDL_GPUCopyPass* depthCopy = SDL_BeginGPUCopyPass(s_cmdBuf);
+            if (depthCopy) {
+                float scX = (float)s_peekZWidth / 640.0f;
+                float scY = (float)s_peekZHeight / 480.0f;
+                for (u32 i = 0; i < sparseCount; i++) {
+                    u32 px = (u32)(frameData->peekZRequestX[i] * scX);
+                    u32 py = (u32)(frameData->peekZRequestY[i] * scY);
+                    if (px >= s_peekZWidth) px = s_peekZWidth - 1;
+                    if (py >= s_peekZHeight) py = s_peekZHeight - 1;
+
+                    SDL_GPUTextureRegion srcRegion = {};
+                    srcRegion.texture = s_depthTextureSlots[s_curSlot];
+                    srcRegion.x = px;
+                    srcRegion.y = py;
+                    srcRegion.w = 1;
+                    srcRegion.h = 1;
+                    srcRegion.d = 1;
+
+                    SDL_GPUTextureTransferInfo dstInfo = {};
+                    dstInfo.transfer_buffer = s_depthDownloadBuffer;
+                    dstInfo.offset = i * sizeof(float);
+
+                    SDL_DownloadFromGPUTexture(depthCopy, &srcRegion, &dstInfo);
+                }
+                SDL_EndGPUCopyPass(depthCopy);
+                {
+                    std::lock_guard<std::mutex> lock(s_depthDownloadMutex);
+                    s_depthDownloadCount = sparseCount;
+                    for (u32 i = 0; i < sparseCount; i++) {
+                        s_depthDownloadPx[i] = frameData->peekZRequestX[i];
+                        s_depthDownloadPy[i] = frameData->peekZRequestY[i];
+                    }
+                    s_depthDownloadPending = true;
+                }
+                copyQueued = true;
+            }
+        }
+    }
+
+    SDL_GPUFence* newFence = nullptr;
+    {
+        RFGPUDeviceScopeLock deviceLock;
+        if (copyQueued) {
+            RF_ZONE_NAMED("SDL_SubmitGPUCommandBuffer(Fence)");
+            newFence = SDL_SubmitGPUCommandBufferAndAcquireFence(s_cmdBuf);
+        } else {
+            RF_ZONE_NAMED("SDL_SubmitGPUCommandBuffer");
+            newFence = SDL_SubmitGPUCommandBufferAndAcquireFence(s_cmdBuf);
+        }
+    }
+
+    {
+        RFGPUDeviceScopeLock deviceLock;
+        std::lock_guard<std::mutex> depthLock(s_depthDownloadMutex);
+        if (copyQueued) {
+            s_depthFence = newFence;
+            if (!s_depthFence) {
+                s_depthDownloadPending = false;
+            }
+            if (s_prevFrameFence) {
+                SDL_ReleaseGPUFence(s_gpuDevice, s_prevFrameFence);
+            }
+            s_prevFrameFence = nullptr;
+        } else {
+            if (s_prevFrameFence) {
+                SDL_ReleaseGPUFence(s_gpuDevice, s_prevFrameFence);
+            }
+            s_prevFrameFence = newFence;
+        }
+    }
+    s_cmdBuf = nullptr;
+    s_swapchainTexture = nullptr;
+
+    bool wantScreenshot = false;
+    {
+        std::lock_guard<std::mutex> lock(s_screenshotMutex);
+        wantScreenshot = s_screenshotRequested && !s_screenshotPending;
+    }
+    if (wantScreenshot) {
+        rfSDLGPUQueueScreenshotDownload();
+    }
+
+}
+
+static void releasePersistentVertexBufferCallback(void* userdata) {
+    if (s_gpuDevice && userdata) {
+        SDL_ReleaseGPUBuffer(s_gpuDevice, (SDL_GPUBuffer*)userdata);
+    }
+}
+
+static void releasePersistentVertexTransferCallback(void* userdata) {
+    if (s_gpuDevice && userdata) {
+        SDL_ReleaseGPUTransferBuffer(s_gpuDevice, (SDL_GPUTransferBuffer*)userdata);
+    }
+}
+
+static void rfSDLGPUReclaimPersistentVertexPagesLocked(void) {
+    const u32 pageCount = s_persistentVertexPageCount.load(std::memory_order_relaxed);
+    for (u32 i = 0; i < pageCount; i++) {
+        RFSDLGPUVertexPage& page = s_persistentVertexPages[i];
+        if (page.buffer) {
+            rfDeferRelease(releasePersistentVertexBufferCallback, page.buffer);
+        }
+        if (page.transfer) {
+            rfDeferRelease(releasePersistentVertexTransferCallback, page.transfer);
+        }
+        page = {};
+    }
+    s_persistentVertexPageCount.store(0, std::memory_order_release);
+    rfRendererBumpResourceGeneration();
+}
+
+extern "C" bool sdlgpu_allocPersistentVertices(const void* data, u32 size,
+                                            u64* outBufferHandle, u32* outOffset) {
+    if (!data || size == 0 || !outBufferHandle || !outOffset) return false;
+
+    RFSDLGPUVertexPage* targetPage = nullptr;
+    u32 offset = 0;
+    u32 pageIndex = 0;
+    {
+        std::lock_guard<std::mutex> lock(s_persistentVertexMutex);
+
+        pageIndex = s_persistentVertexPageCount.load(std::memory_order_relaxed);
+        if (pageIndex > 0) {
+            RFSDLGPUVertexPage& page = s_persistentVertexPages[pageIndex - 1];
+            if (page.writeOffset + size <= page.capacity)
+                pageIndex--;
+        }
+
+        if (pageIndex == s_persistentVertexPageCount.load(std::memory_order_relaxed)) {
+            if (pageIndex >= RF_SDL_MAX_PERSISTENT_VERTEX_PAGES) {
+                rfSDLGPUReclaimPersistentVertexPagesLocked();
+                pageIndex = 0;
+            }
+            RFSDLGPUVertexPage& page = s_persistentVertexPages[pageIndex];
+            page = {};
+            page.capacity = rfSDLGPUGetPersistentVertexPageCapacity(size);
+            page.shadow.resize(page.capacity);
+            s_persistentVertexPageCount.store(pageIndex + 1, std::memory_order_release);
+        }
+
+        RFSDLGPUVertexPage& page = s_persistentVertexPages[pageIndex];
+        offset = page.writeOffset;
+        page.writeOffset += size;
+        targetPage = &page;
+
+        *outBufferHandle = (u64)pageIndex + 1u;
+        *outOffset = offset;
+    }
+    memcpy(targetPage->shadow.data() + offset, data, size);
+    return true;
+}
+
+static void rfSDLGPURenderThreadMain(void) {
+    s_rfIsRenderThread = true;
+#if defined(__APPLE__)
+    pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
+#endif
+    if (s_initParams.onRenderThreadStart) {
+        s_initParams.onRenderThreadStart(s_initParams.renderThreadUserData);
+    }
+    for (;;) {
+        bool prebuilding = rfGPUShaderPrebuildActive() != 0;
+        if (prebuilding) {
+            rfGPUShaderPrebuildStep(25.0f);
+            prebuilding = rfGPUShaderPrebuildActive() != 0;
+        }
+        bool precompiling = false;
+        if (!prebuilding) {
+            precompiling = rfGPUPrecompilePump(8.0f) != 0;
+        }
+        u32 frameIndex = 0xFFFFFFFFu;
+        {
+            std::unique_lock<std::mutex> lock(s_threadedState.frameMutex);
+            u64 waitStartNs = 0;
+            if (!s_threadedState.renderThreadStop &&
+                s_threadedState.frameSubmitQueueCount == 0) {
+                waitStartNs = rfPlatformGetTicksNS();
+            }
+            auto wakeup = []() {
+                return s_threadedState.renderThreadStop ||
+                       s_threadedState.frameSubmitQueueCount > 0
+#if defined(__APPLE__) && !PLATFORM_IOS
+                       || rfGPUTextureHasDeferredMacOSWork()
+#endif
+                       ;
+            };
+            if (precompiling || prebuilding) {
+                s_threadedState.frameCv.wait_for(lock, std::chrono::milliseconds(1), wakeup);
+            } else {
+                s_threadedState.frameCv.wait(lock, wakeup);
+            }
+            if (waitStartNs != 0) {
+                u64 nowNs = rfPlatformGetTicksNS();
+                s_threadedState.renderThreadWaitAccumMs +=
+                    rfGPUThreadedNsToMs(nowNs - waitStartNs);
+                rfGPUThreadedPublishRenderThreadStats(&s_threadedState, nowNs);
+            }
+
+            if (s_threadedState.renderThreadStop) break;
+#if defined(__APPLE__) && !PLATFORM_IOS
+            if (rfGPUTextureHasDeferredMacOSWork()) {
+                lock.unlock();
+                rfGPUTextureFlushUploads();
+                continue;
+            }
+#endif
+            if (!rfGPUThreadedTryDequeueFrameIndexLocked(&s_threadedState, &frameIndex)) continue;
+        }
+
+        u64 frameStartNs = rfPlatformGetTicksNS();
+        rfSDLGPUProcessFrame(&s_frameQueue.frames[frameIndex]);
+        u64 frameEndNs = rfPlatformGetTicksNS();
+        s_threadedState.renderFrameAccumMs += rfGPUThreadedNsToMs(frameEndNs - frameStartNs);
+        s_threadedState.renderFrameAccumCount++;
+        rfGPUThreadedPublishRenderThreadStats(&s_threadedState, frameEndNs);
+
+#if RAINFALL_DEV_MODE
+        rfDevOverlaySetRenderStats(g_rfRenderState.lastRenderFrameMs, g_rfRenderState.lastRenderThreadWaitMs,
+                                   s_frameQueue.frames[frameIndex].postMergeCommandCount,
+                                   s_frameQueue.frames[frameIndex].preMergeCommandCount);
+#endif
+
+        {
+            std::lock_guard<std::mutex> lock(s_threadedState.frameMutex);
+#if RAINFALL_DEV_MODE
+            if (s_frameQueue.frames[frameIndex].imguiDrawData) {
+                rfDevOverlayFreeDrawData(s_frameQueue.frames[frameIndex].imguiDrawData);
+                s_frameQueue.frames[frameIndex].imguiDrawData = nullptr;
+            }
+#endif
+            s_threadedState.frameStates[frameIndex] = RF_GPU_FRAME_FREE;
+        }
+        s_threadedState.frameCv.notify_all();
+        rfRenderThreadNoteFrameDone();
+
+        rfSDLGPUResolvePendingDepthDownload();
+    }
+
+    rfSDLGPUResolvePendingDepthDownload();
+}
+
+static int getRenderWidthCallback(void)  { return s_renderWidth; }
+static int getRenderHeightCallback(void) { return s_renderHeight; }
+
+static void sdlgpu_releaseWindow() {
+    rfSetActiveWindow(nullptr);
+    if (s_window && s_ownsWindow) {
+        s_window->destroy();
+        rfWindowQuitSubsystem();
+    }
+    s_window = nullptr;
+    s_ownsWindow = false;
+}
+
+extern "C" bool sdlgpu_rendererInit(const RFBackendInitParams* params) {
+    if (s_initialized) return true;
+    if (!params) return false;
+    s_initParams    = *params;
+    s_onEvent       = params->onEvent;
+    s_getClearColor = params->getClearColor;
+    s_onDepthEFBCopy = (decltype(s_onDepthEFBCopy))params->onDepthEFBCopy;
+    if (!s_onDepthEFBCopy) {
+        s_onDepthEFBCopy = rfSDLGPUDepthEFBCopy;
+    }
+    s_onSwapchainOverlay = (decltype(s_onSwapchainOverlay))params->onSwapchainOverlay;
+
+    s_window = params->window ? params->window : &s_ownedWindow;
+    s_ownsWindow = params->window == nullptr;
+    if (!s_ownsWindow && !s_window->isValid()) {
+        RF_ERROR("sdl", "host window is not valid");
+        sdlgpu_releaseWindow();
+        return false;
+    }
+
+    int gameW = params->gameWidth  > 0 ? params->gameWidth  : 640;
+    int gameH = params->gameHeight > 0 ? params->gameHeight : 480;
+    int winW  = params->windowWidth  > 0 ? params->windowWidth  : 640;
+    int winH  = params->windowHeight > 0 ? params->windowHeight : 480;
+    if (!s_ownsWindow) {
+        s_window->getSizeInPixels(&winW, &winH);
+        if (winW <= 0 || winH <= 0) {
+            s_window->getSize(&winW, &winH);
+        }
+    }
+    float winAspect = (winH > 0) ? (float)winW / (float)winH : 4.0f / 3.0f;
+
+    int renderW = gameW;
+    int renderH = gameH;
+    if (winAspect > 4.0f / 3.0f + 0.01f) {
+        renderW = (int)(gameH * winAspect);
+    }
+    s_gameW = renderW;
+    s_gameH = gameH;
+    s_gameAspectRatio.store((float)renderW / (float)renderH, std::memory_order_relaxed);
+
+    float scale = params->renderScale;
+#if PLATFORM_ANDROID || PLATFORM_IOS
+    if (scale < 0.25f) scale = 0.25f;
+#else
+    if (scale < 1.0f) scale = 1.0f;
+#endif
+    if (scale > 6.0f) scale = 6.0f;
+    s_renderScale  = scale;
+    s_renderWidth  = (int)(renderW * scale);
+    s_renderHeight = (int)(renderH * scale);
+
+    s_windowWidth = s_ownsWindow
+        ? (params->windowWidth > 0 ? params->windowWidth : s_renderWidth)
+        : (winW > 0 ? winW : s_renderWidth);
+    s_windowHeight = s_ownsWindow
+        ? (params->windowHeight > 0 ? params->windowHeight : s_renderHeight)
+        : (winH > 0 ? winH : s_renderHeight);
+
+    g_rfRenderState.gameWidth        = s_gameW;
+    g_rfRenderState.gameHeight       = s_gameH;
+    g_rfRenderState.renderWidth      = s_renderWidth;
+    g_rfRenderState.renderHeight     = s_renderHeight;
+    g_rfRenderState.windowWidth      = s_windowWidth;
+    g_rfRenderState.windowHeight     = s_windowHeight;
+    g_rfRenderState.gameAspectRatio  = s_gameAspectRatio.load(std::memory_order_relaxed);
+
+    RF_INFO("sdl", "sdl3gpu init: gameW=%d gameH=%d winW=%d winH=%d winAspect=%.3f", gameW, gameH, winW, winH, winAspect);
+    RF_INFO("sdl", "sdl3gpu init: renderW=%d renderH=%d scale=%.2f gameBase=640/%d", s_renderWidth, s_renderHeight, scale, gameH);
+
+    if (s_ownsWindow) {
+        if (!rfWindowInitSubsystem()) {
+            RF_ERROR("sdl", "rfWindowInitSubsystem failed");
+            sdlgpu_releaseWindow();
+            return false;
+        }
+
+        u32 windowFlags = RF_WINDOW_FLAG_RESIZABLE;
+        if (params->windowMode == RF_WINDOW_MODE_BORDERLESS) {
+            windowFlags = RF_WINDOW_FLAG_BORDERLESS;
+        } else if (params->windowMode == RF_WINDOW_MODE_FULLSCREEN) {
+            windowFlags = RF_WINDOW_FLAG_FULLSCREEN;
+        }
+
+        const char* title = params->windowTitle ? params->windowTitle : "Rainfall";
+        if (!s_window->create(title, s_windowWidth, s_windowHeight, windowFlags)) {
+            RF_ERROR("sdl", "RFWindow::create failed");
+            sdlgpu_releaseWindow();
+            return false;
+        }
+        SDL_PumpEvents();
+
+#if !defined(__ANDROID__) && !PLATFORM_IOS
+        s_window->applyWindowMode(static_cast<RFWindowMode>(params->windowMode),
+                                  s_windowWidth, s_windowHeight);
+
+        int actualW = 0;
+        int actualH = 0;
+        s_window->getSizeInPixels(&actualW, &actualH);
+        if (actualW <= 0 || actualH <= 0) {
+            s_window->getSize(&actualW, &actualH);
+        }
+        if (actualW > 0 && actualH > 0) {
+            s_windowWidth  = actualW;
+            s_windowHeight = actualH;
+            g_rfRenderState.windowWidth  = s_windowWidth;
+            g_rfRenderState.windowHeight = s_windowHeight;
+        }
+#endif
+    }
+
+#if PLATFORM_ANDROID
+    {
+        SDL_Window* win = static_cast<SDL_Window*>(s_window->getNativeHandle());
+        void* stable = NULL;
+        int stableFor = 0;
+        for (int waited = 0; win && waited < 240; waited++) {
+            SDL_PumpEvents();
+            SDL_PropertiesID props = SDL_GetWindowProperties(win);
+            void* anw = SDL_GetPointerProperty(props, SDL_PROP_WINDOW_ANDROID_WINDOW_POINTER, NULL);
+            if (anw && anw == stable) {
+                if (++stableFor >= 12)
+                    break;
+            } else {
+                stable = anw;
+                stableFor = 0;
+            }
+            SDL_Delay(25);
+        }
+    }
+#endif
+
+    const char* gpuDebugEnv = SDL_getenv("RF_GPU_DEBUG");
+    const bool gpuDebugMode = (gpuDebugEnv && strcmp(gpuDebugEnv, "1") == 0);
+    if (gpuDebugMode) {
+        RF_WARN("sdl", "RF_GPU_DEBUG=1, creating GPU device with the backend debug layer enabled");
+    }
+
+    const SDL_GPUShaderFormat rfShaderFormats = SDL_GPU_SHADERFORMAT_SPIRV | SDL_GPU_SHADERFORMAT_DXIL |
+                                                SDL_GPU_SHADERFORMAT_MSL | SDL_GPU_SHADERFORMAT_METALLIB;
+    const char* rfForcedDriver = SDL_getenv("SDL_GPU_DRIVER");
+    s_gpuDevice = NULL;
+#if defined(_WIN32)
+    if (rfForcedDriver == NULL) {
+        s_gpuDevice = SDL_CreateGPUDevice(rfShaderFormats, gpuDebugMode, "vulkan");
+        if (!s_gpuDevice) {
+            RF_WARN("sdl", "vulkan backend unavailable, falling back: %s", SDL_GetError());
+        }
+    }
+#endif
+    if (!s_gpuDevice) {
+        s_gpuDevice = SDL_CreateGPUDevice(rfShaderFormats, gpuDebugMode, rfForcedDriver);
+    }
+    if (!s_gpuDevice) {
+        RF_ERROR("sdl", "SDL_CreateGPUDevice failed: %s", SDL_GetError());
+        sdlgpu_releaseWindow();
+        return false;
+    }
+#if PLATFORM_IOS
+    SDL_SetGPUAllowedFramesInFlight(s_gpuDevice, 2);
+#endif
+    const char* driver = SDL_GetGPUDeviceDriver(s_gpuDevice);
+    snprintf(g_rfRenderState.backendName, sizeof(g_rfRenderState.backendName), "%s", driver ? driver : "");
+
+    s_upscaleType = RF_UPSCALE_NONE;
+    s_upscaleEnabled = false;
+    s_upscaleTemporal = false;
+
+#if defined(__APPLE__)
+    {
+        const char* fx = SDL_getenv("RF_METALFX");
+        if (fx && fx[0] != '\0' && fx[0] != '0' && RF_MetalFXIsSupported(s_gpuDevice)) {
+            s_upscaleType = RF_UPSCALE_METALFX;
+            s_upscaleEnabled = true;
+            const bool spatial = (fx[0] == 's' || strcmp(fx, "2") == 0);
+            s_upscaleTemporal = !spatial;
+            setMotionVelocityMRT(s_upscaleTemporal ? 1 : 0);
+            RF_INFO("sdl", "MetalFX upscale enabled (%s%s)",
+                    spatial ? "spatial" : "temporal",
+                    s_upscaleTemporal ? ", per-draw MVs" : "");
+        }
+    }
+#endif
+
+    if (!s_upscaleEnabled) {
+        setMotionVelocityMRT(0);
+    }
+
+    SDL_Window* nativeWindow = static_cast<SDL_Window*>(s_window->getNativeHandle());
+    bool claimed = SDL_ClaimWindowForGPUDevice(s_gpuDevice, nativeWindow);
+#if PLATFORM_ANDROID
+    for (int claimTry = 0; !claimed && claimTry < 20; claimTry++) {
+        RF_WARN("sdl", "Swapchain claim retry %d: %s", claimTry, SDL_GetError());
+        SDL_Delay(100);
+        SDL_PumpEvents();
+        claimed = SDL_ClaimWindowForGPUDevice(s_gpuDevice, nativeWindow);
+    }
+#endif
+    if (!claimed) {
+        RF_ERROR("sdl", "SDL_ClaimWindowForGPUDevice failed: %s", SDL_GetError());
+        SDL_DestroyGPUDevice(s_gpuDevice);
+        s_gpuDevice = nullptr;
+        sdlgpu_releaseWindow();
+        return false;
+    }
+
+    rfSetActiveWindow(s_window);
+
+    if (!SDL_SetGPUSwapchainParameters(s_gpuDevice, nativeWindow,
+            SDL_GPU_SWAPCHAINCOMPOSITION_SDR, SDL_GPU_PRESENTMODE_VSYNC)) {
+        SDL_DestroyGPUDevice(s_gpuDevice);
+        s_gpuDevice = nullptr;
+        sdlgpu_releaseWindow();
+        return false;
+    }
+
+    createDepthTexture(s_renderWidth, s_renderHeight);
+    SDL_GPUTextureFormat scFmt = SDL_GetGPUSwapchainTextureFormat(
+        s_gpuDevice, static_cast<SDL_Window*>(s_window->getNativeHandle()));
+    s_colorFormat = scFmt;
+    createOffscreenColor(s_renderWidth, s_renderHeight);
+#if RF_POST_PROCESSING
+    rfPostProcessSDL3Init(s_gpuDevice, s_colorFormat);
+    rfPostProcessSDL3SetDepthTexture(s_depthTextureSlots[s_curSlot], s_depthIsSampleable);
+#endif
+
+    s_vertexBufferSize = RF_GPU_RING_BUFFER_SIZE;
+    SDL_GPUBufferCreateInfo vbCI = {};
+    vbCI.usage = SDL_GPU_BUFFERUSAGE_VERTEX;
+    vbCI.size = s_vertexBufferSize;
+    for (u32 slot = 0; slot < RF_GPU_FRAME_QUEUE_DEPTH; slot++) {
+        s_vertexBufferSlots[slot] = SDL_CreateGPUBuffer(s_gpuDevice, &vbCI);
+    }
+    s_vertexBuffer = s_vertexBufferSlots[0];
+
+    SDL_GPUTransferBufferCreateInfo tbCI = {};
+    tbCI.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
+    tbCI.size = s_vertexBufferSize;
+    for (u32 slot = 0; slot < RF_GPU_FRAME_QUEUE_DEPTH; slot++) {
+        s_transferBufferSlots[slot] = SDL_CreateGPUTransferBuffer(s_gpuDevice, &tbCI);
+    }
+    s_transferBuffer = s_transferBufferSlots[0];
+
+    if (!s_vertexBuffer || !s_transferBuffer) {
+        RF_ERROR("sdl", "Failed to create vertex/transfer buffers: %s", SDL_GetError());
+    }
+
+    s_indexBufferSize = RF_GPU_RING_BUFFER_SIZE / 4;
+    SDL_GPUBufferCreateInfo ibCI = {};
+    ibCI.usage = SDL_GPU_BUFFERUSAGE_INDEX;
+    ibCI.size = s_indexBufferSize;
+    for (u32 slot = 0; slot < RF_GPU_FRAME_QUEUE_DEPTH; slot++) {
+        s_indexBufferSlots[slot] = SDL_CreateGPUBuffer(s_gpuDevice, &ibCI);
+    }
+    s_indexBuffer = s_indexBufferSlots[0];
+
+    SDL_GPUTransferBufferCreateInfo itbCI = {};
+    itbCI.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
+    itbCI.size = s_indexBufferSize;
+    for (u32 slot = 0; slot < RF_GPU_FRAME_QUEUE_DEPTH; slot++) {
+        s_indexTransferSlots[slot] = SDL_CreateGPUTransferBuffer(s_gpuDevice, &itbCI);
+    }
+    s_indexTransferBuffer = s_indexTransferSlots[0];
+
+    if (!s_indexBuffer || !s_indexTransferBuffer) {
+        RF_ERROR("sdl", "Failed to create index/transfer buffers: %s", SDL_GetError());
+    }
+
+    tripleBufferInit(&s_frameQueue, RF_GPU_RING_BUFFER_SIZE,
+                               RF_GPU_UNIFORM_BUFFER_SIZE, RF_GPU_MAX_DRAW_COMMANDS);
+    rfGPUThreadedSubmissionStateReset(&s_threadedState);
+
+    RFGPUPipelineConfig pipelineConfig = {};
+    pipelineConfig.shaderCacheDir = params->shaderCacheDir;
+    pipelineConfig.callbacks.textureTrackValid = (void(*)(SDL_GPUTexture*))rfTextureCacheTrackValid;
+    pipelineConfig.callbacks.textureUntrackValid = (void(*)(SDL_GPUTexture*))rfTextureCacheUntrackValid;
+    pipelineConfig.callbacks.textureGetCacheSize = rfTextureCacheGetSize;
+    pipelineConfig.callbacks.getRenderWidth = getRenderWidthCallback;
+    pipelineConfig.callbacks.getRenderHeight = getRenderHeightCallback;
+    rfGPUPipelineInit(s_gpuDevice, s_colorFormat, s_depthFormat, &pipelineConfig);
+
+    recalculateViewport(s_windowWidth, s_windowHeight);
+
+    g_rfRenderState.depthIsSampleable = s_depthIsSampleable;
+    g_rfRenderState.hasStencil        = s_hasStencil;
+    g_rfRenderState.cpuDepthBuffer    = s_cpuDepthBuffer;
+    g_rfRenderState.peekZWidth        = s_peekZWidth;
+    g_rfRenderState.peekZHeight       = s_peekZHeight;
+    rfGPUSetGameBase((float)s_initParams.gameWidth, (float)s_initParams.gameHeight);
+
+    s_initialized = true;
+    s_threadedState.currentWriteFrame =
+        rfGPUThreadedAcquireWriteFrameIndexBlocking(&s_threadedState);
+    if (s_threadedState.currentWriteFrame == 0xFFFFFFFFu) {
+        sdlgpu_rendererShutdown();
+        return false;
+    }
+    RFGPUFrameData* initialFrame = &s_frameQueue.frames[s_threadedState.currentWriteFrame];
+    reset(initialFrame);
+    snapshotFrameClearColor(initialFrame);
+    g_rfRenderState.frameData = initialFrame;
+    rfSetGPUFrameData(initialFrame);
+
+    rfSDLGPUInitDepthToIA8Shaders();
+    rfSDLGPUInitClearPipeline();
+
+#if RAINFALL_DEV_MODE
+    if (rfDevCommonInit()) {
+        rfDevOverlayInit(s_gpuDevice, static_cast<SDL_Window*>(s_window->getNativeHandle()));
+    }
+    s_devInitialized = true;
+#endif
+
+    s_pipelinesReady = true;
+    s_renderThread = std::thread(rfSDLGPURenderThreadMain);
+    s_threadedState.renderThreadRunning = true;
+
+    return true;
+}
+
+static void rfSDLGPUStopRenderThread(void) {
+    {
+        std::lock_guard<std::mutex> lock(s_threadedState.frameMutex);
+        s_threadedState.renderThreadStop = true;
+    }
+    s_threadedState.frameCv.notify_all();
+    if (s_threadedState.renderThreadRunning && s_renderThread.joinable()) {
+        s_renderThread.join();
+    }
+    s_threadedState.renderThreadRunning = false;
+    if (s_gpuDevice) {
+        SDL_WaitForGPUIdle(s_gpuDevice);
+    }
+}
+
+extern "C" void rfSDLGPURendererQuiesce(void) {
+    if (!s_initialized) return;
+    rfSDLGPUStopRenderThread();
+}
+
+extern "C" void sdlgpu_rendererShutdown() {
+    if (!s_initialized) return;
+
+    rfSDLGPUStopRenderThread();
+
+    rfSDLGPUShutdownDepthToIA8Shaders();
+    rfSDLGPUShutdownClearPipeline();
+
+#if RAINFALL_DEV_MODE
+    if (s_devInitialized) {
+        rfDevCommonShutdown();
+        s_devInitialized = false;
+    }
+#endif
+
+    RFGPUDeviceScopeLock lock;
+#if RF_POST_PROCESSING
+    rfPostProcessSDL3Shutdown();
+#endif
+    rfGPUPipelineShutdown();
+    rfSDLGPUShutdownPersistentVertices();
+    tripleBufferShutdown(&s_frameQueue);
+
+    for (u32 slot = 0; slot < RF_GPU_FRAME_QUEUE_DEPTH; slot++) {
+        if (s_vertexBufferSlots[slot]) {
+            SDL_ReleaseGPUBuffer(s_gpuDevice, s_vertexBufferSlots[slot]);
+            s_vertexBufferSlots[slot] = nullptr;
+        }
+        if (s_indexBufferSlots[slot]) {
+            SDL_ReleaseGPUBuffer(s_gpuDevice, s_indexBufferSlots[slot]);
+            s_indexBufferSlots[slot] = nullptr;
+        }
+    }
+    s_vertexBuffer = nullptr;
+    for (u32 slot = 0; slot < RF_GPU_FRAME_QUEUE_DEPTH; slot++) {
+        if (s_transferBufferSlots[slot]) {
+            SDL_ReleaseGPUTransferBuffer(s_gpuDevice, s_transferBufferSlots[slot]);
+            s_transferBufferSlots[slot] = nullptr;
+        }
+        if (s_indexTransferSlots[slot]) {
+            SDL_ReleaseGPUTransferBuffer(s_gpuDevice, s_indexTransferSlots[slot]);
+            s_indexTransferSlots[slot] = nullptr;
+        }
+    }
+    s_transferBuffer = nullptr;
+    s_indexBuffer = nullptr;
+    s_indexTransferBuffer = nullptr;
+    for (u32 slot = 0; slot < RF_GPU_FRAME_QUEUE_DEPTH; slot++) {
+        if (s_depthTextureSlots[slot]) {
+            SDL_ReleaseGPUTexture(s_gpuDevice, s_depthTextureSlots[slot]);
+            s_depthTextureSlots[slot] = nullptr;
+        }
+    }
+    if (s_depthFence || s_prevFrameFence) {
+        std::lock_guard<std::mutex> lock(s_depthDownloadMutex);
+        if (s_depthFence) {
+            SDL_WaitForGPUFences(s_gpuDevice, true, &s_depthFence, 1);
+            SDL_ReleaseGPUFence(s_gpuDevice, s_depthFence);
+            if (s_prevFrameFence == s_depthFence) s_prevFrameFence = nullptr;
+            s_depthFence = nullptr;
+        }
+        if (s_prevFrameFence) {
+            SDL_ReleaseGPUFence(s_gpuDevice, s_prevFrameFence);
+            s_prevFrameFence = nullptr;
+        }
+    }
+    if (s_depthDownloadBuffer) {
+        SDL_ReleaseGPUTransferBuffer(s_gpuDevice, s_depthDownloadBuffer);
+        s_depthDownloadBuffer = nullptr;
+    }
+    if (s_cpuDepthBuffer) {
+        free(s_cpuDepthBuffer);
+        s_cpuDepthBuffer = nullptr;
+    }
+    {
+        std::lock_guard<std::mutex> lock(s_screenshotMutex);
+        if (s_screenshotFence) {
+            SDL_WaitForGPUFences(s_gpuDevice, true, &s_screenshotFence, 1);
+            SDL_ReleaseGPUFence(s_gpuDevice, s_screenshotFence);
+            s_screenshotFence = nullptr;
+        }
+        if (s_screenshotBuffer) {
+            SDL_ReleaseGPUTransferBuffer(s_gpuDevice, s_screenshotBuffer);
+            s_screenshotBuffer = nullptr;
+            s_screenshotBufferSize = 0;
+        }
+        s_screenshotRequested = false;
+        s_screenshotPending = false;
+        s_screenshotCallback = nullptr;
+        s_screenshotUser = nullptr;
+    }
+    for (u32 slot = 0; slot < RF_GPU_FRAME_QUEUE_DEPTH; slot++) {
+        if (s_offscreenColorSlots[slot]) {
+            SDL_ReleaseGPUTexture(s_gpuDevice, s_offscreenColorSlots[slot]);
+            s_offscreenColorSlots[slot] = nullptr;
+        }
+#if defined(__APPLE__)
+        if (s_velocityTextureSlots[slot]) {
+            SDL_ReleaseGPUTexture(s_gpuDevice, s_velocityTextureSlots[slot]);
+            s_velocityTextureSlots[slot] = nullptr;
+        }
+#endif
+    }
+    if (s_gpuDevice && s_window) {
+        SDL_ReleaseWindowFromGPUDevice(s_gpuDevice,
+            static_cast<SDL_Window*>(s_window->getNativeHandle()));
+    }
+#if defined(__APPLE__)
+    RF_MetalFXShutdown();
+#endif
+    s_upscaleType = RF_UPSCALE_NONE;
+    s_upscaleEnabled = false;
+    s_upscaleTemporal = false;
+    setMotionVelocityMRT(0);
+    g_rfRenderState.backendName[0] = '\0';
+    if (s_gpuDevice) {
+        SDL_DestroyGPUDevice(s_gpuDevice);
+        s_gpuDevice = nullptr;
+    }
+    sdlgpu_releaseWindow();
+    s_pipelinesReady = false;
+    s_initialized = false;
+    g_rfRenderState.frameData = NULL;
+    g_rfRenderState.cpuDepthBuffer = NULL;
+    rfSetGPUFrameData(nullptr);
+    rfGPUThreadedSubmissionStateReset(&s_threadedState);
+    g_rfRenderState.lastRenderFrameMs = 0.0f;
+    g_rfRenderState.lastGameThreadWaitMs = 0.0f;
+    g_rfRenderState.lastRenderThreadWaitMs = 0.0f;
+    g_rfRenderState.lastGameThreadWaitCount = 0;
+}
+
+extern "C" bool sdlgpu_rendererBeginFrame() {
+    if (!s_initialized || !s_gpuDevice) return false;
+
+#if RAINFALL_DEV_MODE
+    rfDevOverlayBeginFrame();
+#endif
+
+    rfSDLGPUResolvePendingDepthDownload();
+
+    SDL_GPUFence* screenshotFence = nullptr;
+    {
+        std::lock_guard<std::mutex> lock(s_screenshotMutex);
+        if (s_screenshotPending && s_screenshotFence) {
+            if (SDL_QueryGPUFence(s_gpuDevice, s_screenshotFence)) {
+                screenshotFence = s_screenshotFence;
+                s_screenshotFence = nullptr;
+            }
+        }
+    }
+
+    if (screenshotFence) {
+        RFScreenshotCallback callback = nullptr;
+        void* user = nullptr;
+        Uint32 ssW = 0;
+        Uint32 ssH = 0;
+        {
+            std::lock_guard<std::mutex> lock(s_screenshotMutex);
+            callback = s_screenshotCallback;
+            user = s_screenshotUser;
+            ssW = s_screenshotWidth;
+            ssH = s_screenshotHeight;
+        }
+
+        unsigned char* pixels = nullptr;
+        if (SDL_WaitForGPUFences(s_gpuDevice, true, &screenshotFence, 1) &&
+            callback && s_screenshotBuffer && ssW > 0 && ssH > 0) {
+            RFGPUDeviceScopeLock lock;
+            void* mapped = SDL_MapGPUTransferBuffer(s_gpuDevice, s_screenshotBuffer, false);
+            if (mapped) {
+                size_t byteCount = (size_t)ssW * (size_t)ssH * 4;
+                pixels = (unsigned char*)malloc(byteCount);
+                if (pixels) {
+                    memcpy(pixels, mapped, byteCount);
+                    if (s_colorFormat == SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM ||
+                        s_colorFormat == SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM_SRGB) {
+                        for (size_t i = 0; i < byteCount; i += 4) {
+                            unsigned char tmp = pixels[i];
+                            pixels[i] = pixels[i + 2];
+                            pixels[i + 2] = tmp;
+                        }
+                    }
+                }
+                SDL_UnmapGPUTransferBuffer(s_gpuDevice, s_screenshotBuffer);
+            }
+        }
+
+        {
+            RFGPUDeviceScopeLock lock;
+            SDL_ReleaseGPUFence(s_gpuDevice, screenshotFence);
+        }
+
+        if (pixels) {
+            callback(pixels, (int)ssW, (int)ssH, user);
+            free(pixels);
+        }
+
+        {
+            std::lock_guard<std::mutex> lock(s_screenshotMutex);
+            s_screenshotPending = false;
+            s_screenshotCallback = nullptr;
+            s_screenshotUser = nullptr;
+        }
+    }
+
+    return s_threadedState.currentWriteFrame != 0xFFFFFFFFu;
+}
+
+extern "C" void sdlgpu_rendererEndFrame() {
+    if (!s_initialized) return;
+    if (s_threadedState.currentWriteFrame == 0xFFFFFFFFu) return;
+
+    static bool s_pipelineFailuresReported = false;
+    if (!s_pipelineFailuresReported) {
+        s_pipelineFailuresReported = true;
+        rfGPUPipelineReportFailures();
+    }
+
+    const u32 submittedFrame = s_threadedState.currentWriteFrame;
+    RFGPUFrameData* submitFrame = &s_frameQueue.frames[submittedFrame];
+    snapshotFrameClearColor(submitFrame);
+    s_lastPreMergeCount = submitFrame->commandCount;
+    s_lastVertexBytes = submitFrame->cpuWriteOffset;
+    submitFrame->preMergeCommandCount = submitFrame->commandCount;
+    finalizeCommands(submitFrame);
+    u32 merged = mergeCommands(submitFrame);
+    s_lastDrawCount = submitFrame->commandCount - merged;
+    submitFrame->postMergeCommandCount = s_lastDrawCount;
+
+#if RAINFALL_DEV_MODE
+    submitFrame->imguiDrawData = rfDevOverlayEndFrameUI();
+#endif
+    {
+        std::lock_guard<std::mutex> lock(s_threadedState.frameMutex);
+        rfGPUThreadedEnqueueFrameLocked(&s_threadedState, submittedFrame);
+    }
+    s_threadedState.frameCv.notify_all();
+
+    u32 nextFrame = rfGPUThreadedAcquireWriteFrameIndexBlocking(&s_threadedState);
+    if (nextFrame == 0xFFFFFFFFu) {
+        s_threadedState.currentWriteFrame = 0xFFFFFFFFu;
+        g_rfRenderState.frameData = nullptr;
+        rfSetGPUFrameData(nullptr);
+        return;
+    }
+
+#if RAINFALL_DEV_MODE
+    {
+        RFDevGXOverrides* ov = rfDevTweakerGetOverrides();
+        if (!ov || !ov->freezeFrame) {
+            reset(&s_frameQueue.frames[nextFrame]);
+        }
+    }
+#else
+    reset(&s_frameQueue.frames[nextFrame]);
+#endif
+
+    s_threadedState.currentWriteFrame = nextFrame;
+    RFGPUFrameData* frameData = &s_frameQueue.frames[nextFrame];
+    g_rfRenderState.frameData = frameData;
+    rfSetGPUFrameData(frameData);
+}
+
+static void sdl_onWindowEvent(void* event, void* userdata) {
+    (void)userdata;
+    if (static_cast<SDL_Event*>(event)->type == SDL_EVENT_LOW_MEMORY) {
+        RF_WARN("sdl", "low memory");
+        g_rfTextureCache.invalidateAll();
+    }
+#if RAINFALL_DEV_MODE
+    rfDevOverlayProcessEvent(static_cast<SDL_Event*>(event));
+#endif
+    if (s_onEvent) {
+        s_onEvent(event);
+    }
+}
+
+extern "C" bool sdlgpu_rendererProcessEvents() {
+    if (!s_initialized) return false;
+    if (!s_ownsWindow) return true;
+    return rfWindowPollEvent(sdl_onWindowEvent, nullptr);
+}
+
+extern "C" void* sdlgpu_getIndexBuffer(void)       { return s_indexBuffer; }
+extern "C" void* rfRendererGetDevice(void)         { return s_gpuDevice; }
+extern "C" void* rfRendererGetCommandBuffer(void)  { return s_cmdBuf; }
+extern "C" void* rfRendererGetOffscreenColor(void) { return s_offscreenColorSlots[s_curSlot]; }
+extern "C" void* rfRendererGetDepthTexture(void)   { return s_depthTextureSlots[s_curSlot]; }
+extern "C" void* rfRendererGetVertexBuffer(void)   { return s_vertexBuffer; }
+
+extern "C" int rfRendererGetDepthFormat(void)    { return (int)s_depthFormat; }
+extern "C" int rfRendererGetColorFormat(void)    { return (int)s_colorFormat; }
+
+extern "C" bool rfRendererRequestScreenshot(RFScreenshotCallback callback, void* user) {
+    if (!s_initialized || !s_gpuDevice || !callback) return false;
+    std::lock_guard<std::mutex> lock(s_screenshotMutex);
+    if (s_screenshotRequested || s_screenshotPending) return false;
+    s_screenshotCallback = callback;
+    s_screenshotUser = user;
+    s_screenshotRequested = true;
+    return true;
+}
+
+extern "C" void sdlgpu_setGameAspectRatio(float aspect) {
+    if (aspect > 0.1f) {
+        s_gameAspectRatio.store(aspect, std::memory_order_relaxed);
+        g_rfRenderState.gameAspectRatio = aspect;
+    }
+}

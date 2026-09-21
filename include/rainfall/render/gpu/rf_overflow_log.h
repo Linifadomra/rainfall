@@ -1,0 +1,62 @@
+#pragma once
+
+#ifndef RAINFALL_RF_OVERFLOW_LOG_H
+#define RAINFALL_RF_OVERFLOW_LOG_H
+
+#include "rainfall/log.h"
+#include "dolphin/types.h"
+#include <chrono>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef struct RFOverflowStats {
+    u64 drawCommandArrayFull;
+    u64 vertexRingExhausted;
+    u64 vertexRingGrowFail;
+    u64 uniformAllocFail;
+    u64 texBindingsAllocFail;
+    u64 renderCommandGrowFail;
+    u64 vertexUploadClamped;
+    u64 efbCopyArrayFull;
+    u64 textureDecodeOrCreateFail;
+    u64 gpuTextureCreateFail;
+    u64 gpuTransferMapFail;
+} RFOverflowStats;
+
+extern RFOverflowStats g_rfOverflowStats;
+
+#ifdef __cplusplus
+}
+#endif
+
+static inline double rfOverflowMonoSeconds(void) {
+    using namespace std::chrono;
+    return duration<double>(steady_clock::now().time_since_epoch()).count();
+}
+
+/* Stats counters still update at call sites; printing is opt-in for bring-up. */
+#ifndef RF_GPU_OVERFLOW_LOG
+#define RF_GPU_OVERFLOW_LOG 0
+#endif
+
+#if RF_GPU_OVERFLOW_LOG
+#define RF_OVERFLOW_WARN(fmt, ...)                                                                 \
+    do {                                                                                           \
+        static unsigned long long s_rfOvfCnt = 0;                                                  \
+        static double s_rfOvfLast = 0.0;                                                           \
+        ++s_rfOvfCnt;                                                                              \
+        double _rfOvfNow = rfOverflowMonoSeconds();                                                \
+        if (_rfOvfNow - s_rfOvfLast >= 1.0) {                                                      \
+            RF_WARN("overflow", fmt " (x%llu since last report)", ##__VA_ARGS__,                   \
+                    s_rfOvfCnt);                                                                   \
+            s_rfOvfLast = _rfOvfNow;                                                               \
+            s_rfOvfCnt = 0;                                                                        \
+        }                                                                                          \
+    } while (0)
+#else
+#define RF_OVERFLOW_WARN(...) do { } while (0)
+#endif
+
+#endif

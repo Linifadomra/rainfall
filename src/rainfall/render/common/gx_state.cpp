@@ -1,0 +1,427 @@
+#include "rainfall/render/gx_internal/state.h"
+#include <string.h>
+#include <stddef.h>
+#include <stdint.h>
+
+extern "C" u32 rfGetGXStateSize(void) {
+    return (u32)sizeof(RFGXState);
+}
+
+namespace rainfall::gx {
+
+namespace state {
+
+void init(RFGXState* state) {
+    memset(state, 0, sizeof(RFGXState));
+
+    for (int i = 0; i < GX_VA_MAX_ATTR; i++) {
+        state->vtxDesc[i] = GX_NONE;
+    }
+
+    for (int fmt = 0; fmt < GX_MAX_VTXFMT; fmt++) {
+        for (int attr = 0; attr < GX_VA_MAX_ATTR; attr++) {
+            state->vtxFmts[fmt].attrs[attr].cnt = GX_POS_XYZ;
+            state->vtxFmts[fmt].attrs[attr].type = GX_F32;
+            state->vtxFmts[fmt].attrs[attr].frac = 0;
+        }
+    }
+
+    state->numTevStages = 1;
+
+    for (int i = 0; i < GX_MAX_TEVSTAGE; i++) {
+        RFTevStage* stage = &state->tevStages[i];
+
+        stage->colorIn.a = GX_CC_ZERO;
+        stage->colorIn.b = GX_CC_ZERO;
+        stage->colorIn.c = GX_CC_ZERO;
+        stage->colorIn.d = GX_CC_CPREV;
+
+        stage->colorOp.op = GX_TEV_ADD;
+        stage->colorOp.bias = GX_TB_ZERO;
+        stage->colorOp.scale = GX_CS_SCALE_1;
+        stage->colorOp.outReg = GX_TEVPREV;
+        stage->colorOp.clamp = GX_TRUE;
+
+        stage->alphaIn.a = GX_CA_ZERO;
+        stage->alphaIn.b = GX_CA_ZERO;
+        stage->alphaIn.c = GX_CA_ZERO;
+        stage->alphaIn.d = GX_CA_APREV;
+
+        stage->alphaOp.op = GX_TEV_ADD;
+        stage->alphaOp.bias = GX_TB_ZERO;
+        stage->alphaOp.scale = GX_CS_SCALE_1;
+        stage->alphaOp.outReg = GX_TEVPREV;
+        stage->alphaOp.clamp = GX_TRUE;
+
+        stage->kcSel = GX_TEV_KCSEL_1;
+        stage->kaSel = GX_TEV_KASEL_1;
+
+        stage->texCoordId = GX_TEXCOORD_NULL;
+        stage->texMapId = GX_TEXMAP_NULL;
+        stage->channelId = GX_COLOR_NULL;
+
+        stage->rasSwap = GX_TEV_SWAP0;
+        stage->texSwap = GX_TEV_SWAP0;
+
+        stage->indTexStage = GX_INDTEXSTAGE0;
+        stage->indTexFormat = GX_ITF_8;
+        stage->indTexBiasSel = GX_ITB_NONE;
+        stage->indTexAlphaSel = GX_ITBA_OFF;
+        stage->indTexMtxId = GX_ITM_OFF;
+        stage->indTexWrapS = GX_ITW_OFF;
+        stage->indTexWrapT = GX_ITW_OFF;
+        stage->indTexUseOrigLOD = GX_FALSE;
+        stage->indTexAddPrev = GX_FALSE;
+    }
+
+    for (int i = 0; i < GX_MAX_TEVREG; i++) {
+        state->tevRegs[i].r = 0;
+        state->tevRegs[i].g = 0;
+        state->tevRegs[i].b = 0;
+        state->tevRegs[i].a = 255;
+    }
+
+    for (int i = 0; i < GX_MAX_KCOLOR; i++) {
+        state->tevKColors[i].r = 255;
+        state->tevKColors[i].g = 255;
+        state->tevKColors[i].b = 255;
+        state->tevKColors[i].a = 255;
+    }
+
+    state->tevSwapTable[0].red = GX_CH_RED;
+    state->tevSwapTable[0].green = GX_CH_GREEN;
+    state->tevSwapTable[0].blue = GX_CH_BLUE;
+    state->tevSwapTable[0].alpha = GX_CH_ALPHA;
+
+    state->tevSwapTable[1].red = GX_CH_RED;
+    state->tevSwapTable[1].green = GX_CH_RED;
+    state->tevSwapTable[1].blue = GX_CH_RED;
+    state->tevSwapTable[1].alpha = GX_CH_ALPHA;
+
+    state->tevSwapTable[2].red = GX_CH_GREEN;
+    state->tevSwapTable[2].green = GX_CH_GREEN;
+    state->tevSwapTable[2].blue = GX_CH_GREEN;
+    state->tevSwapTable[2].alpha = GX_CH_ALPHA;
+
+    state->tevSwapTable[3].red = GX_CH_BLUE;
+    state->tevSwapTable[3].green = GX_CH_BLUE;
+    state->tevSwapTable[3].blue = GX_CH_BLUE;
+    state->tevSwapTable[3].alpha = GX_CH_ALPHA;
+
+    state->numTexGens = 0;
+
+    for (int i = 0; i < GX_MAX_TEXCOORD; i++) {
+        state->texCoordGens[i].type = GX_TG_MTX2x4;
+        state->texCoordGens[i].src = GX_TG_TEX0;
+        state->texCoordGens[i].mtx = GX_IDENTITY;
+        state->texCoordGens[i].postMtx = GX_PTIDENTITY;
+        state->texCoordGens[i].normalize = GX_FALSE;
+        state->texCoordScales[i].enable = GX_FALSE;
+        state->texCoordScales[i].scaleS = 0;
+        state->texCoordScales[i].scaleT = 0;
+        state->texCoordScales[i].biasS = 0;
+        state->texCoordScales[i].biasT = 0;
+        state->texCoordScales[i].cylWrapS = 0;
+        state->texCoordScales[i].cylWrapT = 0;
+    }
+
+    for (int i = 0; i < RF_MAX_TEXMTX; i++) {
+        state->texMtx[i][0][0] = 1.0f; state->texMtx[i][0][1] = 0.0f;
+        state->texMtx[i][0][2] = 0.0f; state->texMtx[i][0][3] = 0.0f;
+        state->texMtx[i][1][0] = 0.0f; state->texMtx[i][1][1] = 1.0f;
+        state->texMtx[i][1][2] = 0.0f; state->texMtx[i][1][3] = 0.0f;
+        state->texMtx[i][2][0] = 0.0f; state->texMtx[i][2][1] = 0.0f;
+        state->texMtx[i][2][2] = 1.0f; state->texMtx[i][2][3] = 0.0f;
+        state->texMtxValid[i] = GX_FALSE;
+    }
+
+    for (int i = 0; i < RF_MAX_PTTEXMTX; i++) {
+        state->ptTexMtx[i][0][0] = 1.0f; state->ptTexMtx[i][0][1] = 0.0f;
+        state->ptTexMtx[i][0][2] = 0.0f; state->ptTexMtx[i][0][3] = 0.0f;
+        state->ptTexMtx[i][1][0] = 0.0f; state->ptTexMtx[i][1][1] = 1.0f;
+        state->ptTexMtx[i][1][2] = 0.0f; state->ptTexMtx[i][1][3] = 0.0f;
+        state->ptTexMtx[i][2][0] = 0.0f; state->ptTexMtx[i][2][1] = 0.0f;
+        state->ptTexMtx[i][2][2] = 1.0f; state->ptTexMtx[i][2][3] = 0.0f;
+        state->ptTexMtxValid[i] = GX_FALSE;
+    }
+
+    state->numIndStages = 0;
+
+    for (int i = 0; i < GX_MAX_INDTEXSTAGE; i++) {
+        state->indStages[i].texCoordId = GX_TEXCOORD0;
+        state->indStages[i].texMapId = GX_TEXMAP0;
+        state->indStages[i].scaleS = GX_ITS_1;
+        state->indStages[i].scaleT = GX_ITS_1;
+    }
+
+    for (int i = 0; i < 3; i++) {
+        memset(&state->indTexMtx[i], 0, sizeof(RFIndTexMtxInfo));
+        state->indTexMtx[i].mtx[0][0] = 0.5f;
+        state->indTexMtx[i].mtx[1][1] = 0.5f;
+        state->indTexMtx[i].scaleExp = 0;
+    }
+
+    state->currentPnMtx = 0;
+
+    for (int i = 0; i < RF_MAX_PNMTX; i++) {
+        state->pnMtx[i].pos[0][0] = 1.0f; state->pnMtx[i].pos[0][1] = 0.0f;
+        state->pnMtx[i].pos[0][2] = 0.0f; state->pnMtx[i].pos[0][3] = 0.0f;
+        state->pnMtx[i].pos[1][0] = 0.0f; state->pnMtx[i].pos[1][1] = 1.0f;
+        state->pnMtx[i].pos[1][2] = 0.0f; state->pnMtx[i].pos[1][3] = 0.0f;
+        state->pnMtx[i].pos[2][0] = 0.0f; state->pnMtx[i].pos[2][1] = 0.0f;
+        state->pnMtx[i].pos[2][2] = 1.0f; state->pnMtx[i].pos[2][3] = 0.0f;
+
+        state->pnMtx[i].nrm[0][0] = 1.0f; state->pnMtx[i].nrm[0][1] = 0.0f;
+        state->pnMtx[i].nrm[0][2] = 0.0f; state->pnMtx[i].nrm[0][3] = 0.0f;
+        state->pnMtx[i].nrm[1][0] = 0.0f; state->pnMtx[i].nrm[1][1] = 1.0f;
+        state->pnMtx[i].nrm[1][2] = 0.0f; state->pnMtx[i].nrm[1][3] = 0.0f;
+        state->pnMtx[i].nrm[2][0] = 0.0f; state->pnMtx[i].nrm[2][1] = 0.0f;
+        state->pnMtx[i].nrm[2][2] = 1.0f; state->pnMtx[i].nrm[2][3] = 0.0f;
+    }
+
+    memset(state->projection, 0, sizeof(state->projection));
+    state->projection[0][0] = 1.0f;
+    state->projection[1][1] = 1.0f;
+    state->projection[2][2] = 1.0f;
+    state->projection[3][3] = 1.0f;
+    state->projType = GX_PERSPECTIVE;
+
+    state->vpLeft = 0.0f;
+    state->vpTop = 0.0f;
+    state->vpWidth = 640.0f;
+    state->vpHeight = 480.0f;
+    state->vpNearZ = 0.0f;
+    state->vpFarZ = 1.0f;
+
+    state->scissorLeft = 0;
+    state->scissorTop = 0;
+    state->scissorWidth = 640;
+    state->scissorHeight = 480;
+
+    state->blend.mode = GX_BM_NONE;
+    state->blend.srcFactor = GX_BL_SRCALPHA;
+    state->blend.dstFactor = GX_BL_INVSRCALPHA;
+    state->blend.logicOp = GX_LO_CLEAR;
+
+    state->alphaCompare.comp0 = GX_ALWAYS;
+    state->alphaCompare.ref0 = 0;
+    state->alphaCompare.op = GX_AOP_AND;
+    state->alphaCompare.comp1 = GX_ALWAYS;
+    state->alphaCompare.ref1 = 0;
+
+    state->zMode.enable = GX_TRUE;
+    state->zMode.func = GX_LEQUAL;
+    state->zMode.updateEnable = GX_TRUE;
+
+    state->zTexture.op = GX_ZT_DISABLE;
+    state->zTexture.fmt = GX_TF_Z16;
+    state->zTexture.bias = 0;
+    state->zCompLoc = GX_TRUE;
+
+    state->cullMode = GX_CULL_BACK;
+    state->clipMode = GX_CLIP_ENABLE;
+
+    state->lineWidth6 = 6;
+    state->pointSize6 = 6;
+    state->lineTexOffset = 0;
+    state->pointTexOffset = 0;
+    state->usePreTransformedPos = 0;
+
+    state->colorUpdate = GX_TRUE;
+    state->alphaUpdate = GX_TRUE;
+
+    state->dstAlphaEnabled = GX_FALSE;
+    state->dstAlpha = 0;
+
+    state->numChans = 1;
+
+    for (int i = 0; i < 4; i++) {
+        state->channelConfig[i].matSrc = GX_SRC_REG;
+        state->channelConfig[i].ambSrc = GX_SRC_REG;
+        state->channelConfig[i].diffFn = GX_DF_NONE;
+        state->channelConfig[i].attnFn = GX_AF_NONE;
+        state->channelConfig[i].lightingEnabled = GX_FALSE;
+        state->channelConfig[i].lightMask = 0;
+
+        state->chanMatColor[i].r = 255;
+        state->chanMatColor[i].g = 255;
+        state->chanMatColor[i].b = 255;
+        state->chanMatColor[i].a = 255;
+
+        state->chanAmbColor[i].r = 0;
+        state->chanAmbColor[i].g = 0;
+        state->chanAmbColor[i].b = 0;
+        state->chanAmbColor[i].a = 0;
+    }
+
+    for (int i = 0; i < RF_MAX_LIGHTS; i++) {
+        state->lights[i].color.r = 1.0f;
+        state->lights[i].color.g = 1.0f;
+        state->lights[i].color.b = 1.0f;
+        state->lights[i].color.a = 1.0f;
+        state->lights[i].posX = 0.0f;
+        state->lights[i].posY = 0.0f;
+        state->lights[i].posZ = 0.0f;
+        state->lights[i].dirX = 0.0f;
+        state->lights[i].dirY = 0.0f;
+        state->lights[i].dirZ = -1.0f;
+        state->lights[i].a0 = 1.0f;
+        state->lights[i].a1 = 0.0f;
+        state->lights[i].a2 = 0.0f;
+        state->lights[i].k0 = 1.0f;
+        state->lights[i].k1 = 0.0f;
+        state->lights[i].k2 = 0.0f;
+    }
+
+    state->fog.type = GX_FOG_NONE;
+    state->fog.startZ = 0.0f;
+    state->fog.endZ = 1.0f;
+    state->fog.nearZ = 0.0f;
+    state->fog.farZ = 1.0f;
+    state->fog.color.r = 0.0f;
+    state->fog.color.g = 0.0f;
+    state->fog.color.b = 0.0f;
+    state->fog.color.a = 0.0f;
+
+    state->clearColor.r = 0;
+    state->clearColor.g = 0;
+    state->clearColor.b = 0;
+    state->clearColor.a = 255;
+    state->clearZ = 0xFFFFFF;
+
+    for (int i = 0; i < GX_MAX_TEXMAP; i++) {
+        state->textures[i].valid = GX_FALSE;
+        state->textures[i].data = NULL;
+        state->textures[i].width = 0;
+        state->textures[i].height = 0;
+        state->textures[i].maxAniso = 0;
+        state->textures[i].useIndexedSampling = 0;
+        state->textures[i].indexedLinear = 0;
+        state->textures[i].minLOD = 0.0f;
+        state->textures[i].maxLOD = 0.0f;
+        state->textures[i].lodBias = 0.0f;
+        state->textures[i].gpuTexture = NULL;
+    }
+
+    state->dirtyFlags = RF_DIRTY_ALL;
+}
+
+void setDirty(RFGXState* state, u32 flags) {
+    state->dirtyFlags |= flags;
+}
+
+u32 isDirty(const RFGXState* state, u32 flags) {
+    return state->dirtyFlags & flags;
+}
+
+void clearDirty(RFGXState* state, u32 flags) {
+    state->dirtyFlags &= ~flags;
+}
+
+} // namespace state
+
+GXColorF32 colorU8ToF32(const GXColor* color) {
+    GXColorF32 result;
+    result.r = color->r / 255.0f;
+    result.g = color->g / 255.0f;
+    result.b = color->b / 255.0f;
+    result.a = color->a / 255.0f;
+    return result;
+}
+
+GXColorF32 colorS10ToF32(const GXColorS10* color) {
+    GXColorF32 result;
+    result.r = color->r / 255.0f;
+    result.g = color->g / 255.0f;
+    result.b = color->b / 255.0f;
+    result.a = color->a / 255.0f;
+    return result;
+}
+
+} // namespace rainfall::gx
+
+static_assert(sizeof(GXBool) == 1);
+static_assert(GX_VA_MAX_ATTR == 26);
+static_assert(GX_MAX_VTXFMT == 8);
+static_assert(GX_MAX_TEXMAP == 8);
+static_assert(GX_MAX_TEXCOORD == 8);
+static_assert(GX_MAX_TEVSTAGE == 16);
+static_assert(GX_MAX_TEVREG == 4);
+static_assert(GX_MAX_TEVSWAP == 4);
+static_assert(GX_MAX_KCOLOR == 4);
+static_assert(GX_MAX_INDTEXSTAGE == 4);
+static_assert(RF_MAX_TEXMTX == 10);
+static_assert(RF_MAX_PTTEXMTX == 20);
+static_assert(RF_MAX_PNMTX == 20);
+static_assert(RF_MAX_LIGHTS == 8);
+
+static_assert(sizeof(GXColor) == 4);
+static_assert(sizeof(GXColorS10) == 8);
+static_assert(sizeof(GXColorF32) == 16);
+static_assert(sizeof(RFMtx34) == 48);
+static_assert(sizeof(RFMtx44) == 64);
+static_assert(sizeof(RFTevColorPass) == 16);
+static_assert(sizeof(RFTevAlphaPass) == 16);
+static_assert(sizeof(RFTevOpConfig) == 20);
+static_assert(sizeof(RFTevStage) == 132);
+static_assert(sizeof(RFTevSwap) == 16);
+static_assert(sizeof(RFTexCoordGen) == 20);
+static_assert(sizeof(RFIndStage) == 16);
+static_assert(sizeof(RFIndTexMtxInfo) == 28);
+static_assert(sizeof(RFChannelConfig) == 24);
+static_assert(sizeof(RFLightState) == 64);
+static_assert(sizeof(RFVtxAttrFmt) == 12);
+static_assert(sizeof(RFVtxFmtConfig) == 312);
+static_assert(sizeof(RFFogState) == 60);
+static_assert(sizeof(RFAlphaCompareState) == 20);
+static_assert(sizeof(RFBlendState) == 16);
+static_assert(sizeof(RFZModeState) == 12);
+static_assert(sizeof(RFZTextureState) == 12);
+static_assert(sizeof(RFPnMtx) == 96);
+
+static_assert(offsetof(RFLightState, color) == 0);
+static_assert(offsetof(RFLightState, posX) == 16);
+static_assert(offsetof(RFLightState, a0) == 40);
+static_assert(offsetof(RFLightState, k0) == 52);
+
+#if UINTPTR_MAX == 0xFFFFFFFFu
+static_assert(sizeof(RFVtxArray) == 12);
+static_assert(sizeof(RFTexObjState) == 60);
+static_assert(offsetof(RFTexObjState, data) == 4);
+static_assert(offsetof(RFTexObjState, gpuTexture) == 56);
+static_assert(sizeof(RFGXState) == 10320);
+static_assert(offsetof(RFGXState, vtxDesc) == 0);
+static_assert(offsetof(RFGXState, vtxFmts) == 104);
+static_assert(offsetof(RFGXState, vtxArrays) == 2600);
+static_assert(offsetof(RFGXState, tevStages) == 2912);
+static_assert(offsetof(RFGXState, textures) == 5140);
+static_assert(offsetof(RFGXState, texMtx) == 5864);
+static_assert(offsetof(RFGXState, ptTexMtx) == 6356);
+static_assert(offsetof(RFGXState, indStages) == 7336);
+static_assert(offsetof(RFGXState, pnMtx) == 7488);
+static_assert(offsetof(RFGXState, projection) == 9412);
+static_assert(offsetof(RFGXState, channelConfig) == 9604);
+static_assert(offsetof(RFGXState, lights) == 9736);
+static_assert(offsetof(RFGXState, fog) == 10248);
+static_assert(offsetof(RFGXState, dirtyFlags) == 10316);
+#else
+static_assert(sizeof(RFVtxArray) == 16);
+static_assert(sizeof(RFTexObjState) == 72);
+static_assert(offsetof(RFTexObjState, data) == 8);
+static_assert(offsetof(RFTexObjState, gpuTexture) == 64);
+static_assert(sizeof(RFGXState) == 10528);
+static_assert(offsetof(RFGXState, vtxDesc) == 0);
+static_assert(offsetof(RFGXState, vtxFmts) == 104);
+static_assert(offsetof(RFGXState, vtxArrays) == 2600);
+static_assert(offsetof(RFGXState, tevStages) == 3016);
+static_assert(offsetof(RFGXState, textures) == 5248);
+static_assert(offsetof(RFGXState, texMtx) == 6068);
+static_assert(offsetof(RFGXState, ptTexMtx) == 6560);
+static_assert(offsetof(RFGXState, indStages) == 7540);
+static_assert(offsetof(RFGXState, pnMtx) == 7692);
+static_assert(offsetof(RFGXState, projection) == 9616);
+static_assert(offsetof(RFGXState, channelConfig) == 9808);
+static_assert(offsetof(RFGXState, lights) == 9940);
+static_assert(offsetof(RFGXState, fog) == 10452);
+static_assert(offsetof(RFGXState, dirtyFlags) == 10520);
+#endif

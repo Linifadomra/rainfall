@@ -1,0 +1,104 @@
+name: Build
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+
+jobs:
+  Build:
+    name: ${{ matrix.platform.name }}
+    runs-on: ${{ matrix.platform.os }}
+
+    defaults:
+      run:
+        shell: ${{ matrix.platform.shell }}
+
+    strategy:
+      fail-fast: false
+      matrix:
+        platform:
+          - { name: Windows (MSVC 32-bit),    os: windows-2025-vs2026, shell: sh,       msvc: true, generator: "Visual Studio 18 2026", cmake-arguments: '-A Win32', sdl-cmake-arguments: '-A Win32', sdl-generator: 'Visual Studio 18 2026' }
+          - { name: Windows (MinGW GCC i686), os: windows-latest, shell: 'msys2 {0}', msystem: MINGW32, msys-env: mingw-w64-i686, generator: Ninja }
+          - { name: 'Ubuntu (GCC, host GX)',  os: ubuntu-24.04,   shell: sh,           generator: Ninja, cmake-arguments: '-DRAINFALL_INCLUDE_GX_API=OFF' }
+          - { name: macOS (Apple Clang),      os: macos-latest,   shell: sh,           generator: Ninja }
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up MSVC
+        if: ${{ matrix.platform.msvc }}
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x86
+
+      - name: Set up MSYS2
+        if: ${{ contains(matrix.platform.shell, 'msys2') }}
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: ${{ matrix.platform.msystem }}
+          install: >-
+            git
+            ${{ matrix.platform.msys-env }}-cmake
+            ${{ matrix.platform.msys-env }}-ninja
+            ${{ matrix.platform.msys-env }}-gcc
+
+      - name: Set up Ninja
+        if: ${{ !matrix.platform.msvc && !contains(matrix.platform.shell, 'msys2') }}
+        uses: seanmiddleditch/gha-setup-ninja@master
+
+      - name: Build SDL3 from source (MinGW)
+        if: ${{ contains(matrix.platform.shell, 'msys2') }}
+        run: |
+          git clone --depth 1 --branch release-3.4.4 https://github.com/libsdl-org/SDL.git _sdl
+          cmake -S _sdl -B _sdl/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$PWD/_sdl_prefix"
+          cmake --build _sdl/build
+          cmake --install _sdl/build
+          echo "SDL3_ROOT=$PWD/_sdl_prefix" >> "$GITHUB_ENV"
+
+      - name: Set up SDL
+        if: ${{ !contains(matrix.platform.shell, 'msys2') }}
+        uses: libsdl-org/setup-sdl@main
+        with:
+          cmake-arguments: ${{ matrix.platform.sdl-cmake-arguments }}
+          cmake-generator: ${{ matrix.platform.sdl-generator || 'Ninja' }}
+          version: 3.4.12
+          shell: ${{ matrix.platform.shell }}
+          install-linux-dependencies: true
+
+      - name: Install Linux dependencies
+        if: ${{ contains(matrix.platform.os, 'ubuntu') }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwayland-dev libxkbcommon-dev \
+            libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev \
+            libxext-dev libx11-dev xvfb mesa-vulkan-drivers
+
+      - name: Configure
+        run: |
+          cmake -S . -B build -G "${{ matrix.platform.generator }}" \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DRAINFALL_BUILD_TESTS=ON \
+            -DSDLSHADERCROSS_DXC=OFF \
+            ${{ matrix.platform.cmake-arguments }}
+
+      - name: Build
+        run: cmake --build build --config Release
+
+      - name: Test
+        run: |
+          if [ "${{ contains(matrix.platform.shell, 'msys2') }}" = "true" ]; then
+            export PATH="$SDL3_ROOT/bin:$PATH"
+          fi
+          if [ "${{ matrix.platform.msvc || false }}" = "true" ]; then
+            export PATH="$(cygpath -u "$SDL3_ROOT/bin"):$PATH"
+          fi
+          ctest --test-dir build -C Release --output-on-failure
+
+      - name: Test SDL3 GPU lifecycle
+        if: ${{ contains(matrix.platform.os, 'ubuntu') }}
+        run: >-
+          xvfb-run -a env RAINFALL_HOST_CONTRACT_INIT=sdl3gpu
+          build/test/rainfall_host_contract_test

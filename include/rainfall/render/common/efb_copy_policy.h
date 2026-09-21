@@ -1,0 +1,156 @@
+#pragma once
+
+#include "dolphin/types.h"
+
+#include <math.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+static inline int rfEfbCopyUseNearestFilter(u8 isCtf, u8 nearestFilter) {
+    return (isCtf || nearestFilter) ? 1 : 0;
+}
+
+static inline int rfEfbCopyForceNearestSampler(u8 isCtfDest) {
+    return isCtfDest ? 1 : 0;
+}
+
+typedef struct RFEfbScaledSrcRect {
+    int x;
+    int yTop;
+    int yBottom;
+    int w;
+    int h;
+} RFEfbScaledSrcRect;
+
+static inline void rfEfbCopyScaleSrcRect(u16 srcX, u16 srcY, u16 srcW, u16 srcH, int renderW,
+                                         int renderH, int gameW, int gameH,
+                                         RFEfbScaledSrcRect* out) {
+    if (!out)
+        return;
+    if (gameW <= 0)
+        gameW = 640;
+    if (gameH <= 0)
+        gameH = 480;
+    float scX = (float)renderW / (float)gameW;
+    float scY = (float)renderH / (float)gameH;
+    out->x = (int)(srcX * scX);
+    out->yTop = (int)(srcY * scY);
+    out->w = (int)(srcW * scX);
+    out->h = (int)(srcH * scY);
+    out->yBottom = renderH - (out->yTop + out->h);
+}
+
+static inline void rfEfbApplyTexSamplerPolicy(int isCtfDest, int applySmallEfbLod, u16 bindingWidth,
+                                              int gameWidth, f32 baseLodBias, u8 minFilter,
+                                              u8 magFilter, f32* outLodBias, u8* outMinFilter,
+                                              u8* outMagFilter) {
+    if (outLodBias)
+        *outLodBias = baseLodBias;
+    if (outMinFilter)
+        *outMinFilter = minFilter;
+    if (outMagFilter)
+        *outMagFilter = magFilter;
+
+    if (isCtfDest && rfEfbCopyForceNearestSampler(1)) {
+        if (outMinFilter)
+            *outMinFilter = 0;
+        if (outMagFilter)
+            *outMagFilter = 0;
+        if (outLodBias)
+            *outLodBias = 0.0f;
+        return;
+    }
+
+    if (!applySmallEfbLod || bindingWidth == 0)
+        return;
+    if (gameWidth <= 0)
+        gameWidth = 640;
+    if ((int)bindingWidth * 4 <= gameWidth) {
+        if (outLodBias)
+            *outLodBias = baseLodBias + log2f((float)gameWidth / (float)bindingWidth);
+        if (outMinFilter)
+            *outMinFilter = 5;
+    }
+}
+
+static inline void rfEfbCopyComputeExtent(u8 isDepth, u16 logicalW, u16 logicalH, int renderW,
+                                          int renderH, int gameW, int gameH, int maxDim, u16* outW,
+                                          u16* outH) {
+    if (!outW || !outH)
+        return;
+    if (isDepth || renderW <= 0 || renderH <= 0) {
+        *outW = logicalW;
+        *outH = logicalH;
+        return;
+    }
+    if (gameW <= 0)
+        gameW = 640;
+    if (gameH <= 0)
+        gameH = 480;
+
+    int efbCapW = gameW;
+    int efbCapH = gameH;
+    float ratioW = (float)logicalW / (float)gameW;
+    float ratioH = (float)logicalH / (float)gameH;
+    if (ratioW > 0.0f && ratioH > 0.0f) {
+        efbCapW = (int)(renderW * ratioW + 0.5f);
+        efbCapH = (int)(renderH * ratioH + 0.5f);
+    } else {
+        efbCapW = renderW;
+        efbCapH = renderH;
+    }
+
+    if (maxDim > 0) {
+        int maxAxis = efbCapW > efbCapH ? efbCapW : efbCapH;
+        if (maxAxis > maxDim) {
+            efbCapW = efbCapW * maxDim / maxAxis;
+            efbCapH = efbCapH * maxDim / maxAxis;
+        }
+        if (efbCapW < gameW) {
+            efbCapW = gameW;
+            efbCapH = gameH;
+        }
+    }
+
+    *outW = (u16)efbCapW;
+    *outH = (u16)efbCapH;
+}
+
+static inline void rfEfbCopyComputeExtentFullRender(u8 isDepth, u16 logicalW, u16 logicalH,
+                                                    int renderW, int renderH, int gameW, int gameH,
+                                                    int maxDim, u16* outW, u16* outH) {
+    if (!outW || !outH)
+        return;
+    if (isDepth || renderW <= 0 || renderH <= 0) {
+        *outW = logicalW;
+        *outH = logicalH;
+        return;
+    }
+    if (gameW <= 0)
+        gameW = 640;
+    if (gameH <= 0)
+        gameH = 480;
+
+    int efbCapW = renderW;
+    int efbCapH = renderH;
+    if (maxDim > 0) {
+        int maxAxis = renderW > renderH ? renderW : renderH;
+        if (maxAxis > maxDim) {
+            efbCapW = renderW * maxDim / maxAxis;
+            efbCapH = renderH * maxDim / maxAxis;
+        }
+        if (efbCapW < gameW) {
+            efbCapW = gameW;
+            efbCapH = gameH;
+        }
+    }
+
+    *outW = (u16)efbCapW;
+    *outH = (u16)efbCapH;
+}
+
+#ifdef __cplusplus
+}
+#endif
