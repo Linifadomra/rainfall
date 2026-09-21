@@ -1,0 +1,152 @@
+#include "rainfall/render/gx_internal/device.hpp"
+#include "rainfall/render/gx_internal/shader.h"
+#include "rainfall/render/gx_internal/texture.h"
+
+namespace rainfall::gx {
+
+void Device::GetShaderConfig(RFShaderConfig* config, int uniformMtx) {
+    memset(config, 0, sizeof(RFShaderConfig));
+
+    config->numTevStages = m_submitState.numTevStages;
+    if (config->numTevStages == 0)
+        config->numTevStages = 1;
+    if (config->numTevStages > 16)
+        config->numTevStages = 16;
+
+    for (int i = 0; i < config->numTevStages; i++) {
+        const auto& src = m_submitState.tevStages[i];
+        RFShaderTevStageConfig& dst = config->tevStages[i];
+
+        dst.color.a = (u8)src.colorIn.a;
+        dst.color.b = (u8)src.colorIn.b;
+        dst.color.c = (u8)src.colorIn.c;
+        dst.color.d = (u8)src.colorIn.d;
+        dst.color.op = (u8)src.colorOp.op;
+        dst.color.bias = (u8)src.colorOp.bias;
+        dst.color.scale = (u8)src.colorOp.scale;
+        dst.color.clamp = (u8)src.colorOp.clamp;
+        dst.color.outReg = (u8)src.colorOp.outReg;
+
+        dst.alpha.a = (u8)src.alphaIn.a;
+        dst.alpha.b = (u8)src.alphaIn.b;
+        dst.alpha.c = (u8)src.alphaIn.c;
+        dst.alpha.d = (u8)src.alphaIn.d;
+        dst.alpha.op = (u8)src.alphaOp.op;
+        dst.alpha.bias = (u8)src.alphaOp.bias;
+        dst.alpha.scale = (u8)src.alphaOp.scale;
+        dst.alpha.clamp = (u8)src.alphaOp.clamp;
+        dst.alpha.outReg = (u8)src.alphaOp.outReg;
+
+        dst.kcSel = (u8)src.kcSel;
+        dst.kaSel = (u8)src.kaSel;
+        dst.texCoordId = (u8)src.texCoordId;
+        dst.texMapId = (u8)src.texMapId;
+        dst.channelId = (u8)src.channelId;
+        dst.rasSwapSel = (u8)src.rasSwap;
+        dst.texSwapSel = (u8)src.texSwap;
+
+        if ((u8)src.texMapId < 8)
+            config->texEnabled |= (1 << (u8)src.texMapId);
+    }
+
+    config->texIndexedSampling = 0;
+    config->texIndexedLinear = 0;
+    for (int i = 0; i < 8; i++) {
+        if (m_submitState.textures[i].valid && m_submitState.textures[i].useIndexedSampling) {
+            config->texIndexedSampling |= (1 << i);
+            if (m_submitState.textures[i].indexedLinear)
+                config->texIndexedLinear |= (1 << i);
+        }
+    }
+
+    config->numIndStages = m_submitState.numIndStages;
+    if (config->numIndStages > 4)
+        config->numIndStages = 4;
+    if (config->numIndStages > 0) {
+        for (int i = 0; i < config->numTevStages; i++) {
+            const auto& src = m_submitState.tevStages[i];
+            RFShaderTevStageConfig& dst = config->tevStages[i];
+            dst.indTexStage = (u8)src.indTexStage;
+            dst.indTexFormat = (u8)src.indTexFormat;
+            dst.indTexBiasSel = (u8)src.indTexBiasSel;
+            dst.indTexMtxId = (u8)src.indTexMtxId;
+            dst.indTexWrapS = (u8)src.indTexWrapS;
+            dst.indTexWrapT = (u8)src.indTexWrapT;
+            dst.indTexAddPrev = (u8)src.indTexAddPrev;
+        }
+    }
+    for (int i = 0; i < config->numIndStages; i++) {
+        config->indStages[i].texCoordId = (u8)m_submitState.indStages[i].texCoordId;
+        config->indStages[i].texMapId = (u8)m_submitState.indStages[i].texMapId;
+        config->indStages[i].scaleS = (u8)m_submitState.indStages[i].scaleS;
+        config->indStages[i].scaleT = (u8)m_submitState.indStages[i].scaleT;
+        if ((u8)m_submitState.indStages[i].texMapId < 8)
+            config->texEnabled |= (1 << (u8)m_submitState.indStages[i].texMapId);
+    }
+
+    config->numTexGens = m_submitState.numTexGens;
+    if (config->numTexGens > 8)
+        config->numTexGens = 8;
+    for (int i = 0; i < config->numTexGens; i++) {
+        u8 type = (u8)m_submitState.texCoordGens[i].type;
+        u8 src = (u8)m_submitState.texCoordGens[i].src;
+        u8 mtx = (u8)m_submitState.texCoordGens[i].mtx;
+        u8 postMtx = (u8)m_submitState.texCoordGens[i].postMtx;
+        u8 normalize = (u8)m_submitState.texCoordGens[i].normalize;
+        if (mtx == GX_IDENTITY
+            && type == GX_TG_MTX3x4
+            && src == GX_TG_POS
+            && postMtx == GX_PTIDENTITY
+            && !normalize
+            && i < RF_MAX_TEXMTX
+            && m_submitState.texMtxValid[i]) {
+            mtx = (u8)(GX_TEXMTX0 + i * 3);
+        }
+        config->texGens[i].type = type;
+        config->texGens[i].src = src;
+        config->texGens[i].mtx = mtx;
+        config->texGens[i].normalize = normalize;
+        config->texGens[i].postMtx = postMtx;
+    }
+
+    for (int i = 0; i < 4; i++) {
+        config->swapTable[i].r = (u8)m_submitState.tevSwapTable[i].red;
+        config->swapTable[i].g = (u8)m_submitState.tevSwapTable[i].green;
+        config->swapTable[i].b = (u8)m_submitState.tevSwapTable[i].blue;
+        config->swapTable[i].a = (u8)m_submitState.tevSwapTable[i].alpha;
+    }
+
+    config->fogType = (u8)m_submitState.fog.type;
+
+    config->dstAlphaEnabled = m_submitState.dstAlphaEnabled ? 1 : 0;
+    config->dstAlphaValue = m_submitState.dstAlpha;
+
+    config->numColorChans = m_submitState.numChans;
+    for (int i = 0; i < 4; i++) {
+        config->colorChans[i].lightingEnabled = (u8)m_submitState.channelConfig[i].lightingEnabled;
+        config->colorChans[i].ambSrc = (u8)m_submitState.channelConfig[i].ambSrc;
+        config->colorChans[i].matSrc = (u8)m_submitState.channelConfig[i].matSrc;
+        config->colorChans[i].lightMask = m_submitState.channelConfig[i].lightMask;
+        config->colorChans[i].diffFn = (u8)m_submitState.channelConfig[i].diffFn;
+        config->colorChans[i].attnFn = (u8)m_submitState.channelConfig[i].attnFn;
+    }
+
+    bool alphaEnabled =
+        (m_submitState.alphaCompare.comp0 != GX_ALWAYS || m_submitState.alphaCompare.comp1 != GX_ALWAYS);
+    config->alphaCompareEnabled = alphaEnabled ? 1 : 0;
+    config->alphaCompare.comp0 = (u8)m_submitState.alphaCompare.comp0;
+    config->alphaCompare.ref0 = m_submitState.alphaCompare.ref0;
+    config->alphaCompare.op = (u8)m_submitState.alphaCompare.op;
+    config->alphaCompare.comp1 = (u8)m_submitState.alphaCompare.comp1;
+    config->alphaCompare.ref1 = m_submitState.alphaCompare.ref1;
+
+    config->zTexOp = (u8)m_submitState.zTexture.op;
+    config->zTexFmt = (u8)m_submitState.zTexture.fmt;
+    config->zTexBias = m_submitState.zTexture.bias;
+    config->zCompLoc = (u8)m_submitState.zCompLoc;
+
+    config->preTransformedPos = m_submitState.usePreTransformedPos ? 1 : 0;
+    config->useBones = (m_submitState.vtxDesc[GX_VA_PNMTXIDX] == GX_DIRECT && uniformMtx < 0) ? 1 : 0;
+}
+
+} // namespace rainfall::gx

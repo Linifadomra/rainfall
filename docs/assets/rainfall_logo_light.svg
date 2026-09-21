@@ -1,0 +1,16 @@
+<svg width="830" height="135" viewBox="0 0 830 135" xmlns="http://www.w3.org/2000/svg">
+  <text x="20" y="115" font-family="GAMECUBEN" font-size="88" fill="#000000" letter-spacing="6">RAINFAL</text>
+  <g transform="translate(743, 35) rotate(8)">
+    <defs>
+      <radialGradient id="sqGrad" cx="30%" cy="30%" r="80%">
+        <stop offset="0%" stop-color="#7851a9" stop-opacity="1" />
+        <stop offset="100%" stop-color="#7851a9" stop-opacity="0.55" />
+      </radialGradient>
+    </defs>
+    <rect x="0" y="0" width="23.75" height="23.75" rx="2.375" fill="url(#sqGrad)" stroke="rgba(255,255,255,0.12)" stroke-width="0.5" />
+    <rect x="0" y="28.025" width="23.75" height="23.75" rx="2.375" fill="url(#sqGrad)" stroke="rgba(255,255,255,0.12)" stroke-width="0.5" />
+    <rect x="0" y="56.05" width="23.75" height="23.75" rx="2.375" fill="url(#sqGrad)" stroke="rgba(255,255,255,0.12)" stroke-width="0.5" />
+    <rect x="28.025" y="56.05" width="23.75" height="23.75" rx="2.375" fill="url(#sqGrad)" stroke="rgba(255,255,255,0.12)" stroke-width="0.5" />
+    <rect x="56.05" y="56.05" width="23.75" height="23.75" rx="2.375" fill="url(#sqGrad)" stroke="rgba(255,255,255,0.12)" stroke-width="0.5" />
+  </g>
+</svg>

@@ -1,0 +1,172 @@
+#include "rainfall/dev/validate.h"
+#include "rainfall/dev/core.h"
+#include "rainfall/dev/stats.h"
+
+#if RAINFALL_DEV_MODE
+
+#include <stdio.h>
+#include <string.h>
+#include <stdarg.h>
+#include <math.h>
+
+bool rfDevIsGarbageU32(u32 val) {
+    return val == 0xCCCCCCCC || val == 0xCDCDCDCD ||
+           val == 0xDDDDDDDD || val == 0xFDFDFDFD ||
+           val == 0xFEEEFEEE || val == 0xABABABAB ||
+           val == 0xBAADF00D || val == 0xDEADBEEF;
+}
+
+bool rfDevIsGarbageF32(f32 val) {
+    u32 bits;
+    memcpy(&bits, &val, 4);
+    u32 exp = (bits >> 23) & 0xFF;
+    u32 mantissa = bits & 0x7FFFFF;
+    if (exp == 0xFF) return true;
+    if (exp == 0 && mantissa != 0) return true;
+    if (rfDevIsGarbageU32(bits)) return true;
+    if (fabsf(val) > 1e15f) return true;
+    return false;
+}
+
+bool rfDevIsGarbagePtr(const void* ptr) {
+    if (!ptr) return false;
+    uintptr_t p = (uintptr_t)ptr;
+    if (rfDevIsGarbageU32((u32)(p & 0xFFFFFFFF))) return true;
+    if (p < 0x10000) return true;
+#if defined(_WIN64) || defined(__LP64__)
+    if (rfDevIsGarbageU32((u32)(p >> 32))) return true;
+#endif
+    return false;
+}
+
+bool rfDevIsGarbageMtx34(const f32 mtx[3][4]) {
+    for (int r = 0; r < 3; r++)
+        for (int c = 0; c < 4; c++)
+            if (rfDevIsGarbageF32(mtx[r][c])) return true;
+    return false;
+}
+
+bool rfDevIsGarbageMtx44(const f32 mtx[4][4]) {
+    for (int r = 0; r < 4; r++)
+        for (int c = 0; c < 4; c++)
+            if (rfDevIsGarbageF32(mtx[r][c])) return true;
+    return false;
+}
+
+static void addError(RFDevValidationResult* r, const char* fmt, ...) {
+    if (r->errorCount >= RF_VALIDATE_MAX_MESSAGES) return;
+    va_list args;
+    va_start(args, fmt);
+    vsnprintf(r->errors[r->errorCount], RF_VALIDATE_MSG_SIZE, fmt, args);
+    va_end(args);
+    r->errorCount++;
+}
+
+static void addWarning(RFDevValidationResult* r, const char* fmt, ...) {
+    if (r->warningCount >= RF_VALIDATE_MAX_MESSAGES) return;
+    va_list args;
+    va_start(args, fmt);
+    vsnprintf(r->warnings[r->warningCount], RF_VALIDATE_MSG_SIZE, fmt, args);
+    va_end(args);
+    r->warningCount++;
+}
+
+RFDevValidationResult rfDevValidateDrawState(const RFGXState* state, u32 drawIndex) {
+    RFDevValidationResult result = {};
+
+    if (state->numTevStages == 0) {
+        addWarning(&result, "numTevStages is 0 (will default to 1)");
+    }
+    if (state->numTevStages > 16) {
+        addError(&result, "numTevStages=%u exceeds maximum 16", state->numTevStages);
+    }
+
+    for (u8 i = 0; i < state->numTevStages && i < 16; i++) {
+        const RFTevStage* s = &state->tevStages[i];
+
+        if ((u8)s->texMapId < 8) {
+            if (!state->textures[(u8)s->texMapId].valid) {
+                addError(&result, "TEV stage %u refs texMap %u but it's not valid", i, (u8)s->texMapId);
+            } else if (!state->textures[(u8)s->texMapId].gpuTexture) {
+                addError(&result, "TEV stage %u refs texMap %u: valid but gpuTexture=NULL", i, (u8)s->texMapId);
+            }
+        }
+    }
+
+    for (int i = 0; i < 8; i++) {
+        if (!state->textures[i].valid) continue;
+        if (rfDevIsGarbagePtr(state->textures[i].data)) {
+            addError(&result, "texture[%d].data=0x%016llX looks like garbage", i, (unsigned long long)(uintptr_t)state->textures[i].data);
+        }
+        if (state->textures[i].width == 0 || state->textures[i].height == 0) {
+            addWarning(&result, "texture[%d] has zero dimensions (%ux%u)", i,
+                       state->textures[i].width, state->textures[i].height);
+        }
+        if (state->textures[i].width > 2048 || state->textures[i].height > 2048) {
+            addWarning(&result, "texture[%d] unusually large (%ux%u)", i,
+                       state->textures[i].width, state->textures[i].height);
+        }
+    }
+
+    if (rfDevIsGarbageMtx44((const f32(*)[4])state->projection)) {
+        addError(&result, "projection matrix contains garbage/NaN");
+    }
+
+    u32 pnIdx = state->currentPnMtx;
+    if (pnIdx < RF_MAX_PNMTX) {
+        if (rfDevIsGarbageMtx34(state->pnMtx[pnIdx].pos)) {
+            addError(&result, "modelview matrix (pnMtx[%u].pos) contains garbage/NaN", pnIdx);
+        }
+    } else {
+        addError(&result, "currentPnMtx=%u exceeds RF_MAX_PNMTX=%u", pnIdx, RF_MAX_PNMTX);
+    }
+
+    if (state->vpWidth <= 0 || state->vpHeight <= 0) {
+        addWarning(&result, "viewport has zero/negative dimensions (%.1fx%.1f)",
+                   state->vpWidth, state->vpHeight);
+    }
+
+    if (state->numTexGens > 8) {
+        addError(&result, "numTexGens=%u exceeds maximum 8", state->numTexGens);
+    }
+
+    if (state->numChans > 4) {
+        addError(&result, "numChans=%u exceeds maximum 4", state->numChans);
+    }
+
+    if ((u8)state->cullMode > 3) {
+        addWarning(&result, "cullMode=%u is not a valid GXCullMode", (u8)state->cullMode);
+    }
+
+    for (int i = 0; i < 8; i++) {
+        if (!state->textures[i].valid) continue;
+        u16 w = state->textures[i].width;
+        u16 h = state->textures[i].height;
+        if (w != 0 && h != 0) {
+            u16 wSwapped = (u16)((w >> 8) | (w << 8));
+            u16 hSwapped = (u16)((h >> 8) | (h << 8));
+            bool wIsPow2 = (w & (w - 1)) == 0;
+            bool wSwappedIsPow2 = wSwapped > 0 && (wSwapped & (wSwapped - 1)) == 0;
+            if (!wIsPow2 && wSwappedIsPow2 && wSwapped <= 1024 && w > 256) {
+                addWarning(&result, "texture[%d].width=%u (0x%04X) looks like unswapped BE (swapped=%u)", i, w, w, wSwapped);
+            }
+        }
+    }
+
+    if (result.errorCount > 0) {
+        rfDevStatsRecordValidationError();
+        for (u32 i = 0; i < result.errorCount; i++) {
+            RF_LOG(RF_LOG_CAT_VALIDATE, RF_LOG_ERROR, "Draw #%u: %s", drawIndex, result.errors[i]);
+        }
+    }
+    if (result.warningCount > 0) {
+        rfDevStatsRecordValidationWarning();
+        for (u32 i = 0; i < result.warningCount; i++) {
+            RF_LOG(RF_LOG_CAT_VALIDATE, RF_LOG_WARN, "Draw #%u: %s", drawIndex, result.warnings[i]);
+        }
+    }
+
+    return result;
+}
+
+#endif

@@ -1,0 +1,240 @@
+#pragma once
+
+#include "dolphin/gx.h"
+#include "rainfall/render/gx_internal/state.h"
+#include "rainfall/render/gpu/gpu.h"
+#include "rainfall/render/texture/texture_cache.h"
+#include "rainfall/render/gx_internal/export.h"
+
+#include "stdbool.h"
+#include <string.h>
+#include <stdlib.h>
+#include <math.h>
+
+#define GX_MAX_LIGHTS 8
+#define GX_MAX_PNMTX 20
+#define GX_MAX_PALETTES 32
+
+typedef struct _GXLightState {
+    GXColorF32 color;
+    f32 posX, posY, posZ;
+    f32 dirX, dirY, dirZ;
+    f32 a0, a1, a2;
+    f32 k0, k1, k2;
+} GXLightState;
+
+static_assert(sizeof(GXLightState) == sizeof(RFLightState));
+static_assert(offsetof(GXLightState, color) == offsetof(RFLightState, color));
+static_assert(offsetof(GXLightState, posX) == offsetof(RFLightState, posX));
+static_assert(offsetof(GXLightState, dirX) == offsetof(RFLightState, dirX));
+static_assert(offsetof(GXLightState, a0) == offsetof(RFLightState, a0));
+static_assert(offsetof(GXLightState, k0) == offsetof(RFLightState, k0));
+
+typedef struct _GXPaletteEntry {
+    bool valid;
+    u32 format;
+    u16 numEntries;
+    u8 rgba[16384][4];
+} GXPaletteEntry;
+
+typedef void (*GXDrawSyncCallback)(u16 token);
+typedef GXTexRegion* (*GXTexRegionCallback)(GXTexObj* t_obj, GXTexMapID id);
+typedef GXTlutRegion* (*GXTlutRegionCallback)(u32 idx);
+
+/* Dolphin GX API functions, defined with C linkage in src/dolphin/gx/GX.cpp. */
+extern "C" {
+GXDrawSyncCallback GXSetDrawSyncCallback(GXDrawSyncCallback cb);
+GXTexRegionCallback GXSetTexRegionCallback(GXTexRegionCallback f);
+GXTlutRegionCallback GXSetTlutRegionCallback(GXTlutRegionCallback f);
+}
+
+typedef void (*RFDrawSubmitCallback)(u32 vertexOffset, u32 vertexCount, u8 primitiveType);
+
+struct RFGPUFrameData;
+
+extern RFGXState          g_gxState;
+extern RFGXState          g_gxSubmitState;
+extern RFGPUFrameData*    s_gpuFrameData;
+extern u32                g_rfGXFrameEpoch;
+extern GXBool             s_nativeEndianArrays;
+extern GXBool             s_immutableArrays;
+extern GXPaletteEntry     g_palettes[GX_MAX_PALETTES];
+GXLIB_API extern GXWGPipe GXWGFifo;
+extern GXBool             __GXinBegin;
+
+void rfDrawSubmitBeginFrame(void);
+
+void rfSubmitDraw(u32 ringOffset, u32 vertCount, u8 sdlPrim);
+void rfSubmitDrawWithVertexBuffer(u64 vertexBufferHandle, u32 ringOffset, u32 vertCount,
+                              u8 sdlPrim);
+void rfSubmitDrawIndexed(u64 vertexBufferHandle, u32 vertexOffset, u32 vertCount,
+                         u32 indexByteOffset, u32 indexCount);
+
+void rfDLSetFogCoefs(f32 a, f32 b, f32 c);
+
+typedef struct RFGXDisplayListTextureBinding {
+    const void* data;
+    u32 tlutName;
+} RFGXDisplayListTextureBinding;
+
+typedef int (*RFGXDisplayListTextureResolver)(
+    u32 encodedAddress, void* userData,
+    RFGXDisplayListTextureBinding* outBinding);
+void rfGXSetDisplayListTextureResolver(RFGXDisplayListTextureResolver resolver,
+                                       void* userData);
+void rfGXSetSkipDisplayListTevColorReg1(GXBool skip);
+void rfGXSetItem3DDrawMode(GXBool enabled);
+GXBool rfGXIsItem3DDrawMode(void);
+
+void rfGXReplayDisplayListStateOnly(const void* list, u32 nbytes);
+void rfGXReplayDisplayListStateOnlyEx(RFGXState* state, GXBool nativeEndian,
+                                      const void* list, u32 nbytes);
+
+void rfSetDrawSubmitCallback(RFDrawSubmitCallback cb);
+void rfSetGPUFrameData(RFGPUFrameData* frame);
+
+/* GX state is applied live via g_gxSubmitState + rfSubmitDraw. The per-frame
+ * renderCommandBuffer was only replayed by rfGLDecodeRenderCommands (currently
+ * disabled). Recording is wasteful on deko3d and can hang in grow/realloc when
+ * the logo scene fills the buffer during draw before AfterOfDraw GX setup. */
+#ifndef RF_GX_RECORD_RENDER_COMMANDS
+#define RF_GX_RECORD_RENDER_COMMANDS 0
+#endif
+
+static inline void rfGXCmdWriteOpcode(RFGPURenderCommandOpcode opcode) {
+#if RF_GX_RECORD_RENDER_COMMANDS
+    if (!s_gpuFrameData) return;
+    rfGPUFramePushByte(s_gpuFrameData, (u8)opcode);
+#else
+    (void)opcode;
+#endif
+}
+
+static inline void rfGXCmdWriteData(const void* data, u32 size) {
+#if RF_GX_RECORD_RENDER_COMMANDS
+    if (!s_gpuFrameData) return;
+    rfGPUFramePushBytes(s_gpuFrameData, data, size);
+#else
+    (void)data;
+    (void)size;
+#endif
+}
+
+static inline void rfGXCmdWriteU8(u8 value) {
+#if RF_GX_RECORD_RENDER_COMMANDS
+    if (!s_gpuFrameData) return;
+    rfGPUFramePushByte(s_gpuFrameData, value);
+#else
+    (void)value;
+#endif
+}
+
+static inline void rfGXCmdWriteU16(u16 value) {
+#if RF_GX_RECORD_RENDER_COMMANDS
+    if (!s_gpuFrameData) return;
+    rfGPUFramePushBytes(s_gpuFrameData, &value, sizeof(value));
+#else
+    (void)value;
+#endif
+}
+
+static inline void rfGXCmdWriteU32(u32 value) {
+#if RF_GX_RECORD_RENDER_COMMANDS
+    if (!s_gpuFrameData) return;
+    rfGPUFramePushBytes(s_gpuFrameData, &value, sizeof(value));
+#else
+    (void)value;
+#endif
+}
+
+static inline void rfGXCmdWriteS8(s8 value) {
+#if RF_GX_RECORD_RENDER_COMMANDS
+    if (!s_gpuFrameData) return;
+    rfGPUFramePushBytes(s_gpuFrameData, &value, sizeof(value));
+#else
+    (void)value;
+#endif
+}
+
+static inline void rfGXCmdWriteF32(f32 value) {
+#if RF_GX_RECORD_RENDER_COMMANDS
+    if (!s_gpuFrameData) return;
+    rfGPUFramePushBytes(s_gpuFrameData, &value, sizeof(value));
+#else
+    (void)value;
+#endif
+}
+
+#define GX_NOP              0x00
+#define GX_LOAD_CP_REG      0x08
+#define GX_LOAD_XF_REG      0x10
+#define GX_LOAD_INDX_A      0x20
+#define GX_LOAD_INDX_B      0x28
+#define GX_LOAD_INDX_C      0x30
+#define GX_LOAD_INDX_D      0x38
+#define GX_CMD_CALL_DL      0x40
+#define GX_LOAD_BP_REG      0x61
+
+#define GX_DRAW_QUADS_CMD       0x80
+#define GX_DRAW_TRIANGLES_CMD   0x90
+#define GX_DRAW_TRISTRIP_CMD    0x98
+#define GX_DRAW_TRIFAN_CMD     0xA0
+#define GX_DRAW_LINES_CMD      0xA8
+#define GX_DRAW_LINESTRIP_CMD  0xB0
+#define GX_DRAW_POINTS_CMD     0xB8
+
+static inline f32 rfReadBEF32(const u8* p) {
+    u32 v = ((u32)p[0]<<24)|((u32)p[1]<<16)|((u32)p[2]<<8)|p[3];
+    f32 r; memcpy(&r, &v, 4); return r;
+}
+
+static inline s16 rfReadBES16(const u8* p) {
+    return (s16)(((u16)p[0]<<8)|p[1]);
+}
+
+#if defined(__GNUC__) || defined(__clang__)
+typedef f32 __attribute__((aligned(1), may_alias)) unaligned_f32;
+typedef s16 __attribute__((aligned(1), may_alias)) unaligned_s16;
+typedef u16 __attribute__((aligned(1), may_alias)) unaligned_u16;
+typedef u32 __attribute__((aligned(1), may_alias)) unaligned_u32;
+
+static inline f32 rfReadNativeF32(const u8* p) {
+    return *(const unaligned_f32*)p;
+}
+
+static inline s16 rfReadNativeS16(const u8* p) {
+    return *(const unaligned_s16*)p;
+}
+
+static inline u16 rfReadNativeU16(const u8* p) {
+    return *(const unaligned_u16*)p;
+}
+
+static inline u32 rfReadNativeU32(const u8* p) {
+    return *(const unaligned_u32*)p;
+}
+#else
+static inline f32 rfReadNativeF32(const u8* p) {
+    f32 r; memcpy(&r, p, 4); return r;
+}
+
+static inline s16 rfReadNativeS16(const u8* p) {
+    s16 r; memcpy(&r, p, 2); return r;
+}
+
+static inline u16 rfReadNativeU16(const u8* p) {
+    u16 r; memcpy(&r, p, 2); return r;
+}
+
+static inline u32 rfReadNativeU32(const u8* p) {
+    u32 r; memcpy(&r, p, 4); return r;
+}
+#endif
+
+static inline f32 rfReadF32(const u8* p, GXBool nativeEndian) {
+    return nativeEndian ? rfReadNativeF32(p) : rfReadBEF32(p);
+}
+
+static inline s16 rfReadS16(const u8* p, GXBool nativeEndian) {
+    return nativeEndian ? rfReadNativeS16(p) : rfReadBES16(p);
+}

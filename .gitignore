@@ -1,0 +1,14 @@
+build/
+cmake-build-*/
+.idea/
+*.obj
+*.o
+*.lib
+*.a
+*.exe
+CMakeCache.txt
+CMakeFiles/
+external/SDL_shadercross
+.DS_Store
+xml/
+docs/source/api

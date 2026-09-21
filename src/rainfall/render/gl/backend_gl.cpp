@@ -1,0 +1,17 @@
+#include "backend_gl.h"
+#include "backend_gl_internal.h"
+
+RFBackendGL::RFBackendGL() {
+    kind = RF_BACKEND_KIND_OPENGL;
+    name = "opengl";
+}
+
+static RFBackendGL s_glBackend;
+
+void RFBackendGL::resetPersistentVertices() {
+    gl_resetPersistentVertices(nullptr);
+}
+
+IRFBackend* rfBackendCreate_GL() {
+    return &s_glBackend;
+}

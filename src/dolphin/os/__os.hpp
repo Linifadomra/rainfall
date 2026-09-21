@@ -1,0 +1,63 @@
+#ifndef _WIN32
+
+#include <pthread.h>
+#include <unistd.h>
+
+#ifdef __APPLE__
+
+#include <CoreFoundation/CoreFoundation.h>
+
+#endif /* __APPLE__ */
+
+#endif /* _WIN32 */
+
+#include <dolphin/os/OSThread.h>
+#include <dolphin/os/OSTime.h>
+
+OSTime wallClockTicks_PC();
+OSTime getEpochOffset_PC();
+
+#include "rainfall/render/rf_host_alloc.h"
+
+#ifdef _WIN32
+
+#include <unordered_map>
+#include "rainfall/utility/pc_windows.h"
+
+typedef std::unordered_map<OSMutex*, CRITICAL_SECTION*, std::hash<OSMutex*>,
+                           std::equal_to<OSMutex*>,
+                           RFHostAllocator<std::pair<OSMutex* const, CRITICAL_SECTION*> > >
+    RFMutexTable;
+
+RFMutexTable& getMutexTable_PC();
+CRITICAL_SECTION* getMutexCS_PC(OSMutex* mutex);
+void registerMutex_PC(OSMutex* mutex, CRITICAL_SECTION* cs);
+
+#else
+
+#include <pthread.h>
+#include <sched.h>
+#include <sys/time.h>
+#include <unistd.h>
+#include <unordered_map>
+
+typedef std::unordered_map<OSMutex*, pthread_mutex_t*, std::hash<OSMutex*>,
+                           std::equal_to<OSMutex*>,
+                           RFHostAllocator<std::pair<OSMutex* const, pthread_mutex_t*> > >
+    RFMutexTable;
+
+RFMutexTable& getMutexTable_PC();
+pthread_mutex_t* getMutexPT_PC(OSMutex* mutex);
+void registerMutex_PC(OSMutex* mutex, pthread_mutex_t* pm);
+typedef std::unordered_map<OSCond*, pthread_cond_t*, std::hash<OSCond*>,
+                           std::equal_to<OSCond*>,
+                           RFHostAllocator<std::pair<OSCond* const, pthread_cond_t*> > >
+    RFCondTable;
+
+RFCondTable& getCondTable_PC();
+pthread_cond_t* getCondPT_PC(OSCond* cond);
+OSTime monotonicTicks_PC();
+OSTime wallClockTicks_PC();
+OSTime getEpochOffset_PC();
+
+#endif /* _WIN32 */
