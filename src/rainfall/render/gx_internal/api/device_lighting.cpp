@@ -185,9 +185,14 @@ void Device::GXInitLightColor(GXLightObj* lt_obj, GXColor color) {
 
 void Device::GXLoadLightObjImm(const GXLightObj* lt_obj, GXLightID light) {
     if (!lt_obj) return;
-    u32 idx = 0;
     u32 id = (u32)light;
-    while (id > 1) { id >>= 1; idx++; }
+    if (id == 0) return;
+#if defined(_MSC_VER) && !defined(__clang__)
+    unsigned long idx = 0;
+    _BitScanForward(&idx, id);
+#else
+    u32 idx = (u32)__builtin_ctz(id);
+#endif
     if (idx >= RF_MAX_LIGHTS) return;
     rfGXCmdWriteOpcode(RF_GPU_CMD_GX_LOAD_LIGHT_OBJ_IMM);
     rfGXCmdWriteU8((u8)light);
