@@ -76,32 +76,63 @@ struct RFDLCachedList {
     u64                         persistentVertexHandle  = 0;
     u32                         persistentVertexOffset  = 0;
     u32                         uploadGeneration        = 0;
+    u64                         keyDecodeStateHash      = 0;
 };
 
 struct RFDLCacheKey {
-    const void* list        = nullptr;
-    u32         nbytes      = 0;
-    u64         arraysHash  = 0;
+    const void* list            = nullptr;
+    u32         nbytes          = 0;
+    u64         decodeStateHash = 0;
 };
 
-static u64 DL_HashIndexedArrays(const RFGXState* state) {
-    u64 h = 0;
-    for (int attr = GX_VA_POS; attr <= GX_VA_TEX7; attr++) {
-        u8 desc = state->vtxDesc[attr];
-        if (desc == GX_INDEX8 || desc == GX_INDEX16) {
-            u64 ptr = reinterpret_cast<uintptr_t>(state->vtxArrays[attr].data);
-            h ^= ptr * 0x9E3779B185EBCA87ull + (u64)attr * 0xFF51AFD7ED558CCDull;
-            h ^= h >> 33;
-        }
+static inline u64 DL_HashValue(u64 seed, u64 value) {
+    return rainfall::gpu::hashBytes64(&value, sizeof(value), seed);
+}
+
+static u64 DL_HashVertexAttribute(u64 h, const RFGXState* state, int attr) {
+    const GXAttrType desc = state->vtxDesc[attr];
+    h = DL_HashValue(h, ((u64)attr << 8) | (u64)desc);
+    if (desc == GX_NONE || attr < GX_VA_POS) {
+        return h;
+    }
+    for (int fmt = 0; fmt < GX_MAX_VTXFMT; fmt++) {
+        const RFVtxAttrFmt& attrFmt = state->vtxFmts[fmt].attrs[attr];
+        h = DL_HashValue(h, (u64)attrFmt.cnt | ((u64)attrFmt.type << 16) | ((u64)attrFmt.frac << 32));
+    }
+    if (desc == GX_INDEX8 || desc == GX_INDEX16) {
+        const RFVtxArray& array = state->vtxArrays[attr];
+        h = DL_HashValue(h, (u64)reinterpret_cast<uintptr_t>(array.data));
+        h = DL_HashValue(h, (u64)array.stride | ((u64)array.nativeEndian << 8));
     }
     return h;
+}
+
+static u64 DL_HashDefaultVertexColor(u64 h, const RFGXState* state) {
+    if (state->vtxDesc[GX_VA_CLR0] != GX_NONE) {
+        return h;
+    }
+    const GXColorSrc matSrc = state->channelConfig[0].matSrc;
+    h = DL_HashValue(h, (u64)matSrc);
+    if (matSrc == GX_SRC_REG) {
+        const GXColor& color = state->chanMatColor[0];
+        h = DL_HashValue(h, (u64)color.r | ((u64)color.g << 8) | ((u64)color.b << 16) | ((u64)color.a << 24));
+    }
+    return h;
+}
+
+static u64 DL_HashVertexDecodeState(const RFGXState* state) {
+    u64 h = 0;
+    for (int attr = GX_VA_PNMTXIDX; attr <= GX_VA_TEX7; attr++) {
+        h = DL_HashVertexAttribute(h, state, attr);
+    }
+    return DL_HashDefaultVertexColor(h, state);
 }
 
 struct RFDLCacheKeyHash {
     size_t operator()(const RFDLCacheKey& key) const noexcept {
         u64 h = reinterpret_cast<uintptr_t>(key.list);
         h ^= static_cast<u64>(key.nbytes) << 32 ^ (static_cast<u64>(key.nbytes) * 0x9E3779B185EBCA87ull);
-        h ^= key.arraysHash;
+        h ^= key.decodeStateHash;
         h ^= h >> 33;
         h *= 0xFF51AFD7ED558CCDull;
         h ^= h >> 33;
@@ -111,7 +142,7 @@ struct RFDLCacheKeyHash {
 
 struct RFDLCacheKeyEq {
     bool operator()(const RFDLCacheKey& a, const RFDLCacheKey& b) const noexcept {
-        return a.list == b.list && a.nbytes == b.nbytes && a.arraysHash == b.arraysHash;
+        return a.list == b.list && a.nbytes == b.nbytes && a.decodeStateHash == b.decodeStateHash;
     }
 };
 
@@ -2343,7 +2374,7 @@ void GXCallDisplayList(const void* list, u32 nbytes) {
         }
     }
 
-    RFDLCacheKey key = { list, nbytes, DL_HashIndexedArrays(state) };
+    RFDLCacheKey key = { list, nbytes, DL_HashVertexDecodeState(state) };
 
     auto it = s_dlCache.entries.find(key);
     if (it != s_dlCache.entries.end()) {
@@ -2440,6 +2471,7 @@ void GXCallDisplayList(const void* list, u32 nbytes) {
         return;
 
     DL_NoteCaptureSettled(key);
+    entry.keyDecodeStateHash = key.decodeStateHash;
     s_dlCache.entries[key] = entry;
 }
 
@@ -2472,11 +2504,13 @@ void GXCallDisplayListFast(const void* list, u32 nbytes, void** cachePtr, u32* c
 
     RFDLCachedList* cachedList = nullptr;
 
-    if (cachePtr && cacheGen && *cachePtr && *cacheGen == g_rfDLCacheGeneration) {
+    RFGXState* fastState = DL_GetState();
+    const u64 fastDecodeStateHash = DL_HashVertexDecodeState(fastState);
+    if (cachePtr && cacheGen && *cachePtr && *cacheGen == g_rfDLCacheGeneration &&
+        static_cast<RFDLCachedList*>(*cachePtr)->keyDecodeStateHash == fastDecodeStateHash) {
         cachedList = static_cast<RFDLCachedList*>(*cachePtr);
     } else {
-        RFGXState* state = DL_GetState();
-        RFDLCacheKey key = { list, nbytes, DL_HashIndexedArrays(state) };
+        RFDLCacheKey key = { list, nbytes, fastDecodeStateHash };
 
         auto it = s_dlCache.entries.find(key);
         if (it != s_dlCache.entries.end()) {
@@ -2531,6 +2565,7 @@ void GXCallDisplayListFast(const void* list, u32 nbytes, void** cachePtr, u32* c
                 return;
 
             DL_NoteCaptureSettled(key);
+            entry.keyDecodeStateHash = key.decodeStateHash;
             auto res = s_dlCache.entries.emplace(key, entry);
             if (cachePtr) *cachePtr = &res.first->second;
             if (cacheGen) *cacheGen = g_rfDLCacheGeneration;
