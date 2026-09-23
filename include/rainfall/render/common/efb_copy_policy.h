@@ -9,11 +9,13 @@ extern "C" {
 #endif
 
 static inline int rfEfbCopyUseNearestFilter(u8 isCtf, u8 nearestFilter) {
-    return (isCtf || nearestFilter) ? 1 : 0;
+    (void)isCtf;
+    return nearestFilter ? 1 : 0;
 }
 
 static inline int rfEfbCopyForceNearestSampler(u8 isCtfDest) {
-    return isCtfDest ? 1 : 0;
+    (void)isCtfDest;
+    return 0;
 }
 
 typedef struct RFEfbScaledSrcRect {
