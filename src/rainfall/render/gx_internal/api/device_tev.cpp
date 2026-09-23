@@ -358,29 +358,25 @@ void Device::GXSetTevIndWarp(GXTevStageID tev_stage, GXIndTexStageID ind_stage, 
     GXSetTevIndirect(tev_stage, ind_stage, GX_ITF_8, bias, matrix_sel, wrap, wrap, GX_FALSE, GX_FALSE, GX_ITBA_OFF);
 }
 
+static inline GXIndTexWrap rfTileSizeToWrap(u16 tilesize) {
+    switch (tilesize) {
+        case 16:  return GX_ITW_16;
+        case 32:  return GX_ITW_32;
+        case 64:  return GX_ITW_64;
+        case 128: return GX_ITW_128;
+        case 256: return GX_ITW_256;
+        default:  return GX_ITW_OFF;
+    }
+}
+
 void Device::GXSetTevIndTile(GXTevStageID tev_stage, GXIndTexStageID ind_stage, u16 tilesize_s, u16 tilesize_t, u16 tilespacing_s, u16 tilespacing_t, GXIndTexFormat format, GXIndTexMtxID matrix_sel, GXIndTexBiasSel bias_sel, GXIndTexAlphaSel alpha_sel) {
-    GXIndTexWrap wrap_s = GX_ITW_OFF;
-    GXIndTexWrap wrap_t = GX_ITW_OFF;
-    f32 offset_mtx[2][3];
+    GXIndTexWrap wrap_s = rfTileSizeToWrap(tilesize_s);
+    GXIndTexWrap wrap_t = rfTileSizeToWrap(tilesize_t);
 
-    if (tilesize_s == 16) wrap_s = GX_ITW_16;
-    else if (tilesize_s == 32) wrap_s = GX_ITW_32;
-    else if (tilesize_s == 64) wrap_s = GX_ITW_64;
-    else if (tilesize_s == 128) wrap_s = GX_ITW_128;
-    else if (tilesize_s == 256) wrap_s = GX_ITW_256;
-
-    if (tilesize_t == 16) wrap_t = GX_ITW_16;
-    else if (tilesize_t == 32) wrap_t = GX_ITW_32;
-    else if (tilesize_t == 64) wrap_t = GX_ITW_64;
-    else if (tilesize_t == 128) wrap_t = GX_ITW_128;
-    else if (tilesize_t == 256) wrap_t = GX_ITW_256;
-
-    offset_mtx[0][0] = ((f32)tilespacing_s) / (f32)(1 << 10);
-    offset_mtx[0][1] = 0.0f;
-    offset_mtx[0][2] = 0.0f;
-    offset_mtx[1][0] = 0.0f;
-    offset_mtx[1][1] = ((f32)tilespacing_t) / (f32)(1 << 10);
-    offset_mtx[1][2] = 0.0f;
+    f32 offset_mtx[2][3] = {
+        { (f32)tilespacing_s * (1.0f / 1024.0f), 0.0f, 0.0f },
+        { 0.0f, (f32)tilespacing_t * (1.0f / 1024.0f), 0.0f }
+    };
 
     GXSetIndTexMtx(matrix_sel, offset_mtx, 10);
     GXSetTevIndirect(tev_stage, ind_stage, format, bias_sel, matrix_sel, wrap_s, wrap_t, GX_FALSE, GX_TRUE, alpha_sel);
