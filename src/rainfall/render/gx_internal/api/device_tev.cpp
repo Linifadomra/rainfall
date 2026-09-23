@@ -5,34 +5,62 @@ namespace rainfall::gx {
 
 void Device::GXSetTevOp(GXTevStageID id, GXTevMode mode) {
     if (id >= GX_MAX_TEVSTAGE) return;
-    GXSetTevColorOp(id, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
-    GXSetTevAlphaOp(id, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
+    auto& stage = m_submitState.tevStages[id];
+    stage.colorOp.op = GX_TEV_ADD;
+    stage.colorOp.bias = GX_TB_ZERO;
+    stage.colorOp.scale = GX_CS_SCALE_1;
+    stage.colorOp.clamp = GX_TRUE;
+    stage.colorOp.outReg = GX_TEVPREV;
+
+    stage.alphaOp.op = GX_TEV_ADD;
+    stage.alphaOp.bias = GX_TB_ZERO;
+    stage.alphaOp.scale = GX_CS_SCALE_1;
+    stage.alphaOp.clamp = GX_TRUE;
+    stage.alphaOp.outReg = GX_TEVPREV;
+
+    GXTevColorArg ca = GX_CC_ZERO, cb = GX_CC_TEXC, cc = GX_CC_RASC, cd = GX_CC_ZERO;
+    GXTevAlphaArg aa = GX_CA_ZERO, ab = GX_CA_TEXA, ac = GX_CA_RASA, ad = GX_CA_ZERO;
+
     switch (mode) {
         case GX_MODULATE:
-            GXSetTevColorIn(id, GX_CC_ZERO, GX_CC_TEXC, GX_CC_RASC, GX_CC_ZERO);
-            GXSetTevAlphaIn(id, GX_CA_ZERO, GX_CA_TEXA, GX_CA_RASA, GX_CA_ZERO);
+            ca = GX_CC_ZERO; cb = GX_CC_TEXC; cc = GX_CC_RASC; cd = GX_CC_ZERO;
+            aa = GX_CA_ZERO; ab = GX_CA_TEXA; ac = GX_CA_RASA; ad = GX_CA_ZERO;
             break;
         case GX_DECAL:
-            GXSetTevColorIn(id, GX_CC_TEXC, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO);
-            GXSetTevAlphaIn(id, GX_CA_TEXA, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO);
+        case GX_REPLACE:
+            ca = GX_CC_TEXC; cb = GX_CC_ZERO; cc = GX_CC_ZERO; cd = GX_CC_ZERO;
+            aa = GX_CA_TEXA; ab = GX_CA_ZERO; ac = GX_CA_ZERO; ad = GX_CA_ZERO;
             break;
         case GX_BLEND:
-            GXSetTevColorIn(id, GX_CC_RASC, GX_CC_TEXC, GX_CC_TEXA, GX_CC_ZERO);
-            GXSetTevAlphaIn(id, GX_CA_RASA, GX_CA_TEXA, GX_CA_TEXA, GX_CA_ZERO);
-            break;
-        case GX_REPLACE:
-            GXSetTevColorIn(id, GX_CC_TEXC, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO);
-            GXSetTevAlphaIn(id, GX_CA_TEXA, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO);
+            ca = GX_CC_RASC; cb = GX_CC_TEXC; cc = GX_CC_TEXA; cd = GX_CC_ZERO;
+            aa = GX_CA_RASA; ab = GX_CA_TEXA; ac = GX_CA_TEXA; ad = GX_CA_ZERO;
             break;
         case GX_PASSCLR:
-            GXSetTevColorIn(id, GX_CC_RASC, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO);
-            GXSetTevAlphaIn(id, GX_CA_RASA, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO);
+            ca = GX_CC_RASC; cb = GX_CC_ZERO; cc = GX_CC_ZERO; cd = GX_CC_ZERO;
+            aa = GX_CA_RASA; ab = GX_CA_ZERO; ac = GX_CA_ZERO; ad = GX_CA_ZERO;
             break;
         default:
-            GXSetTevColorIn(id, GX_CC_ZERO, GX_CC_TEXC, GX_CC_RASC, GX_CC_ZERO);
-            GXSetTevAlphaIn(id, GX_CA_ZERO, GX_CA_TEXA, GX_CA_RASA, GX_CA_ZERO);
             break;
     }
+
+    stage.colorIn.a = ca; stage.colorIn.b = cb; stage.colorIn.c = cc; stage.colorIn.d = cd;
+    stage.alphaIn.a = aa; stage.alphaIn.b = ab; stage.alphaIn.c = ac; stage.alphaIn.d = ad;
+
+    rfGXCmdWriteOpcode(RF_GPU_CMD_GX_SET_TEV_COLOR_OP);
+    rfGXCmdWriteU8((u8)id); rfGXCmdWriteU8((u8)GX_TEV_ADD); rfGXCmdWriteU8((u8)GX_TB_ZERO);
+    rfGXCmdWriteU8((u8)GX_CS_SCALE_1); rfGXCmdWriteU8((u8)GX_TRUE); rfGXCmdWriteU8((u8)GX_TEVPREV);
+
+    rfGXCmdWriteOpcode(RF_GPU_CMD_GX_SET_TEV_ALPHA_OP);
+    rfGXCmdWriteU8((u8)id); rfGXCmdWriteU8((u8)GX_TEV_ADD); rfGXCmdWriteU8((u8)GX_TB_ZERO);
+    rfGXCmdWriteU8((u8)GX_CS_SCALE_1); rfGXCmdWriteU8((u8)GX_TRUE); rfGXCmdWriteU8((u8)GX_TEVPREV);
+
+    rfGXCmdWriteOpcode(RF_GPU_CMD_GX_SET_TEV_COLOR_IN);
+    rfGXCmdWriteU8((u8)id); rfGXCmdWriteU8((u8)ca); rfGXCmdWriteU8((u8)cb); rfGXCmdWriteU8((u8)cc); rfGXCmdWriteU8((u8)cd);
+
+    rfGXCmdWriteOpcode(RF_GPU_CMD_GX_SET_TEV_ALPHA_IN);
+    rfGXCmdWriteU8((u8)id); rfGXCmdWriteU8((u8)aa); rfGXCmdWriteU8((u8)ab); rfGXCmdWriteU8((u8)ac); rfGXCmdWriteU8((u8)ad);
+
+    state::setDirty(&m_submitState, RF_DIRTY_TEV);
 }
 
 void Device::GXSetTevColorIn(GXTevStageID stage, GXTevColorArg a, GXTevColorArg b, GXTevColorArg c, GXTevColorArg d) {
