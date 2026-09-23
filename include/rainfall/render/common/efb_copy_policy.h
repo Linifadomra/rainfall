@@ -8,14 +8,8 @@
 extern "C" {
 #endif
 
-static inline int rfEfbCopyUseNearestFilter(u8 isCtf, u8 nearestFilter) {
-    (void)isCtf;
+static inline int rfEfbCopyUseNearestFilter(u8 nearestFilter) {
     return nearestFilter ? 1 : 0;
-}
-
-static inline int rfEfbCopyForceNearestSampler(u8 isCtfDest) {
-    (void)isCtfDest;
-    return 0;
 }
 
 typedef struct RFEfbScaledSrcRect {
@@ -44,7 +38,7 @@ static inline void rfEfbCopyScaleSrcRect(u16 srcX, u16 srcY, u16 srcW, u16 srcH,
     out->yBottom = renderH - (out->yTop + out->h);
 }
 
-static inline void rfEfbApplyTexSamplerPolicy(int isCtfDest, int applySmallEfbLod, u16 bindingWidth,
+static inline void rfEfbApplyTexSamplerPolicy(int applySmallEfbLod, u16 bindingWidth,
                                               int gameWidth, f32 baseLodBias, u8 minFilter,
                                               u8 magFilter, f32* outLodBias, u8* outMinFilter,
                                               u8* outMagFilter) {
@@ -54,16 +48,6 @@ static inline void rfEfbApplyTexSamplerPolicy(int isCtfDest, int applySmallEfbLo
         *outMinFilter = minFilter;
     if (outMagFilter)
         *outMagFilter = magFilter;
-
-    if (isCtfDest && rfEfbCopyForceNearestSampler(1)) {
-        if (outMinFilter)
-            *outMinFilter = 0;
-        if (outMagFilter)
-            *outMagFilter = 0;
-        if (outLodBias)
-            *outLodBias = 0.0f;
-        return;
-    }
 
     if (!applySmallEfbLod || bindingWidth == 0)
         return;

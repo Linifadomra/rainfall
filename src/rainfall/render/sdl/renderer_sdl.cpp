@@ -1368,7 +1368,7 @@ static void rfSDLGPUProcessFrame(RFGPUFrameData* frameData) {
                         blit.destination.y = 0;
                         blit.destination.w = (Uint32)efbCapW;
                         blit.destination.h = (Uint32)efbCapH;
-                        blit.filter = rfEfbCopyUseNearestFilter(efb.isCtf, efb.nearestFilter)
+                        blit.filter = rfEfbCopyUseNearestFilter(efb.nearestFilter)
                                           ? SDL_GPU_FILTER_NEAREST
                                           : SDL_GPU_FILTER_LINEAR;
                         blit.load_op = SDL_GPU_LOADOP_DONT_CARE;

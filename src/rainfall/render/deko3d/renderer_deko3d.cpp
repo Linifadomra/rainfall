@@ -551,7 +551,7 @@ static void executeColorCopyBlit(const RFGPUEFBCopyCmd& efb, u32 destTexIndex) {
     DkImageRect dstRect = rfDkImageRect2D(0, 0, destW, destH);
 
     DkCmdBuf cmdbuf = deko3dGetCmdBuf();
-    u32 blitFlags = rfEfbCopyUseNearestFilter(efb.isCtf, efb.nearestFilter)
+    u32 blitFlags = rfEfbCopyUseNearestFilter(efb.nearestFilter)
                         ? DkBlitFlag_FilterNearest
                         : DkBlitFlag_FilterLinear;
     blitFlags |= DkBlitFlag_FlipY;

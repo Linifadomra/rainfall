@@ -2610,7 +2610,7 @@ static void rfGPUPrepareDrawCommandRangeInternal(RFGPUFrameData* frame, u32 star
             int gw = rfRendererGetGameWidth();
             if (gw <= 0)
                 gw = 640;
-            rfEfbApplyTexSamplerPolicy(isCtf, applySmallEfbLod, binding.width, gw,
+            rfEfbApplyTexSamplerPolicy(applySmallEfbLod, binding.width, gw,
                                        binding.lodBias + drawLodBias, binding.minFilter,
                                        binding.magFilter, &effectiveLodBias, &effectiveMinFilter,
                                        &effectiveMagFilter);

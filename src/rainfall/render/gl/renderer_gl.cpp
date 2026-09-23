@@ -1525,7 +1525,7 @@ static void executeColorCopyBlit(const RFGPUEFBCopyCmd& efb, GLuint destTexture)
     int srcX1 = src.x + src.w;
     int srcY1 = src.yBottom + src.h;
     const GLenum filter =
-        rfEfbCopyUseNearestFilter(efb.isCtf, efb.nearestFilter) ? GL_NEAREST : GL_LINEAR;
+        rfEfbCopyUseNearestFilter(efb.nearestFilter) ? GL_NEAREST : GL_LINEAR;
 
     u16 dstW = 0, dstH = 0;
     gl_efbComputeCap(0, efb.dstW, efb.dstH, &dstW, &dstH);
