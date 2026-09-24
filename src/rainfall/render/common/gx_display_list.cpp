@@ -179,6 +179,19 @@ static inline void DL_NoteCaptureSettled(const RFDLCacheKey& key) {
     s_dlCaptureFailures.erase(key);
 }
 
+struct RFDLMruEntry {
+    const void*     list       = nullptr;
+    u32             nbytes     = 0;
+    u64             arraysHash = 0;
+    RFDLCachedList* entry      = nullptr;
+};
+
+static RFDLMruEntry s_dlMru[4] = {};
+
+static inline void DL_MruInvalidate(void) {
+    memset(s_dlMru, 0, sizeof(s_dlMru));
+}
+
 u32 g_rfDLCacheGeneration = 1;
 
 const u8* g_rfDLReplayCpuBase = nullptr;
@@ -186,6 +199,7 @@ u64 g_rfDLReplayCpuHandle = 0;
 u32 g_rfDLReplayCpuBaseOffset = 0;
 
 extern "C" void rfDLCacheClear(void) {
+    DL_MruInvalidate();
     s_dlCaptureFailures.clear();
     s_dlCache.clear();
     if (g_rfBackend) g_rfBackend->resetPersistentVertices();
@@ -194,6 +208,7 @@ extern "C" void rfDLCacheClear(void) {
 
 extern "C" void rfDLCacheInvalidateRange(const void* start, const void* end) {
     if (!start || end <= start) return;
+    DL_MruInvalidate();
     if (s_dlCache.invalidateRange((uintptr_t)start, (uintptr_t)end) != 0) {
         g_rfDLCacheGeneration++;
     }
@@ -2402,6 +2417,8 @@ static void DL_EvictLeastRecentlyUsed(void) {
         return;
     }
 
+    DL_MruInvalidate();
+
     for (auto it = s_dlCaptureFailures.begin(); it != s_dlCaptureFailures.end();) {
         it = (it->second != curEpoch) ? s_dlCaptureFailures.erase(it) : std::next(it);
     }
@@ -2438,11 +2455,44 @@ void GXCallDisplayList(const void* list, u32 nbytes) {
         }
     }
 
-    RFDLCacheKey key = { list, nbytes, DL_HashIndexedArrays(state) };
+    RFDLCacheKey key = { list, nbytes, 0 };
+    RFDLCachedList* cachedEntry = nullptr;
 
-    auto it = s_dlCache.entries.find(key);
-    if (it != s_dlCache.entries.end()) {
-        RFDLCachedList& entry = it->second;
+    for (int i = 0; i < 4; i++) {
+        if (s_dlMru[i].list == list && s_dlMru[i].nbytes == nbytes && s_dlMru[i].entry) {
+            if (s_dlMru[i].arraysHash == 0) {
+                key.arraysHash = DL_HashIndexedArrays(state);
+            } else {
+                key.arraysHash = s_dlMru[i].arraysHash;
+            }
+            if (s_dlMru[i].arraysHash == key.arraysHash) {
+                cachedEntry = s_dlMru[i].entry;
+                if (i > 0) {
+                    RFDLMruEntry temp = s_dlMru[i];
+                    s_dlMru[i] = s_dlMru[0];
+                    s_dlMru[0] = temp;
+                }
+                break;
+            }
+        }
+    }
+
+    if (!cachedEntry) {
+        if (key.arraysHash == 0) {
+            key.arraysHash = DL_HashIndexedArrays(state);
+        }
+        auto it = s_dlCache.entries.find(key);
+        if (it != s_dlCache.entries.end()) {
+            cachedEntry = &it->second;
+            s_dlMru[3] = s_dlMru[2];
+            s_dlMru[2] = s_dlMru[1];
+            s_dlMru[1] = s_dlMru[0];
+            s_dlMru[0] = { list, nbytes, key.arraysHash, cachedEntry };
+        }
+    }
+
+    if (cachedEntry) {
+        RFDLCachedList& entry = *cachedEntry;
         entry.lastUsedEpoch = rainfall::gx::GetDevice().FrameEpoch();
         if (entry.draws.empty()) {
             rfGXParseDisplayListInternal(list, nbytes, false);
@@ -2537,7 +2587,13 @@ void GXCallDisplayList(const void* list, u32 nbytes) {
 
     DL_NoteCaptureSettled(key);
     entry.lastUsedEpoch = rainfall::gx::GetDevice().FrameEpoch();
-    s_dlCache.entries[key] = entry;
+    auto inserted = s_dlCache.entries.emplace(key, std::move(entry));
+    if (inserted.second) {
+        s_dlMru[3] = s_dlMru[2];
+        s_dlMru[2] = s_dlMru[1];
+        s_dlMru[1] = s_dlMru[0];
+        s_dlMru[0] = { list, nbytes, key.arraysHash, &inserted.first->second };
+    }
 }
 
 #ifdef __GNUC__
