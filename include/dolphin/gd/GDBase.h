@@ -7,6 +7,7 @@
 #include <dolphin/types.h>
 #include <dolphin/gx/GXEnum.h>
 #include <dolphin/gx/GXCommandList.h>
+#include <string.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -47,8 +48,18 @@ inline static void GDWrite_u8(u8 data) {
 
 inline static void GDWrite_u16(u16 data) {
     GDOverflowCheck(sizeof(u16));
+#if defined(__GNUC__) || defined(__clang__)
+    u16 be = __builtin_bswap16(data);
+    memcpy(__GDCurrentDL->ptr, &be, 2);
+    __GDCurrentDL->ptr += 2;
+#elif defined(_MSC_VER)
+    u16 be = _byteswap_ushort(data);
+    memcpy(__GDCurrentDL->ptr, &be, 2);
+    __GDCurrentDL->ptr += 2;
+#else
     __GDWrite((u8)((data >> 8)));
     __GDWrite((u8)((data >> 0) & 0xFF));
+#endif
 }
 
 inline static void GDWrite_u24(u32 data) {
@@ -60,10 +71,20 @@ inline static void GDWrite_u24(u32 data) {
 
 inline static void GDWrite_u32(u32 data) {
     GDOverflowCheck(sizeof(u32));
+#if defined(__GNUC__) || defined(__clang__)
+    u32 be = __builtin_bswap32(data);
+    memcpy(__GDCurrentDL->ptr, &be, 4);
+    __GDCurrentDL->ptr += 4;
+#elif defined(_MSC_VER)
+    u32 be = _byteswap_ulong(data);
+    memcpy(__GDCurrentDL->ptr, &be, 4);
+    __GDCurrentDL->ptr += 4;
+#else
     __GDWrite((u8)((data >> 24) & 0xFF));
     __GDWrite((u8)((data >> 16) & 0xFF));
     __GDWrite((u8)((data >> 8) & 0xFF));
     __GDWrite((u8)((data >> 0) & 0xFF));
+#endif
 }
 
 inline static void GDWrite_f32(f32 data) {
