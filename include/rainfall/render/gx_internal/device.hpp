@@ -347,6 +347,9 @@ private:
         u8 attrsPerVertex = 0;
         u8 attrsSoFar = 0;
         u8 vtxFmt = 0;
+        bool directGpuMode = false;
+        u8* directGpuBuffer = nullptr;
+        u32 directGpuOffset = 0;
         f32 texScale[8] = {};
     } m_imm;
 

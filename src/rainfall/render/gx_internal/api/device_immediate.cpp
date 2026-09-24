@@ -18,8 +18,11 @@ f32 Device::ImmTexScale() {
 }
 
 u8* Device::ImmCurVtx() {
-    if (!m_imm.inBegin || !m_imm.buffer || m_imm.currentVertex >= m_imm.vertexCount) return NULL;
-    if ((m_imm.currentVertex + 1) * RF_GPU_FIXED_VERTEX_STRIDE > m_imm.capacity) return NULL;
+    if (!m_imm.inBegin || m_imm.currentVertex >= m_imm.vertexCount) return NULL;
+    if (m_imm.directGpuMode && m_imm.directGpuBuffer) {
+        return m_imm.directGpuBuffer + m_imm.currentVertex * RF_GPU_FIXED_VERTEX_STRIDE;
+    }
+    if (!m_imm.buffer || (m_imm.currentVertex + 1) * RF_GPU_FIXED_VERTEX_STRIDE > m_imm.capacity) return NULL;
     return m_imm.buffer + m_imm.currentVertex * RF_GPU_FIXED_VERTEX_STRIDE;
 }
 
@@ -223,6 +226,14 @@ void Device::ImmFlush() {
         ImmFlushWidePoints(srcCount, m_submitState.pointSize6 / 6.0f);
         return;
     }
+
+    if (m_imm.directGpuMode && m_imm.directGpuBuffer) {
+        rfSubmitDraw(m_imm.directGpuOffset, srcCount, m_imm.sdlPrim);
+        m_imm.directGpuMode = false;
+        m_imm.directGpuBuffer = nullptr;
+        return;
+    }
+
     u32 outCount;
     if (m_imm.needsQuadConvert) outCount = (srcCount / 4) * 6;
     else if (m_imm.needsFanConvert) outCount = (srcCount >= 3) ? (srcCount - 2) * 3 : 0;
@@ -286,34 +297,6 @@ void Device::GXBegin(GXPrimitive type, GXVtxFmt vtxfmt, u16 nverts) {
         m_imm.inBegin = false;
         return;
     }
-    u32 needed = (u32)nverts * RF_GPU_FIXED_VERTEX_STRIDE;
-    if (needed > m_imm.capacity) {
-        u32 newCap = m_imm.capacity ? m_imm.capacity : 8192;
-        while (newCap < needed) newCap *= 2;
-        u8* newBuf = (u8*)realloc(m_imm.buffer, newCap);
-        if (!newBuf) {
-            m_imm.inBegin = false;
-            m_imm.currentVertex = 0;
-            m_imm.vertexCount = 0;
-            return;
-        }
-        memset(newBuf + m_imm.capacity, 0, newCap - m_imm.capacity);
-        m_imm.buffer = newBuf;
-        m_imm.capacity = newCap;
-    }
-    m_imm.currentVertex = 0;
-    m_imm.vertexCount = nverts;
-    m_imm.primitive = (u8)type;
-    m_imm.vtxFmt = (u8)vtxfmt;
-    m_imm.inBegin = true;
-    m_imm.curTexCoordChannel = 0;
-    m_imm.curColorChannel = 0;
-    m_imm.attrsPerVertex = ImmCalcAttrsPerVertex();
-    m_imm.attrsSoFar = 0;
-    for (int i = 0; i < 8; i++) {
-        u8 frac = m_submitState.vtxFmts[vtxfmt].attrs[GX_VA_TEX0 + i].frac;
-        m_imm.texScale[i] = (frac > 0) ? (f32)(1 << frac) : 1.0f;
-    }
 
     m_imm.needsQuadConvert = false;
     m_imm.needsFanConvert = false;
@@ -340,6 +323,57 @@ void Device::GXBegin(GXPrimitive type, GXVtxFmt vtxfmt, u16 nverts) {
             break;
         default: break;
     }
+
+    const bool isWideLine = (type == GX_LINES || type == GX_LINESTRIP) && (m_submitState.lineWidth6 > 6);
+    const bool isWidePoint = (type == GX_POINTS) && (m_submitState.pointSize6 > 6);
+    const bool canDirectAlloc = !m_imm.needsQuadConvert && !m_imm.needsFanConvert && !isWideLine && !isWidePoint;
+
+    m_imm.directGpuMode = false;
+    m_imm.directGpuBuffer = nullptr;
+    m_imm.directGpuOffset = 0;
+
+    if (canDirectAlloc && m_gpuFrameData && nverts > 0) {
+        u32 offset = 0;
+        u8* dst = rainfall::frame::allocVertices(m_gpuFrameData, nverts, &offset);
+        if (dst) {
+            m_imm.directGpuMode = true;
+            m_imm.directGpuBuffer = dst;
+            m_imm.directGpuOffset = offset;
+        }
+    }
+
+    if (!m_imm.directGpuMode) {
+        u32 needed = (u32)nverts * RF_GPU_FIXED_VERTEX_STRIDE;
+        if (needed > m_imm.capacity) {
+            u32 newCap = m_imm.capacity ? m_imm.capacity : 8192;
+            while (newCap < needed) newCap *= 2;
+            u8* newBuf = (u8*)realloc(m_imm.buffer, newCap);
+            if (!newBuf) {
+                m_imm.inBegin = false;
+                m_imm.currentVertex = 0;
+                m_imm.vertexCount = 0;
+                return;
+            }
+            memset(newBuf + m_imm.capacity, 0, newCap - m_imm.capacity);
+            m_imm.buffer = newBuf;
+            m_imm.capacity = newCap;
+        }
+    }
+
+    m_imm.currentVertex = 0;
+    m_imm.vertexCount = nverts;
+    m_imm.primitive = (u8)type;
+    m_imm.vtxFmt = (u8)vtxfmt;
+    m_imm.inBegin = true;
+    m_imm.curTexCoordChannel = 0;
+    m_imm.curColorChannel = 0;
+    m_imm.attrsPerVertex = ImmCalcAttrsPerVertex();
+    m_imm.attrsSoFar = 0;
+    for (int i = 0; i < 8; i++) {
+        u8 frac = m_submitState.vtxFmts[vtxfmt].attrs[GX_VA_TEX0 + i].frac;
+        m_imm.texScale[i] = (frac > 0) ? (f32)(1 << frac) : 1.0f;
+    }
+
     m_inBegin = GX_TRUE;
 }
 
