@@ -189,9 +189,32 @@ extern "C" uint32_t pcEmbeddedBlobByteSize(const void* ptr) {
     if (!ptr) {
         return 0;
     }
+    struct BlobCacheEntry {
+        const void* ptr;
+        uint32_t size;
+        bool valid;
+    };
+    static constexpr size_t BLOB_CACHE_SIZE = 4;
+    static thread_local BlobCacheEntry s_blobCache[BLOB_CACHE_SIZE] = {};
+
+    for (size_t i = 0; i < BLOB_CACHE_SIZE; i++) {
+        if (s_blobCache[i].valid && s_blobCache[i].ptr == ptr) {
+            return s_blobCache[i].size;
+        }
+    }
+
     std::shared_lock<std::shared_mutex> lock(s_blobMutex);
     auto it = s_blobSizes.find(reinterpret_cast<uintptr_t>(ptr));
-    return it != s_blobSizes.end() ? it->second : 0;
+    uint32_t sz = (it != s_blobSizes.end()) ? it->second : 0;
+
+    for (size_t j = BLOB_CACHE_SIZE - 1; j > 0; j--) {
+        s_blobCache[j] = s_blobCache[j - 1];
+    }
+    s_blobCache[0].ptr = ptr;
+    s_blobCache[0].size = sz;
+    s_blobCache[0].valid = true;
+
+    return sz;
 }
 
 namespace {
