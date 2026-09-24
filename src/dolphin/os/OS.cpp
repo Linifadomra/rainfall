@@ -336,41 +336,101 @@ void OSRegisterVersion(const char* id) {
 
 // pc reimplementations
 
-static OSTime g_startTime = 0;
-static OSTime g_legacyMonotonicToEpochOffset = 0;
+#if defined(__APPLE__)
+#include <mach/mach_time.h>
+#include <sys/time.h>
+
+static uint64_t s_machBaseTime = 0;
+static uint64_t s_machBaseTicks = 0;
+static mach_timebase_info_data_t s_timebaseInfo = {0, 0};
+
+static inline void initClockPlatform() {
+    if (s_timebaseInfo.denom == 0) {
+        mach_timebase_info(&s_timebaseInfo);
+        struct timeval tv;
+        gettimeofday(&tv, nullptr);
+        s_machBaseTime = mach_absolute_time();
+        s_machBaseTicks = (uint64_t)tv.tv_sec * 40500000ULL + ((uint64_t)tv.tv_usec * 40500000ULL) / 1000000ULL;
+    }
+}
 
 OSTime wallClockTicks_PC() {
-#ifdef _WIN32
-    FILETIME ft;
-    GetSystemTimeAsFileTime(&ft);
-    ULARGE_INTEGER u;
-    u.LowPart = ft.dwLowDateTime;
-    u.HighPart = ft.dwHighDateTime;
-    const ULONGLONG EPOCH_DELTA_100NS = 116444736000000000ULL;
-    ULONGLONG since_epoch_100ns = u.QuadPart - EPOCH_DELTA_100NS;
-    ULONGLONG sec = since_epoch_100ns / 10000000ULL;
-    ULONGLONG nsec = (since_epoch_100ns % 10000000ULL) * 100ULL;
-    return (OSTime)(sec * 40500000LL + nsec * 40500000LL / 1000000000LL);
-#else
-    struct timespec ts;
-    clock_gettime(CLOCK_REALTIME, &ts);
-    return (OSTime)(ts.tv_sec * 40500000LL + ts.tv_nsec * 40500000LL / 1000000000LL);
-#endif
+    initClockPlatform();
+    uint64_t elapsedMach = mach_absolute_time() - s_machBaseTime;
+    // elapsedNs = elapsedMach * s_timebaseInfo.numer / s_timebaseInfo.denom
+    // elapsedTicks = elapsedNs * 40500000 / 1000000000 = elapsedNs * 81 / 2000
+    uint64_t elapsedNs = (elapsedMach * s_timebaseInfo.numer) / s_timebaseInfo.denom;
+    uint64_t elapsedTicks = (elapsedNs * 81ULL) / 2000ULL;
+    return (OSTime)(s_machBaseTicks + elapsedTicks);
 }
 
 OSTime monotonicTicks_PC() {
-#ifdef _WIN32
-    LARGE_INTEGER freq, count;
-    QueryPerformanceFrequency(&freq);
+    initClockPlatform();
+    uint64_t mach = mach_absolute_time();
+    uint64_t ns = (mach * s_timebaseInfo.numer) / s_timebaseInfo.denom;
+    return (OSTime)((ns * 81ULL) / 2000ULL);
+}
+
+#elif defined(_WIN32)
+#include <windows.h>
+
+static LARGE_INTEGER s_qpcFreq = {0};
+static uint64_t s_qpcBase = 0;
+static uint64_t s_winBaseTicks = 0;
+
+static inline void initClockPlatform() {
+    if (s_qpcFreq.QuadPart == 0) {
+        QueryPerformanceFrequency(&s_qpcFreq);
+        FILETIME ft;
+        GetSystemTimeAsFileTime(&ft);
+        ULARGE_INTEGER u;
+        u.LowPart = ft.dwLowDateTime;
+        u.HighPart = ft.dwHighDateTime;
+        const ULONGLONG EPOCH_DELTA_100NS = 116444736000000000ULL;
+        ULONGLONG since_epoch_100ns = u.QuadPart - EPOCH_DELTA_100NS;
+        ULONGLONG sec = since_epoch_100ns / 10000000ULL;
+        ULONGLONG nsec = (since_epoch_100ns % 10000000ULL) * 100ULL;
+        s_winBaseTicks = (sec * 40500000ULL + nsec * 40500000ULL / 1000000000ULL);
+        LARGE_INTEGER count;
+        QueryPerformanceCounter(&count);
+        s_qpcBase = count.QuadPart;
+    }
+}
+
+OSTime wallClockTicks_PC() {
+    initClockPlatform();
+    LARGE_INTEGER count;
     QueryPerformanceCounter(&count);
-    return (OSTime)((count.QuadPart / freq.QuadPart) * 40500000LL +
-                    (count.QuadPart % freq.QuadPart) * 40500000LL / freq.QuadPart);
+    uint64_t elapsedQpc = count.QuadPart - s_qpcBase;
+    uint64_t elapsedTicks = (elapsedQpc * 40500000ULL) / s_qpcFreq.QuadPart;
+    return (OSTime)(s_winBaseTicks + elapsedTicks);
+}
+
+OSTime monotonicTicks_PC() {
+    initClockPlatform();
+    LARGE_INTEGER count;
+    QueryPerformanceCounter(&count);
+    return (OSTime)((count.QuadPart * 40500000ULL) / s_qpcFreq.QuadPart);
+}
+
 #else
+#include <time.h>
+
+OSTime wallClockTicks_PC() {
+    struct timespec ts;
+    clock_gettime(CLOCK_REALTIME, &ts);
+    return (OSTime)((uint64_t)ts.tv_sec * 40500000ULL + ((uint64_t)ts.tv_nsec * 81ULL) / 2000ULL);
+}
+
+OSTime monotonicTicks_PC() {
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
-    return (OSTime)(ts.tv_sec * 40500000LL + ts.tv_nsec * 40500000LL / 1000000000LL);
-#endif
+    return (OSTime)((uint64_t)ts.tv_sec * 40500000ULL + ((uint64_t)ts.tv_nsec * 81ULL) / 2000ULL);
 }
+#endif
+
+static OSTime g_startTime = 0;
+static OSTime g_legacyMonotonicToEpochOffset = 0;
 
 OSTime getEpochOffset_PC() {
     return g_legacyMonotonicToEpochOffset;
