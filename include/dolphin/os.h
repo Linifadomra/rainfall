@@ -388,7 +388,6 @@ extern u8 __OSReport_enable;
 #define OS_LANGUAGE_FRENCH  2
 #define OS_LANGUAGE_SPANISH 3
 #define OS_LANGUAGE_ITALIAN 4
-#define OS_LANGUAGE_DUTCH   5
 
 u8 OSGetLanguage(void);
 void OSSetLanguage(u8 language);
