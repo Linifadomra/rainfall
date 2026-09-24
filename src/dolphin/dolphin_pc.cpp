@@ -59,6 +59,9 @@ static bool PC_IsCurrentInterruptCallbackThread() {
 }
 
 static void PC_WaitForInterruptCallbackIdle() {
+    if (g_interruptCallbackDepth.load(std::memory_order_acquire) == 0) {
+        return;
+    }
     while (!PC_IsCurrentInterruptCallbackThread() &&
            g_interruptCallbackDepth.load(std::memory_order_acquire) != 0) {
 #ifdef __SWITCH__

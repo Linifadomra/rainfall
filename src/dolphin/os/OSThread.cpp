@@ -57,7 +57,7 @@ OSThread* OSSetIdleFunction(OSIdleFunction idleFunction, void* param, void* stac
 }
 
 OSThread* OSGetCurrentThread(void) {
-    if (t_currentThread) {
+    if (__builtin_expect(t_currentThread != nullptr, 1)) {
         return t_currentThread;
     }
     if (!g_mainThreadInit) {
@@ -67,7 +67,8 @@ OSThread* OSGetCurrentThread(void) {
         g_mainThread.state = OS_THREAD_STATE_RUNNING;
         g_mainThreadInit = 1;
     }
-    return &g_mainThread;
+    t_currentThread = &g_mainThread;
+    return t_currentThread;
 }
 
 #ifdef _WIN32
