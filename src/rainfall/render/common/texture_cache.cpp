@@ -176,6 +176,36 @@ void clampTexDimsToCap(uint32_t cap, uint8_t format, uint16_t* width, uint16_t* 
 u32 textureDataHashCapped(const void* data, u16 width, u16 height, u8 format, u32 blobCap) {
     if (!data || width == 0 || height == 0) return 0;
 
+    struct TexHashEntry {
+        const void* ptr;
+        u16 w;
+        u16 h;
+        u8 fmt;
+        u32 cap;
+        u32 hash;
+        bool valid;
+    };
+    static constexpr size_t TEX_CACHE_SIZE = 8;
+    static thread_local TexHashEntry s_texHashCache[TEX_CACHE_SIZE] = {};
+
+    for (size_t i = 0; i < TEX_CACHE_SIZE; i++) {
+        if (s_texHashCache[i].valid &&
+            s_texHashCache[i].ptr == data &&
+            s_texHashCache[i].w == width &&
+            s_texHashCache[i].h == height &&
+            s_texHashCache[i].fmt == format &&
+            s_texHashCache[i].cap == blobCap) {
+            if (i > 0) {
+                TexHashEntry hit = s_texHashCache[i];
+                for (size_t j = i; j > 0; j--) {
+                    s_texHashCache[j] = s_texHashCache[j - 1];
+                }
+                s_texHashCache[0] = hit;
+            }
+            return s_texHashCache[0].hash;
+        }
+    }
+
     const u8* p = (const u8*)data;
     u32 dataSize = Rainfall::getMipByteSize(format, width, height);
     if (dataSize == 0) return 0;
@@ -209,6 +239,18 @@ u32 textureDataHashCapped(const void* data, u16 width, u16 height, u8 format, u3
     }
     h ^= dataSize;
     h *= 0x01000193;
+
+    for (size_t j = TEX_CACHE_SIZE - 1; j > 0; j--) {
+        s_texHashCache[j] = s_texHashCache[j - 1];
+    }
+    s_texHashCache[0].ptr = data;
+    s_texHashCache[0].w = width;
+    s_texHashCache[0].h = height;
+    s_texHashCache[0].fmt = format;
+    s_texHashCache[0].cap = blobCap;
+    s_texHashCache[0].hash = h;
+    s_texHashCache[0].valid = true;
+
     return h;
 }
 
