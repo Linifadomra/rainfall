@@ -25,20 +25,39 @@ static u64 rfHashBytes(const void* data, size_t len) {
 
 namespace rainfall::shader {
 
+struct ConfigCacheEntry {
+    RFShaderConfig config;
+    u64 hash;
+    bool valid;
+};
+
 u64 configHash(const RFShaderConfig* config) {
     if (!config) return 0;
-    static thread_local RFShaderConfig s_lastConfig;
-    static thread_local u64 s_lastHash = 0;
-    static thread_local bool s_hasLast = false;
+    static constexpr size_t CACHE_SIZE = 4;
+    static thread_local ConfigCacheEntry s_cache[CACHE_SIZE] = {};
 
-    if (s_hasLast && memcmp(config, &s_lastConfig, sizeof(RFShaderConfig)) == 0) {
-        return s_lastHash;
+    for (size_t i = 0; i < CACHE_SIZE; i++) {
+        if (s_cache[i].valid && memcmp(config, &s_cache[i].config, sizeof(RFShaderConfig)) == 0) {
+            if (i > 0) {
+                ConfigCacheEntry hit = s_cache[i];
+                for (size_t j = i; j > 0; j--) {
+                    s_cache[j] = s_cache[j - 1];
+                }
+                s_cache[0] = hit;
+            }
+            return s_cache[0].hash;
+        }
     }
 
     u64 h = rfHashBytes(config, sizeof(RFShaderConfig));
-    s_lastConfig = *config;
-    s_lastHash = h;
-    s_hasLast = true;
+
+    for (size_t j = CACHE_SIZE - 1; j > 0; j--) {
+        s_cache[j] = s_cache[j - 1];
+    }
+    s_cache[0].config = *config;
+    s_cache[0].hash = h;
+    s_cache[0].valid = true;
+
     return h;
 }
 
