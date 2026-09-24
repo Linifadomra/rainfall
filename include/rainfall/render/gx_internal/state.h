@@ -311,9 +311,18 @@ GXColorF32 colorS10ToF32(const GXColorS10* color);
 namespace state {
 
 void init(RFGXState* state);
-void setDirty(RFGXState* state, u32 flags);
-u32  isDirty(const RFGXState* state, u32 flags);
-void clearDirty(RFGXState* state, u32 flags);
+
+static inline void setDirty(RFGXState* state, u32 flags) {
+    state->dirtyFlags |= flags;
+}
+
+static inline u32 isDirty(const RFGXState* state, u32 flags) {
+    return state->dirtyFlags & flags;
+}
+
+static inline void clearDirty(RFGXState* state, u32 flags) {
+    state->dirtyFlags &= ~flags;
+}
 
 }
 
