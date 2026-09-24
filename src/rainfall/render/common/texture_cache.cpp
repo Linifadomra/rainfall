@@ -44,7 +44,16 @@ RFTextureCache g_rfTextureCache;
 extern "C" bool rfMemoryIsReadable(const void* ptr, size_t len) {
     if (!ptr || len == 0) return false;
 #if defined(__APPLE__)
-    vm_address_t addr = (vm_address_t)ptr;
+    static thread_local vm_address_t s_macOkBase = 0;
+    static thread_local vm_address_t s_macOkEnd = 0;
+
+    vm_address_t curPtr = (vm_address_t)ptr;
+    vm_address_t endPtr = curPtr + len;
+    if (s_macOkBase && curPtr >= s_macOkBase && endPtr <= s_macOkEnd) {
+        return true;
+    }
+
+    vm_address_t addr = curPtr;
     vm_size_t region = (vm_size_t)len;
     vm_region_basic_info_data_64_t info;
     mach_msg_type_number_t count = VM_REGION_BASIC_INFO_COUNT_64;
@@ -53,7 +62,12 @@ extern "C" bool rfMemoryIsReadable(const void* ptr, size_t len) {
                                      VM_REGION_BASIC_INFO_64,
                                      (vm_region_info_t)&info, &count, &obj);
     if (kr != KERN_SUCCESS) return false;
-    return (addr <= (vm_address_t)ptr) && (info.protection & VM_PROT_READ);
+    if ((addr <= curPtr) && (info.protection & VM_PROT_READ)) {
+        s_macOkBase = addr;
+        s_macOkEnd = addr + region;
+        return true;
+    }
+    return false;
 #elif defined(_WIN32)
     static thread_local const uint8_t* s_okBase = nullptr;
     static thread_local const uint8_t* s_okEnd = nullptr;
