@@ -2629,21 +2629,46 @@ void GXCallDisplayListFast(const void* list, u32 nbytes, void** cachePtr, u32* c
         cachedList = static_cast<RFDLCachedList*>(*cachePtr);
     } else {
         RFGXState* state = DL_GetState();
-        RFDLCacheKey key = { list, nbytes, DL_HashIndexedArrays(state) };
+        RFDLCacheKey key = { list, nbytes, 0 };
 
-        auto it = s_dlCache.entries.find(key);
-        if (it != s_dlCache.entries.end()) {
-            cachedList = &it->second;
-            if (cachePtr) *cachePtr = cachedList;
-            if (cacheGen) *cacheGen = g_rfDLCacheGeneration;
-        } else if (DL_CaptureBlockedThisFrame(key)) {
-            rfGXParseDisplayListInternal(list, nbytes, false);
-            return;
-        } else {
-            RFDLCachedList entry = {};
-            u32 reserveDraws = nbytes / 96u;
-            if (reserveDraws < 8) reserveDraws = 8;
-            entry.draws.reserve(reserveDraws);
+        for (int i = 0; i < 4; i++) {
+            if (s_dlMru[i].list == list && s_dlMru[i].nbytes == nbytes && s_dlMru[i].entry) {
+                key.arraysHash = DL_HashIndexedArrays(state);
+                if (s_dlMru[i].arraysHash == key.arraysHash) {
+                    cachedList = s_dlMru[i].entry;
+                    if (cachePtr) *cachePtr = cachedList;
+                    if (cacheGen) *cacheGen = g_rfDLCacheGeneration;
+                    if (i > 0) {
+                        RFDLMruEntry temp = s_dlMru[i];
+                        s_dlMru[i] = s_dlMru[0];
+                        s_dlMru[0] = temp;
+                    }
+                    break;
+                }
+            }
+        }
+
+        if (!cachedList) {
+            if (key.arraysHash == 0) {
+                key.arraysHash = DL_HashIndexedArrays(state);
+            }
+            auto it = s_dlCache.entries.find(key);
+            if (it != s_dlCache.entries.end()) {
+                cachedList = &it->second;
+                if (cachePtr) *cachePtr = cachedList;
+                if (cacheGen) *cacheGen = g_rfDLCacheGeneration;
+                s_dlMru[3] = s_dlMru[2];
+                s_dlMru[2] = s_dlMru[1];
+                s_dlMru[1] = s_dlMru[0];
+                s_dlMru[0] = { list, nbytes, key.arraysHash, cachedList };
+            } else if (DL_CaptureBlockedThisFrame(key)) {
+                rfGXParseDisplayListInternal(list, nbytes, false);
+                return;
+            } else {
+                RFDLCachedList entry = {};
+                u32 reserveDraws = nbytes / 96u;
+                if (reserveDraws < 8) reserveDraws = 8;
+                entry.draws.reserve(reserveDraws);
 
             s_dlCapture.capturing = true;
             s_dlCapture.target = &entry;
@@ -2690,6 +2715,7 @@ void GXCallDisplayListFast(const void* list, u32 nbytes, void** cachePtr, u32* c
             cachedList = &res.first->second;
         }
     }
+}
 
     if (cachedList) {
         cachedList->lastUsedEpoch = rainfall::gx::GetDevice().FrameEpoch();
