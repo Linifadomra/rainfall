@@ -1620,7 +1620,7 @@ static void rfGLPrepareTexBinding(const RFGPUFrameData* frame, RFGPUTexBinding* 
     f32 effectiveLodBias = binding->lodBias;
     u8 effectiveMinFilter = binding->minFilter;
     u8 effectiveMagFilter = binding->magFilter;
-    rfEfbApplyTexSamplerPolicy(isCtf, applySmallEfbLod, binding->width, gw, binding->lodBias,
+    rfEfbApplyTexSamplerPolicy(applySmallEfbLod, binding->width, gw, binding->lodBias,
                                binding->minFilter, binding->magFilter, &effectiveLodBias,
                                &effectiveMinFilter, &effectiveMagFilter);
 
@@ -2079,9 +2079,8 @@ extern "C" void rfGLFlushDrawCommandRangeInternal(unsigned int vertexBuffer,
                             u8 magF = bind.magFilter;
                             f32 lodBias = bind.lodBias;
                             rfEfbApplyTexSamplerPolicy(
-                                bind.sourceData && gl_efbIsCtfDest(bind.sourceData), 0, bind.width,
-                                0, bind.lodBias, bind.minFilter, bind.magFilter, &lodBias, &minF,
-                                &magF);
+                                0, bind.width, 0, bind.lodBias, bind.minFilter, bind.magFilter,
+                                &lodBias, &minF, &magF);
                             f32 maxLOD = (bind.maxLODFloat > 0.0f) ? bind.maxLODFloat : (f32)bind.maxLOD;
                             samplerId = rfGLSamplerGetOrCreateInternal(
                                 wrapS, wrapT, minF, magF,
