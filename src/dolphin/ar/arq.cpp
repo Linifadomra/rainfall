@@ -1,5 +1,6 @@
 #include <dolphin/arq.h>
 #include <dolphin/ar.h>
+#include <mutex>
 
 #include "__ar.h"
 #include "dolphin/gx/GXPriv.h"
@@ -23,6 +24,7 @@ static ARQCallback __ARQCallbackHi;
 static ARQCallback __ARQCallbackLo;
 static u32 __ARQChunkSize;
 static BOOL __ARQ_init_flag;
+static std::recursive_mutex s_arqMutex;
 
 void __ARQPopTaskQueueHi(void) {
     if (__ARQRequestQueueHi) {
@@ -77,14 +79,19 @@ void __ARQServiceQueueLo(void) {
 void __ARQCallbackHack(uintptr_t unused) { (void)unused; }
 
 void __ARQInterruptServiceRoutine() {
+    std::lock_guard<std::recursive_mutex> lock(s_arqMutex);
     if (__ARQCallbackHi) {
-        __ARQCallbackHi((uintptr_t)__ARQRequestPendingHi);
+        ARQRequest* request = __ARQRequestPendingHi;
+        ARQCallback callback = __ARQCallbackHi;
         __ARQRequestPendingHi = NULL;
         __ARQCallbackHi = NULL;
+        callback((uintptr_t)request);
     } else if (__ARQCallbackLo) {
-        __ARQCallbackLo((uintptr_t)__ARQRequestPendingLo);
+        ARQRequest* request = __ARQRequestPendingLo;
+        ARQCallback callback = __ARQCallbackLo;
         __ARQRequestPendingLo = NULL;
         __ARQCallbackLo = NULL;
+        callback((uintptr_t)request);
     }
 
     __ARQPopTaskQueueHi();
@@ -110,6 +117,7 @@ void __ARQPushTempQueue(ARQRequest* task) {
 }
 
 void ARQInit(void) {
+    std::lock_guard<std::recursive_mutex> lock(s_arqMutex);
     if (__ARQ_init_flag != TRUE) {
         OSRegisterVersion(__ARQVersion);
 
@@ -125,11 +133,13 @@ void ARQInit(void) {
 }
 
 void ARQReset(void) {
+    std::lock_guard<std::recursive_mutex> lock(s_arqMutex);
     __ARQ_init_flag = FALSE;
 }
 
 void ARQPostRequest(ARQRequest* request, u32 owner, u32 type, u32 priority, uintptr_t source, uintptr_t dest, u32 length, ARQCallback callback) {
-    BOOL level;
+    // Native interrupt flags do not serialize callers on different threads.
+    std::lock_guard<std::recursive_mutex> lock(s_arqMutex);
 
     ASSERTLINE(437, request);
     ASSERTLINE(438, (type == ARQ_TYPE_MRAM_TO_ARAM) || (type == ARQ_TYPE_ARAM_TO_MRAM));
@@ -149,7 +159,6 @@ void ARQPostRequest(ARQRequest* request, u32 owner, u32 type, u32 priority, uint
         request->callback = __ARQCallbackHack;
     }
 
-    level = OSDisableInterrupts();
     switch(priority) {
     case ARQ_PRIORITY_LOW:
         if (__ARQRequestQueueLo) {
@@ -180,14 +189,12 @@ void ARQPostRequest(ARQRequest* request, u32 owner, u32 type, u32 priority, uint
         __ARQInterruptServiceRoutine();
     }
 
-    OSRestoreInterrupts(level);
 }
 
 void ARQRemoveRequest(ARQRequest* request) {
+    std::lock_guard<std::recursive_mutex> lock(s_arqMutex);
     ARQRequest* thisRequest;
-    BOOL level;
 
-    level = OSDisableInterrupts();
     __ARQInitTempQueue();
 
     for (thisRequest = __ARQRequestQueueHi; thisRequest; thisRequest = thisRequest->next) {
@@ -208,14 +215,12 @@ void ARQRemoveRequest(ARQRequest* request) {
 
     __ARQRequestQueueLo = __ARQRequestQueueTemp;
     __ARQRequestTailLo = __ARQRequestTailTemp;
-    OSRestoreInterrupts(level);
 }
 
 void ARQRemoveOwnerRequest(u32 owner) {
+    std::lock_guard<std::recursive_mutex> lock(s_arqMutex);
     ARQRequest* thisRequest;
-    BOOL level;
 
-    level = OSDisableInterrupts();
     __ARQInitTempQueue();
 
     for (thisRequest = __ARQRequestQueueHi; thisRequest; thisRequest = thisRequest->next) {
@@ -236,22 +241,19 @@ void ARQRemoveOwnerRequest(u32 owner) {
 
     __ARQRequestQueueLo = __ARQRequestQueueTemp;
     __ARQRequestTailLo = __ARQRequestTailTemp;
-    OSRestoreInterrupts(level);
 }
 
 void ARQFlushQueue(void) {
-    BOOL level;
-
-    level = OSDisableInterrupts();
+    std::lock_guard<std::recursive_mutex> lock(s_arqMutex);
     __ARQRequestQueueHi = NULL;
     __ARQRequestTailHi = NULL;
     __ARQRequestQueueLo = NULL;
     __ARQRequestTailLo = NULL;
 
-    OSRestoreInterrupts(level);
 }
 
 void ARQSetChunkSize(u32 size) {
+    std::lock_guard<std::recursive_mutex> lock(s_arqMutex);
     u32 i;
 
     i = size & 0x1F;
@@ -263,9 +265,11 @@ void ARQSetChunkSize(u32 size) {
 }
 
 u32 ARQGetChunkSize(void) {
+    std::lock_guard<std::recursive_mutex> lock(s_arqMutex);
     return __ARQChunkSize;
 }
 
 BOOL ARQCheckInit(void) {
+    std::lock_guard<std::recursive_mutex> lock(s_arqMutex);
     return __ARQ_init_flag;
 }
