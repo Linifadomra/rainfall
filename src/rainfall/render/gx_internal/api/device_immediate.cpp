@@ -12,20 +12,6 @@ Device::~Device() {
     free(m_imm.buffer);
 }
 
-f32 Device::ImmTexScale() {
-    u8 ch = m_imm.curTexCoordChannel;
-    return (ch < 8) ? m_imm.texScale[ch] : 1.0f;
-}
-
-u8* Device::ImmCurVtx() {
-    if (!m_imm.inBegin || m_imm.currentVertex >= m_imm.vertexCount) return NULL;
-    if (m_imm.directGpuMode && m_imm.directGpuBuffer) {
-        return m_imm.directGpuBuffer + m_imm.currentVertex * RF_GPU_FIXED_VERTEX_STRIDE;
-    }
-    if (!m_imm.buffer || (m_imm.currentVertex + 1) * RF_GPU_FIXED_VERTEX_STRIDE > m_imm.capacity) return NULL;
-    return m_imm.buffer + m_imm.currentVertex * RF_GPU_FIXED_VERTEX_STRIDE;
-}
-
 u8 Device::ImmCalcAttrsPerVertex() {
     RFGXState* st = &m_submitState;
     u8 count = 0;
@@ -269,21 +255,6 @@ void Device::ImmFlush() {
     }
 
     rfSubmitDraw(offset, outCount, m_imm.sdlPrim);
-}
-
-void Device::ImmAttrWritten() {
-    m_imm.attrsSoFar++;
-    if (m_imm.attrsSoFar >= m_imm.attrsPerVertex) {
-        m_imm.currentVertex++;
-        m_imm.curTexCoordChannel = 0;
-        m_imm.curColorChannel = 0;
-        m_imm.attrsSoFar = 0;
-        if (m_imm.currentVertex >= m_imm.vertexCount) {
-            m_imm.inBegin = false;
-            m_inBegin = GX_FALSE;
-            ImmFlush();
-        }
-    }
 }
 
 void Device::GXBegin(GXPrimitive type, GXVtxFmt vtxfmt, u16 nverts) {
