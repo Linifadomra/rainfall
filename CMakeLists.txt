@@ -3,23 +3,11 @@
 # =============================================================================
 
 cmake_minimum_required(VERSION 3.20)
-
-if(NOT DEFINED CMAKE_TOOLCHAIN_FILE)
-    if(DEFINED ENV{VCPKG_COURAGE_REBORN}
-       AND EXISTS "$ENV{VCPKG_COURAGE_REBORN}/scripts/buildsystems/vcpkg.cmake")
-        set(CMAKE_TOOLCHAIN_FILE "$ENV{VCPKG_COURAGE_REBORN}/scripts/buildsystems/vcpkg.cmake"
-            CACHE FILEPATH "vcpkg toolchain (from VCPKG_COURAGE_REBORN env)")
-    elseif(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../../pc/vcpkg/scripts/buildsystems/vcpkg.cmake")
-        set(CMAKE_TOOLCHAIN_FILE "${CMAKE_CURRENT_SOURCE_DIR}/../../pc/vcpkg/scripts/buildsystems/vcpkg.cmake"
-            CACHE FILEPATH "vcpkg toolchain (CR pc/vcpkg fallback)")
-    endif()
-endif()
-
 project(rainfall VERSION 0.1.0 LANGUAGES C CXX)
+
 if(APPLE)
     enable_language(OBJCXX)
 endif()
-set(RAINFALL_SOURCE_DIR ${CMAKE_CURRENT_SOURCE_DIR} CACHE INTERNAL "")
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_C_STANDARD 11)
@@ -27,10 +15,26 @@ if(APPLE)
     set(CMAKE_OBJCXX_STANDARD 20)
 endif()
 
+set(RAINFALL_SOURCE_DIR ${CMAKE_CURRENT_SOURCE_DIR} CACHE INTERNAL "")
+
+if(NOT DEFINED CMAKE_TOOLCHAIN_FILE)
+    if(DEFINED ENV{VCPKG_PORT}
+       AND EXISTS "$ENV{VCPKG_PORT}/scripts/buildsystems/vcpkg.cmake")
+        set(CMAKE_TOOLCHAIN_FILE "$ENV{VCPKG_PORT}/scripts/buildsystems/vcpkg.cmake"
+            CACHE FILEPATH "vcpkg toolchain (from VCPKG_PORT env)")
+    elseif(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../../pc/vcpkg/scripts/buildsystems/vcpkg.cmake") # TODO: clean this
+        set(CMAKE_TOOLCHAIN_FILE "${CMAKE_CURRENT_SOURCE_DIR}/../../pc/vcpkg/scripts/buildsystems/vcpkg.cmake"
+            CACHE FILEPATH "vcpkg toolchain (CR pc/vcpkg fallback)")
+    endif()
+endif()
+
+# =============================================================================
+# Options
+# =============================================================================
+
 option(RAINFALL_BUILD_TESTS "Build test suite" OFF)
 option(RAINFALL_DEV_MODE "Enable development mode (validation, debug overlay, capture, crash dumps)" OFF)
 option(RAINFALL_DEV_IMGUI "Enable development mode ImGUI (REQUIRES DEV_MODE TO TAKE EFFECT)" OFF)
-option(RAINFALL_INCLUDE_GX_API "Include GX API implementations (disable if host provides them)" ON)
 option(RAINFALL_SHARED "Build rainfall as a shared library (.dll/.so)" OFF)
 option(RAINFALL_OBJECT "Build rainfall as an object library (.obj/.o)" OFF)
 option(RAINFALL_POST_PROCESSING "Enable post-processing for Rainfall" OFF)
@@ -44,27 +48,39 @@ option(RAINFALL_INSTALL "Generate install() and export() rules for packaging" OF
 
 set(RAINFALL_OS_BUILD_VERSION "20011217" CACHE STRING "Dolphin SDK OS build date (YYYYMMDD)")
 
-include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/dependencies.cmake)
+# =============================================================================
+# Dependencies / Backends
+# =============================================================================
 
-include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/backend/render.cmake)
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/dep/dependencies.cmake)
 
-include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/backend/input.cmake)
+# =============================================================================
+# Sources
+# =============================================================================
 
-include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/backend/dolphin.cmake)
+set(RAINFALL_INCLUDES "")
+set(RAINFALL_SOURCES src/rf_log.cpp)
 
-include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/backend/memory.cmake)
+function(add_system system_name)
+    include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/systems/${system_name}.cmake")
+    set(RAINFALL_SOURCES "${RAINFALL_SOURCES}" PARENT_SCOPE)
+    set(RAINFALL_INCLUDES "${RAINFALL_INCLUDES}" PARENT_SCOPE)
+endfunction()
 
-include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/backend/module.cmake)
+add_system(render)
+add_system(window)
+add_system(input)
+add_system(dolphin)
+add_system(memory)
+add_system(module)
+add_system(dev)
+add_system(audio)
+add_system(movie)
+add_system(state)
 
-set(RAINFALL_SOURCES
-    src/rf_log.cpp
-    ${RAINFALL_RENDER_SOURCES}
-    ${RAINFALL_INPUT_SOURCES}
-    ${RAINFALL_PLATFORM_SOURCES}
-    ${RAINFALL_DOLPHIN_SOURCES}
-    ${RAINFALL_MEMORY_SOURCES}
-    ${RAINFALL_MODULE_SOURCES}
-)
+# =============================================================================
+# Library Type
+# =============================================================================
 
 if(RAINFALL_SHARED)
     add_library(rainfall SHARED ${RAINFALL_SOURCES})
@@ -80,6 +96,13 @@ else()
     add_library(rainfall STATIC ${RAINFALL_SOURCES})
 endif()
 
+# NOTE: Extras added after the library is declared so they can link against Rainfall manually as most of them use external libraries
+add_system(extras)
+
+# =============================================================================
+# Target Architecture
+# =============================================================================
+
 if(CMAKE_SIZEOF_VOID_P EQUAL 4)
     target_compile_definitions(rainfall PUBLIC TARGET_ARCHITECTURE=0)
 elseif(CMAKE_SIZEOF_VOID_P EQUAL 8)
@@ -90,19 +113,25 @@ else()
     )
 endif()
 
+# =============================================================================
+# Include Directories
+# =============================================================================
+
 target_include_directories(rainfall PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
     $<INSTALL_INTERFACE:include>
 )
+
 target_include_directories(rainfall PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/rainfall/render/sdl
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/rainfall/render/gl
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/rainfall/render/deko3d
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/rainfall/input
     ${CMAKE_CURRENT_SOURCE_DIR}/external/stb
     ${CMAKE_CURRENT_SOURCE_DIR}/external/xxhash
+    ${RAINFALL_INCLUDES}
 )
+
+# =============================================================================
+# Compile Definitions
+# =============================================================================
 
 target_compile_definitions(rainfall PUBLIC PLATFORM_PC=1)
 target_compile_definitions(rainfall PUBLIC "OS_BUILD_VERSION=${RAINFALL_OS_BUILD_VERSION}L")
@@ -111,16 +140,6 @@ if(RAINFALL_SHARED OR RAINFALL_OBJECT)
     target_compile_definitions(rainfall PRIVATE GXLIB_BUILDING=1)
     target_compile_definitions(rainfall INTERFACE RAINFALL_USE_SHARED=1)
 endif()
-
-include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/dev.cmake)
-
-include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/backend/audio.cmake)
-
-include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/backend/movie.cmake)
-
-include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/backend/extras.cmake)
-
-include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/state.cmake)
 
 if(RAINFALL_SWITCH_BUILD)
     target_compile_definitions(rainfall PUBLIC
@@ -154,6 +173,26 @@ endif()
 
 if(HAS_DEKO3D)
     target_compile_definitions(rainfall PUBLIC HAS_DEKO3D_BACKEND=1)
+endif()
+
+if(RAINFALL_USE_INICPP)
+    target_compile_definitions(rainfall PUBLIC RAINFALL_USE_INICPP=1)
+endif()
+
+if(RAINFALL_POST_PROCESSING)
+    target_compile_definitions(rainfall PUBLIC RF_POST_PROCESSING=1)
+endif()
+
+# =============================================================================
+# Linkage
+# =============================================================================
+
+if(RAINFALL_USE_TRACY)
+    if(NOT TARGET Tracy::TracyClient)
+        message(FATAL_ERROR "RAINFALL_USE_TRACY=ON but Tracy::TracyClient target is not available. Host must add Tracy before rainfall.")
+    endif()
+    target_link_libraries(rainfall PUBLIC Tracy::TracyClient)
+    target_compile_definitions(rainfall PUBLIC RAINFALL_USE_TRACY=1)
 endif()
 
 if(APPLE AND NOT RAINFALL_SWITCH_BUILD)
@@ -205,26 +244,18 @@ if(HAS_OPENGL)
     target_link_libraries(rainfall PRIVATE OpenGL::GL glad)
 endif()
 
+# =============================================================================
+# Testing
+# =============================================================================
+
 if(RAINFALL_BUILD_TESTS)
     enable_testing()
     add_subdirectory(test)
 endif()
 
-if(RAINFALL_USE_INICPP)
-    target_compile_definitions(rainfall PUBLIC RAINFALL_USE_INICPP=1)
-endif()
-
-if(RAINFALL_POST_PROCESSING)
-    target_compile_definitions(rainfall PUBLIC RF_POST_PROCESSING=1)
-endif()
-
-if(RAINFALL_USE_TRACY)
-    if(NOT TARGET Tracy::TracyClient)
-        message(FATAL_ERROR "RAINFALL_USE_TRACY=ON but Tracy::TracyClient target is not available. Host must add Tracy before rainfall.")
-    endif()
-    target_link_libraries(rainfall PUBLIC Tracy::TracyClient)
-    target_compile_definitions(rainfall PUBLIC RAINFALL_USE_TRACY=1)
-endif()
+# =============================================================================
+# Finalization / Packaging
+# =============================================================================
 
 if(HAS_SHADERCROSS AND RAINFALL_USE_SDL3_GPU)
     function(RAINFALL_COPY_TOOLS TARGET_EXE)

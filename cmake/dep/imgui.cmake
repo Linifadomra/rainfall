@@ -25,6 +25,7 @@ if(HAS_OPENGL AND NOT RAINFALL_SWITCH_BUILD)
         )
     endif()
 endif()
+
 target_include_directories(rainfall PUBLIC
     $<BUILD_INTERFACE:${RAINFALL_IMGUI_DIR}>
     $<BUILD_INTERFACE:${RAINFALL_IMGUI_DIR}/backends>

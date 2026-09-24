@@ -52,7 +52,7 @@ elseif(EXISTS "${SHADERCROSS_PATH}/CMakeLists.txt")
     set(SDLSHADERCROSS_WERROR OFF CACHE BOOL "" FORCE)
     set(SDLSHADERCROSS_VENDORED ON CACHE BOOL "" FORCE)
 
-    include("${CMAKE_CURRENT_LIST_DIR}/fetch_dxc.cmake")
+    include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/dep/fetch_dxc.cmake")
     if(RAINFALL_DXC_ASSET)
         set(SDLSHADERCROSS_DXC_VENDORED OFF CACHE BOOL "" FORCE)
     endif()

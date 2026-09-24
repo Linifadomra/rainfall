@@ -20,7 +20,7 @@ jobs:
         platform:
           - { name: Windows (MSVC 32-bit),    os: windows-2025-vs2026, shell: sh,       msvc: true, generator: "Visual Studio 18 2026", cmake-arguments: '-A Win32', sdl-cmake-arguments: '-A Win32', sdl-generator: 'Visual Studio 18 2026' }
           - { name: Windows (MinGW GCC i686), os: windows-latest, shell: 'msys2 {0}', msystem: MINGW32, msys-env: mingw-w64-i686, generator: Ninja }
-          - { name: 'Ubuntu (GCC, host GX)',  os: ubuntu-24.04,   shell: sh,           generator: Ninja, cmake-arguments: '-DRAINFALL_INCLUDE_GX_API=OFF' }
+          - { name: 'Ubuntu (GCC, host GX)',  os: ubuntu-24.04,   shell: sh,           generator: Ninja }
           - { name: macOS (Apple Clang),      os: macos-latest,   shell: sh,           generator: Ninja }
 
     steps:

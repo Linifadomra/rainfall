@@ -1,5 +1,5 @@
 if(RAINFALL_DEV_MODE)
-    set(RAINFALL_DEV_SOURCES
+    list(APPEND RAINFALL_SOURCES
         src/rainfall/dev/core.cpp
         src/rainfall/dev/validate.cpp
         src/rainfall/dev/stats.cpp
@@ -11,7 +11,6 @@ if(RAINFALL_DEV_MODE)
         src/rainfall/dev/overlay.cpp
         src/rainfall/dev/console.cpp
     )
-    target_sources(rainfall PRIVATE ${RAINFALL_DEV_SOURCES})
     target_compile_definitions(rainfall PUBLIC RAINFALL_DEV_MODE=1)
 
     if(WIN32)
@@ -19,7 +18,7 @@ if(RAINFALL_DEV_MODE)
     endif()
 
     if (RAINFALL_DEV_IMGUI)
-        include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/imgui.cmake)
+        include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/dep/imgui.cmake)
         target_compile_definitions(rainfall PUBLIC RAINFALL_HAS_IMGUI=1)
     endif()
 endif()

@@ -4,7 +4,7 @@
 
 set(DOLPHIN_FOLDER ${CMAKE_CURRENT_SOURCE_DIR}/src/dolphin)
 
-set(RAINFALL_DOLPHIN_SOURCES
+list(APPEND RAINFALL_SOURCES
         ${DOLPHIN_FOLDER}/dolphin_pc.cpp
         ${DOLPHIN_FOLDER}/os_pc.cpp
         ${DOLPHIN_FOLDER}/dvd.cpp
@@ -43,13 +43,7 @@ set(RAINFALL_DOLPHIN_SOURCES
         ${DOLPHIN_FOLDER}/pad/PAD.cpp
         # gx
         ${DOLPHIN_FOLDER}/gx/GXVerify.cpp
+        ${DOLPHIN_FOLDER}/gx/GX.cpp
         # ai
         ${DOLPHIN_FOLDER}/ai/AI.cpp
 )
-
-if(RAINFALL_INCLUDE_GX_API)
-    list(APPEND RAINFALL_DOLPHIN_SOURCES
-        # gx
-        ${DOLPHIN_FOLDER}/gx/GX.cpp
-    )
-endif()
