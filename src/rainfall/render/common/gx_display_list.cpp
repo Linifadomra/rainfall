@@ -370,11 +370,31 @@ static inline bool DL_GetNativeEndian(bool arrayNativeEndian) {
 }
 
 static inline u16 DL_ReadU16(const u8* data) {
+#if defined(__GNUC__) || defined(__clang__)
+    u16 raw;
+    memcpy(&raw, data, 2);
+    return __builtin_bswap16(raw);
+#elif defined(_MSC_VER)
+    u16 raw;
+    memcpy(&raw, data, 2);
+    return _byteswap_ushort(raw);
+#else
     return (data[0] << 8) | data[1];
+#endif
 }
 
 static inline u32 DL_ReadU32(const u8* data) {
+#if defined(__GNUC__) || defined(__clang__)
+    u32 raw;
+    memcpy(&raw, data, 4);
+    return __builtin_bswap32(raw);
+#elif defined(_MSC_VER)
+    u32 raw;
+    memcpy(&raw, data, 4);
+    return _byteswap_ulong(raw);
+#else
     return ((u32)data[0] << 24) | ((u32)data[1] << 16) | ((u32)data[2] << 8) | (u32)data[3];
+#endif
 }
 
 static inline f32 DL_ReadF32(const u8* data) {
