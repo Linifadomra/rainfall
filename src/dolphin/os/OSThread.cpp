@@ -50,7 +50,12 @@ OSThread* OSSetIdleFunction(OSIdleFunction idleFunction, void* param, void* stac
     return NULL;
 }
 
+static thread_local OSThread* s_currentThread = nullptr;
+
 OSThread* OSGetCurrentThread(void) {
+    if (__builtin_expect(s_currentThread != nullptr, 1)) {
+        return s_currentThread;
+    }
     if (!g_mainThreadInit) {
         memset(&g_mainThread, 0, sizeof(OSThread));
         strcpy(g_mainThread.name, "MainThread");
@@ -58,12 +63,14 @@ OSThread* OSGetCurrentThread(void) {
         g_mainThread.state = OS_THREAD_STATE_RUNNING;
         g_mainThreadInit = 1;
     }
-    return &g_mainThread;
+    s_currentThread = &g_mainThread;
+    return s_currentThread;
 }
 
 #ifdef _WIN32
 static DWORD WINAPI ThreadEntry(LPVOID param) {
     OSThread* thread = (OSThread*)param;
+    s_currentThread = thread;
     pcSetDenormalFlush();
     OSThreadFunc entry = (OSThreadFunc)thread->pcEntry;
     if (entry)
@@ -73,6 +80,7 @@ static DWORD WINAPI ThreadEntry(LPVOID param) {
 #else
 static void* ThreadEntry(void* param) {
     OSThread* thread = (OSThread*)param;
+    s_currentThread = thread;
     pcSetDenormalFlush();
     while (!thread->state)
         usleep(100);
