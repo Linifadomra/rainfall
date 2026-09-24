@@ -214,10 +214,50 @@ void Device::ImmFlush() {
     }
 
     if (m_imm.directGpuMode && m_imm.directGpuBuffer) {
-        rfSubmitDraw(m_imm.directGpuOffset, srcCount, m_imm.sdlPrim);
-        m_imm.directGpuMode = false;
-        m_imm.directGpuBuffer = nullptr;
-        return;
+        if (m_imm.needsQuadConvert && srcCount >= 4) {
+            u32 quadCount = srcCount / 4;
+            u32 indexCount = quadCount * 6;
+            u32 idxOffset = 0;
+            u32* idxDst = rainfall::frame::allocIndices(m_gpuFrameData, indexCount, &idxOffset);
+            if (idxDst) {
+                u32 d = 0;
+                for (u32 q = 0; q < quadCount; q++) {
+                    u32 base = q * 4;
+                    idxDst[d++] = base + 0;
+                    idxDst[d++] = base + 1;
+                    idxDst[d++] = base + 2;
+                    idxDst[d++] = base + 0;
+                    idxDst[d++] = base + 2;
+                    idxDst[d++] = base + 3;
+                }
+                rfSubmitDrawIndexed(0, m_imm.directGpuOffset, srcCount, idxOffset, indexCount);
+                m_imm.directGpuMode = false;
+                m_imm.directGpuBuffer = nullptr;
+                return;
+            }
+        } else if (m_imm.needsFanConvert && srcCount >= 3) {
+            u32 triCount = srcCount - 2;
+            u32 indexCount = triCount * 3;
+            u32 idxOffset = 0;
+            u32* idxDst = rainfall::frame::allocIndices(m_gpuFrameData, indexCount, &idxOffset);
+            if (idxDst) {
+                u32 d = 0;
+                for (u32 i = 2; i < srcCount; i++) {
+                    idxDst[d++] = 0;
+                    idxDst[d++] = i - 1;
+                    idxDst[d++] = i;
+                }
+                rfSubmitDrawIndexed(0, m_imm.directGpuOffset, srcCount, idxOffset, indexCount);
+                m_imm.directGpuMode = false;
+                m_imm.directGpuBuffer = nullptr;
+                return;
+            }
+        } else if (!m_imm.needsQuadConvert && !m_imm.needsFanConvert) {
+            rfSubmitDraw(m_imm.directGpuOffset, srcCount, m_imm.sdlPrim);
+            m_imm.directGpuMode = false;
+            m_imm.directGpuBuffer = nullptr;
+            return;
+        }
     }
 
     u32 outCount;
@@ -297,7 +337,7 @@ void Device::GXBegin(GXPrimitive type, GXVtxFmt vtxfmt, u16 nverts) {
 
     const bool isWideLine = (type == GX_LINES || type == GX_LINESTRIP) && (m_submitState.lineWidth6 > 6);
     const bool isWidePoint = (type == GX_POINTS) && (m_submitState.pointSize6 > 6);
-    const bool canDirectAlloc = !m_imm.needsQuadConvert && !m_imm.needsFanConvert && !isWideLine && !isWidePoint;
+    const bool canDirectAlloc = !isWideLine && !isWidePoint;
 
     m_imm.directGpuMode = false;
     m_imm.directGpuBuffer = nullptr;
