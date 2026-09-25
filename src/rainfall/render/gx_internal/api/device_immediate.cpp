@@ -206,6 +206,7 @@ void Device::ImmFlush() {
     }
 
     if (m_imm.directGpuMode && m_imm.directGpuBuffer) {
+        u32 baseAbs = m_imm.directGpuOffset / RF_GPU_FIXED_VERTEX_STRIDE;
         if (m_imm.needsQuadConvert && srcCount >= 4) {
             u32 quadCount = srcCount / 4;
             u32 indexCount = quadCount * 6;
@@ -214,7 +215,7 @@ void Device::ImmFlush() {
             if (idxDst) {
                 u32 d = 0;
                 for (u32 q = 0; q < quadCount; q++) {
-                    u32 base = q * 4;
+                    u32 base = baseAbs + q * 4;
                     idxDst[d++] = base + 0;
                     idxDst[d++] = base + 1;
                     idxDst[d++] = base + 2;
@@ -235,9 +236,9 @@ void Device::ImmFlush() {
             if (idxDst) {
                 u32 d = 0;
                 for (u32 i = 2; i < srcCount; i++) {
-                    idxDst[d++] = 0;
-                    idxDst[d++] = i - 1;
-                    idxDst[d++] = i;
+                    idxDst[d++] = baseAbs + 0;
+                    idxDst[d++] = baseAbs + (i - 1);
+                    idxDst[d++] = baseAbs + i;
                 }
                 rfSubmitDrawIndexed(0, m_imm.directGpuOffset, srcCount, idxOffset, indexCount);
                 m_imm.directGpuMode = false;
