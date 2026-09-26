@@ -2100,6 +2100,7 @@ bool RFBackendGL::init(const RFBackendInitParams* params) {
     if (!params) return false;
     s_initParams    = *params;
     rfGLPipelineSetShaderCacheDir(params->shaderCacheDir);
+    rfGLPipelineSetGameBase((float)params->gameWidth, (float)params->gameHeight);
     s_onEvent       = params->onEvent;
     s_getClearColor = params->getClearColor;
     s_onGLPresentOverlay = params->onGLPresentOverlay;
