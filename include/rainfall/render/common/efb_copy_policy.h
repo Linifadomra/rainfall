@@ -104,9 +104,9 @@ static inline void rfEfbCopyComputeExtent(u8 isDepth, u16 logicalW, u16 logicalH
     *outH = (u16)efbCapH;
 }
 
-static inline void rfEfbCopyComputeExtentFullRender(u8 isDepth, u16 logicalW, u16 logicalH,
-                                                    int renderW, int renderH, int gameW, int gameH,
-                                                    int maxDim, u16* outW, u16* outH) {
+static inline void rfEfbCopyComputeExtentScaled(u8 isDepth, u16 logicalW, u16 logicalH,
+                                                int renderW, int renderH, int gameW, int gameH,
+                                                int maxDim, u16* outW, u16* outH) {
     if (!outW || !outH)
         return;
     if (isDepth || renderW <= 0 || renderH <= 0) {
@@ -119,19 +119,22 @@ static inline void rfEfbCopyComputeExtentFullRender(u8 isDepth, u16 logicalW, u1
     if (gameH <= 0)
         gameH = 480;
 
-    int efbCapW = renderW;
-    int efbCapH = renderH;
+    float scX = (float)renderW / (float)gameW;
+    float scY = (float)renderH / (float)gameH;
     if (maxDim > 0) {
         int maxAxis = renderW > renderH ? renderW : renderH;
         if (maxAxis > maxDim) {
-            efbCapW = renderW * maxDim / maxAxis;
-            efbCapH = renderH * maxDim / maxAxis;
-        }
-        if (efbCapW < gameW) {
-            efbCapW = gameW;
-            efbCapH = gameH;
+            scX = scX * (float)maxDim / (float)maxAxis;
+            scY = scY * (float)maxDim / (float)maxAxis;
         }
     }
+
+    int efbCapW = (int)(logicalW * scX);
+    int efbCapH = (int)(logicalH * scY);
+    if (efbCapW < logicalW)
+        efbCapW = logicalW;
+    if (efbCapH < logicalH)
+        efbCapH = logicalH;
 
     *outW = (u16)efbCapW;
     *outH = (u16)efbCapH;
