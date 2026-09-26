@@ -76,8 +76,9 @@ void Device::__GXCalculateVLim(void) {}  // stub
 
 void Device::GXPeekZ(u16 x, u16 y, u32* z) {
     if (z) {
-        float depth = rfRendererReadDepth(x, y);
-        *z = (u32)(depth * 16777215.0f);
+        bool hit = false;
+        float depth = rfRendererReadDepth(x, y, &hit);
+        if (hit) *z = (u32)(depth * 16777215.0f);
     }
 }
 void Device::GXPokeZ(u16 x, u16 y, u32 z) { (void)x; (void)y; (void)z; }  // stub

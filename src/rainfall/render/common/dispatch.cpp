@@ -311,7 +311,7 @@ extern "C" float* rfRendererGetCPUDepthBuffer(void) { return g_rfRenderState.cpu
 extern "C" u32 rfRendererGetDepthBufferWidth(void)  { return g_rfRenderState.peekZWidth;     }
 extern "C" u32 rfRendererGetDepthBufferHeight(void) { return g_rfRenderState.peekZHeight;    }
 
-extern "C" float rfRendererReadDepth(u16 x, u16 y) {
+extern "C" float rfRendererReadDepth(u16 x, u16 y, bool* hit) {
     float result = 1.0f;
     int bestDistSq = 999999;
     int bestIdx = -1;
@@ -332,6 +332,8 @@ extern "C" float rfRendererReadDepth(u16 x, u16 y) {
             result = g_rfRenderState.peekZSparseDepth[bestIdx];
         }
     }
+
+    if (hit) *hit = (bestIdx != -1);
 
     RFGPUFrameData* frameData = rfRendererGetFrameData();
     if (frameData && frameData->peekZRequestCount < RF_GPU_PEEKZ_MAX) {
