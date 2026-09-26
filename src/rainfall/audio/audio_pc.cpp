@@ -456,6 +456,30 @@ static bool astSeekToBlock(u32 block) {
     return true;
 }
 
+static bool astReadBlockStartHistory(u32 block, s16* yn1L, s16* yn2L, s16* yn1R, s16* yn2R) {
+    *yn1L = 0;
+    *yn2L = 0;
+    *yn1R = 0;
+    *yn2R = 0;
+
+    if (block == 0) return true;
+
+    long offset = (long)(0x40 + (long)(block - 1) * (long)(g_astHeader.blockSize * g_astHeader.channels + 32));
+    if (fseek(g_astFile, offset, SEEK_SET) != 0) return false;
+
+    u8 hdr[32];
+    if (fread(hdr, 1, 32, g_astFile) != 32) return false;
+    if (hdr[0] != 'B' || hdr[1] != 'L' || hdr[2] != 'C' || hdr[3] != 'K') return false;
+
+    *yn1L = (s16)((hdr[8]  << 8) | hdr[9]);
+    *yn2L = (s16)((hdr[10] << 8) | hdr[11]);
+    if (g_astHeader.channels == 2) {
+        *yn1R = (s16)((hdr[12] << 8) | hdr[13]);
+        *yn2R = (s16)((hdr[14] << 8) | hdr[15]);
+    }
+    return true;
+}
+
 static bool decodeNextASTBlock() {
     if (!g_astFile || !g_astPlaying) return false;
 
@@ -465,9 +489,13 @@ static bool decodeNextASTBlock() {
     }
 
     bool loopSeek = false;
+    s16 loopYn1L = 0, loopYn2L = 0, loopYn1R = 0, loopYn2R = 0;
     if (g_astLoopPending) {
         g_astLoopPending = false;
-        if (g_astBlockSamples == 0 || !astSeekToBlock(g_astLoopStart / g_astBlockSamples)) {
+        u32 loopBlock = (g_astBlockSamples != 0) ? (g_astLoopStart / g_astBlockSamples) : 0;
+        if (g_astBlockSamples == 0
+            || !astReadBlockStartHistory(loopBlock, &loopYn1L, &loopYn2L, &loopYn1R, &loopYn2R)
+            || !astSeekToBlock(loopBlock)) {
             g_astPlaying = false;
             return false;
         }
@@ -478,7 +506,8 @@ static bool decodeNextASTBlock() {
     if (fread(blockHeader, 1, 32, g_astFile) != 32) {
         if (g_astLooping) {
             u32 restartBlock = (g_astBlockSamples != 0) ? (g_astLoopStart / g_astBlockSamples) : 0;
-            if (!astSeekToBlock(restartBlock)) {
+            if (!astReadBlockStartHistory(restartBlock, &loopYn1L, &loopYn2L, &loopYn1R, &loopYn2R)
+                || !astSeekToBlock(restartBlock)) {
                 fseek(g_astFile, 0x40, SEEK_SET);
                 g_astCurrentBlock = 0;
                 g_astBlockStartSample = 0;
@@ -504,19 +533,11 @@ static bool decodeNextASTBlock() {
     u32 perChannelBytes = ((u32)blockHeader[4] << 24) | ((u32)blockHeader[5] << 16) | ((u32)blockHeader[6] << 8) | blockHeader[7];
     u32 totalAudioBytes = perChannelBytes * g_astHeader.channels;
 
-    s16 headerYn1L = (s16)((blockHeader[8]  << 8) | blockHeader[9]);
-    s16 headerYn2L = (s16)((blockHeader[10] << 8) | blockHeader[11]);
-    s16 headerYn1R = 0, headerYn2R = 0;
-    if (g_astHeader.channels == 2) {
-        headerYn1R = (s16)((blockHeader[12] << 8) | blockHeader[13]);
-        headerYn2R = (s16)((blockHeader[14] << 8) | blockHeader[15]);
-    }
-
     if (loopSeek) {
-        g_astAdpcmL.yn1 = headerYn1L;
-        g_astAdpcmL.yn2 = headerYn2L;
-        g_astAdpcmR.yn1 = headerYn1R;
-        g_astAdpcmR.yn2 = headerYn2R;
+        g_astAdpcmL.yn1 = loopYn1L;
+        g_astAdpcmL.yn2 = loopYn2L;
+        g_astAdpcmR.yn1 = loopYn1R;
+        g_astAdpcmR.yn2 = loopYn2R;
     } else if (g_astCurrentBlock == 0) {
         g_astAdpcmL.yn1 = 0;
         g_astAdpcmL.yn2 = 0;

@@ -21,6 +21,7 @@
 #include <string.h>
 #include <unordered_map>
 #include <vector>
+#include <new>
 
 extern "C" bool rfDeko3dShaderGetOrCreate(u64 hash,
                                           const RFShaderConfig* config,
@@ -2241,12 +2242,16 @@ struct RFDeko3dPersistentVertexPage {
 };
 
 static RFDeko3dPersistentVertexPage s_persistentVertexPages[kMaxPersistentVertexPages];
+static std::vector<RFDeko3dGpuMem> s_retiredVertexPageMem;
 static std::mutex s_persistentVertexMutex;
 static u32 s_persistentVertexPageCount = 0;
 
 static u32 rfDeko3dGetPersistentVertexPageCapacity(u32 size) {
     u32 capacity = kPersistentVertexPageSize;
     while (capacity < size) {
+        if (capacity > 0x80000000u) {
+            return 0;
+        }
         capacity <<= 1;
     }
     return capacity;
@@ -2274,10 +2279,19 @@ bool RFBackendDeko3d::allocPersistentVertices(const void* data, u32 size,
             if (pageIndex >= kMaxPersistentVertexPages) {
                 return false;
             }
+            const u32 capacity = rfDeko3dGetPersistentVertexPageCapacity(size);
+            if (capacity < size) {
+                return false;
+            }
             RFDeko3dPersistentVertexPage& page = s_persistentVertexPages[pageIndex];
             page = {};
-            page.capacity = rfDeko3dGetPersistentVertexPageCapacity(size);
-            page.shadow.resize(page.capacity);
+            try {
+                page.shadow.resize(capacity);
+            } catch (const std::bad_alloc&) {
+                page = {};
+                return false;
+            }
+            page.capacity = capacity;
             s_persistentVertexPageCount++;
         }
         RFDeko3dPersistentVertexPage& page = s_persistentVertexPages[pageIndex];
@@ -2286,13 +2300,23 @@ bool RFBackendDeko3d::allocPersistentVertices(const void* data, u32 size,
         targetPage = &page;
         *outBufferHandle = static_cast<u64>(pageIndex + 1u);
         *outOffset = offset;
+        memcpy(targetPage->shadow.data() + offset, data, size);
     }
-    memcpy(targetPage->shadow.data() + offset, data, size);
     return true;
+}
+
+static void rfDeko3dFreeRetiredVertexPagesLocked(void) {
+    for (RFDeko3dGpuMem& retired : s_retiredVertexPageMem) {
+        deko3dGpuMemFree(&retired);
+    }
+    s_retiredVertexPageMem.clear();
 }
 
 extern "C" void rfDeko3dFlushPersistentVertexUploads(void) {
     std::lock_guard<std::mutex> lock(s_persistentVertexMutex);
+
+    rfDeko3dFreeRetiredVertexPagesLocked();
+
     DkDevice device = deko3dGetDevice();
     for (u32 i = 0; i < s_persistentVertexPageCount; i++) {
         RFDeko3dPersistentVertexPage& page = s_persistentVertexPages[i];
@@ -2348,8 +2372,15 @@ void RFBackendDeko3d::resetPersistentVertices() {
 extern "C" void deko3d_resetPersistentVertices(void* /*state*/) {
     std::lock_guard<std::mutex> lock(s_persistentVertexMutex);
     for (u32 i = 0; i < s_persistentVertexPageCount; i++) {
-        deko3dGpuMemFree(&s_persistentVertexPages[i].mem);
-        s_persistentVertexPages[i] = {};
+        RFDeko3dPersistentVertexPage& page = s_persistentVertexPages[i];
+        if (deko3dGpuMemValid(&page.mem)) {
+            try {
+                s_retiredVertexPageMem.push_back(page.mem);
+            } catch (const std::bad_alloc&) {
+                deko3dGpuMemFree(&page.mem);
+            }
+        }
+        page = {};
     }
     s_persistentVertexPageCount = 0;
 }
@@ -2446,6 +2477,10 @@ extern "C" void rfDeko3dBackendBootstrapShutdown(void) {
     }
 
     deko3d_resetPersistentVertices(nullptr);
+    {
+        std::lock_guard<std::mutex> lock(s_persistentVertexMutex);
+        rfDeko3dFreeRetiredVertexPagesLocked();
+    }
 
     if (g_rfBackend) {
         g_rfBackend->efbCopyCleanup();

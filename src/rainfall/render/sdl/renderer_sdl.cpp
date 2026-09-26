@@ -34,6 +34,7 @@ extern "C" bool rfGPUTextureHasDeferredMacOSWork(void);
 #include <atomic>
 #include <chrono>
 #include <vector>
+#include <new>
 #if defined(__APPLE__)
 #include <pthread/qos.h>
 #endif
@@ -928,7 +929,10 @@ static void rfSDLGPUClearSwapchainToBlack(void) {
 
 static u32 rfSDLGPUGetPersistentVertexPageCapacity(u32 size) {
     u32 capacity = RF_SDL_PERSISTENT_VERTEX_PAGE_SIZE;
-    while (capacity < size) capacity <<= 1;
+    while (capacity < size) {
+        if (capacity > 0x80000000u) return 0;
+        capacity <<= 1;
+    }
     return capacity;
 }
 
@@ -998,8 +1002,11 @@ static void rfSDLGPUShutdownPersistentVertices(void) {
     s_persistentVertexPageCount.store(0, std::memory_order_release);
 }
 
+static void rfSDLGPUReclaimPersistentVertexPagesLocked(void);
+
 extern "C" void sdlgpu_resetPersistentVertices(void*) {
-    rfSDLGPUShutdownPersistentVertices();
+    std::lock_guard<std::mutex> lock(s_persistentVertexMutex);
+    rfSDLGPUReclaimPersistentVertexPagesLocked();
 }
 
 extern "C" SDL_GPUBuffer* rfSDLGPUResolveVertexBufferHandle(u64 vertexBufferHandle,
@@ -1628,7 +1635,7 @@ extern "C" bool sdlgpu_allocPersistentVertices(const void* data, u32 size,
     RFSDLGPUVertexPage* targetPage = nullptr;
     u32 offset = 0;
     u32 pageIndex = 0;
-    {
+    try {
         std::lock_guard<std::mutex> lock(s_persistentVertexMutex);
 
         pageIndex = s_persistentVertexPageCount.load(std::memory_order_relaxed);
@@ -1643,10 +1650,17 @@ extern "C" bool sdlgpu_allocPersistentVertices(const void* data, u32 size,
                 rfSDLGPUReclaimPersistentVertexPagesLocked();
                 pageIndex = 0;
             }
+            const u32 capacity = rfSDLGPUGetPersistentVertexPageCapacity(size);
+            if (capacity < size) return false;
             RFSDLGPUVertexPage& page = s_persistentVertexPages[pageIndex];
             page = {};
-            page.capacity = rfSDLGPUGetPersistentVertexPageCapacity(size);
-            page.shadow.resize(page.capacity);
+            try {
+                page.shadow.resize(capacity);
+            } catch (const std::bad_alloc&) {
+                page = {};
+                return false;
+            }
+            page.capacity = capacity;
             s_persistentVertexPageCount.store(pageIndex + 1, std::memory_order_release);
         }
 
@@ -1657,8 +1671,10 @@ extern "C" bool sdlgpu_allocPersistentVertices(const void* data, u32 size,
 
         *outBufferHandle = (u64)pageIndex + 1u;
         *outOffset = offset;
+        memcpy(targetPage->shadow.data() + offset, data, size);
+    } catch (...) {
+        return false;
     }
-    memcpy(targetPage->shadow.data() + offset, data, size);
     return true;
 }
 

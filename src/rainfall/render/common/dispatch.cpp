@@ -444,7 +444,12 @@ extern "C" void rfDeferRelease(void (*callback)(void*), void* userdata) {
     if (!callback) return;
     {
         std::lock_guard<std::mutex> lock(s_deferredReleasesMutex);
-        s_deferredReleases.push_back({callback, userdata});
+        try {
+            s_deferredReleases.push_back({callback, userdata});
+        } catch (const std::bad_alloc&) {
+            callback(userdata);
+            return;
+        }
     }
     s_deferredReleasesCount.fetch_add(1, std::memory_order_release);
 }
