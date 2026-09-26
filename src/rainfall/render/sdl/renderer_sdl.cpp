@@ -201,11 +201,13 @@ static void rfSDLGPUDepthEFBCopy(SDL_GPUCommandBuffer* cmdBuf,
     if (ia8rp) {
         SDL_BindGPUGraphicsPipeline(ia8rp, s_depthToIA8Pipeline);
 
+        float gameW = s_initParams.gameWidth > 0 ? (float)s_initParams.gameWidth : 640.0f;
+        float gameH = s_initParams.gameHeight > 0 ? (float)s_initParams.gameHeight : 480.0f;
         float srcRect[4];
-        srcRect[0] = (float)srcX / 640.0f;
-        srcRect[1] = (float)srcY / 480.0f;
-        srcRect[2] = (float)srcW / 640.0f;
-        srcRect[3] = (float)srcH / 480.0f;
+        srcRect[0] = (float)srcX / gameW;
+        srcRect[1] = (float)srcY / gameH;
+        srcRect[2] = (float)srcW / gameW;
+        srcRect[3] = (float)srcH / gameH;
         SDL_PushGPUFragmentUniformData(cmdBuf, 0, srcRect, sizeof(srcRect));
 
         SDL_GPUTextureSamplerBinding tsb = {};
@@ -225,8 +227,10 @@ static void rfSDLGPUEFBClearRect(SDL_GPUCommandBuffer* cmdBuf, SDL_GPURenderPass
     SDL_GPUGraphicsPipeline* pipeline = numColorTargets > 1 ? s_clearPipelineMRT : s_clearPipeline;
     if (!pipeline || !s_fullscreenVtxBuffer || srcW == 0 || srcH == 0) return;
 
-    float scaleX = (float)s_renderWidth / 640.0f;
-    float scaleY = (float)s_renderHeight / 480.0f;
+    float gameW = s_initParams.gameWidth > 0 ? (float)s_initParams.gameWidth : 640.0f;
+    float gameH = s_initParams.gameHeight > 0 ? (float)s_initParams.gameHeight : 480.0f;
+    float scaleX = (float)s_renderWidth / gameW;
+    float scaleY = (float)s_renderHeight / gameH;
 
     SDL_GPUViewport vp = {};
     vp.x = 0.0f;
@@ -1505,8 +1509,10 @@ static void rfSDLGPUProcessFrame(RFGPUFrameData* frameData) {
             RF_ZONE_NAMED("DepthDownload");
             SDL_GPUCopyPass* depthCopy = SDL_BeginGPUCopyPass(s_cmdBuf);
             if (depthCopy) {
-                float scX = (float)s_peekZWidth / 640.0f;
-                float scY = (float)s_peekZHeight / 480.0f;
+                float gameW = s_initParams.gameWidth > 0 ? (float)s_initParams.gameWidth : 640.0f;
+                float gameH = s_initParams.gameHeight > 0 ? (float)s_initParams.gameHeight : 480.0f;
+                float scX = (float)s_peekZWidth / gameW;
+                float scY = (float)s_peekZHeight / gameH;
                 for (u32 i = 0; i < sparseCount; i++) {
                     u32 px = (u32)(frameData->peekZRequestX[i] * scX);
                     u32 py = (u32)(frameData->peekZRequestY[i] * scY);
