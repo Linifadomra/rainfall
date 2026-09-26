@@ -170,6 +170,18 @@ int main(int, char**) {
     }
 #endif
 
+    const s16 slotX[] = {10, 100};
+    const s16 slotY[] = {20, 100};
+    const float slotDepth[] = {0.5f, 0.25f};
+    rfRendererPublishDepthSamples(2, slotX, slotY, slotDepth);
+    frameData.peekZRequestCount = 0;
+    if (rfRendererReadDepth(30, 20, &depthHit) != 0.5f || !depthHit ||
+        rfRendererReadDepth(100, 110, &depthHit) != 0.25f || !depthHit ||
+        rfRendererReadDepth(400, 300, &depthHit) != 1.0f || depthHit ||
+        frameData.peekZRequestCount != 3) {
+        return EXIT_FAILURE;
+    }
+
     g_rfRenderState.frameData = nullptr;
     rfRendererShutdown();
 

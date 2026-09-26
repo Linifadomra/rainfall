@@ -311,20 +311,35 @@ extern "C" float* rfRendererGetCPUDepthBuffer(void) { return g_rfRenderState.cpu
 extern "C" u32 rfRendererGetDepthBufferWidth(void)  { return g_rfRenderState.peekZWidth;     }
 extern "C" u32 rfRendererGetDepthBufferHeight(void) { return g_rfRenderState.peekZHeight;    }
 
+static const int s_peekZSlotMatchDistSq = 32 * 32;
+
 extern "C" float rfRendererReadDepth(u16 x, u16 y, bool* hit) {
     float result = 1.0f;
     int bestDistSq = 999999;
     int bestIdx = -1;
 
+    RFGPUFrameData* frameData = rfRendererGetFrameData();
+    u32 slot = frameData ? frameData->peekZRequestCount : RF_GPU_PEEKZ_MAX;
+
     {
         std::lock_guard<std::mutex> lock(s_depthCacheMutex);
-        for (u32 i = 0; i < g_rfRenderState.peekZSparseCount; i++) {
-            int dx = (int)g_rfRenderState.peekZSparsePx[i] - (int)x;
-            int dy = (int)g_rfRenderState.peekZSparsePyTop[i] - (int)y;
-            int distSq = dx * dx + dy * dy;
-            if (distSq <= 25 && distSq < bestDistSq) {
-                bestDistSq = distSq;
-                bestIdx = (int)i;
+        if (slot < g_rfRenderState.peekZSparseCount) {
+            int dx = (int)g_rfRenderState.peekZSparsePx[slot] - (int)x;
+            int dy = (int)g_rfRenderState.peekZSparsePyTop[slot] - (int)y;
+            if (dx * dx + dy * dy <= s_peekZSlotMatchDistSq) {
+                bestIdx = (int)slot;
+            }
+        }
+
+        if (bestIdx == -1) {
+            for (u32 i = 0; i < g_rfRenderState.peekZSparseCount; i++) {
+                int dx = (int)g_rfRenderState.peekZSparsePx[i] - (int)x;
+                int dy = (int)g_rfRenderState.peekZSparsePyTop[i] - (int)y;
+                int distSq = dx * dx + dy * dy;
+                if (distSq <= 25 && distSq < bestDistSq) {
+                    bestDistSq = distSq;
+                    bestIdx = (int)i;
+                }
             }
         }
 
@@ -335,7 +350,6 @@ extern "C" float rfRendererReadDepth(u16 x, u16 y, bool* hit) {
 
     if (hit) *hit = (bestIdx != -1);
 
-    RFGPUFrameData* frameData = rfRendererGetFrameData();
     if (frameData && frameData->peekZRequestCount < RF_GPU_PEEKZ_MAX) {
         u8 idx = frameData->peekZRequestCount++;
         frameData->peekZRequestX[idx] = (s16)x;
