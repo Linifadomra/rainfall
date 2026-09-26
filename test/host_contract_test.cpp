@@ -65,7 +65,7 @@ static bool runRendererCycle(RFBackendChoice backendChoice,
     RFGPUFrameData* submittedFrame = rfRendererGetFrameData();
     if (!check(submittedFrame != nullptr, "active frame data") ||
         !check(submittedFrame->mirrorMode != 0, "frame mirror snapshot") ||
-        !check(rfRendererReadDepth(7, 9) == 1.0f,
+        !check(rfRendererReadDepth(7, 9, nullptr) == 1.0f,
                "initial depth sample") ||
         !check(submittedFrame->peekZRequestCount == 1,
                "queued depth request")) {
@@ -89,7 +89,7 @@ static bool runRendererCycle(RFBackendChoice backendChoice,
         !check(!rfRendererIsMirrorModeEnabled(), "next frame mirror snapshot") ||
         !check(rfRendererGetFrameData()->mirrorMode == 0,
                "next submitted frame mirror snapshot") ||
-        !check(rfRendererReadDepth(11, 13) == 1.0f,
+        !check(rfRendererReadDepth(11, 13, nullptr) == 1.0f,
                "scaled-frame initial depth sample")) {
         rfRendererShutdown();
         return false;
@@ -108,7 +108,7 @@ static bool runRendererCycle(RFBackendChoice backendChoice,
         depthPublished = depthPublished ||
                          rfRendererCopyPublishedDepthSamples(
                              1, &publishedX, &publishedY, &publishedDepth) > 0;
-        rfRendererReadDepth((u16)(20 + i), (u16)(30 + i));
+        rfRendererReadDepth((u16)(20 + i), (u16)(30 + i), nullptr);
         rfRendererEndFrame();
     }
 
@@ -141,7 +141,8 @@ int main(int, char**) {
     }
     rfRendererSetMirrorMode(false);
 
-    if (rfRendererReadDepth(0, 0) != 1.0f) {
+    bool depthHit = true;
+    if (rfRendererReadDepth(0, 0, &depthHit) != 1.0f || depthHit) {
         return EXIT_FAILURE;
     }
 
@@ -152,7 +153,7 @@ int main(int, char**) {
     rfRendererPublishDepthSamples(1, sampleX, sampleY, sampleDepth);
     g_rfRenderState.frameData = &frameData;
 
-    if (rfRendererReadDepth(10, 20) != 0.5f ||
+    if (rfRendererReadDepth(10, 20, &depthHit) != 0.5f || !depthHit ||
         frameData.peekZRequestCount != 1 ||
         frameData.peekZRequestX[0] != 10 || frameData.peekZRequestY[0] != 20 ||
         !frameData.needsDepthReadback) {
