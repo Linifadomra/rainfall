@@ -566,7 +566,6 @@ static void sdlgpu_applyRenderScaleNow(float scale) {
 #else
     if (scale < 1.0f) scale = 1.0f;
 #endif
-    if (scale > 6.0f) scale = 6.0f;
     if (scale == s_renderScale) return;
 
     s_renderScale  = scale;
@@ -1827,7 +1826,6 @@ extern "C" bool sdlgpu_rendererInit(const RFBackendInitParams* params) {
 #else
     if (scale < 1.0f) scale = 1.0f;
 #endif
-    if (scale > 6.0f) scale = 6.0f;
     s_renderScale  = scale;
     s_renderWidth  = (int)(renderW * scale);
     s_renderHeight = (int)(renderH * scale);

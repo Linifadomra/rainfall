@@ -1806,7 +1806,6 @@ static bool gl_setVSync(bool enabled) {
 
 static void gl_applyRenderScale(float scale) {
     if (scale < 1.0f) scale = 1.0f;
-    if (scale > 4.0f) scale = 4.0f;
     int newW = (int)(s_gameW * scale);
     int newH = (int)(s_gameH * scale);
     if (newW == s_renderWidth && newH == s_renderHeight) return;
@@ -2140,7 +2139,6 @@ bool RFBackendGL::init(const RFBackendInitParams* params) {
 
     float scale = params->renderScale;
     if (scale < 1.0f) scale = 1.0f;
-    if (scale > 4.0f) scale = 4.0f;
     s_renderWidth  = (int)(renderW * scale);
     s_renderHeight = (int)(renderH * scale);
 
