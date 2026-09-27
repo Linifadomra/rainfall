@@ -6,6 +6,7 @@
 #include "rainfall/render/gx_internal/state.h"
 #include "rainfall/render/gpu/gpu_pipeline.h"
 #include "rainfall/render/backend.h"
+#include "rainfall/render/rf/renderer.h"
 #include "rainfall/log.h"
 
 #if RAINFALL_DEV_MODE
@@ -471,8 +472,12 @@ static void drawMenuBar(void) {
         }
 
         if (g_rfBackend && g_rfBackend->name) {
+            const char* driver = rfRendererGetBackend();
             char backendBuf[64];
-            snprintf(backendBuf, sizeof(backendBuf), "  |  Backend: %s", g_rfBackend->name);
+            if (driver && driver[0])
+                snprintf(backendBuf, sizeof(backendBuf), "  |  %s: %s", g_rfBackend->name, driver);
+            else
+                snprintf(backendBuf, sizeof(backendBuf), "  |  %s", g_rfBackend->name);
             ImGui::TextUnformatted(backendBuf);
         }
 
