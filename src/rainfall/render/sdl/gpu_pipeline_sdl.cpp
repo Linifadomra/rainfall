@@ -918,6 +918,22 @@ static std::unordered_map<u64, SDL_GPUSampler*, std::hash<u64>, std::equal_to<u6
                           RFHostAllocator<std::pair<const u64, SDL_GPUSampler*> > >
     s_samplerCache;
 static std::mutex s_samplerCacheMutex;
+static std::atomic<u32> s_samplerCacheGeneration{1};
+
+namespace {
+constexpr u32 kSamplerMemoSlots = 16;
+
+struct RFSamplerMemo {
+    u32 generation;
+    u64 keys[kSamplerMemoSlots];
+    SDL_GPUSampler* samplers[kSamplerMemoSlots];
+};
+
+inline u32 samplerMemoSlot(u64 key) {
+    return (u32)((key ^ (key >> 32)) & (kSamplerMemoSlots - 1));
+}
+}
+
 static SDL_GPUTexture* s_whiteTexture = nullptr;
 static SDL_GPUSampler* s_defaultSampler = nullptr;
 
@@ -948,11 +964,24 @@ SDL_GPUSampler* rfGPUSamplerGetOrCreate(u8 wrapS, u8 wrapT, u8 minFilter, u8 mag
     u64 key = rfSamplerCachePackKey(wrapS, wrapT, minFilter, magFilter, minLOD, maxLOD, &lodBias,
                                     maxAniso, RF_SAMPLER_BIAS_FLOAT_BITS);
 
+    static thread_local RFSamplerMemo memo = {};
+    const u32 generation = s_samplerCacheGeneration.load(std::memory_order_acquire);
+    if (memo.generation != generation) {
+        memset(&memo, 0, sizeof(memo));
+        memo.generation = generation;
+    }
+    const u32 memoSlot = samplerMemoSlot(key);
+    if (memo.samplers[memoSlot] && memo.keys[memoSlot] == key)
+        return memo.samplers[memoSlot];
+
     {
         std::lock_guard<std::mutex> cacheLock(s_samplerCacheMutex);
         auto it = s_samplerCache.find(key);
-        if (it != s_samplerCache.end())
+        if (it != s_samplerCache.end()) {
+            memo.keys[memoSlot] = key;
+            memo.samplers[memoSlot] = it->second;
             return it->second;
+        }
     }
 
     bool wantsMips = (minFilter >= 2);
@@ -1014,6 +1043,8 @@ SDL_GPUSampler* rfGPUSamplerGetOrCreate(u8 wrapS, u8 wrapT, u8 minFilter, u8 mag
                 rfDeferRelease(releaseSamplerCallback, sampler);
                 sampler = it->second;
             }
+            memo.keys[memoSlot] = key;
+            memo.samplers[memoSlot] = sampler;
         }
     }
     return sampler;
@@ -2565,6 +2596,9 @@ static void rfGPUPrepareDrawCommandRangeInternal(RFGPUFrameData* frame, u32 star
         resolutionLodBias = log2f((float)rwForBias / (float)gwForBias);
     }
 
+    u64 memoPipelineKey = 0;
+    SDL_GPUGraphicsPipeline* memoPipeline = nullptr;
+
     for (u32 i = startCmd; i < endCmd; i++) {
         RFGPUDrawCommand& cmd = frame->commands[i];
         if (cmd.vertexCount == 0)
@@ -2582,14 +2616,20 @@ static void rfGPUPrepareDrawCommandRangeInternal(RFGPUFrameData* frame, u32 star
 #endif
 
         if (cmd.shaderHash != 0) {
-            const RFShaderConfig* shaderConfig = nullptr;
-            if (cmd.shaderConfigOffset != 0xFFFFFFFFu) {
-                shaderConfig =
-                    (const RFShaderConfig*)(frame->uniformBuffer + cmd.shaderConfigOffset);
+            if (cmd.pipelineKey != 0 && cmd.pipelineKey == memoPipelineKey && memoPipeline) {
+                cmd.resolvedPipeline = memoPipeline;
+            } else {
+                const RFShaderConfig* shaderConfig = nullptr;
+                if (cmd.shaderConfigOffset != 0xFFFFFFFFu) {
+                    shaderConfig =
+                        (const RFShaderConfig*)(frame->uniformBuffer + cmd.shaderConfigOffset);
+                }
+                cmd.resolvedPipeline = getOrCreatePipeline(cmd.shaderHash, cmd.primitiveType,
+                                                           &cmd.renderState, shaderConfig,
+                                                           cmd.pipelineKey);
+                memoPipelineKey = cmd.pipelineKey;
+                memoPipeline = (SDL_GPUGraphicsPipeline*)cmd.resolvedPipeline;
             }
-            cmd.resolvedPipeline = getOrCreatePipeline(cmd.shaderHash, cmd.primitiveType,
-                                                       &cmd.renderState, shaderConfig,
-                                                       cmd.pipelineKey);
         }
 
         if (cmd.numTexBindings == 0 ||
@@ -2767,6 +2807,7 @@ void rfGPUPipelineShutdown(void) {
             SDL_ReleaseGPUSampler(s_device, pair.second);
         }
         s_samplerCache.clear();
+        s_samplerCacheGeneration.fetch_add(1, std::memory_order_release);
     }
 
     if (s_whiteTexture) {
@@ -2967,6 +3008,75 @@ struct RFGPUEFBDeferredEntry {
 static RFGPUEFBDeferredEntry s_efbDeferredDestroy[RF_GPU_MAX_EFB_COPIES];
 static int s_efbDeferredDestroyCount = 0;
 
+static void rfGPUEFBTableEnsureInit(void);
+
+namespace {
+
+std::atomic<u32> s_efbTableGeneration{1};
+
+inline u64 efbPtrMaskBit(const void* p) {
+    const u64 v = (u64)(uintptr_t)p;
+    u32 h = (u32)(v >> 4) ^ (u32)(v >> 32);
+    h ^= h >> 15;
+    return (u64)1 << (h & 63u);
+}
+
+struct RFEfbReadView {
+    u32 generation;
+    u32 destCount;
+    u32 deferredCount;
+    u64 destMask;
+    u64 deferredMask;
+    const void* destPtrs[RF_GPU_MAX_EFB_COPIES];
+    u8 destIsCtf[RF_GPU_MAX_EFB_COPIES];
+    void* deferredTextures[RF_GPU_MAX_EFB_COPIES];
+};
+
+}
+
+static void efbBumpTableGenerationLocked(void) {
+    s_efbTableGeneration.fetch_add(1, std::memory_order_release);
+}
+
+static const RFEfbReadView& efbReadView(void) {
+    static thread_local RFEfbReadView view = {};
+    if (view.generation == s_efbTableGeneration.load(std::memory_order_acquire))
+        return view;
+
+    std::lock_guard<std::mutex> tableLock(s_efbTableMutex);
+    rfGPUEFBTableEnsureInit();
+
+    u32 destCount = 0;
+    u64 destMask = 0;
+    for (int i = 0; i < s_efbTable.count; i++) {
+        const void* p = s_efbTable.entries[i].destPtr;
+        if (!p)
+            continue;
+        view.destPtrs[destCount] = p;
+        view.destIsCtf[destCount] = s_efbTable.entries[i].isCtf ? 1 : 0;
+        destMask |= efbPtrMaskBit(p);
+        destCount++;
+    }
+    view.destCount = destCount;
+    view.destMask = destMask;
+
+    u32 deferredCount = 0;
+    u64 deferredMask = 0;
+    for (int i = 0; i < s_efbDeferredDestroyCount; i++) {
+        void* t = (void*)s_efbDeferredDestroy[i].texture;
+        if (!t)
+            continue;
+        view.deferredTextures[deferredCount] = t;
+        deferredMask |= efbPtrMaskBit(t);
+        deferredCount++;
+    }
+    view.deferredCount = deferredCount;
+    view.deferredMask = deferredMask;
+
+    view.generation = s_efbTableGeneration.load(std::memory_order_relaxed);
+    return view;
+}
+
 void rfGPUEFBSetContentLostCallback(void (*cb)(const void* destPtr)) {
     s_config.callbacks.efbContentLost = cb;
 }
@@ -2984,10 +3094,12 @@ static void rfGPUEFBNotifyContentLost(const std::vector<const void*>& pendingLos
 static bool rfGPUTextureIsDeferredDestroyed(void* tex) {
     if (!tex) return false;
     {
-        std::lock_guard<std::mutex> tableLock(s_efbTableMutex);
-        for (int i = 0; i < s_efbDeferredDestroyCount; i++) {
-            if (s_efbDeferredDestroy[i].texture == tex)
-                return true;
+        const RFEfbReadView& view = efbReadView();
+        if (view.deferredMask & efbPtrMaskBit(tex)) {
+            for (u32 i = 0; i < view.deferredCount; i++) {
+                if (view.deferredTextures[i] == tex)
+                    return true;
+            }
         }
     }
     {
@@ -3026,6 +3138,7 @@ static void rfGPUEFBDeferDestroyLocked(SDL_GPUTexture* tex,
         s_efbDeferredDestroy[s_efbDeferredDestroyCount].deferFrame =
             s_efbCurrentFrame.load(std::memory_order_relaxed);
         s_efbDeferredDestroyCount++;
+        efbBumpTableGenerationLocked();
     } else {
         rfGPUTextureDeferRelease(tex);
     }
@@ -3107,7 +3220,10 @@ void rfGPUEFBFlushDeferredDestroy(void) {
                 s_efbDeferredDestroy[kept++] = s_efbDeferredDestroy[i];
             }
         }
-        s_efbDeferredDestroyCount = kept;
+        if (kept != s_efbDeferredDestroyCount) {
+            s_efbDeferredDestroyCount = kept;
+            efbBumpTableGenerationLocked();
+        }
         s_efbCurrentFrame.store(curFrame + 1, std::memory_order_relaxed);
         s_efbTable.currentFrame = curFrame + 1;
     }
@@ -3206,6 +3322,7 @@ SDL_GPUTexture* rfGPUEFBGetOrCreateTexture(SDL_GPUDevice* device, const void* de
         result = (SDL_GPUTexture*)(uintptr_t)rfEfbDestTableGetOrCreate(&s_efbTable, destPtr, w, h,
                                                                         uw, uh, isDepth);
         s_efbTable.ops.ctx = nullptr;
+        efbBumpTableGenerationLocked();
     }
 
     if (s_config.callbacks.textureUntrackValid) {
@@ -3232,6 +3349,7 @@ void rfGPUEFBInvalidateRange(uintptr_t start, uintptr_t end) {
         s_efbTable.ops.ctx = &opCtx;
         rfEfbDestTableInvalidateRange(&s_efbTable, start, end);
         s_efbTable.ops.ctx = nullptr;
+        efbBumpTableGenerationLocked();
     }
     if (s_config.callbacks.textureUntrackValid) {
         for (SDL_GPUTexture* tex : pendingUntrack)
@@ -3241,21 +3359,36 @@ void rfGPUEFBInvalidateRange(uintptr_t start, uintptr_t end) {
 }
 
 int rfGPUEFBIsKnownDest(const void* ptr) {
-    std::lock_guard<std::mutex> tableLock(s_efbTableMutex);
-    rfGPUEFBTableEnsureInit();
-    return rfEfbDestTableIsKnownDest(&s_efbTable, ptr);
+    if (!ptr)
+        return 0;
+    const RFEfbReadView& view = efbReadView();
+    if ((view.destMask & efbPtrMaskBit(ptr)) == 0)
+        return 0;
+    for (u32 i = 0; i < view.destCount; i++) {
+        if (view.destPtrs[i] == ptr)
+            return 1;
+    }
+    return 0;
 }
 
 void rfGPUEFBNoteIsCtf(const void* destPtr, u8 isCtf) {
     std::lock_guard<std::mutex> tableLock(s_efbTableMutex);
     rfGPUEFBTableEnsureInit();
     rfEfbDestTableNoteIsCtf(&s_efbTable, destPtr, isCtf);
+    efbBumpTableGenerationLocked();
 }
 
 int rfGPUEFBIsCtfDest(const void* destPtr) {
-    std::lock_guard<std::mutex> tableLock(s_efbTableMutex);
-    rfGPUEFBTableEnsureInit();
-    return rfEfbDestTableIsCtfDest(&s_efbTable, destPtr);
+    if (!destPtr)
+        return 0;
+    const RFEfbReadView& view = efbReadView();
+    if ((view.destMask & efbPtrMaskBit(destPtr)) == 0)
+        return 0;
+    for (u32 i = 0; i < view.destCount; i++) {
+        if (view.destPtrs[i] == destPtr)
+            return view.destIsCtf[i] ? 1 : 0;
+    }
+    return 0;
 }
 
 void rfGPUEFBMarkContent(const void* destPtr, u8 isDepth) {
@@ -3271,6 +3404,7 @@ void rfGPUEFBMarkContent(const void* destPtr, u8 isDepth) {
         s_efbTable.ops.ctx = &opCtx;
         rfEfbDestTableMarkContent(&s_efbTable, destPtr, isDepth);
         s_efbTable.ops.ctx = nullptr;
+        efbBumpTableGenerationLocked();
     }
     if (s_config.callbacks.textureUntrackValid) {
         for (SDL_GPUTexture* tex : pendingUntrack)
@@ -3279,6 +3413,13 @@ void rfGPUEFBMarkContent(const void* destPtr, u8 isDepth) {
 }
 
 SDL_GPUTexture* rfGPUEFBLookupTexture(const void* destPtr, u16 w, u16 h) {
+    if (!destPtr)
+        return nullptr;
+    {
+        const RFEfbReadView& view = efbReadView();
+        if ((view.destMask & efbPtrMaskBit(destPtr)) == 0)
+            return nullptr;
+    }
     std::lock_guard<std::mutex> tableLock(s_efbTableMutex);
     rfGPUEFBTableEnsureInit();
     rfGPUEFBTableSyncFrameLocked();
@@ -3306,6 +3447,7 @@ void rfGPUEFBCopyCleanup(void) {
         }
         s_efbDeferredDestroyCount = 0;
         s_efbCurrentFrame.store(0, std::memory_order_relaxed);
+        efbBumpTableGenerationLocked();
     }
     if (s_config.callbacks.textureUntrackValid) {
         for (SDL_GPUTexture* tex : pendingUntrack)

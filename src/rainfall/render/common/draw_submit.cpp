@@ -19,10 +19,11 @@
 #define RF_SHADER_DIRTY                                                                            \
     (RF_DIRTY_TEV | RF_DIRTY_TEXGEN | RF_DIRTY_LIGHTING | RF_DIRTY_ALPHA | RF_DIRTY_FOG |          \
      RF_DIRTY_INDIRECT | RF_DIRTY_CULL | RF_DIRTY_TEXTURE)
-#define RF_TEXBIND_DIRTY (RF_DIRTY_TEV | RF_DIRTY_TEXTURE)
+#define RF_TEXBIND_DIRTY (RF_DIRTY_TEV | RF_DIRTY_TEXTURE | RF_DIRTY_TEXBIND)
 #define RF_DRAW_VTX_DIRTY (RF_DIRTY_POSMTX)
 #define RF_STATE_VTX_DIRTY (RF_DIRTY_MATRIX | RF_DIRTY_LIGHTING)
-#define RF_FRAG_DIRTY (RF_DIRTY_TEV | RF_DIRTY_FOG | RF_DIRTY_LIGHTING | RF_DIRTY_INDIRECT)
+#define RF_FRAG_DIRTY                                                                              \
+    (RF_DIRTY_TEV | RF_DIRTY_TEVREG | RF_DIRTY_FOG | RF_DIRTY_LIGHTING | RF_DIRTY_INDIRECT)
 #define RF_RSTATE_DIRTY (RF_DIRTY_BLEND | RF_DIRTY_ZMODE | RF_DIRTY_CULL)
 
 static f32 s_dlFogA = 0, s_dlFogB = 0.5f, s_dlFogC = 0;
@@ -377,6 +378,8 @@ void rfSubmitDrawWithVertexBuffer(u64 vertexBufferHandle, u32 ringOffset,
     }
 
     static RFGPUFragPaletteUniforms s_palUniforms;
+    static u32 s_palUniformsTlut = 0xFFFFFFFFu;
+    static u32 s_palUniformsVersion = 0;
     bool needPalette = (g_rfBackend == nullptr || g_rfBackend->kind != RF_BACKEND_KIND_C3D) &&
                        (s_shaderConfig.texIndexedSampling != 0);
     if (needPalette) {
@@ -393,17 +396,26 @@ void rfSubmitDrawWithVertexBuffer(u64 vertexBufferHandle, u32 ringOffset,
                 u16 n = g_palettes[tlut].numEntries;
                 if (n > 256)
                     n = 256;
-                for (int i = 0; i < 256; i++) {
-                    if (i < n) {
-                        s_palUniforms.palette[i][0] = g_palettes[tlut].rgba[i][0] * (1.0f / 255.0f);
-                        s_palUniforms.palette[i][1] = g_palettes[tlut].rgba[i][1] * (1.0f / 255.0f);
-                        s_palUniforms.palette[i][2] = g_palettes[tlut].rgba[i][2] * (1.0f / 255.0f);
-                        s_palUniforms.palette[i][3] = g_palettes[tlut].rgba[i][3] * (1.0f / 255.0f);
-                    } else {
-                        s_palUniforms.palette[i][0] = 0.0f;
-                        s_palUniforms.palette[i][1] = 0.0f;
-                        s_palUniforms.palette[i][2] = 0.0f;
-                        s_palUniforms.palette[i][3] = 0.0f;
+                const u32 palVersion = g_palettes[tlut].version;
+                if (tlut != s_palUniformsTlut || palVersion != s_palUniformsVersion) {
+                    s_palUniformsTlut = tlut;
+                    s_palUniformsVersion = palVersion;
+                    for (int i = 0; i < 256; i++) {
+                        if (i < n) {
+                            s_palUniforms.palette[i][0] =
+                                g_palettes[tlut].rgba[i][0] * (1.0f / 255.0f);
+                            s_palUniforms.palette[i][1] =
+                                g_palettes[tlut].rgba[i][1] * (1.0f / 255.0f);
+                            s_palUniforms.palette[i][2] =
+                                g_palettes[tlut].rgba[i][2] * (1.0f / 255.0f);
+                            s_palUniforms.palette[i][3] =
+                                g_palettes[tlut].rgba[i][3] * (1.0f / 255.0f);
+                        } else {
+                            s_palUniforms.palette[i][0] = 0.0f;
+                            s_palUniforms.palette[i][1] = 0.0f;
+                            s_palUniforms.palette[i][2] = 0.0f;
+                            s_palUniforms.palette[i][3] = 0.0f;
+                        }
                     }
                 }
             } else {

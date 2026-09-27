@@ -821,6 +821,8 @@ static void drawGXStatePanel(const RFDevPanel& panel) {
             ImGui::SameLine(); ImGui::TextColored(d & RF_DIRTY_MATRIX ? ImVec4(1,1,0,1) : ImVec4(0.3f,0.3f,0.3f,1), "MTX");
             ImGui::SameLine(); ImGui::TextColored(d & RF_DIRTY_VIEWPORT ? ImVec4(1,1,0,1) : ImVec4(0.3f,0.3f,0.3f,1), "VP");
             ImGui::SameLine(); ImGui::TextColored(d & RF_DIRTY_LIGHTING ? ImVec4(1,1,0,1) : ImVec4(0.3f,0.3f,0.3f,1), "LIT");
+            ImGui::SameLine(); ImGui::TextColored(d & RF_DIRTY_TEVREG ? ImVec4(1,1,0,1) : ImVec4(0.3f,0.3f,0.3f,1), "TEVREG");
+            ImGui::SameLine(); ImGui::TextColored(d & RF_DIRTY_TEXBIND ? ImVec4(1,1,0,1) : ImVec4(0.3f,0.3f,0.3f,1), "TEXBIND");
         }
     }
     ImGui::End();

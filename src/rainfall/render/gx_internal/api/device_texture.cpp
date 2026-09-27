@@ -43,11 +43,17 @@ static_assert(sizeof(GXTlutObj) == 16);
 static_assert(sizeof(GXTexRegion) == 16);
 static_assert(sizeof(GXTlutRegion) == 16);
 static_assert(GX_MAX_PALETTES == 32);
-static_assert(sizeof(GXPaletteEntry) == 65548);
+static_assert(sizeof(GXPaletteEntry) == 65560);
 static_assert(offsetof(GXPaletteEntry, valid) == 0);
 static_assert(offsetof(GXPaletteEntry, format) == 4);
 static_assert(offsetof(GXPaletteEntry, numEntries) == 8);
 static_assert(offsetof(GXPaletteEntry, rgba) == 10);
+static_assert(offsetof(GXPaletteEntry, version) == 65548);
+static_assert(offsetof(GXPaletteEntry, contentHash) == 65552);
+static_assert(sizeof(RFPaletteEntry) == sizeof(GXPaletteEntry));
+static_assert(offsetof(RFPaletteEntry, rgba) == offsetof(GXPaletteEntry, rgba));
+static_assert(offsetof(RFPaletteEntry, version) == offsetof(GXPaletteEntry, version));
+static_assert(offsetof(RFPaletteEntry, contentHash) == offsetof(GXPaletteEntry, contentHash));
 
 inline const void* texObjGetDataPtr(const PCTexObjData* p) {
     uintptr_t v = (uintptr_t)p->dataLo;
@@ -315,6 +321,9 @@ void Device::GXInitTexObjMaxAniso(GXTexObj* obj, GXAnisotropy max_aniso) {
 void Device::GXLoadTexObj(const GXTexObj* obj, GXTexMapID id) {
     if (!obj || id >= GX_MAX_TEXMAP) return;
     const PCTexObjData* pcData = (const PCTexObjData*)obj;
+    const GXBool prevValid = m_submitState.textures[id].valid;
+    const u8 prevIndexedSampling = m_submitState.textures[id].useIndexedSampling;
+    const u8 prevIndexedLinear = m_submitState.textures[id].indexedLinear;
 
     const void* dataPtr = texObjGetDataPtr(pcData);
     u16 texW = pcData->width;
@@ -425,7 +434,13 @@ void Device::GXLoadTexObj(const GXTexObj* obj, GXTexMapID id) {
         }
     }
 
-    state::setDirty(&m_submitState, RF_DIRTY_TEXTURE);
+    u32 dirty = RF_DIRTY_TEXBIND;
+    if (!prevValid ||
+        prevIndexedSampling != m_submitState.textures[id].useIndexedSampling ||
+        prevIndexedLinear != m_submitState.textures[id].indexedLinear) {
+        dirty |= RF_DIRTY_TEXTURE;
+    }
+    state::setDirty(&m_submitState, dirty);
 }
 
 void Device::GXLoadTexObjPreLoaded(GXTexObj* obj, GXTexRegion* region, GXTexMapID id) { (void)obj; (void)region; (void)id; }  // stub
@@ -453,12 +468,24 @@ void Device::GXLoadTlut(const GXTlutObj* obj, u32 id) {
     rfGXCmdWriteData(data, (u32)entries * 2u);
     rfTexPackNoteTlutData(id, data, (u32)entries * 2u);
     if (id < GX_MAX_PALETTES) {
-        g_palettes[id].valid = GX_TRUE;
-        g_palettes[id].format = fmt;
-        g_palettes[id].numEntries = entries;
+        GXPaletteEntry& pal = g_palettes[id];
+        bool changed = !pal.valid || pal.format != (u32)fmt || pal.numEntries != entries;
+        pal.valid = GX_TRUE;
+        pal.format = fmt;
+        pal.numEntries = entries;
         const u8* src = (const u8*)data;
         for (u16 i = 0; i < entries; i++) {
-            GX_DecodePaletteEntry(src + i * 2, fmt, g_palettes[id].rgba[i]);
+            u8 rgba[4];
+            GX_DecodePaletteEntry(src + i * 2, fmt, rgba);
+            if (memcmp(rgba, pal.rgba[i], 4) != 0) {
+                memcpy(pal.rgba[i], rgba, 4);
+                changed = true;
+            }
+        }
+        if (changed) {
+            pal.version++;
+            pal.contentHash = rainfall::gpu::hashBytes64(
+                pal.rgba, (u32)entries * 4u, 0x9e3779b97f4a7c15ULL ^ entries);
         }
     }
 }

@@ -306,19 +306,6 @@ void init(RFGXState* state) {
     state->dirtyFlags = RF_DIRTY_ALL;
 }
 
-void setDirty(RFGXState* state, u32 flags) {
-    state->dirtyFlags |= flags;
-    if (flags & RF_DIRTY_VERTEX) state->vtxLayoutGen++;
-}
-
-u32 isDirty(const RFGXState* state, u32 flags) {
-    return state->dirtyFlags & flags;
-}
-
-void clearDirty(RFGXState* state, u32 flags) {
-    state->dirtyFlags &= ~flags;
-}
-
 } // namespace state
 
 GXColorF32 colorU8ToF32(const GXColor* color) {

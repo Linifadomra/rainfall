@@ -343,7 +343,6 @@ void decodePalette_RGB5A3(const u8* src, u8* dst, u16 count) {
 void decodeC4(const u8* src, u8* dst, u16 width, u16 height,
               const u8* palette, u8 palFmt, u16 palEntries) {
     (void)palFmt;
-    (void)palEntries;
 
     if (!palette) {
         memset(dst, 128, width * height * 4);
@@ -351,6 +350,7 @@ void decodeC4(const u8* src, u8* dst, u16 width, u16 height,
     }
 
     const u8* palRGBA = palette;
+    u16 maxEntries = palEntries < 16 ? palEntries : 16;
 
     const u32 tileW = (width + 7) / 8;
     const u32 tileH = (height + 7) / 8;
@@ -370,11 +370,19 @@ void decodeC4(const u8* src, u8* dst, u16 width, u16 height,
 
                     if (dstX0 < width && dstY < height) {
                         u32 dstIdx = (dstY * width + dstX0) * 4;
-                        *(u32*)(dst + dstIdx) = *(const u32*)(palRGBA + idx0 * 4);
+                        if (idx0 < maxEntries) {
+                            *(u32*)(dst + dstIdx) = *(const u32*)(palRGBA + idx0 * 4);
+                        } else {
+                            *(u32*)(dst + dstIdx) = 0;
+                        }
                     }
                     if (dstX1 < width && dstY < height) {
                         u32 dstIdx = (dstY * width + dstX1) * 4;
-                        *(u32*)(dst + dstIdx) = *(const u32*)(palRGBA + idx1 * 4);
+                        if (idx1 < maxEntries) {
+                            *(u32*)(dst + dstIdx) = *(const u32*)(palRGBA + idx1 * 4);
+                        } else {
+                            *(u32*)(dst + dstIdx) = 0;
+                        }
                     }
                 }
             }
@@ -385,7 +393,6 @@ void decodeC4(const u8* src, u8* dst, u16 width, u16 height,
 void decodeC8(const u8* src, u8* dst, u16 width, u16 height,
               const u8* palette, u8 palFmt, u16 palEntries) {
     (void)palFmt;
-    (void)palEntries;
 
     if (!palette) {
         memset(dst, 128, width * height * 4);
@@ -393,6 +400,7 @@ void decodeC8(const u8* src, u8* dst, u16 width, u16 height,
     }
 
     const u8* palRGBA = palette;
+    u16 maxEntries = palEntries < 256 ? palEntries : 256;
 
     const u32 tileW = (width + 7) / 8;
     const u32 tileH = (height + 3) / 4;
@@ -411,7 +419,11 @@ void decodeC8(const u8* src, u8* dst, u16 width, u16 height,
 
                     if (dstX < width && dstY < height) {
                         u32 dstIdx = (dstY * width + dstX) * 4;
-                        *(u32*)(dst + dstIdx) = *(const u32*)(palRGBA + idx * 4);
+                        if (idx < maxEntries) {
+                            *(u32*)(dst + dstIdx) = *(const u32*)(palRGBA + idx * 4);
+                        } else {
+                            *(u32*)(dst + dstIdx) = 0;
+                        }
                     }
                 }
             }
