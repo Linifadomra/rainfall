@@ -490,6 +490,11 @@ static void drawMenuBar(void) {
             else
                 snprintf(backendBuf, sizeof(backendBuf), "  |  %s", g_rfBackend->name);
             ImGui::TextUnformatted(backendBuf);
+
+            char resBuf[32];
+            snprintf(resBuf, sizeof(resBuf), "  |  %dx%d",
+                     rfRendererGetRenderWidth(), rfRendererGetRenderHeight());
+            ImGui::TextUnformatted(resBuf);
         }
 
         const RFDevStats* st = rfDevStatsGet();
