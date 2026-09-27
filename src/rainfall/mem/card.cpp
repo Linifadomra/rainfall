@@ -17,6 +17,7 @@ namespace rainfall::card {
 static NullMemcardBackend s_nullBackend;
 static MemcardBackend* s_backend = &s_nullBackend;
 OpenFile s_openFiles[MAX_OPEN_FILES] = {};
+size_t s_lastTransferLength[2] = {};
 
 void SetBackend(MemcardBackend* backend)
 {
@@ -283,6 +284,45 @@ Result MemcardBackend::write(File& file, const void* src, size_t size, size_t of
 
     // Flush immediately to disk (mimics GameCube hardware behavior)
     return flush(file);
+}
+
+Result MemcardBackend::rename(int channel, std::string_view oldName, std::string_view newName)
+{
+    if (oldName.empty() || newName.empty())
+        return Result::InvalidArgument;
+
+    const std::string oldPath = resolveGciPath(channel, oldName);
+    const std::string newPath = resolveGciPath(channel, newName);
+    if (oldPath.empty() || newPath.empty())
+        return Result::Unsupported;
+
+    FILE* existingOld = std::fopen(oldPath.c_str(), "rb");
+    if (!existingOld)
+        return Result::NoFile;
+    std::fclose(existingOld);
+
+    FILE* existingNew = std::fopen(newPath.c_str(), "rb");
+    if (existingNew) {
+        std::fclose(existingNew);
+        return Result::FileExists;
+    }
+
+    std::error_code ec;
+    std::filesystem::rename(oldPath, newPath, ec);
+    if (ec)
+        return Result::IoError;
+
+    // keep any already-open handle for this file in sync with the new name/path
+    for (auto& entry : s_openFiles) {
+        if (entry.used &&
+            entry.file.channel == channel &&
+            entry.file.cardName == oldName) {
+            entry.file.cardName = std::string(newName);
+            entry.file.gciPath = newPath;
+        }
+    }
+
+    return Result::Ok;
 }
 
 Result MemcardBackend::remove(int channel, std::string_view name)

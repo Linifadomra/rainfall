@@ -92,6 +92,7 @@ public:
 
     Result read(File& file, void* dst, size_t size, size_t offset);
     Result write(File& file, const void* src, size_t size, size_t offset);
+    Result rename(int channel, std::string_view oldName, std::string_view newName);
 
     Result remove(int channel, std::string_view name);
     Result format(int channel);
@@ -220,6 +221,24 @@ inline void FreeFileSlot(int fileNo)
 
     card::s_openFiles[fileNo].used = false;
     card::s_openFiles[fileNo].file = {};
+}
+
+extern size_t s_lastTransferLength[2];
+
+inline void SetLastTransferLength(int chan, size_t length)
+{
+    if (chan < 0 || chan >= 2)
+        return;
+
+    card::s_lastTransferLength[chan] = length;
+}
+
+inline size_t GetLastTransferLength(int chan)
+{
+    if (chan < 0 || chan >= 2)
+        return 0;
+
+    return card::s_lastTransferLength[chan];
 }
 
 } // namespace rainfall::card

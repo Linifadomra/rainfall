@@ -58,3 +58,17 @@ s32 CARDSetStatus(s32 chan, s32 fileNo, CARDStat* stat)
 
 	return CARD_RESULT_READY;
 }
+
+s32 CARDSetStatusAsync(
+    s32 chan,
+    s32 fileNo,
+    CARDStat* stat,
+    CARDCallback callback
+) {
+    const s32 result = CARDSetStatus(chan, fileNo, stat);
+
+    if (callback)
+        callback(chan, result);
+
+    return result;
+}

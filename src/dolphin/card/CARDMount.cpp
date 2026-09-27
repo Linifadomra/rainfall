@@ -13,6 +13,20 @@ s32 CARDMount(s32 chan, void* workArea, CARDCallback detachCallback) {
     return card::TranslateResult(result);
 }
 
+s32 CARDMountAsync(
+    s32 chan,
+    void* workArea,
+    CARDCallback detachCallback,
+    CARDCallback attachCallback
+) {
+    const s32 result = CARDMount(chan, workArea, detachCallback);
+
+    if (attachCallback)
+        attachCallback(chan, result);
+
+    return result;
+}
+
 s32 CARDUnmount(s32 chan) {
     const card::Result result =
         card::GetBackend().unmount(chan);
