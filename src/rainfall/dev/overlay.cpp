@@ -19,6 +19,7 @@
 #ifdef RAINFALL_HAS_IMGUI
 #include "imgui.h"
 #include "imgui_internal.h"
+#include "rainfall/dev/fonts/roboto_medium_font.h"
 #include "imgui_impl_sdl3.h"
 #include "imgui_impl_sdlgpu3.h"
 #if HAS_OPENGL_BACKEND
@@ -228,12 +229,22 @@ extern "C" u32 rfTextureCacheGetSize(void);
 #endif
 
 #ifdef RAINFALL_HAS_IMGUI
+static void rfDevOverlayLoadFont(ImGuiIO& io) {
+    ImFontConfig fontCfg;
+    fontCfg.FontDataOwnedByAtlas = false;
+    ImFont* font = io.Fonts->AddFontFromMemoryCompressedBase85TTF(
+        RobotoMedium_compressed_data_base85, 16.0f, &fontCfg);
+    if (font)
+        io.FontDefault = font;
+}
+
 static void rfDevOverlayInitCommon(void) {
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
     ImGuiIO& io = ImGui::GetIO();
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
 
+    rfDevOverlayLoadFont(io);
     applyTheme();
 }
 
