@@ -11,6 +11,7 @@ void OSSetArenaLo(void* addr);
 void OSSetArenaHi(void* addr);
 void OSSetMEM1ArenaLo(void* addr);
 void OSSetMEM1ArenaHi(void* addr);
+void* OSAllocFromArenaHi(u32 size, u32 align);
 void* OSAllocFromArenaLo(u32 size, u32 align);
 void* OSAllocFromMEM1ArenaLo(u32 size, u32 align);
 

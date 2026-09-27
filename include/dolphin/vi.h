@@ -18,6 +18,8 @@ extern "C" {
 
 typedef void (*VIRetraceCallback)(u32 retraceCount);
 
+#define VIPadFrameBufferWidth(width) ((u16) (((u16) (width) + 15) & ~15))
+
 #ifdef __cplusplus
 }
 #endif

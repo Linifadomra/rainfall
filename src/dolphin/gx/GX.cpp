@@ -80,8 +80,8 @@ void GXSetCopyClamp(GXClamp clamp) {
     GetDevice().GXSetCopyClamp(clamp);
 }
 
-void GXSetDispCopyYScale(f32 vscale) {
-    GetDevice().GXSetDispCopyYScale(vscale);
+u32 GXSetDispCopyYScale(f32 vscale) {
+    return GetDevice().GXSetDispCopyYScale(vscale);
 }
 
 void GXSetCopyClear(GXColor clear_clr, u32 clear_z) {
@@ -388,7 +388,7 @@ void GXSetTevSwapModeTable(GXTevSwapSel table, GXTevColorChan red, GXTevColorCha
     GetDevice().GXSetTevSwapModeTable(table, red, green, blue, alpha);
 }
 
-void GXSetTevClampMode(void) {
+void GXSetTevClampMode(int low, int high) {
     GetDevice().GXSetTevClampMode();
 }
 

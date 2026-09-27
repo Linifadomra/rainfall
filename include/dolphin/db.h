@@ -23,7 +23,8 @@ extern DBInterface* __DBInterface;
 void DBInit(void);
 void DBInitComm(int* inputFlagPtr, int* mtrCallback);
 static void __DBExceptionDestination(void);
-void DBPrintf(char* format, ...);
+static inline void DBPrintf(char* format, ...) {};
+static inline BOOL DBIsDebuggerPresent(void) { return false; };
 
 #ifdef __cplusplus
 }
