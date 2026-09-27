@@ -41,6 +41,7 @@ option(RAINFALL_HOST_USES_SSYSTEM "Host uses the SSystem library" OFF)
 option(RAINFALL_HOST_USES_JSYSTEM "Host uses the JSystem library" OFF)
 option(RAINFALL_SWITCH_BUILD "Build for Nintendo Switch (deko3d, no SDL3)" OFF)
 option(RAINFALL_INSTALL "Generate install() and export() rules for packaging" OFF)
+option(RAINFALL_USE_REVOLUTION "Build Revolution support into Rainfall." OFF)
 
 set(RAINFALL_OS_BUILD_VERSION "20011217" CACHE STRING "Dolphin SDK OS build date (YYYYMMDD)")
 
@@ -52,7 +53,9 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/backend/input.cmake)
 
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/backend/dolphin.cmake)
 
-include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/backend/revolution.cmake)
+if(RAINFALL_USE_REVOLUTION)
+    include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/backend/revolution.cmake)
+endif()
 
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/backend/memory.cmake)
 

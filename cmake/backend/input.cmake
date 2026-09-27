@@ -35,3 +35,9 @@ else()
         ${CMAKE_CURRENT_SOURCE_DIR}/src/rainfall/window/window_sdl3.cpp
     )
 endif()
+
+if(RAINFALL_USE_REVOLUTION)
+    list(APPEND RAINFALL_INPUT_SOURCES
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/rainfall/input/wpad.cpp
+    )
+endif()
