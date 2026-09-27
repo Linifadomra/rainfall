@@ -133,6 +133,7 @@ typedef struct RFShaderConfig {
 
     u8 preTransformedPos;
     u8 useBones;
+    u8 texMtxIdxMask;
 } RFShaderConfig;
 
 namespace rainfall::shader {

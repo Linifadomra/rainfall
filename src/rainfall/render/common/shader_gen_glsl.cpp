@@ -510,11 +510,13 @@ std::string rfShaderGenVertexGLSL(const RFShaderConfig& config, const RFShaderGe
         } else {
             int mtxIdx = (tcg.mtx - GX_TEXMTX0) / 3;
             if (mtxIdx >= 0 && mtxIdx < 10) {
+                std::string texMtxSel = (config.texMtxIdxMask & (1 << i))
+                    ? "min(a_boneIdx, 9u)" : std::to_string(mtxIdx);
                 if (tcg.type == GX_TG_MTX3x4) {
-                    coordExpr = "(u_texMtx[" + std::to_string(mtxIdx) + "] * " + src + ").xyz";
+                    coordExpr = "(u_texMtx[" + texMtxSel + "] * " + src + ").xyz";
                     coordDim = 3;
                 } else {
-                    coordExpr = "(u_texMtx[" + std::to_string(mtxIdx) + "] * " + src + ").xy";
+                    coordExpr = "(u_texMtx[" + texMtxSel + "] * " + src + ").xy";
                     coordDim = 2;
                 }
             } else {
