@@ -1,6 +1,6 @@
 #include "dolphin/types.h"
 #include "dolphin/ai.h"
-#include "rainfall/audio/audio_engine_pc.h"
+#include "rainfall/audio/ai/audio_engine_pc.h"
 
 extern "C" {
 
