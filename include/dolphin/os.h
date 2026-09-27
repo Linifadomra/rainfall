@@ -348,6 +348,22 @@ static inline void OSf32tos8(const f32* in, s8* out) {
     *out = __OSf32tos8(*in);
 }
 
+static inline u16 __OSf32tou16(f32 inF) {
+    u16 result;
+    if (inF >= 65535.0f) {
+        result = 65535;
+    } else if (inF <= 0.0f) {
+        result = 0;
+    } else {
+        result = (u16)inF;
+    }
+    return result;
+}
+
+static inline void OSf32tou16(const f32* f, u16* out) {
+    *out = __OSf32tou16(*f);
+}
+
 // =============================================================================
 // ASSERTIONS
 // =============================================================================
