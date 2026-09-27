@@ -253,12 +253,22 @@ static void* rfCompileSPIRVFromHLSLVKD3D(const char* source, const char* entrypo
     iface.binding_count = (unsigned)bi;
 
 #if PLATFORM_ANDROID
-    struct vkd3d_shader_combined_resource_sampler combined[8];
-    for (int r = 0; r < 8; r++)
+    struct vkd3d_shader_combined_resource_sampler combined[16];
+    for (int r = 0; r < 8; r++) {
         combined[r] = { 2, (unsigned)r, 2, (unsigned)r, VKD3D_SHADER_VISIBILITY_ALL,
                         VKD3D_SHADER_BINDING_FLAG_IMAGE, { 2, (unsigned)r, 1 } };
+        combined[8 + r] = { 2, (unsigned)r, 0, VKD3D_SHADER_DUMMY_SAMPLER_INDEX,
+                            VKD3D_SHADER_VISIBILITY_ALL, VKD3D_SHADER_BINDING_FLAG_IMAGE,
+                            { 2, (unsigned)r, 1 } };
+    }
     iface.combined_samplers = combined;
-    iface.combined_sampler_count = 8;
+    iface.combined_sampler_count = 16;
+
+    struct vkd3d_shader_spirv_target_info spirvTarget = {};
+    spirvTarget.type = VKD3D_SHADER_STRUCTURE_TYPE_SPIRV_TARGET_INFO;
+    spirvTarget.entry_point = entrypoint;
+    spirvTarget.environment = VKD3D_SHADER_SPIRV_ENVIRONMENT_VULKAN_1_0;
+    iface.next = &spirvTarget;
 #endif
 
     struct vkd3d_shader_hlsl_source_info hsrc = {};

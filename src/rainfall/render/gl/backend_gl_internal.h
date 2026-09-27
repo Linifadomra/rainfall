@@ -20,6 +20,7 @@ void gl_textureFlushUploads();
 
 void gl_resetPersistentVertices(void* state);
 void rfGLPipelineSetShaderCacheDir(const char* dir);
+void rfGLPipelineSetGameBase(float w, float h);
 void rfGLBackendBootstrapInit(void);
 void rfGLBackendBootstrapShutdown(void);
 bool rfGLAcquireContext(void);

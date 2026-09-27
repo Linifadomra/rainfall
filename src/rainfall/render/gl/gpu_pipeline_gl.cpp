@@ -801,6 +801,14 @@ static char s_shaderCacheDir[512] = {};
 static std::unordered_set<u64, std::hash<u64>, std::equal_to<u64>, RFHostAllocator<u64> >
     s_savedPipelineKeys;
 
+static float s_gameBaseW = 640.0f;
+static float s_gameBaseH = 480.0f;
+
+void rfGLPipelineSetGameBase(float w, float h) {
+    s_gameBaseW = w > 0 ? w : 640.0f;
+    s_gameBaseH = h > 0 ? h : 480.0f;
+}
+
 void rfGLPipelineSetShaderCacheDir(const char* dir) {
     if (!dir || !dir[0]) {
         s_shaderCacheDir[0] = '\0';
@@ -1847,8 +1855,8 @@ extern "C" void rfGLFlushDrawCommandRangeInternal(unsigned int vertexBuffer,
     u32                 lastBoundFragRangeOff = 0xFFFFFFFFu;
     u32                 lastBoundFragPaletteRangeOff = 0xFFFFFFFFu;
 
-    float scaleX = (float)winVpW / 640.0f;
-    float scaleY = (float)winVpH / 480.0f;
+    float scaleX = (float)winVpW / s_gameBaseW;
+    float scaleY = (float)winVpH / s_gameBaseH;
 
     if (!s_uniformStreamsPrepared) {
         rfGLPrepareUniformStreams(frame, startCmd, endCmd);
