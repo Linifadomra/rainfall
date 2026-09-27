@@ -1636,8 +1636,10 @@ static void readBackDepthToCPU(const RFGPUFrameData* frameData) {
 
     glBindFramebuffer(GL_READ_FRAMEBUFFER, s_resolveFbo);
 
-    float scX = (float)s_renderWidth / 640.0f;
-    float scY = (float)s_renderHeight / 480.0f;
+    float gameW = s_initParams.gameWidth  > 0 ? (float)s_initParams.gameWidth  : 640.0f;
+    float gameH = s_initParams.gameHeight > 0 ? (float)s_initParams.gameHeight : 480.0f;
+    float scX = (float)s_renderWidth / gameW;
+    float scY = (float)s_renderHeight / gameH;
 
     for (u32 i = 0; i < sparseCount; i++) {
         u32 px = (u32)(frameData->peekZRequestX[i] * scX);
@@ -1671,8 +1673,10 @@ static void clearOffscreenWithColor(float r, float g, float b, float a) {
 
 static void clearOffscreenEFBRegion(u16 srcX, u16 srcY, u16 srcW, u16 srcH,
                                     float r, float g, float b, float a) {
-    const float scaleX = (float)s_renderWidth / 640.0f;
-    const float scaleY = (float)s_renderHeight / 480.0f;
+    const float gameW = s_initParams.gameWidth  > 0 ? (float)s_initParams.gameWidth  : 640.0f;
+    const float gameH = s_initParams.gameHeight > 0 ? (float)s_initParams.gameHeight : 480.0f;
+    const float scaleX = (float)s_renderWidth / gameW;
+    const float scaleY = (float)s_renderHeight / gameH;
 
     GLint scX = (GLint)(srcX * scaleX);
     GLint scYTop = (GLint)(srcY * scaleY);
