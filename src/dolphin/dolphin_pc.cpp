@@ -131,6 +131,17 @@ void OSSetMEM1ArenaHi(void* addr) { s_arenaHi = addr; }
 void OSSetArenaLo(void* addr) { s_arenaLo = addr; }
 void OSSetArenaHi(void* addr) { s_arenaHi = addr; }
 
+static std::array<std::byte, 64 * 1024 * 1024> s_arena2;
+
+static void* s_arena2Lo = s_arena2.data();
+static void* s_arena2Hi = s_arena2.data() + s_arena2.size();
+
+void* OSGetMEM2ArenaLo() { return s_arena2Lo; }
+void* OSGetMEM2ArenaHi() { return s_arena2Hi; }
+
+void OSSetMEM2ArenaLo(void* addr) { s_arena2Lo = addr; }
+void OSSetMEM2ArenaHi(void* addr) { s_arena2Hi = addr; }
+
 // TODO: move to OSInterrupt.c
 
 BOOL OSDisableInterrupts() {

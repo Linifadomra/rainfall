@@ -60,6 +60,7 @@ void PSMTXTrans(Mtx m, f32 xT, f32 yT, f32 zT);
 void PSMTXScaleApply(const Mtx src, Mtx dst, f32 xPSMTXIdentityS, f32 yS, f32 zS);
 void PSMTXTransApply(const Mtx src, Mtx dst, f32 xT, f32 yT, f32 zT);
 void PSMTXRotRad(Mtx m, char axis, f32 rad);
+void PSMTXRotTrig(Mtx m, char axis, f32 sinA, f32 cosA);
 void PSMTXRotAxisRad(Mtx m, const Vec* axis, f32 rad);
 void PSMTXMultVec(const Mtx m, const Vec* src, Vec* dst);
 void PSMTXMultVecSR(const Mtx m, const Vec* src, Vec* dst);

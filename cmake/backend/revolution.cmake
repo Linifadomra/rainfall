@@ -9,4 +9,8 @@ set(RAINFALL_REVOLUTION_SOURCES
         ${REVOLUTION_FOLDER}/TPL.cpp
         # arc
         ${REVOLUTION_FOLDER}/ARC.cpp
+        # wenc
+        ${REVOLUTION_FOLDER}/WENC.cpp
+        # mtx
+        ${REVOLUTION_FOLDER}/MTXTrig.cpp
 )
