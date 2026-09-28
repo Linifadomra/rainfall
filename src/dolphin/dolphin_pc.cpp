@@ -20,6 +20,8 @@
 #endif
 
 #include "dolphin/os.h"
+#include "dolphin/base/PPCArch.h"
+#include <rainfall/dbg.h>
 
 #include "dolphin/pad.h"
 #include "dolphin/mtx.h"
@@ -518,6 +520,16 @@ void OSSetAlarmTag(OSAlarm* alarm, u32 tag) {
 void OSCancelAlarms(u32 tag) {
 }
 
+void OSSetAlarmUserData(OSAlarm* alarm, void* userData) {
+    if (alarm) {
+        alarm->userData = userData;
+    }
+}
+
+void* OSGetAlarmUserData(const OSAlarm* alarm) {
+    return alarm ? alarm->userData : nullptr;
+}
+
 void OSInitStopwatch(OSStopwatch* sw, const char* name) {
     if (sw) {
         memset(sw, 0, sizeof(*sw));
@@ -586,3 +598,8 @@ void C_MTXLightFrustum(Mtx m, f32 t, f32 b, f32 l, f32 r, f32 n, f32 scaleS, f32
 void DEMOInit(struct _GXRenderModeObj *mode) {}
 void DEMOUpdateStats(unsigned char inc) {}
 void DEMOPrintStats(void) {}
+
+void PPCHalt() {
+    DEBUG_TRAP();
+    abort();
+}

@@ -269,6 +269,36 @@ GXTexFmt Device::GXGetTexObjFmt(const GXTexObj* obj) {
     return (GXTexFmt)((const PCTexObjData*)obj)->format;
 }
 
+GXBool Device::GXGetTexObjMipMap(const GXTexObj* obj) {
+    if (!obj) return GX_FALSE;
+    return (GXBool)((const PCTexObjData*)obj)->mipmap;
+}
+
+void Device::GXGetTexObjAll(const GXTexObj* obj, void** image_ptr, u16* width, u16* height, GXTexFmt* format, GXTexWrapMode* wrap_s, GXTexWrapMode* wrap_t, GXBool* mipmap) {
+    if (!obj) return;
+    const PCTexObjData* pcData = (const PCTexObjData*)obj;
+    *image_ptr = (void*)texObjGetDataPtr(pcData);
+    *width = pcData->width;
+    *height = pcData->height;
+    *format = (GXTexFmt)pcData->format;
+    *wrap_s = (GXTexWrapMode)pcData->wrapS;
+    *wrap_t = (GXTexWrapMode)pcData->wrapT;
+    *mipmap = (GXBool)pcData->mipmap;
+}
+
+void Device::GXGetTexObjLODAll(const GXTexObj* obj, GXTexFilter* min_filt, GXTexFilter* mag_filt, f32* min_lod, f32* max_lod, f32* lod_bias, GXBool* bias_clamp, GXBool* do_edge_lod, GXAnisotropy* max_aniso) {
+    if (!obj) return;
+    const PCTexObjData* pcData = (const PCTexObjData*)obj;
+    *min_filt = (GXTexFilter)pcData->minFilter;
+    *mag_filt = (GXTexFilter)pcData->magFilter;
+    *min_lod = pcData->minLOD;
+    *max_lod = pcData->maxLOD;
+    *lod_bias = texObjGetLodBias(pcData);
+    *bias_clamp = (GXBool)pcData->biasClamp;
+    *do_edge_lod = (GXBool)pcData->doEdgeLod;
+    *max_aniso = (GXAnisotropy)pcData->maxAniso;
+}
+
 void Device::GXInitTexObjFilter(GXTexObj* obj, GXTexFilter min_filt, GXTexFilter mag_filt) {
     if (!obj) return;
     PCTexObjData* pcData = (PCTexObjData*)obj;

@@ -512,6 +512,18 @@ GXTexFmt GXGetTexObjFmt(const GXTexObj* obj) {
     return GetDevice().GXGetTexObjFmt(obj);
 }
 
+GXBool GXGetTexObjMipMap(const GXTexObj* obj) {
+    return GetDevice().GXGetTexObjMipMap(obj);
+}
+
+void GXGetTexObjAll(const GXTexObj* obj, void** image_ptr, u16* width, u16* height, GXTexFmt* format, GXTexWrapMode* wrap_s, GXTexWrapMode* wrap_t, GXBool* mipmap) {
+    GetDevice().GXGetTexObjAll(obj, image_ptr, width, height, format, wrap_s, wrap_t, mipmap);
+}
+
+void GXGetTexObjLODAll(const GXTexObj* obj, GXTexFilter* min_filt, GXTexFilter* mag_filt, f32* min_lod, f32* max_lod, f32* lod_bias, GXBool* bias_clamp, GXBool* do_edge_lod, GXAnisotropy* max_aniso) {
+    GetDevice().GXGetTexObjLODAll(obj, min_filt, mag_filt, min_lod, max_lod, lod_bias, bias_clamp, do_edge_lod, max_aniso);
+}
+
 void GXInitTexObjFilter(GXTexObj* obj, GXTexFilter min_filt, GXTexFilter mag_filt) {
     GetDevice().GXInitTexObjFilter(obj, min_filt, mag_filt);
 }

@@ -402,6 +402,7 @@ s32 WPADGetInfoAsync(s32, WPADInfo*, WPADCallback);
 
 BOOL WPADIsSpeakerEnabled(s32);
 s32 WPADControlSpeaker(s32, u32, WPADCallback);
+s32 WPADReadFaceData(s32 chan, void* buf, u32 size, u32 addr, WPADCallback callback);
 u8 WPADGetSpeakerVolume(void);
 s32 WPADSendStreamData(s32, void*, u16);
 BOOL WPADCanSendStreamData(s32);

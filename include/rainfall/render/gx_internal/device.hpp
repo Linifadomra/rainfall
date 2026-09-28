@@ -162,6 +162,9 @@ public:
     GXTexWrapMode GXGetTexObjWrapT(const GXTexObj* obj);
     u32  GXGetTexObjTlut(const GXTexObj* obj);
     GXTexFmt GXGetTexObjFmt(const GXTexObj* obj);
+    GXBool GXGetTexObjMipMap(const GXTexObj* obj);
+    void GXGetTexObjAll(const GXTexObj* obj, void** image_ptr, u16* width, u16* height, GXTexFmt* format, GXTexWrapMode* wrap_s, GXTexWrapMode* wrap_t, GXBool* mipmap);
+    void GXGetTexObjLODAll(const GXTexObj* obj, GXTexFilter* min_filt, GXTexFilter* mag_filt, f32* min_lod, f32* max_lod, f32* lod_bias, GXBool* bias_clamp, GXBool* do_edge_lod, GXAnisotropy* max_aniso);
     void GXInitTexObjFilter(GXTexObj* obj, GXTexFilter min_filt, GXTexFilter mag_filt);
     void GXInitTexObjMaxLOD(GXTexObj* obj, f32 max_lod);
     void GXInitTexObjMinLOD(GXTexObj* obj, f32 min_lod);

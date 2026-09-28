@@ -106,11 +106,13 @@ BOOL OSRestoreInterrupts(BOOL enable);
 #define OSReport_Error printf
 #define OSReport_Warning printf
 #define OSReport_System printf
+#define OSVReport vprintf
 #else
 #define OSReport(...)
 #define OSReport_Error(...)
 #define OSReport_Warning(...)
 #define OSReport_System(...)
+#define OSVReport(...)
 #endif
 
 #if DEBUG
@@ -146,6 +148,7 @@ typedef struct OSAlarm {
     struct OSAlarm* next;
     OSTime period;
     OSTime start;
+    void* userData;
 } OSAlarm;
 
 BOOL OSCheckAlarmQueue(void);
@@ -157,6 +160,8 @@ void OSSetPeriodicAlarm(OSAlarm* alarm, OSTime start, OSTime period, OSAlarmHand
 void OSCancelAlarm(OSAlarm* alarm);
 void OSSetAlarmTag(OSAlarm* alarm, u32 tag);
 void OSCancelAlarms(u32 tag);
+void OSSetAlarmUserData(OSAlarm* alarm, void* userData);
+void* OSGetAlarmUserData(const OSAlarm* alarm);
 
 // =============================================================================
 // STOPWATCH (Profiling)
