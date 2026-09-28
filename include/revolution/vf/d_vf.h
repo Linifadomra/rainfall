@@ -1,7 +1,7 @@
 #ifndef D_VF_H
 #define D_VF_H
 
-#include "revolution.h"
+#include "revolution/revolution.h"
 
 typedef void* VFFile;
 

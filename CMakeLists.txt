@@ -95,6 +95,7 @@ endif()
 
 target_include_directories(rainfall PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include/revolution>
     $<INSTALL_INTERFACE:include>
 )
 target_include_directories(rainfall PRIVATE

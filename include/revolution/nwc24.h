@@ -3,7 +3,7 @@
 #ifndef RVL_SDK_PUBLIC_NWC24_H
 #define RVL_SDK_PUBLIC_NWC24_H
 
-#include "revolution.h"
+#include "revolution/revolution.h"
 #include <stdlib.h>
 
 #ifdef __cplusplus
