@@ -86,7 +86,7 @@ bool rfDevCommonInit(void) {
 
     static char devDumpPath[512];
     devDumpPath[0] = '\0';
-    const char* devPref = rfPlatformGetPrefPath("Pucas01", "MegaParty");
+    const char* devPref = rfPlatformGetPrefPath("Linifadomra", "Rainfall");
     if (devPref && devPref[0]) {
         snprintf(devDumpPath, sizeof(devDumpPath), "%sdev", devPref);
         RF_DEV_MKDIR(devDumpPath);
@@ -108,7 +108,6 @@ bool rfDevCommonInit(void) {
 
     rfDevInit(&devCfg);
     rfDevStatsInit();
-    rf_dev_capture_init(8192);
     rfDevTweakerInit();
     if (devCfg.enableCrashHandler)
         rfDevCrashHandlerInstall(devCfg.dumpPath);

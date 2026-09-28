@@ -1791,6 +1791,10 @@ extern "C" bool sdlgpu_rendererInit(const RFBackendInitParams* params) {
     }
     s_onSwapchainOverlay = (decltype(s_onSwapchainOverlay))params->onSwapchainOverlay;
 
+#if RAINFALL_DEV_MODE
+    rf_dev_capture_init(8192);
+#endif
+
     s_window = params->window ? params->window : &s_ownedWindow;
     s_ownsWindow = params->window == nullptr;
     if (!s_ownsWindow && !s_window->isValid()) {

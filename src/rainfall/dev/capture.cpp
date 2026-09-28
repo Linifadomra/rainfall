@@ -75,6 +75,11 @@ void initRenderDoc() {
     pRENDERDOC_GetAPI getApi = nullptr;
 
 #ifdef _WIN32
+    _putenv_s("ENABLE_VULKAN_RENDERDOC_CAPTURE", "1");
+
+    fs::path layerDir = exeDir() / "renderdoc";
+    _putenv_s("VK_ADD_IMPLICIT_LAYER_PATH", layerDir.string().c_str());
+
     HMODULE mod = GetModuleHandleW(L"renderdoc.dll");
     if (!mod) {
         fs::path lib = exeDir() / "renderdoc" / "renderdoc.dll";
@@ -86,6 +91,12 @@ void initRenderDoc() {
     }
     getApi = (pRENDERDOC_GetAPI)GetProcAddress(mod, "RENDERDOC_GetAPI");
 #else
+    setenv("ENABLE_VULKAN_RENDERDOC_CAPTURE", "1", 1);
+
+    // Loader >= 1.3.234. Point at the dir containing the layer manifest.
+    fs::path layerDir = exeDir() / "renderdoc" / "share" / "vulkan" / "implicit_layer.d";
+    setenv("VK_ADD_IMPLICIT_LAYER_PATH", layerDir.c_str(), 1);
+
     void* mod = dlopen("librenderdoc.so", RTLD_NOW | RTLD_NOLOAD);
     if (!mod) {
         fs::path lib = exeDir() / "renderdoc" / "lib" / "librenderdoc.so";
