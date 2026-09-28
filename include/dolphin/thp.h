@@ -1,6 +1,8 @@
 #ifndef _DOLPHIN_THP_H_
 #define _DOLPHIN_THP_H_
 
+#include <dolphin/gx/GXEnum.h>
+#include <dolphin/gx/GXStruct.h>
 #include <dolphin/types.h>
 
 #ifdef __cplusplus
@@ -91,6 +93,12 @@ s32 THPVideoDecode(void* file, void* tileY, void* tileU, void* tileV, void* work
 BOOL THPInit(void);
 
 u32 THPAudioDecode(s16* audioBuffer, u8* audioFrame, s32 flag);
+
+void THPGXYuv2RgbSetup(GXRenderModeObj*);
+void THPGXYuv2RgbDraw(u8*, u8*, u8*, s16, s16, s16, s16, s16, s16);
+void THPGXRestore(void);
+GXTexFilter THPGXGetTexObjFilter(void);
+void THPGXSetTexObjFilter(GXTexFilter);
 
 #ifdef __cplusplus
 }
