@@ -13,15 +13,15 @@ void* NANDGetUserData(const NANDCommandBlock* block) {
     return block ? block->userData : nullptr;
 }
 
-s32 NANDInit(void) {
+ATTRIBUTE_WEAK s32 NANDInit(void) {
     return NAND_RESULT_OK;
 }
 
-BOOL nandIsInitialized(void) {
+ATTRIBUTE_WEAK BOOL nandIsInitialized(void) {
     return TRUE;
 }
 
-s32 NANDCreate(const char*, u8, u8) {
+ATTRIBUTE_WEAK s32 NANDCreate(const char*, u8, u8) {
     return NAND_RESULT_OK;
 }
 
@@ -36,7 +36,7 @@ s32 NANDPrivateCreateAsync(const char*, u8, u8, NANDCallback cb, NANDCommandBloc
     return NAND_RESULT_OK;
 }
 
-s32 NANDOpen(const char*, NANDFileInfo* info, u8) {
+ATTRIBUTE_WEAK s32 NANDOpen(const char*, NANDFileInfo* info, u8) {
     if (info) {
         info->fileDescriptor = 1;
     }
@@ -90,7 +90,7 @@ s32 NANDPrivateSafeOpenAsync(const char*, NANDFileInfo* info, const u8, void*, c
     return NAND_RESULT_OK;
 }
 
-s32 NANDClose(NANDFileInfo*) {
+ATTRIBUTE_WEAK s32 NANDClose(NANDFileInfo*) {
     return NAND_RESULT_OK;
 }
 
@@ -112,7 +112,7 @@ s32 NANDSafeCloseAsync(NANDFileInfo*, NANDCallback cb, NANDCommandBlock* block) 
     return NAND_RESULT_OK;
 }
 
-s32 NANDRead(NANDFileInfo*, void*, u32) {
+ATTRIBUTE_WEAK s32 NANDRead(NANDFileInfo*, void*, u32) {
     return NAND_RESULT_OK;
 }
 
@@ -123,7 +123,7 @@ s32 NANDReadAsync(NANDFileInfo*, void*, u32, NANDCallback cb, NANDCommandBlock* 
     return NAND_RESULT_OK;
 }
 
-s32 NANDGetLength(NANDFileInfo*, u32* length) {
+ATTRIBUTE_WEAK s32 NANDGetLength(NANDFileInfo*, u32* length) {
     if (length) {
         *length = 0;
     }
@@ -140,7 +140,7 @@ s32 NANDGetLengthAsync(NANDFileInfo*, u32* length, NANDCallback cb, NANDCommandB
     return NAND_RESULT_OK;
 }
 
-s32 NANDDelete(const char*) {
+ATTRIBUTE_WEAK s32 NANDDelete(const char*) {
     return NAND_RESULT_OK;
 }
 
@@ -155,15 +155,15 @@ s32 NANDPrivateDeleteAsync(const char*, NANDCallback cb, NANDCommandBlock* block
     return NAND_RESULT_OK;
 }
 
-s32 NANDMove(const char*, const char*) {
+ATTRIBUTE_WEAK s32 NANDMove(const char*, const char*) {
     return NAND_RESULT_OK;
 }
 
-s32 NANDCheck(u32, u32, u32*) {
+ATTRIBUTE_WEAK s32 NANDCheck(u32, u32, u32*) {
     return NAND_RESULT_OK;
 }
 
-s32 NANDWrite(NANDFileInfo*, const void*, u32) {
+ATTRIBUTE_WEAK s32 NANDWrite(NANDFileInfo*, const void*, u32) {
     return NAND_RESULT_OK;
 }
 
@@ -192,12 +192,12 @@ s32 NANDPrivateCreateDirAsync(const char*, u8, u8, NANDCallback cb, NANDCommandB
     return NAND_RESULT_OK;
 }
 
-s32 NANDGetHomeDir(char path[NAND_MAX_PATH]) {
+ATTRIBUTE_WEAK s32 NANDGetHomeDir(char path[NAND_MAX_PATH]) {
     std::strncpy(path, "/tmp", NAND_MAX_PATH);
     return NAND_RESULT_OK;
 }
 
-s32 NANDGetStatus(const char*, NANDStatus*) {
+ATTRIBUTE_WEAK s32 NANDGetStatus(const char*, NANDStatus*) {
     return NAND_RESULT_OK;
 }
 

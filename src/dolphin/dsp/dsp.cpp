@@ -81,7 +81,7 @@ DSPTaskInfo* __DSPGetCurrentTask(void) {
     return NULL;
 }
 
-DSPTaskInfo* DSP_prior_task = NULL;
+ATTRIBUTE_WEAK DSPTaskInfo* DSP_prior_task = NULL;
 DSPTaskInfo* __DSP_first_task = NULL;
 DSPTaskInfo* __DSP_curr_task = NULL;
 

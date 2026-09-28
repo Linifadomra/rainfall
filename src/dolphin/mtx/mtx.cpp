@@ -140,7 +140,7 @@ void PSMTXTransApply(const Mtx src, Mtx dst, f32 xT, f32 yT, f32 zT) {
     dst[2][3] += zT;
 }
 
-void PSMTXRotRad(Mtx m, char axis, f32 rad) {
+ATTRIBUTE_WEAK void PSMTXRotRad(Mtx m, char axis, f32 rad) {
     float s = sinf(rad);
     float c = cosf(rad);
     PSMTXIdentity(m);
