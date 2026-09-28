@@ -2,12 +2,14 @@
 
 #ifndef RVL_SDK_PUBLIC_NWC24_H
 #define RVL_SDK_PUBLIC_NWC24_H
+
+#include "revolution.h"
+#include <stdlib.h>
+
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-#include "revolution.h"
-#include <stdlib.h>
 #include "revolution/nwc24/NWC24Config.h"
 #include "revolution/nwc24/NWC24Download.h"
 #include "revolution/nwc24/NWC24FileApi.h"

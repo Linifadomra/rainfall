@@ -27,11 +27,6 @@ extern "C" {
 
 #define KPAD_USE_OBJECTS 2
 
-typedef struct Vec2 {
-    f32 x;
-    f32 y;
-} Vec2;
-
 typedef enum KPADPlayMode { KPAD_PLAY_MODE_LOOSE = 0, KPAD_PLAY_MODE_TIGHT } KPADPlayMode;
 
 typedef union KPADEXStatus {

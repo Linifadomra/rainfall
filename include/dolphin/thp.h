@@ -62,6 +62,12 @@ typedef struct THPFrameCompInfo {
     u8 frameComp[16];
 } THPFrameCompInfo;
 
+typedef struct THPReadBuffer {
+    u8* ptr;
+    s32 frameNumber;
+    volatile BOOL isValid;
+} THPReadBuffer;
+
 typedef struct THPHeader {
     /* 0x00 */ char magic[4];
     /* 0x04 */ u32 version;
