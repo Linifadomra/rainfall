@@ -17,4 +17,9 @@ set(RAINFALL_REVOLUTION_SOURCES
         ${REVOLUTION_FOLDER}/QUATMtx.cpp
         # rso
         ${REVOLUTION_FOLDER}/RSO.cpp
+        ${REVOLUTION_FOLDER}/MEM.cpp
+        ${REVOLUTION_FOLDER}/GD.cpp
+        ${REVOLUTION_FOLDER}/SC.cpp
+        ${REVOLUTION_FOLDER}/NAND.cpp
+        ${REVOLUTION_FOLDER}/WPAD.cpp
 )

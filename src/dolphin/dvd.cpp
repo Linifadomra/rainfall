@@ -272,3 +272,10 @@ s32 DVDGetDriveStatus() {
 BOOL DVDCheckDisk() {
     return TRUE;
 }
+
+BOOL DVDCheckDiskAsync(DVDCommandBlock* block, DVDCBCallback callback) {
+    if (callback) {
+        callback(0, block);
+    }
+    return TRUE;
+}

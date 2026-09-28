@@ -385,7 +385,10 @@ static inline void __dcbz(void* a, int b) {}
 static inline void __sync() {}
 static inline int __abs(int x) { return x < 0 ? -x : x; }
 static inline double __fabs(double x) { return x < 0.0 ? -x : x; }
+#ifndef __memcpy_defined
+#define __memcpy_defined
 static inline void* __memcpy(void* dst, const void* src, int n) { return memcpy(dst, src, n); }
+#endif
 #endif
 
 

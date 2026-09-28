@@ -318,8 +318,8 @@ GDOverflowCb GDGetOverflowCallback() {
     return s_gdOverflowCallback;
 }
 
-void GDSetArray(GXAttr attr, void* base_ptr, u8 stride) {
-    GXSetArray(attr, base_ptr, stride);
+void GDSetArray(GXAttr attr, const void* base_ptr, u8 stride) {
+    GXSetArray(attr, const_cast<void*>(base_ptr), stride);
 
     if (__GDCurrentDL) {
         u8 cpReg = 0xA0 + (attr - GX_VA_POS);

@@ -59,3 +59,10 @@ VIRetraceCallback VISetPostRetraceCallback(VIRetraceCallback callback) {
 
 u32 VIGetTvFormat() { return VI_NTSC; }
 u32 VIGetDTVStatus() { return 1; }
+
+extern "C" {
+BOOL VIEnableDimming(BOOL) { return 0; }
+u32 VIGetDimmingCount(void) { return 0; }
+BOOL VIResetDimmingCount(void) { return 0; }
+void VISetTrapFilter(u32) {}
+}
