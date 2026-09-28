@@ -5,6 +5,7 @@
 #include <dolphin/os/OSContext.h>
 #include <dolphin/os/OSTime.h>
 #include <dolphin/os/OSError.h>
+#include <dolphin/os/OSException.h>
 
 #ifdef __cplusplus
 extern "C" {
