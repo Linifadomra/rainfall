@@ -64,8 +64,10 @@
 #define ATTRIBUTE_PACKED
 #endif
 
-#if __MWERKS__
+#if defined(__MWERKS__) || defined(__GNUC__) || defined(__clang__)
 #define ATTRIBUTE_WEAK __attribute__((weak))
+#elif defined(_MSC_VER)
+#define ATTRIBUTE_WEAK __declspec(selectany)
 #else
 #define ATTRIBUTE_WEAK
 #endif
