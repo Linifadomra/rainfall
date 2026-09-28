@@ -106,6 +106,8 @@ void PSMTXMultS16VecArray(const ROMtx* m, const S16Vec* srcBase, Vec* dstBase, u
 void C_MTXLookAt(Mtx m, const Vec* camPos, const Vec* camUp, const Vec* target);
 void C_MTXPerspective(Mtx44 m, f32 fovY, f32 aspect, f32 n, f32 f);
 void C_MTXOrtho(Mtx44 m, f32 t, f32 b, f32 l, f32 r, f32 n, f32 f);
+void PSMTX44Identity(Mtx44 m);
+void PSMTX44Copy(const Mtx44 src, Mtx44 dst);
 
 #define MTXLookAt C_MTXLookAt
 #define MTXPerspective C_MTXPerspective
@@ -214,6 +216,8 @@ void PSQUATSlerp(const Quaternion* p, const Quaternion* q, Quaternion* r, f32 t)
 #define C_QUATSlerp       PSQUATSlerp
 #define C_QUATRotAxisRad  PSQUATRotAxisRad
 #define C_QUATMtx         PSQUATMtx
+
+void PSQUATMtx(Quaternion* r, const Mtx m);
 
 void C_MTXLightPerspective(Mtx m, f32 fovY, f32 aspect, f32 scaleS, f32 scaleT, f32 transS, f32 transT);
 void C_MTXLightOrtho(Mtx m, f32 t, f32 b, f32 l, f32 r, f32 scaleS, f32 scaleT, f32 transS, f32 transT);

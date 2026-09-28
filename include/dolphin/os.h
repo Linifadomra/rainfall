@@ -214,6 +214,9 @@ void OSResetSystem(int reset, u32 resetCode, BOOL forceMenu);
 void OSSetSaveRegion(void* start, void* end);
 void OSAttention(const char* msg);
 void OSRestart(int val);
+void OSReturnToMenu(void);
+void OSRebootSystem(void);
+void OSShutdownSystem(void);
 
 // Progressive mode
 #define OS_PROGRESSIVE_MODE_OFF 0

@@ -69,6 +69,8 @@ OSTime __OSGetSystemTime();
 OSTick OSGetTick();
 OSTime OSGetTime();
 
+void OSSleepTicks(OSTime ticks);
+
 // Struct for 'calendar time'.
 typedef struct OSCalendarTime {
 	int sec;  // _00, secs after minute

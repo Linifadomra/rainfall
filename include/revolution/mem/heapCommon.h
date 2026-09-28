@@ -1,6 +1,8 @@
 #ifndef HEAPCOMMON_H
 #define HEAPCOMMON_H
 
+#include <cstring>
+
 #ifdef __cplusplus
 extern "C" {
 #endif
