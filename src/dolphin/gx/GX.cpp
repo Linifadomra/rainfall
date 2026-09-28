@@ -52,6 +52,12 @@ void GXSetCullMode(GXCullMode mode) {
     GetDevice().GXSetCullMode(mode);
 }
 
+void GXGetCullMode(GXCullMode* mode) {
+    if (mode) {
+        *mode = GetDevice().GXGetCullMode();
+    }
+}
+
 void GXSetCopyFilter(GXBool aa, const u8 sample_pattern[12][2], GXBool vf, const u8 vfilter[7]) {
     GetDevice().GXSetCopyFilter(aa, sample_pattern, vf, vfilter);
 }

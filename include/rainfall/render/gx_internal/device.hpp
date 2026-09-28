@@ -42,6 +42,7 @@ public:
     void GXSetFieldMode(GXBool field_mode, GXBool half_aspect_ratio);
     void GXSetCoPlanar(GXBool enable);
     void GXSetCullMode(GXCullMode mode);
+    GXCullMode GXGetCullMode();
     void GXSetCopyFilter(GXBool aa, const u8 sample_pattern[12][2], GXBool vf, const u8 vfilter[7]);
     void GXSetTexCopySrc(u16 left, u16 top, u16 wd, u16 ht);
     void GXSetTexCopyDst(u16 wd, u16 ht, GXTexFmt fmt, GXBool mipmap);

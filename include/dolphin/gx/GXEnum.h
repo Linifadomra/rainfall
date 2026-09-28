@@ -448,6 +448,7 @@ typedef enum _GXTevKColorSel {
 } GXTevKColorSel;
 
 typedef enum _GXTevKAlphaSel {
+    GX_TEV_KASEL_8_8  = 0x00,
     GX_TEV_KASEL_1    = 0x00,
     GX_TEV_KASEL_7_8  = 0x01,
     GX_TEV_KASEL_3_4  = 0x02,

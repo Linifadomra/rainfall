@@ -89,6 +89,7 @@ void GXSetFieldMode(GXBool field, GXBool halfAspect);
 void GXSetCopyClear(GXColor color, u32 z);
 
 void GXSetCullMode(GXCullMode mode);
+void GXGetCullMode(GXCullMode* mode);
 void GXSetCoPlanar(GXBool enable);
 
 void GXSetMisc(GXMiscToken token, u32 val);

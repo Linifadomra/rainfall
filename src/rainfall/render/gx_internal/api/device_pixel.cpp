@@ -74,6 +74,10 @@ void Device::GXSetCullMode(GXCullMode mode) {
     state::setDirty(&m_submitState, RF_DIRTY_CULL);
 }
 
+GXCullMode Device::GXGetCullMode() {
+    return m_submitState.cullMode;
+}
+
 void Device::GXSetCopyFilter(GXBool aa, const u8 sample_pattern[12][2], GXBool vf, const u8 vfilter[7]) {
     (void)sample_pattern; (void)vfilter;
     m_copyFilterDisabled = (!aa && !vf) ? 1 : 0;
