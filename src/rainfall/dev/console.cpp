@@ -83,7 +83,7 @@ static void cmdStats(int argc, const char** argv) {
 
 static void cmdCapture(int argc, const char** argv) {
     (void)argc; (void)argv;
-    rfDevCaptureTrigger();
+    rf_dev_capture_trigger();
     rfDevConsolePrint(RF_CON_SUCCESS, "Frame capture armed - will capture next frame");
 }
 

@@ -14,13 +14,13 @@ extern "C" {
 
 #if RAINFALL_DEV_MODE
 
-void rfDevCaptureInit(u32 maxDrawsPerCapture);
-void rfDevCaptureShutdown(void);
+void rf_dev_capture_init(u32 maxDrawsPerCapture);
+void rf_dev_capture_shutdown(void);
 
-void rfDevCaptureBeginFrame(void);
-void rfDevCaptureEndFrame(void);
+void rf_dev_capture_begin_frame(void);
+void rf_dev_capture_end_frame(void);
 
-void rfDevCaptureRecordDraw(const RFGXState* state,
+void rf_dev_capture_record_draw(const RFGXState* state,
                              const RFShaderConfig* shaderConfig,
                              u64 shaderHash,
                              u8 primitive, u32 vertexOffset, u32 vertCount,
@@ -28,17 +28,17 @@ void rfDevCaptureRecordDraw(const RFGXState* state,
                              const RFGPUTexBinding* texBindings, u8 numTexBindings,
                              const RFGPUViewport* viewport);
 
-void rfDevCaptureTrigger(void);
-bool rfDevCaptureIsCapturing(void);
+void rf_dev_capture_trigger(void);
+bool rf_dev_capture_is_capturing(void);
 
 #else
 
-static inline void rfDevCaptureInit(u32 m) { (void)m; }
-static inline void rfDevCaptureShutdown(void) {}
-static inline void rfDevCaptureBeginFrame(void) {}
-static inline void rfDevCaptureEndFrame(void) {}
-static inline void rfDevCaptureTrigger(void) {}
-static inline bool rfDevCaptureIsCapturing(void) { return false; }
+static inline void rf_dev_capture_init(u32 m) { (void)m; }
+static inline void rf_dev_capture_shutdown(void) {}
+static inline void rf_dev_capture_begin_frame(void) {}
+static inline void rf_dev_capture_end_frame(void) {}
+static inline void rf_dev_capture_trigger(void) {}
+static inline bool rf_dev_capture_is_capturing(void) { return false; }
 
 #endif
 

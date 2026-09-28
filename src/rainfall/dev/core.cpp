@@ -108,7 +108,7 @@ bool rfDevCommonInit(void) {
 
     rfDevInit(&devCfg);
     rfDevStatsInit();
-    rfDevCaptureInit(8192);
+    rf_dev_capture_init(8192);
     rfDevTweakerInit();
     if (devCfg.enableCrashHandler)
         rfDevCrashHandlerInstall(devCfg.dumpPath);
@@ -125,7 +125,7 @@ void rfDevCommonShutdown(void) {
     rfDevOverlayShutdown();
     rfDevCrashHandlerRemove();
     rfDevTweakerShutdown();
-    rfDevCaptureShutdown();
+    rf_dev_capture_shutdown();
     rfDevStatsShutdown();
     rfDevShutdown();
 

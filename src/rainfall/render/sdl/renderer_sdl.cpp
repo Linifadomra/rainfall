@@ -1202,7 +1202,7 @@ static void rfSDLGPUProcessFrame(RFGPUFrameData* frameData) {
 #if RAINFALL_DEV_MODE
     rfDevBeginFrame();
     rfDevStatsBeginFrame();
-    rfDevCaptureBeginFrame();
+    rf_dev_capture_begin_frame();
 #endif
 
     g_rfRenderState.lastPreMergeCount = s_lastPreMergeCount;
@@ -1487,7 +1487,7 @@ static void rfSDLGPUProcessFrame(RFGPUFrameData* frameData) {
     rfDevStatsEndFrame(frameData->preMergeCommandCount, frameData->postMergeCommandCount,
                         frameData->cpuWriteOffset, frameData->uniformWriteOffset,
                         RF_GPU_RING_BUFFER_SIZE, RF_GPU_UNIFORM_BUFFER_SIZE);
-    rfDevCaptureEndFrame();
+    rf_dev_capture_end_frame();
     rfDevOverlayRender(s_cmdBuf, s_swapchainTexture, frameData->imguiDrawData);
     rfDevEndFrame();
 #endif

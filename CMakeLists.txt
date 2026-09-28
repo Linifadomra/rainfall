@@ -112,7 +112,8 @@ if(RAINFALL_SHARED OR RAINFALL_OBJECT)
     target_compile_definitions(rainfall INTERFACE RAINFALL_USE_SHARED=1)
 endif()
 
-include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/dev.cmake)
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/dev/dev.cmake)
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/dev/renderdoc.cmake)
 
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/backend/audio.cmake)
 

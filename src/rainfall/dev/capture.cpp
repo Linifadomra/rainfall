@@ -5,6 +5,16 @@
 #if RAINFALL_DEV_MODE
 
 #include <stdlib.h>
+#include <filesystem>
+namespace fs = std::filesystem;
+
+#include "renderdoc_app.h"
+
+#ifdef _WIN32
+  #include <windows.h>
+#else
+  #include <dlfcn.h>
+#endif
 
 typedef struct CapturedDraw {
     u32 index;
@@ -27,54 +37,131 @@ typedef struct CapturedDraw {
     u8 cullMode;
 } CapturedDraw;
 
-static CapturedDraw* s_captures = nullptr;
-static u32 s_captureCapacity = 0;
-static u32 s_captureCount = 0;
-static bool s_captureArmed = false;
-static bool s_capturing = false;
+namespace {
+CapturedDraw* captures = nullptr;
+u32 captureCapacity = 0;
+u32 captureCount = 0;
+bool captureArmed = false;
+bool capturing = false;
+RENDERDOC_API_1_6_0* rdoc = nullptr;
+bool replayLaunched = false;
 
-void rfDevCaptureInit(u32 maxDrawsPerCapture) {
+void openReplayUI() {
+    if (!rdoc) return;
+
+    if (rdoc->IsTargetControlConnected()) {
+        rdoc->ShowReplayUI();
+        return;
+    }
+    if (replayLaunched) return;
+
+    if (rdoc->LaunchReplayUI(1, nullptr) != 0) replayLaunched = true;
+}
+
+
+fs::path exeDir() {
+#ifdef _WIN32
+    wchar_t buf[MAX_PATH];
+    DWORD n = GetModuleFileNameW(nullptr, buf, MAX_PATH);
+    return (n > 0 && n < MAX_PATH) ? fs::path(buf).parent_path() : fs::path();
+#else
+    std::error_code ec;
+    fs::path p = fs::read_symlink("/proc/self/exe", ec);
+    return ec ? fs::path() : p.parent_path();
+#endif
+}
+
+void initRenderDoc() {
+    pRENDERDOC_GetAPI getApi = nullptr;
+
+#ifdef _WIN32
+    HMODULE mod = GetModuleHandleW(L"renderdoc.dll");
+    if (!mod) {
+        fs::path lib = exeDir() / "renderdoc" / "renderdoc.dll";
+        mod = LoadLibraryExW(lib.c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
+        if (!mod) {
+            RF_LOG(RF_LOG_CAT_CAPTURE, RF_LOG_ERROR, "RenderDoc missing: %s", lib.string().c_str());
+            return;
+        }
+    }
+    getApi = (pRENDERDOC_GetAPI)GetProcAddress(mod, "RENDERDOC_GetAPI");
+#else
+    void* mod = dlopen("librenderdoc.so", RTLD_NOW | RTLD_NOLOAD);
+    if (!mod) {
+        fs::path lib = exeDir() / "renderdoc" / "lib" / "librenderdoc.so";
+        mod = dlopen(lib.c_str(), RTLD_NOW);
+        if (!mod) {
+            RF_LOG(RF_LOG_CAT_CAPTURE, RF_LOG_ERROR, "RenderDoc missing: %s", lib.c_str());
+            return;
+        }
+    }
+    getApi = (pRENDERDOC_GetAPI)dlsym(mod, "RENDERDOC_GetAPI");
+#endif
+
+    if (!getApi || !getApi(eRENDERDOC_API_Version_1_6_0, (void**)&rdoc)) {
+        rdoc = nullptr;
+        RF_LOG(RF_LOG_CAT_CAPTURE, RF_LOG_ERROR, "RenderDoc API 1.6.0 unavailable");
+        return;
+    }
+
+    std::error_code ec;
+    fs::create_directories("captures", ec);
+    rdoc->SetCaptureFilePathTemplate("captures/rainfall");
+    rdoc->SetCaptureOptionU32(eRENDERDOC_Option_CaptureCallstacks, 1);
+}
+} // namespace
+
+void rf_dev_capture_init(u32 maxDrawsPerCapture) {
     if (maxDrawsPerCapture == 0) maxDrawsPerCapture = 8192;
-    s_captures = (CapturedDraw*)calloc(maxDrawsPerCapture, sizeof(CapturedDraw));
-    s_captureCapacity = maxDrawsPerCapture;
-    s_captureCount = 0;
-    s_captureArmed = false;
-    s_capturing = false;
+    captures = (CapturedDraw*)calloc(maxDrawsPerCapture, sizeof(CapturedDraw));
+    captureCapacity = maxDrawsPerCapture;
+    captureCount = 0;
+    captureArmed = false;
+    capturing = false;
+
+    initRenderDoc();
 }
 
-void rfDevCaptureShutdown(void) {
-    free(s_captures);
-    s_captures = nullptr;
-    s_captureCapacity = 0;
+void rf_dev_capture_shutdown(void) {
+    free(captures);
+    captures = nullptr;
+    captureCapacity = 0;
 }
 
-void rfDevCaptureBeginFrame(void) {
-    if (s_captureArmed) {
-        s_capturing = true;
-        s_captureArmed = false;
-        s_captureCount = 0;
+void rf_dev_capture_begin_frame(void) {
+    if (captureArmed) {
+        capturing = true;
+        captureArmed = false;
+        captureCount = 0;
+        if (rdoc) rdoc->StartFrameCapture(nullptr, nullptr);
     }
 }
 
-void rfDevCaptureEndFrame(void) {
-    if (!s_capturing) return;
-    s_capturing = false;
+void rf_dev_capture_end_frame(void) {
+    if (!capturing) return;
+    capturing = false;
 
-    RF_LOG(RF_LOG_CAT_CAPTURE, RF_LOG_INFO, "Frame %u captured: %u draws", rfDevGetFrameNumber(), s_captureCount);
+    bool ok = false;
+    if (rdoc) ok = rdoc->EndFrameCapture(nullptr, nullptr) != 0;
+
+    RF_LOG(RF_LOG_CAT_CAPTURE, RF_LOG_INFO, "Frame %u captured: %u draws (renderdoc: %s)",
+           rfDevGetFrameNumber(), captureCount, ok ? "ok" : "off/failed");
+
+    if (ok) openReplayUI();
 }
 
-void rfDevCaptureRecordDraw(const RFGXState* state,
+void rf_dev_capture_record_draw(const RFGXState* state,
                              const RFShaderConfig* shaderConfig,
                              u64 shaderHash,
                              u8 primitive, u32 vertexOffset, u32 vertCount,
                              const RFGPURenderState* renderState,
                              const RFGPUTexBinding* texBindings, u8 numTexBindings,
                              const RFGPUViewport* viewport) {
-    if (!s_capturing || !s_captures) return;
-    if (s_captureCount >= s_captureCapacity) return;
+    if (!capturing || !captures) return;
+    if (captureCount >= captureCapacity) return;
 
-    CapturedDraw* d = &s_captures[s_captureCount];
-    d->index = s_captureCount;
+    CapturedDraw* d = &captures[captureCount];
+    d->index = captureCount;
     d->primitive = primitive;
     d->vertexOffset = vertexOffset;
     d->vertCount = vertCount;
@@ -95,14 +182,14 @@ void rfDevCaptureRecordDraw(const RFGXState* state,
         d->textures[i].hasGpuTex = state->textures[i].gpuTexture != nullptr;
     }
 
-    s_captureCount++;
+    captureCount++;
 }
 
-void rfDevCaptureTrigger(void) {
-    s_captureArmed = true;
+void rf_dev_capture_trigger(void) {
+    captureArmed = true;
     RF_LOG(RF_LOG_CAT_CAPTURE, RF_LOG_INFO, "Frame capture armed (will capture next frame)");
 }
 
-bool rfDevCaptureIsCapturing(void) { return s_capturing; }
+bool rf_dev_capture_is_capturing(void) { return capturing; }
 
 #endif

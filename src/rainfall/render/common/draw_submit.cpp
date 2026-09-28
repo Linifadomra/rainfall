@@ -272,7 +272,7 @@ void rfSubmitDrawWithVertexBuffer(u64 vertexBufferHandle, u32 ringOffset,
     if (rfDevGetConfig() && rfDevGetConfig()->enableValidation) {
         RFDevValidationResult vr = rfDevValidateDrawState(&g_gxState, rfDevGetDrawIndex());
         if (vr.errorCount > 0 && rfDevGetConfig()->dumpOnValidationError) {
-            rfDevCaptureTrigger();
+            rf_dev_capture_trigger();
         }
     }
 #endif
@@ -433,8 +433,8 @@ void rfSubmitDrawWithVertexBuffer(u64 vertexBufferHandle, u32 ringOffset,
     g_gxState.dirtyFlags = 0;
 
 #if RAINFALL_DEV_MODE
-    if (rfDevCaptureIsCapturing()) {
-        rfDevCaptureRecordDraw(&g_gxState, &s_shaderConfig, s_shaderHash, sdlPrim, ringOffset,
+    if (rf_dev_capture_is_capturing()) {
+        rf_dev_capture_record_draw(&g_gxState, &s_shaderConfig, s_shaderHash, sdlPrim, ringOffset,
                                vertCount, &s_renderState, s_texBindings, s_numTexBindings,
                                &s_viewport);
     }
