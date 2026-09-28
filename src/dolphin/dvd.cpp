@@ -172,6 +172,13 @@ s32 DVDConvertPathToEntrynum(const char* path) {
         }
     }
 
+    std::string fullPath = BuildFullPath(path);
+    FILE* fp = pc_fopen(fullPath.c_str(), "rb");
+    if (!fp) {
+        return -1;
+    }
+    fclose(fp);
+
     if (g_dvdEntryCount < 4096) {
         int entryNum = g_dvdEntryCount++;
         g_dvdPathTable[entryNum] = strdup(path);
