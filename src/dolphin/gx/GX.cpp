@@ -904,6 +904,13 @@ void GXPeekZ(u16 x, u16 y, u32* z) {
     GetDevice().GXPeekZ(x, y, z);
 }
 
+// TODO: stub, no GXPeekARGB implementation yet
+void GXPeekARGB(u16 x, u16 y, u32* color) {
+    if (color != nullptr) {
+        *color = 0;
+    }
+}
+
 void GXPokeZ(u16 x, u16 y, u32 z) {
     GetDevice().GXPokeZ(x, y, z);
 }

@@ -79,6 +79,8 @@ void GXSetAlphaUpdate(GXBool update);
 void GXSetZMode(GXBool enable, GXCompare func, GXBool update);
 void GXPeekZ(u16 x, u16 y, u32* z);
 void GXPokeZ(u16 x, u16 y, u32 z);
+// TODO: stub, no GXPeekARGB implementation yet
+void GXPeekARGB(u16 x, u16 y, u32* color);
 void GXSetDither(GXBool enable);
 void GXSetDstAlpha(GXBool enable, u8 alpha);
 void GXSetPixelFmt(GXPixelFmt fmt, GXZFmt16 z16);
