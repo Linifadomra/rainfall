@@ -26,9 +26,7 @@ void GXSetLineWidth(u8, GXTexOffset);
 void GXSetPointSize(u8, GXTexOffset);
 void GXEnableTexOffsets(GXTexCoordID, GXBool, GXBool);
 
-static inline void GXEnd(void) {
-
-}
+void GXEnd(void);
 
 void __GXSetSUTexRegs(void);
 void __GXSetVCD(void);

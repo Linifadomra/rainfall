@@ -3,7 +3,7 @@
 
 #include "dolphin/types.h"
 
-#ifndef NULL
+#if !defined(NULL) && !(defined(__cplusplus) && !defined(__MWERKS__))
 #ifdef __cplusplus
 #define NULL 0
 #else
@@ -11,6 +11,7 @@
 #endif
 #endif
 
+#if defined(__MWERKS__)
 #ifndef nullptr
 #ifdef __cplusplus
 #define nullptr 0
@@ -20,6 +21,7 @@
 #ifndef override
 #ifdef __cplusplus
 #define override
+#endif
 #endif
 #endif
 
