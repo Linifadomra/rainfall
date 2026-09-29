@@ -7,6 +7,7 @@
 #include <string.h>
 #include <string>
 #include <unordered_map>
+#include <vector>
 
 #include "rainfall/platform/macros.h"
 #include "rainfall/utility/helpers.hpp"
@@ -219,14 +220,45 @@ BOOL DVDPrepareStreamAsync(DVDFileInfo* fileInfo, u32 length, u32 offset, DVDCal
 s32 DVDGetTransferredSize(DVDFileInfo* fileInfo) { return 0; }
 extern "C" s32 DVDCancel(volatile DVDCommandBlock* block) { (void)block; return 0; }
 
+namespace {
+
+struct DirListing {
+    std::vector<std::pair<std::string, bool>> entries;
+};
+
+std::unordered_map<u32, DirListing> s_dirListings;
+std::mutex s_dirMutex;
+u32 s_nextDirHandle = 1;
+
+}  // namespace
+
 BOOL DVDOpenDir(const char* dirName, DVDDir* dir) {
-    (void)dirName;
-    if (dir) {
-        dir->entryNum = 0;
-        dir->location = 0;
-        dir->next = 0;
+    if (dir == nullptr || dirName == nullptr) {
+        return FALSE;
     }
-    return FALSE;
+
+    dir->entryNum = 0;
+    dir->location = 0;
+    dir->next = 0;
+
+    std::error_code ec;
+    const std::filesystem::path fullPath = BuildFullPath(dirName);
+    if (!std::filesystem::is_directory(fullPath, ec) || ec) {
+        return FALSE;
+    }
+
+    DirListing listing;
+    for (const auto& entry : std::filesystem::directory_iterator(fullPath, ec)) {
+        std::error_code entryEc;
+        listing.entries.emplace_back(entry.path().filename().string(), entry.is_directory(entryEc));
+    }
+    std::sort(listing.entries.begin(), listing.entries.end());
+
+    std::lock_guard<std::mutex> lock(s_dirMutex);
+    const u32 handle = s_nextDirHandle++;
+    s_dirListings.emplace(handle, std::move(listing));
+    dir->entryNum = handle;
+    return TRUE;
 }
 
 BOOL DVDFastOpenDir(s32 entrynum, DVDDir* dir) {
@@ -240,18 +272,37 @@ BOOL DVDFastOpenDir(s32 entrynum, DVDDir* dir) {
 }
 
 int DVDReadDir(DVDDir* dir, DVDDirEntry* dirent) {
-    (void)dir;
-    (void)dirent;
-    return 0;
+    if (dir == nullptr || dirent == nullptr) {
+        return 0;
+    }
+
+    std::lock_guard<std::mutex> lock(s_dirMutex);
+    auto it = s_dirListings.find(dir->entryNum);
+    if (it == s_dirListings.end() || dir->next >= it->second.entries.size()) {
+        return 0;
+    }
+
+    auto& entry = it->second.entries[dir->next];
+    dirent->entryNum = dir->next;
+    dirent->isDir = entry.second ? TRUE : FALSE;
+    dirent->name = const_cast<char*>(entry.first.c_str());
+    dir->next++;
+    return 1;
 }
 
 int DVDCloseDir(DVDDir* dir) {
-    (void)dir;
-    return 0;
+    if (dir == nullptr) {
+        return 0;
+    }
+
+    std::lock_guard<std::mutex> lock(s_dirMutex);
+    s_dirListings.erase(dir->entryNum);
+    dir->entryNum = 0;
+    return 1;
 }
 
 void DVDRewindDir(DVDDir* dir) {
-    if (dir) dir->next = dir->location;
+    if (dir) dir->next = 0;
 }
 
 BOOL DVDChangeDir(const char* dirName) {
