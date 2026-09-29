@@ -109,6 +109,31 @@ extern "C" bool rfGLShaderGetOrCreate(u64 hash, const RFShaderConfig* config,
     return true;
 }
 
+// Stubs so dev mode doesn't fail linking
+#if RAINFALL_DEV_MODE
+extern "C" int rfDevShaderGetCacheSize(void) {
+    return 0;
+}
+
+extern "C" int rfDevShaderGetCacheEntries(u64* outHashes, int maxEntries) {
+    int count = 0;
+    return count;
+}
+
+extern "C" const char* rfDevShaderGetVertexSource(u64 hash) {
+    return nullptr;
+}
+
+extern "C" const char* rfDevShaderGetFragmentSource(u64 hash) {
+    return nullptr;
+}
+
+extern "C" void rfDevShaderGetCacheStats(u32* hits, u32* misses) {
+    if (hits) *hits = 0;
+    if (misses) *misses = 0;
+}
+#endif
+
 void RFBackendGL::shaderInit() { gl_shaderInit(); }
 void RFBackendGL::shaderPrecompile() { gl_shaderPrecompile(); }
 
