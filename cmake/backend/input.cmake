@@ -11,6 +11,8 @@ set(RAINFALL_INPUT_SOURCES
         ${CMAKE_CURRENT_SOURCE_DIR}/src/rainfall/input/input.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/rainfall/input/pad.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/rainfall/input/local_source.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/rainfall/input/wpad.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/rainfall/input/wpad_backend.cpp
 )
 
 set_source_files_properties(
