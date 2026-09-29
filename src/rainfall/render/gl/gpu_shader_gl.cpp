@@ -110,7 +110,7 @@ extern "C" bool rfGLShaderGetOrCreate(u64 hash, const RFShaderConfig* config,
 }
 
 // Stubs so dev mode doesn't fail linking
-#if RAINFALL_DEV_MODE
+#if RAINFALL_DEV_MODE && !HAS_SHADERCROSS
 extern "C" int rfDevShaderGetCacheSize(void) {
     return 0;
 }
