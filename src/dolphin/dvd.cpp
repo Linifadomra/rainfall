@@ -1,191 +1,174 @@
-#include "dolphin/dvd.h"
-#include "dolphin/gx/GXPriv.h"
-#include "dolphin/types.h"
 #include <algorithm>
-#include <filesystem>
 #include <mutex>
+#include <stdexcept>
 #include <string.h>
 #include <string>
 #include <unordered_map>
+#include <filesystem>
 
-#include "rainfall/platform/macros.h"
-#include "rainfall/utility/helpers.hpp"
+#include "dolphin/dvd.h"
+#include "dolphin/gx/GXPriv.h"
+#include "dolphin/types.h"
 
-#ifdef _WIN32
-#include "rainfall/utility/pc_windows.h"
+#include "rainfall/log.h"
+#include "rainfall/dvd.hpp"
+#include "siphon.hpp"
 
-static FILE* pc_fopen(const char* path, const char* mode) {
-    wchar_t wpath[1024];
-    wchar_t wmode[16];
-    MultiByteToWideChar(CP_UTF8, 0, path, -1, wpath, 1024);
-    MultiByteToWideChar(CP_UTF8, 0, mode, -1, wmode, 16);
-    return _wfopen(wpath, wmode);
+#include "gcesfa/gcesfa.hpp"
+
+namespace {
+siphon::DiscInfo discInfo{};
+esfa::interface::Registry swapRegistry;
+std::string discLocation{};
+
+char* dvdPathTable[4096] = { nullptr };
+int dvdEntryCount = 0;
+
+struct DiscFile {
+    void*  data;
+    size_t size;
+};
+
+const char* getPathFromEntryNum(s32 entryNum) {
+    if (entryNum >= 0 && entryNum < dvdEntryCount) {
+        return dvdPathTable[entryNum];
+    }
+    return nullptr;
 }
-#else
-#define pc_fopen(path, mode) fopen(path, mode)
-#endif
 
-static char g_dvdRootPath[512] = ".";
-static BOOL g_dvdInitialized = FALSE;
-
-void DVDSetRoot(const char* path) {
-    strncpy(g_dvdRootPath, path, sizeof(g_dvdRootPath) - 1);
-    g_dvdRootPath[sizeof(g_dvdRootPath) - 1] = '\0';
+std::string formatFromPath(const std::string& discPath) {
+    std::string ext = std::filesystem::path(discPath).extension().string();
+    if (!ext.empty() && ext.front() == '.') ext.erase(0, 1);
+    std::transform(ext.begin(), ext.end(), ext.begin(),
+                   [](unsigned char c) { return (char)std::tolower(c); });
+    return ext;
+}
 }
 
-extern "C" const char* DVDGetRoot() {
-    return g_dvdRootPath;
+namespace rainfall::dvd {
+
+void setDiscLocation(std::string& location) {
+    discLocation = location;
 }
+
+GameId* getDiscId() {
+    return &discInfo.game_id;
+}
+
+}
+
+static std::string BuildDiscPath(const char* gamePath) {
+    std::string p(gamePath);
+    std::replace(p.begin(), p.end(), '\\', '/');
+
+    size_t start = p.find_first_not_of('/');
+    if (start == std::string::npos) return {};
+    p.erase(0, start);
+
+    return p;
+}
+
+extern "C" {
 
 void DVDInit() {
-    ASSERTMSGLINE(34, strcmp(g_dvdRootPath, ".") != 0, "DVD root set to `.` Did you forget to call DVDSetRoot()?");
-    g_dvdInitialized = TRUE;
-}
-
-static std::unordered_map<std::string, std::string> s_normalizedPathCache;
-static std::mutex s_pathCacheMutex;
-
-std::string rainfall::utils::normalizePathCasing(const std::string& path) {
-    if (path.empty()) return path;
-
-    {
-        std::lock_guard<std::mutex> lock(s_pathCacheMutex);
-        if (auto it = s_normalizedPathCache.find(path); it != s_normalizedPathCache.end())
-            return it->second;
+    if (discLocation.empty()) {
+        throw std::runtime_error("Empty disc location during DVDInit. Call rainfall::dvd::setDiscLocation() with a valid disc location.");
     }
 
-    std::filesystem::path result = path.front() == '/' ? "/" : "";
-    std::filesystem::path parent = result;
-    const std::filesystem::path relative = std::filesystem::path(path).relative_path();
+    int err = siphon::discInspect(discLocation, discInfo);
 
-    for (const auto& part : relative) {
-        std::string match = part.string();
-
-        if (std::error_code ec;
-            std::filesystem::exists(parent, ec) && !ec) {
-            for (const auto& entry : std::filesystem::directory_iterator(parent, ec)) {
-                std::string name = entry.path().filename().string();
-                if (strcasecmp(name.c_str(), match.c_str()) == 0) {
-                    match = std::move(name);
-                    break;
-                }
-            }
-        }
-
-        result /= match;
-        parent /= match;
+    if (err != 0) {
+        throw std::runtime_error("Siphon returned an error during initialization: " + std::string(std::to_string(err)));
     }
-
-    std::string normalized = result.string();
-
-    std::lock_guard<std::mutex> lock(s_pathCacheMutex);
-    s_normalizedPathCache[path] = normalized;
-    return normalized;
-}
-
-static std::string BuildFullPath(const char* gamePath) {
-    std::string_view gp(gamePath);
-
-    bool hasFilesPrefix =
-        gp.starts_with("files/") || gp.starts_with("files\\") ||
-        gp.starts_with("/files/") || gp.starts_with("/files\\");
-
-    bool leadingSlash = !gp.empty() && gp.front() == '/';
-
-    std::string full = g_dvdRootPath;
-    if (!hasFilesPrefix) full += leadingSlash ? "/files" : "/files/";
-    else if (!leadingSlash) full += '/';
-
-    full += gp;
-
-#ifdef _WIN32
-    std::replace(full.begin(), full.end(), '/', '\\');
-    return full;
-#else
-    return rainfall::utils::normalizePathCasing(full);
-#endif
 }
 
 BOOL DVDOpen(const char* fileName, DVDFileInfo* fileInfo) {
-    std::string fullPath = BuildFullPath(fileName);
+    if (!fileName || !fileInfo) return FALSE;
 
-    FILE* fp = pc_fopen(fullPath.c_str(), "rb");
-    if (!fp) return FALSE;
+    std::string discPath = BuildDiscPath(fileName);
+    if (discPath.empty()) return FALSE;
 
-    fseek(fp, 0, SEEK_END);
-    long size = ftell(fp);
-    fseek(fp, 0, SEEK_SET);
+    const std::string format = formatFromPath(fileName);
 
-    if (size < 0) {
-        fclose(fp);
+    void* data = nullptr;
+    size_t size = 0;
+
+    int err = siphon::discReadFile(discLocation, discPath, &data, &size);
+    if (err != 0 || !data) {
+        RF_ERROR("dvd", "Siphon returned an error durign DVDOpen: %s", err);
+        free(data);
         return FALSE;
+    }
+
+    DiscFile* file = static_cast<DiscFile*>(malloc(sizeof(DiscFile)));
+    if (!file) {
+        free(data);
+        return FALSE;
+    }
+    file->data = data;
+    file->size = size;
+
+    if (!format.empty()) {
+        try {
+            gcesfa::InMemorySwap(swapRegistry, format, data, size);
+        } catch (const std::exception& e) {
+            RF_ERROR("dvd", "Swap failed for '%s': %s", discPath.c_str(), e.what());
+            free(data);
+            return FALSE;
+        }
     }
 
     *fileInfo = {};
     fileInfo->startAddr = 0;
     fileInfo->length = static_cast<u32>(size);
-    fileInfo->pcFileHandle = fp;
+    fileInfo->pcFileHandle = reinterpret_cast<FILE*>(file);
 
     return TRUE;
 }
 
 BOOL DVDClose(DVDFileInfo* fileInfo) {
     if (fileInfo->pcFileHandle) {
-        fclose((FILE*)fileInfo->pcFileHandle);
+        DiscFile* file = reinterpret_cast<DiscFile*>(fileInfo->pcFileHandle);
+        free(file->data);
+        free(file);
         fileInfo->pcFileHandle = NULL;
     }
     return TRUE;
 }
 
 s32 DVDReadPrio(DVDFileInfo* fileInfo, void* buffer, s32 length, s32 offset, s32 prio) {
-    if (!fileInfo->pcFileHandle) return -1;
+    (void)prio;
+    if (!fileInfo->pcFileHandle || !buffer || length < 0 || offset < 0) return -1;
 
-    FILE* fp = (FILE*)fileInfo->pcFileHandle;
-    fseek(fp, offset, SEEK_SET);
-    size_t bytesRead = fread(buffer, 1, length, fp);
+    DiscFile* file = reinterpret_cast<DiscFile*>(fileInfo->pcFileHandle);
+    if (static_cast<size_t>(offset) >= file->size) return 0;
 
-    return (s32)bytesRead;
+    size_t toRead = std::min(static_cast<size_t>(length), file->size - static_cast<size_t>(offset));
+    memcpy(buffer, static_cast<const u8*>(file->data) + offset, toRead);
+
+    return static_cast<s32>(toRead);
 }
 
 s32 DVDRead(DVDFileInfo* fileInfo, void* buffer, s32 length, s32 offset) {
     return DVDReadPrio(fileInfo, buffer, length, offset, 2);
 }
 
-BOOL DVDReadAsyncPrio(DVDFileInfo* fileInfo, void* buffer, s32 length, s32 offset,
-                      DVDCallback callback, s32 prio) {
-    s32 result = DVDReadPrio(fileInfo, buffer, length, offset, prio);
-    if (callback) {
-        callback(result, fileInfo);
-    }
-    return result >= 0;
-}
-
-static char* g_dvdPathTable[4096] = { nullptr };
-static int g_dvdEntryCount = 0;
-
 s32 DVDConvertPathToEntrynum(const char* path) {
     if (!path) return -1;
 
-    for (int i = 0; i < g_dvdEntryCount; i++) {
-        if (g_dvdPathTable[i] && strcmp(g_dvdPathTable[i], path) == 0) {
+    for (int i = 0; i < dvdEntryCount; i++) {
+        if (dvdPathTable[i] && strcmp(dvdPathTable[i], path) == 0) {
             return i;
         }
     }
 
-    if (g_dvdEntryCount < 4096) {
-        int entryNum = g_dvdEntryCount++;
-        g_dvdPathTable[entryNum] = strdup(path);
+    if (dvdEntryCount < 4096) {
+        int entryNum = dvdEntryCount++;
+        dvdPathTable[entryNum] = strdup(path);
         return entryNum;
     }
 
     return -1;
-}
-
-extern "C" const char* DVDGetPathFromEntrynum(s32 entryNum) {
-    if (entryNum >= 0 && entryNum < g_dvdEntryCount) {
-        return g_dvdPathTable[entryNum];
-    }
-    return nullptr;
 }
 
 DVDDiskID* DVDGetCurrentDiskID() {
@@ -202,7 +185,7 @@ DVDDiskID* DVDGetCurrentDiskID() {
 }
 
 BOOL DVDFastOpen(s32 entrynum, DVDFileInfo* fileInfo) {
-    const char* path = DVDGetPathFromEntrynum(entrynum);
+    const char* path = getPathFromEntryNum(entrynum);
     if (!path) return FALSE;
     return DVDOpen(path, fileInfo);
 }
@@ -210,7 +193,7 @@ BOOL DVDFastOpen(s32 entrynum, DVDFileInfo* fileInfo) {
 s32 DVDGetFileInfoStatus(const DVDFileInfo* fileInfo) { return 0; }
 BOOL DVDPrepareStreamAsync(DVDFileInfo* fileInfo, u32 length, u32 offset, DVDCallback callback) { return FALSE; }
 s32 DVDGetTransferredSize(DVDFileInfo* fileInfo) { return 0; }
-extern "C" s32 DVDCancel(volatile DVDCommandBlock* block) { (void)block; return 0; }
+s32 DVDCancel(volatile DVDCommandBlock* block) { (void)block; return 0; }
 
 BOOL DVDOpenDir(const char* dirName, DVDDir* dir) {
     (void)dirName;
@@ -271,4 +254,10 @@ s32 DVDGetDriveStatus() {
 
 BOOL DVDCheckDisk() {
     return TRUE;
+}
+
+void DVDSetRoot(const char* rootPath) {
+    (void)rootPath;
+}
+
 }

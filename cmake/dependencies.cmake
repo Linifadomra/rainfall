@@ -103,3 +103,26 @@ elseif(OpenGL_FOUND)
 else()
     message(STATUS "OpenGL not found")
 endif()
+
+include(FetchContent)
+
+FetchContent_Declare(
+    siphon
+    GIT_REPOSITORY https://github.com/Linifadomra/Siphon.git
+    GIT_TAG        v1.0.1
+    GIT_SHALLOW    TRUE
+)
+
+set(SIPHON_FETCH_CONFLUENCE ON CACHE BOOL "" FORCE)
+
+FetchContent_MakeAvailable(siphon)
+
+FetchContent_Declare(
+    gcesfa
+    GIT_REPOSITORY https://github.com/Linifadomra/gcesfa.git
+    GIT_TAG        c8d01ba052249c85ee3b0de853a08425dfcd0880
+    GIT_SHALLOW    TRUE
+    GIT_SUBMODULES_RECURSE TRUE
+)
+
+FetchContent_MakeAvailable(gcesfa)
