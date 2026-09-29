@@ -199,6 +199,16 @@ void reset_kpad(KPADInsideStatus* kp) {
     kp->exResetReq = TRUE;
 }
 
+void rainfall_kpad_pointer_to_dpd(s32 chan, f32 px, f32 py, f32* x, f32* y) {
+    const KPADInsideStatus* kp = &inside_kpads[chan];
+    const f32 cx = (f32)(KPAD_DPD_RESO_WX - 1) / (f32)KPAD_DPD_RESO_WX;
+    const f32 cy = (f32)(KPAD_DPD_RESO_WY - 1) / (f32)KPAD_DPD_RESO_WX;
+    const f32 scale = kp->dpd2pos_scale > 0.0f ? kp->dpd2pos_scale : 1.0f;
+
+    *x = (kp->center_org.x - px / scale + cx) * (f32)KPAD_DPD_RESO_WX * 0.5f;
+    *y = (kp->center_org.y - py / scale + cy) * (f32)KPAD_DPD_RESO_WX * 0.5f;
+}
+
 void KPADSetSensorHeight(s32 chan, f32 level) {
     KPADInsideStatus* kp = &inside_kpads[chan];
 
@@ -456,7 +466,7 @@ static f32 calc_horizon(KPADInsideStatus* kp, Vec2* p1, Vec2* p2, Vec2* hori) {
 }
 
 s8 select_2obj_first(KPADInsideStatus* kp) {
-    KPADObject *op1, *op2, *rp1, *rp2;
+    KPADObject *op1, *op2, *rp1 = nullptr, *rp2 = nullptr;
     Vec2 hori;
     f32 f1, max = kp_err_first_inpr;
 
@@ -496,7 +506,7 @@ s8 select_2obj_first(KPADInsideStatus* kp) {
         } while (++op2 <= &kp->kobj_sample[WPAD_DPD_MAX_OBJECTS - 1]);
     } while (++op1 < &kp->kobj_sample[WPAD_DPD_MAX_OBJECTS - 1]);
 
-    if (max == kp_err_first_inpr) {
+    if (rp1 == nullptr) {
         return 0;
     }
 
@@ -507,7 +517,7 @@ s8 select_2obj_first(KPADInsideStatus* kp) {
 }
 
 s8 select_2obj_continue(KPADInsideStatus* kp) {
-    KPADObject *op1, *op2, *rp1, *rp2;
+    KPADObject *op1, *op2, *rp1 = nullptr, *rp2 = nullptr;
     Vec2 nrm;
     s32 rev_fg;
     f32 f1, f2, f3, vx, vy, min = 2.0f;
@@ -570,7 +580,7 @@ s8 select_2obj_continue(KPADInsideStatus* kp) {
         } while (++op2 <= &kp->kobj_sample[WPAD_DPD_MAX_OBJECTS - 1]);
     } while (++op1 < &kp->kobj_sample[WPAD_DPD_MAX_OBJECTS - 1]);
 
-    if (min == 2.0f) {
+    if (rp1 == nullptr) {
         return 0;
     }
 
@@ -629,7 +639,7 @@ s8 select_1obj_first(KPADInsideStatus* kp) {
 }
 
 s8 select_1obj_continue(KPADInsideStatus* kp) {
-    KPADObject *op1, *op2, *rp1, *rp2;
+    KPADObject *op1, *op2, *rp1 = nullptr, *rp2 = nullptr;
     f32 f1, vx, vy;
     f32 min = kp_err_near_pos * kp_err_near_pos;
 
@@ -659,7 +669,7 @@ s8 select_1obj_continue(KPADInsideStatus* kp) {
         } while (++op2 < &kp->kobj_sample[WPAD_DPD_MAX_OBJECTS]);
     } while (++op1 < &kp->kobj_regular[KPAD_USE_OBJECTS]);
 
-    if (min == kp_err_near_pos * kp_err_near_pos)
+    if (rp1 == nullptr)
         return 0;
 
     *rp1 = *rp2;

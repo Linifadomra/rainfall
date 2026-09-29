@@ -6,6 +6,9 @@
 
 #include <dolphin/pad.h>
 
+#include "rainfall/input/backend/input_backend.h"
+#include "rainfall/input/backend/mouse/input_mouse.h"
+
 namespace {
 constexpr float kPointerSpeed = 0.05f;
 constexpr float kShakeAcc = 2.5f;
@@ -38,6 +41,16 @@ std::array<HostState, WPAD_MAX_CONTROLLERS> readHost() {
 
 		if (host.pad.err != PAD_ERR_NONE) {
 			continue;
+		}
+
+		if (i == 0) {
+			if (rfInputIsMouseButtonDown(RF_MOUSE_BUTTON_LEFT)) {
+				host.pad.button |= PAD_BUTTON_A;
+			}
+
+			if (rfInputIsMouseButtonDown(RF_MOUSE_BUTTON_RIGHT)) {
+				host.pad.button |= PAD_BUTTON_B;
+			}
 		}
 
 		auto& pointer = pointers[i];

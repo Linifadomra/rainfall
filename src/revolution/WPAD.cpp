@@ -13,6 +13,8 @@
 
 // Attribution: Thanks to Shibbo for the original implementation in Aurora https://github.com/shibbo/aurora
 
+extern "C++" void rainfall_kpad_pointer_to_dpd(s32 chan, f32 px, f32 py, f32* x, f32* y);
+
 namespace {
 bool fsFormat(u32 format) {
 	return format >= WPAD_FMT_FREESTYLE && format <= WPAD_FMT_FREESTYLE_ACC_DPD;
@@ -164,10 +166,13 @@ void makeSampleImpl(rainfall::wpad::Channel& channel, const rainfall::wpad::Host
 				p.isValid && std::isfinite(p.x) && std::isfinite(p.y) && std::abs(p.x) <= 1.f && std::abs(p.y) <= 1.f;
 
 			if (p.isValid) {
-				const auto x = static_cast<s16>((p.x + 1) * 511.5f);
-				const auto y = static_cast<s16>((p.y + 1) * 383.5f);
-				core.obj[0] = {static_cast<s16>(std::max(0, x - 32)), y, 8, 0};
-				core.obj[1] = {static_cast<s16>(std::min(1023, x + 32)), y, 8, 1};
+				f32 midX, midY;
+				rainfall_kpad_pointer_to_dpd(static_cast<s32>(&channel - rainfall::wpad::getChannels().data()), p.x, p.y, &midX, &midY);
+				constexpr f32 halfSeparation = 50.0f;
+				const auto y = static_cast<s16>(std::clamp(midY, 30.0f, 737.0f));
+				const auto x = std::clamp(midX, 30.0f + halfSeparation, 993.0f - halfSeparation);
+				core.obj[0] = {static_cast<s16>(x - halfSeparation), y, 8, 0};
+				core.obj[1] = {static_cast<s16>(x + halfSeparation), y, 8, 1};
 			}
 		}
 	}
