@@ -32,6 +32,7 @@ static void pcSetDenormalFlush(void) {
 
 static OSThread g_mainThread;
 static int g_mainThreadInit = 0;
+static thread_local OSThread* t_currentThread = NULL;
 
 static OSThread IdleThread;
 
@@ -51,6 +52,9 @@ OSThread* OSSetIdleFunction(OSIdleFunction idleFunction, void* param, void* stac
 }
 
 OSThread* OSGetCurrentThread(void) {
+    if (t_currentThread) {
+        return t_currentThread;
+    }
     if (!g_mainThreadInit) {
         memset(&g_mainThread, 0, sizeof(OSThread));
         strcpy(g_mainThread.name, "MainThread");
@@ -64,6 +68,7 @@ OSThread* OSGetCurrentThread(void) {
 #ifdef _WIN32
 static DWORD WINAPI ThreadEntry(LPVOID param) {
     OSThread* thread = (OSThread*)param;
+    t_currentThread = thread;
     pcSetDenormalFlush();
     OSThreadFunc entry = (OSThreadFunc)thread->pcEntry;
     if (entry)
@@ -73,6 +78,7 @@ static DWORD WINAPI ThreadEntry(LPVOID param) {
 #else
 static void* ThreadEntry(void* param) {
     OSThread* thread = (OSThread*)param;
+    t_currentThread = thread;
     pcSetDenormalFlush();
     while (!thread->state)
         usleep(100);
