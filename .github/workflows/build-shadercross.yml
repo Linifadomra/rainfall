@@ -14,7 +14,7 @@ env:
 jobs:
   build-linux:
     name: Linux
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, sprintrunner]
 
     steps:
       - name: Clone Shadercross
@@ -86,7 +86,8 @@ jobs:
 
   build-windows:
     name: Windows
-    runs-on: windows-latest
+    runs-on: [self-hosted, sprintrunner]
+
 
     steps:
       - name: Clone Shadercross
@@ -168,7 +169,8 @@ jobs:
     needs:
       - build-linux
       - build-windows
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, sprintrunner]
+
 
     steps:
       - name: Download Linux artifact
