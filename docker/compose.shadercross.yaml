@@ -11,9 +11,14 @@ x-common: &common
     CCACHE_DIR: /ccache
     CCACHE_MAXSIZE: 5G
 
+  volumes:
+    - ..:/src:ro
+    - ccache:/ccache
+
+
 services:
 
-  linux:
+  linux-x86:
     <<: *common
 
     command:
@@ -22,28 +27,88 @@ services:
       - |
         set -e
 
-        rm -rf /build/linux
-        mkdir -p /build/linux
+        cd /src
+
+        cmake -P build-scripts/download-prebuilt-DirectXShaderCompiler.cmake
+
+        cmake -S external/SPIRV-Cross \
+          -B /build/linux-x86/spirv_cross \
+          -GNinja \
+          -DCMAKE_BUILD_TYPE=Release \
+          -DCMAKE_C_FLAGS=-m32 \
+          -DCMAKE_CXX_FLAGS=-m32 \
+          -DCMAKE_EXE_LINKER_FLAGS=-m32 \
+          -DCMAKE_SHARED_LINKER_FLAGS=-m32 \
+          -DSPIRV_CROSS_SHARED=ON \
+          -DSPIRV_CROSS_STATIC=ON \
+          -DCMAKE_INSTALL_PREFIX=/build/linux-x86/spirv_cross_prefix
+
+        cmake --build /build/linux-x86/spirv_cross --parallel $$(nproc)
+        cmake --install /build/linux-x86/spirv_cross
+
+        export spirv_cross_c_shared_ROOT="/build/linux-x86/spirv_cross_prefix:/build/linux-x86/spirv_cross_prefix/share/spirv_cross_c_shared"
+
+        cmake -S . \
+          -B /build/linux-x86/shadercross \
+          -GNinja \
+          -DCMAKE_BUILD_TYPE=Release \
+          -DCMAKE_C_FLAGS=-m32 \
+          -DCMAKE_CXX_FLAGS=-m32 \
+          -DCMAKE_EXE_LINKER_FLAGS=-m32 \
+          -DCMAKE_SHARED_LINKER_FLAGS=-m32 \
+          -DSDLSHADERCROSS_SHARED=ON \
+          -DSDLSHADERCROSS_STATIC=OFF \
+          -DSDLSHADERCROSS_VENDORED=OFF \
+          -DSDLSHADERCROSS_CLI=OFF \
+          -DSDLSHADERCROSS_TESTS=OFF \
+          -DSDLSHADERCROSS_INSTALL=ON \
+          -DSDLSHADERCROSS_INSTALL_RUNTIME=ON \
+          -DCMAKE_INSTALL_PREFIX=/build/linux-x86/prefix \
+          -DCMAKE_C_COMPILER_LAUNCHER=ccache \
+          -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+
+        cmake --build /build/linux-x86/shadercross --parallel $$(nproc)
+        cmake --install /build/linux-x86/shadercross
+        cmake --build /build/linux-x86/shadercross --target package
+
+        mkdir -p /output
+        cp /build/linux-x86/shadercross/dist/* /output/
+
+    volumes:
+      - ..:/src:ro
+      - ccache:/ccache
+      - shadercross-linux-x86-build:/build/linux-x86
+      - shadercross-linux-x86-output:/output
+
+
+  linux-x64:
+    <<: *common
+
+    command:
+      - bash
+      - -c
+      - |
+        set -e
 
         cd /src
 
         cmake -P build-scripts/download-prebuilt-DirectXShaderCompiler.cmake
 
         cmake -S external/SPIRV-Cross \
-          -B /build/linux/spirv_cross \
+          -B /build/linux-x64/spirv_cross \
           -GNinja \
           -DCMAKE_BUILD_TYPE=Release \
           -DSPIRV_CROSS_SHARED=ON \
           -DSPIRV_CROSS_STATIC=ON \
-          -DCMAKE_INSTALL_PREFIX=/build/linux/spirv_cross_prefix
+          -DCMAKE_INSTALL_PREFIX=/build/linux-x64/spirv_cross_prefix
 
-        cmake --build /build/linux/spirv_cross --parallel $$(nproc)
-        cmake --install /build/linux/spirv_cross
+        cmake --build /build/linux-x64/spirv_cross --parallel $$(nproc)
+        cmake --install /build/linux-x64/spirv_cross
 
-        export spirv_cross_c_shared_ROOT="/build/linux/spirv_cross_prefix:/build/linux/spirv_cross_prefix/share/spirv_cross_c_shared"
+        export spirv_cross_c_shared_ROOT="/build/linux-x64/spirv_cross_prefix:/build/linux-x64/spirv_cross_prefix/share/spirv_cross_c_shared"
 
         cmake -S . \
-          -B /build/linux/shadercross \
+          -B /build/linux-x64/shadercross \
           -GNinja \
           -DCMAKE_BUILD_TYPE=Release \
           -DSDLSHADERCROSS_SHARED=ON \
@@ -53,22 +118,79 @@ services:
           -DSDLSHADERCROSS_TESTS=OFF \
           -DSDLSHADERCROSS_INSTALL=ON \
           -DSDLSHADERCROSS_INSTALL_RUNTIME=ON \
-          -DCMAKE_INSTALL_PREFIX=/build/linux/prefix \
+          -DCMAKE_INSTALL_PREFIX=/build/linux-x64/prefix \
           -DCMAKE_C_COMPILER_LAUNCHER=ccache \
           -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
 
-        cmake --build /build/linux/shadercross --parallel $$(nproc)
-        cmake --install /build/linux/shadercross
-        cmake --build /build/linux/shadercross --target package
+        cmake --build /build/linux-x64/shadercross --parallel $$(nproc)
+        cmake --install /build/linux-x64/shadercross
+        cmake --build /build/linux-x64/shadercross --target package
 
         mkdir -p /output
-        cp /build/linux/shadercross/dist/* /output/
+        cp /build/linux-x64/shadercross/dist/* /output/
 
     volumes:
       - ..:/src:ro
       - ccache:/ccache
-      - shadercross-linux-build:/build/linux
-      - shadercross-linux-output:/output
+      - shadercross-linux-x64-build:/build/linux-x64
+      - shadercross-linux-x64-output:/output
+
+
+  windows-x86:
+    <<: *common
+
+    command:
+      - bash
+      - -c
+      - |
+        set -e
+
+        cd /src
+
+        cmake -P build-scripts/download-prebuilt-DirectXShaderCompiler.cmake
+
+        cmake -S external/SPIRV-Cross \
+          -B /build/windows-x86/spirv_cross \
+          -GNinja \
+          -DCMAKE_TOOLCHAIN_FILE=/opt/toolchains/i686-w64-mingw32.cmake \
+          -DCMAKE_BUILD_TYPE=Release \
+          -DSPIRV_CROSS_SHARED=ON \
+          -DSPIRV_CROSS_STATIC=ON \
+          -DCMAKE_INSTALL_PREFIX=/build/windows-x86/spirv_cross_prefix
+
+        cmake --build /build/windows-x86/spirv_cross --parallel $$(nproc)
+        cmake --install /build/windows-x86/spirv_cross
+
+        export spirv_cross_c_shared_ROOT="/build/windows-x86/spirv_cross_prefix;/build/windows-x86/spirv_cross_prefix/share/spirv_cross_c_shared"
+
+        cmake -S . \
+          -B /build/windows-x86/shadercross \
+          -GNinja \
+          -DCMAKE_TOOLCHAIN_FILE=/opt/toolchains/i686-w64-mingw32.cmake \
+          -DCMAKE_BUILD_TYPE=Release \
+          -DSDLSHADERCROSS_SHARED=ON \
+          -DSDLSHADERCROSS_STATIC=OFF \
+          -DSDLSHADERCROSS_VENDORED=OFF \
+          -DSDLSHADERCROSS_CLI=OFF \
+          -DSDLSHADERCROSS_TESTS=OFF \
+          -DSDLSHADERCROSS_INSTALL=ON \
+          -DSDLSHADERCROSS_INSTALL_RUNTIME=ON \
+          -DCMAKE_INSTALL_PREFIX=/build/windows-x86/prefix \
+          -DCMAKE_C_COMPILER_LAUNCHER=ccache \
+          -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+
+        cmake --build /build/windows-x86/shadercross --parallel $$(nproc)
+        cmake --install /build/windows-x86/shadercross
+        cmake --build /build/windows-x86/shadercross --target package
+
+        mkdir -p /output
+        cp /build/windows-x86/shadercross/dist/* /output/
+
+    volumes:
+      - ..:/src:ro
+      - ccache:/ccache
+      - shadercross-windows-x86-build:/build/windows-x86
+      - shadercross-windows-x86-output:/output
 
 
   windows-x64:
@@ -79,9 +201,6 @@ services:
       - -c
       - |
         set -e
-
-        rm -rf /build/windows-x64
-        mkdir -p /build/windows-x64
 
         cd /src
 
@@ -127,13 +246,21 @@ services:
     volumes:
       - ..:/src:ro
       - ccache:/ccache
-      - shadercross-windows-build:/build/windows-x64
-      - shadercross-windows-output:/output
+      - shadercross-windows-x64-build:/build/windows-x64
+      - shadercross-windows-x64-output:/output
 
 
 volumes:
   ccache:
-  shadercross-linux-build:
-  shadercross-windows-build:
-  shadercross-linux-output:
-  shadercross-windows-output:
+
+  shadercross-linux-x86-build:
+  shadercross-linux-x64-build:
+
+  shadercross-windows-x86-build:
+  shadercross-windows-x64-build:
+
+  shadercross-linux-x86-output:
+  shadercross-linux-x64-output:
+
+  shadercross-windows-x86-output:
+  shadercross-windows-x64-output:
