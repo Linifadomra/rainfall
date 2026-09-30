@@ -40,7 +40,7 @@ static inline void rf_dev_capture_begin_frame(void) {}
 static inline void rf_dev_capture_end_frame(void) {}
 static inline void rf_dev_capture_trigger(void) {}
 static inline bool rf_dev_capture_is_capturing(void) { return false; }
-void rf_dev_capture_set_dir(const char* dir) {}
+static inline void rf_dev_capture_set_dir(const char* dir) {}
 
 #endif
 
