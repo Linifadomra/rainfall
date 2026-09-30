@@ -12,3 +12,4 @@ external/SDL_shadercross
 .DS_Store
 xml/
 docs/source/api
+docker/out/
