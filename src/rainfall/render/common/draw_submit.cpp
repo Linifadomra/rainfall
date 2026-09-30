@@ -40,6 +40,9 @@ static u64 s_shaderHash;
 static RFGPUFragUniforms s_fragUniforms;
 static RFGPURenderState s_renderState;
 static RFGPUDrawVtxUniforms s_drawVtxUniforms;
+static_assert(sizeof(RFGPUDrawVtxUniforms) % 16 == 0, "RFGPUDrawVtxUniforms must match the std140 array stride");
+static_assert(sizeof(RFGPUDrawVtxUniforms) * RF_GPU_MAX_DRAW_INSTANCES <= RF_GPU_DRAW_UNIFORM_BLOCK_LIMIT,
+              "instanced draw uniform block exceeds RF_GPU_DRAW_UNIFORM_BLOCK_LIMIT");
 static RFGPUBoneVtxUniforms s_boneVtxUniforms;
 static bool s_boneVtxDirty = true;
 static RFGPUStateVtxUniforms s_stateVtxUniforms;

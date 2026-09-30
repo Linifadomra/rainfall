@@ -17,6 +17,7 @@ void Device::GetDrawVtxUniforms(RFGPUDrawVtxUniforms* du, int uniformMtx) {
     du->modelView[13] = 0;
     du->modelView[14] = 0;
     du->modelView[15] = 1.0f;
+    memcpy(du->normalMtx, m_submitState.pnMtx[idx].nrm, sizeof(du->normalMtx));
 }
 
 void Device::GetBoneVtxUniforms(RFGPUBoneVtxUniforms* bu) {
@@ -31,9 +32,11 @@ void Device::GetBoneVtxUniforms(RFGPUBoneVtxUniforms* bu) {
             d[4]  = m[1][0]; d[5]  = m[1][1]; d[6]  = m[1][2]; d[7]  = m[1][3];
             d[8]  = m[2][0]; d[9]  = m[2][1]; d[10] = m[2][2]; d[11] = m[2][3];
             d[12] = 0.0f;    d[13] = 0.0f;    d[14] = 0.0f;    d[15] = 1.0f;
+            memcpy(bu->boneNrmMtx[i], m_submitState.pnMtx[i].nrm, sizeof(bu->boneNrmMtx[i]));
         }
     } else {
         memset(bu->boneMtx, 0, sizeof(bu->boneMtx));
+        memset(bu->boneNrmMtx, 0, sizeof(bu->boneNrmMtx));
     }
 }
 

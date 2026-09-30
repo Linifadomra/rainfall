@@ -129,8 +129,17 @@ VSOutput main(VSInput input) {
 )";
 #else
 static const char s_bootstrapVSSource[] = R"(
+struct DrawXform {
+    row_major float4x4 modelView;
+)"
+#if RF_GPU_MOTION_VECTORS
+R"(    row_major float4x4 prevModelView;
+)"
+#endif
+R"(    float4 normalMtx[3];
+};
 cbuffer DrawUniforms : register(b0, space1) {
-    row_major float4x4 u_modelView[128];
+    DrawXform u_draw[)" RF_GPU_STRINGIFY(RF_SDL_MAX_DRAW_INSTANCES) R"(];
 };
 cbuffer BoneUniforms : register(b2, space1) {
     row_major float4x4 u_boneMtx[20];
@@ -163,7 +172,7 @@ VSOutput main(VSInput input) {
     if (u_hasBones != 0u) {
         worldPos = mul(u_boneMtx[input.boneIdx], float4(input.position, 1.0));
     } else {
-        worldPos = mul(u_modelView[input.instanceID], float4(input.position, 1.0));
+        worldPos = mul(u_draw[input.instanceID].modelView, float4(input.position, 1.0));
     }
     output.position = mul(u_projection, worldPos);
     output.color0 = input.color0;
