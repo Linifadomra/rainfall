@@ -35,6 +35,7 @@ public:
     bool isOpen() const          { return mOpen; }
     bool eof() const             { return mEof; }
     bool failed() const          { return mFailed; }
+    u32  numFrames() const       { return mNumFrames; }
 
 private:
     bool readContainer();
