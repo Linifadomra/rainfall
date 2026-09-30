@@ -18,8 +18,10 @@ BOOL SCGetIdleMode(SCIdleModeInfo* info) {
     return FALSE;
 }
 
+
+static u8 g_scLanguage = SC_LANG_ENGLISH;
 u8 SCGetLanguage(void) {
-    return SC_LANG_ENGLISH;
+    return g_scLanguage;
 }
 
 u8* __SCGetConfBuf(void) {
@@ -130,7 +132,11 @@ BOOL SCReplaceByteArrayItem(const void*, u32, SCItemID) {
     return FALSE;
 }
 
-BOOL SCReplaceU8Item(u8, SCItemID) {
+BOOL SCReplaceU8Item(u8 value, SCItemID item) {
+    if(item == SC_ITEM_ID_IPL_LANGUAGE) {
+        g_scLanguage = value;
+        return true;
+    }
     return FALSE;
 }
 
