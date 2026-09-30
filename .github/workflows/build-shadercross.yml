@@ -2,7 +2,10 @@ name: Build SDL_Shadercross
 
 on:
   push:
-    tags: ["shadercross-v*"]
+    branches:
+      - ci/shadercross
+    tags:
+      - "shadercross-v*"
   workflow_dispatch:
 
 permissions:
