@@ -4,7 +4,7 @@
 namespace rainfall::dvd {
 using GameId = char[8];
 
-void setDiscLocation(std::string& location);
+void setDiscLocation(const std::string& location);
 GameId* getDiscId();
 
 }

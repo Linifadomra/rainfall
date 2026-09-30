@@ -47,7 +47,7 @@ std::string formatFromPath(const std::string& discPath) {
 
 namespace rainfall::dvd {
 
-void setDiscLocation(std::string& location) {
+void setDiscLocation(const std::string& location) {
     discLocation = location;
 }
 
@@ -147,6 +147,15 @@ s32 DVDReadPrio(DVDFileInfo* fileInfo, void* buffer, s32 length, s32 offset, s32
     memcpy(buffer, static_cast<const u8*>(file->data) + offset, toRead);
 
     return static_cast<s32>(toRead);
+}
+
+BOOL DVDReadAsyncPrio(DVDFileInfo* fileInfo, void* buffer, s32 length, s32 offset,
+                      DVDCallback callback, s32 prio) {
+    s32 result = DVDReadPrio(fileInfo, buffer, length, offset, prio);
+    if (callback) {
+        callback(result, fileInfo);
+    }
+    return result >= 0;
 }
 
 s32 DVDRead(DVDFileInfo* fileInfo, void* buffer, s32 length, s32 offset) {
