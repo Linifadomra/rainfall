@@ -8,6 +8,14 @@
 #include <sstream>
 #include <string>
 
+static std::string stTo3x4Src(std::string src, u8 tgSrc) {
+    if (tgSrc >= GX_TG_TEX0 && tgSrc <= GX_TG_TEX7) {
+        size_t p = src.rfind(", 0.0, 1.0)");
+        if (p != std::string::npos) src.replace(p, 11, ", 1.0, 1.0)");
+    }
+    return src;
+}
+
 namespace {
 
 /* ── TEV helpers ─────────────────────────────────────────────────────── */
@@ -493,7 +501,7 @@ std::string rfShaderGenVertexGLSL(const RFShaderConfig& config, const RFShaderGe
                 int texIdx = tcg.src >= GX_TG_TEX0 ? tcg.src - GX_TG_TEX0 : 0;
                 if (texIdx > 2) texIdx = 2;
                 std::string texN = "a_tex" + std::to_string(texIdx);
-                coordExpr = need3 ? "vec3(" + texN + ", 0.0)" : texN;
+                coordExpr = need3 ? "vec3(" + texN + ", 1.0)" : texN;
             }
             coordDim = need3 ? 3 : 2;
         } else if ((u32)tcg.mtx < 30) {
@@ -511,7 +519,7 @@ std::string rfShaderGenVertexGLSL(const RFShaderConfig& config, const RFShaderGe
             int mtxIdx = (tcg.mtx - GX_TEXMTX0) / 3;
             if (mtxIdx >= 0 && mtxIdx < 10) {
                 if (tcg.type == GX_TG_MTX3x4) {
-                    coordExpr = "(u_texMtx[" + std::to_string(mtxIdx) + "] * " + src + ").xyz";
+                    coordExpr = "(u_texMtx[" + std::to_string(mtxIdx) + "] * " + stTo3x4Src(src, tcg.src) + ").xyz";
                     coordDim = 3;
                 } else {
                     coordExpr = "(u_texMtx[" + std::to_string(mtxIdx) + "] * " + src + ").xy";
