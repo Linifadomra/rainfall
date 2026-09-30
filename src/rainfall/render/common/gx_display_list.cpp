@@ -9,6 +9,8 @@
 #include "rainfall/phase.h"
 #include "cpu_track.h"
 
+#include <vector>
+
 using namespace rainfall::gx::state;
 using namespace rainfall::frame;
 
@@ -26,9 +28,36 @@ void rfGXSetSkipDisplayListTevColorReg1(GXBool skip) {
     s_skipDisplayListTevColorReg1 = skip ? GX_TRUE : GX_FALSE;
 }
 
+static std::vector<const void*> s_dlTextureTable;
+static const u32 kDlTextureTag = 0x800000u;
+
+u32 rfGXRegisterDisplayListTexture(const void* data) {
+    for (size_t i = 0; i < s_dlTextureTable.size(); i++) {
+        if (s_dlTextureTable[i] == data) return kDlTextureTag | (u32)i;
+    }
+    s_dlTextureTable.push_back(data);
+    return kDlTextureTag | (u32)(s_dlTextureTable.size() - 1);
+}
+
 static void rfResolveDisplayListTexture(RFGXState* state, u32 texIdx,
                                         u32 encodedAddress) {
     if (!state || texIdx >= GX_MAX_TEXMAP) return;
+
+    const u32 raw = encodedAddress >> 5;
+    if (raw & kDlTextureTag) {
+        const u32 idx = raw & ~kDlTextureTag;
+        if (idx < s_dlTextureTable.size()) {
+            state->textures[texIdx].data = s_dlTextureTable[idx];
+            state->textures[texIdx].gpuTexture = nullptr;
+            state->textures[texIdx].useIndexedSampling = 0;
+            state->textures[texIdx].valid =
+                state->textures[texIdx].width > 0 && state->textures[texIdx].height > 0
+                    ? GX_TRUE
+                    : GX_FALSE;
+        }
+        return;
+    }
+
     if (!s_dlTextureResolver) return;
 
     RFGXDisplayListTextureBinding binding = {};
@@ -1728,20 +1757,20 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                 } else if (addr == 0x100A || addr == 0x100B) {
                     u32 idx = addr - 0x100A;
                     GXColor c;
-                    c.a = (val >> 24) & 0xFF;
-                    c.b = (val >> 16) & 0xFF;
-                    c.g = (val >> 8) & 0xFF;
-                    c.r = val & 0xFF;
+                    c.r = (val >> 24) & 0xFF;
+                    c.g = (val >> 16) & 0xFF;
+                    c.b = (val >> 8) & 0xFF;
+                    c.a = val & 0xFF;
                     state->chanAmbColor[idx * 2] = c;
                     state->chanAmbColor[idx * 2 + 1] = c;
                     xfDirty |= RF_DIRTY_LIGHTING;
                 } else if (addr == 0x100C || addr == 0x100D) {
                     u32 idx = addr - 0x100C;
                     GXColor c;
-                    c.a = (val >> 24) & 0xFF;
-                    c.b = (val >> 16) & 0xFF;
-                    c.g = (val >> 8) & 0xFF;
-                    c.r = val & 0xFF;
+                    c.r = (val >> 24) & 0xFF;
+                    c.g = (val >> 16) & 0xFF;
+                    c.b = (val >> 8) & 0xFF;
+                    c.a = val & 0xFF;
                     state->chanMatColor[idx * 2] = c;
                     state->chanMatColor[idx * 2 + 1] = c;
                     xfDirty |= RF_DIRTY_LIGHTING;
