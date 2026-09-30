@@ -45,6 +45,21 @@ bool captureArmed = false;
 bool capturing = false;
 RENDERDOC_API_1_6_0* rdoc = nullptr;
 bool replayLaunched = false;
+fs::path captureDir = "captures";
+
+void applyCaptureDir() {
+    std::error_code ec;
+    fs::create_directories(captureDir, ec);
+    if (ec) {
+        RF_LOG(RF_LOG_CAT_CAPTURE, RF_LOG_ERROR, "Can't create capture dir %s: %s",
+               captureDir.string().c_str(), ec.message().c_str());
+        return;
+    }
+    if (rdoc) {
+        fs::path tmpl = captureDir / "rainfall";
+        rdoc->SetCaptureFilePathTemplate(tmpl.string().c_str());
+    }
+}
 
 void openReplayUI() {
     if (!rdoc) return;
@@ -115,9 +130,7 @@ void initRenderDoc() {
         return;
     }
 
-    std::error_code ec;
-    fs::create_directories("captures", ec);
-    rdoc->SetCaptureFilePathTemplate("captures/rainfall");
+    applyCaptureDir();
     rdoc->SetCaptureOptionU32(eRENDERDOC_Option_CaptureCallstacks, 1);
 }
 } // namespace
@@ -202,5 +215,10 @@ void rf_dev_capture_trigger(void) {
 }
 
 bool rf_dev_capture_is_capturing(void) { return capturing; }
+
+void rf_dev_capture_set_dir(const char* dir) {
+    captureDir = (dir && *dir) ? fs::path(dir) : fs::path("captures");
+    applyCaptureDir();
+}
 
 #endif

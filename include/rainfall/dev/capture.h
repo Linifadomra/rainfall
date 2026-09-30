@@ -30,6 +30,7 @@ void rf_dev_capture_record_draw(const RFGXState* state,
 
 void rf_dev_capture_trigger(void);
 bool rf_dev_capture_is_capturing(void);
+void rf_dev_capture_set_dir(const char* dir);
 
 #else
 
@@ -39,6 +40,7 @@ static inline void rf_dev_capture_begin_frame(void) {}
 static inline void rf_dev_capture_end_frame(void) {}
 static inline void rf_dev_capture_trigger(void) {}
 static inline bool rf_dev_capture_is_capturing(void) { return false; }
+void rf_dev_capture_set_dir(const char* dir) {}
 
 #endif
 
