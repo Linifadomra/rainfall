@@ -27,37 +27,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
-RUN dpkg --add-architecture i386 \
-    && apt-get update \
-    && apt-get install -y --no-install-recommends \
-        build-essential \
-        clang \
-        lld \
-        clang-19 \
-        lld-19 \
-        llvm-19 \
-        gcc-multilib \
-        g++-multilib \
-        libc6-dev-i386 \
-        make \
-        cmake \
-        ninja-build \
-        pkg-config \
-        libxrandr-dev \
-        libxrandr-dev:i386 \
-        libjson-perl \
-        git \
-        curl \
-        xz-utils \
-        unzip \
-        zip \
-        file \
-        patch \
-        python3 \
-        ccache \
-        ca-certificates \
-    && rm -rf /var/lib/apt/lists/*
-
 # LLVM-MinGW for Windows cross compilation.
 RUN ARCH=$(uname -m) \
     && case "$ARCH" in \
