@@ -66,8 +66,9 @@ BOOL SCFindU32Item(u32*, SCItemID) {
     return FALSE;
 }
 
+static s8 g_scProductGameRegion = SC_PRODUCT_GAME_REGION_US;
 s8 SCGetProductGameRegion(void) {
-    return 1;
+    return g_scProductGameRegion;
 }
 
 BOOL __SCF1(const char*, char*, u32) {
@@ -133,11 +134,16 @@ BOOL SCReplaceByteArrayItem(const void*, u32, SCItemID) {
 }
 
 BOOL SCReplaceU8Item(u8 value, SCItemID item) {
-    if(item == SC_ITEM_ID_IPL_LANGUAGE) {
-        g_scLanguage = value;
-        return true;
+    switch(item) {
+        case SC_ITEM_ID_IPL_LANGUAGE:
+            g_scLanguage = value;
+            return TRUE;
+        case SC_ITEM_ID_IPL_REGION_RAINFALL:
+            g_scProductGameRegion = value;
+            return TRUE;
+        default: 
+            return FALSE;
     }
-    return FALSE;
 }
 
 s32 SCReloadConfFileAsync(u8*, u32, SCReloadConfFileCallback cb) {

@@ -121,7 +121,8 @@ typedef enum {
     SC_ITEM_ID_BT_SENSOR_BAR_POSITION,
     SC_ITEM_ID_DVD_CONFIG,
     SC_ITEM_ID_WWW_RESTRICTION,
-    SC_ITEM_ID_MAX_PLUS1
+    SC_ITEM_ID_MAX_PLUS1,
+    SC_ITEM_ID_IPL_REGION_RAINFALL
 } SCItemID;
 
 typedef struct {
@@ -206,6 +207,12 @@ BOOL SCFindByteArrayItem(void*, u32, SCItemID);
 BOOL SCFindU8Item(u8*, SCItemID);
 BOOL SCFindS8Item(s8*, SCItemID);
 BOOL SCFindU32Item(u32*, SCItemID);
+
+#define SC_PRODUCT_GAME_REGION_JP 0u
+#define SC_PRODUCT_GAME_REGION_US 1u
+#define SC_PRODUCT_GAME_REGION_EU 2u
+#define SC_PRODUCT_GAME_REGION_KR 4u
+#define SC_PRODUCT_GAME_REGION_CN 5u
 
 s8 SCGetProductGameRegion(void);
 
