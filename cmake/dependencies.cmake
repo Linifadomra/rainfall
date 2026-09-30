@@ -58,19 +58,7 @@ if(RAINFALL_USE_SDL3_GPU)
             set(SDLSHADERCROSS_DXC_VENDORED OFF CACHE BOOL "" FORCE)
         endif()
 
-        option(RAINFALL_DXC_FORCE_OPTIMIZED "Build vendored DXC with optimizations in Debug builds" ON)
-        set(_rf_saved_c_debug "${CMAKE_C_FLAGS_DEBUG}")
-        set(_rf_saved_cxx_debug "${CMAKE_CXX_FLAGS_DEBUG}")
-        if(RAINFALL_DXC_FORCE_OPTIMIZED AND NOT MSVC AND NOT RAINFALL_DXC_ASSET)
-            set(CMAKE_C_FLAGS_DEBUG "-O2 -g0")
-            set(CMAKE_CXX_FLAGS_DEBUG "-O2 -g0")
-            set(LLVM_ENABLE_ASSERTIONS OFF CACHE BOOL "" FORCE)
-        endif()
-
         add_subdirectory("${SHADERCROSS_PATH}" "${CMAKE_BINARY_DIR}/SDL_shadercross" EXCLUDE_FROM_ALL)
-
-        set(CMAKE_C_FLAGS_DEBUG "${_rf_saved_c_debug}")
-        set(CMAKE_CXX_FLAGS_DEBUG "${_rf_saved_cxx_debug}")
         set(HAS_SHADERCROSS TRUE)
         set(SHADERCROSS_VENDORED_BUILD TRUE)
 
