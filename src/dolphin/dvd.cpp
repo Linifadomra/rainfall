@@ -15,6 +15,7 @@
 #include "siphon.hpp"
 
 #include "gcesfa/gcesfa.hpp"
+#include "esfa/interface/errors.hpp"
 
 namespace {
 siphon::DiscInfo discInfo{};
@@ -95,7 +96,7 @@ BOOL DVDOpen(const char* fileName, DVDFileInfo* fileInfo) {
 
     int err = siphon::discReadFile(discLocation, discPath, &data, &size);
     if (err != 0 || !data) {
-        RF_ERROR("dvd", "Siphon returned an error durign DVDOpen: %s", err);
+        RF_ERROR("dvd", "Siphon returned an error during DVDOpen: %s", err);
         free(data);
         return FALSE;
     }
@@ -111,6 +112,8 @@ BOOL DVDOpen(const char* fileName, DVDFileInfo* fileInfo) {
     if (!format.empty()) {
         try {
             gcesfa::InMemorySwap(swapRegistry, format, data, size);
+        } catch (const esfa::UnknownFormatError&) {
+            // No reader/writer for this extension (dol, ast, bin, ...).
         } catch (const std::exception& e) {
             RF_ERROR("dvd", "Swap failed for '%s': %s", discPath.c_str(), e.what());
             free(data);

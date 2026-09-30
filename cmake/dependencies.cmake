@@ -109,7 +109,7 @@ include(FetchContent)
 FetchContent_Declare(
     siphon
     GIT_REPOSITORY https://github.com/Linifadomra/Siphon.git
-    GIT_TAG        v1.0.1
+    GIT_TAG        v1.0.2
     GIT_SHALLOW    TRUE
 )
 
@@ -120,7 +120,7 @@ FetchContent_MakeAvailable(siphon)
 FetchContent_Declare(
     gcesfa
     GIT_REPOSITORY https://github.com/Linifadomra/gcesfa.git
-    GIT_TAG        c8d01ba052249c85ee3b0de853a08425dfcd0880
+    GIT_TAG        82e623e5438947080e3704dbbf16ba44b627c111
     GIT_SHALLOW    TRUE
     GIT_SUBMODULES_RECURSE TRUE
 )
