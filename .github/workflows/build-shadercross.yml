@@ -17,151 +17,109 @@ jobs:
     runs-on: [self-hosted, sprintrunner]
 
     steps:
-      - name: Clone Shadercross
+      - name: Select build cache
         run: |
-          git clone https://github.com/libsdl-org/SDL_shadercross.git
-          git -C SDL_shadercross checkout ${{ env.SHADERCROSS_COMMIT }}
+          command -v sprint-state >/dev/null && \
+            sprint-state select shadercross-linux || true
 
-      - name: Install dependencies
+      - name: Reclaim workspace ownership
         run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            ninja-build \
-            libxrandr-dev \
-            libjson-perl
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE":/ws \
+            alpine \
+            chown -R "$(id -u):$(id -g)" /ws || true
 
-      - name: Download DirectXShaderCompiler binaries
-        working-directory: SDL_shadercross
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Checkout Shadercross
         run: |
-          cmake -P build-scripts/download-prebuilt-DirectXShaderCompiler.cmake
-          echo "DirectXShaderCompiler_ROOT=${PWD}/external/DirectXShaderCompiler-binaries" >> "$GITHUB_ENV"
+          git clone https://github.com/libsdl-org/SDL_shadercross.git shadercross
+          git -C shadercross checkout "$SHADERCROSS_COMMIT"
 
-      - name: Build SPIRV-Cross
-        working-directory: SDL_shadercross
+      - name: Build Linux
+        working-directory: shadercross
         run: |
-          cmake -S external/SPIRV-Cross \
-            -B spirv_cross_build \
-            -GNinja \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DSPIRV_CROSS_SHARED=ON \
-            -DSPIRV_CROSS_STATIC=ON \
-            -DCMAKE_INSTALL_PREFIX=${PWD}/spirv_cross_prefix
+          docker compose \
+            -f "$GITHUB_WORKSPACE/docker/compose.shadercross.yaml" \
+            build linux
 
-          cmake --build spirv_cross_build
-          cmake --install spirv_cross_build
+          docker compose \
+            -f "$GITHUB_WORKSPACE/docker/compose.shadercross.yaml" \
+            run --rm linux
 
-          echo "spirv_cross_c_shared_ROOT=${PWD}/spirv_cross_prefix:${PWD}/spirv_cross_prefix/share/spirv_cross_c_shared" >> "$GITHUB_ENV"
-
-      - name: Configure
-        working-directory: SDL_shadercross
+      - name: Collect artifact
         run: |
-          cmake -S . -B build -GNinja \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DSDLSHADERCROSS_SHARED=ON \
-            -DSDLSHADERCROSS_STATIC=OFF \
-            -DSDLSHADERCROSS_VENDORED=OFF \
-            -DSDLSHADERCROSS_CLI=OFF \
-            -DSDLSHADERCROSS_TESTS=OFF \
-            -DSDLSHADERCROSS_INSTALL=ON \
-            -DSDLSHADERCROSS_INSTALL_RUNTIME=ON \
-            -DCMAKE_INSTALL_PREFIX="${PWD}/prefix"
+          mkdir -p artifacts/linux
 
-      - name: Build
-        working-directory: SDL_shadercross
-        run: cmake --build build --parallel
-
-      - name: Install
-        working-directory: SDL_shadercross
-        run: cmake --install build
-
-      - name: Package
-        working-directory: SDL_shadercross
-        run: cmake --build build --target package
+          docker run --rm \
+            -v shadercross-linux-output:/output:ro \
+            -v "$PWD/artifacts/linux":/dest \
+            alpine \
+            sh -c 'cp -a /output/. /dest/'
 
       - uses: actions/upload-artifact@v4
         with:
           name: shadercross-linux
-          path: SDL_shadercross/build/dist/*
+          path: artifacts/linux/*
 
 
   build-windows:
     name: Windows
     runs-on: [self-hosted, sprintrunner]
 
-
     steps:
-      - name: Clone Shadercross
-        shell: pwsh
+      - name: Select build cache
         run: |
-          git clone https://github.com/libsdl-org/SDL_shadercross.git
-          git -C SDL_shadercross checkout $env:SHADERCROSS_COMMIT
+          command -v sprint-state >/dev/null && \
+            sprint-state select shadercross-windows || true
 
-      - name: Set up MSVC
-        uses: ilammy/msvc-dev-cmd@v1
+      - name: Reclaim workspace ownership
+        run: |
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE":/ws \
+            alpine \
+            chown -R "$(id -u):$(id -g)" /ws || true
+
+      - name: Checkout
+        uses: actions/checkout@v4
         with:
-          arch: x64
+          fetch-depth: 1
+          persist-credentials: false
 
-      - name: Set up Ninja
-        run: choco install ninja --yes
-
-      - name: Download DirectXShaderCompiler binaries
-        working-directory: SDL_shadercross
-        shell: bash
+      - name: Checkout Shadercross
         run: |
-          cmake -P build-scripts/download-prebuilt-DirectXShaderCompiler.cmake
-          echo "DirectXShaderCompiler_ROOT=${PWD}/external/DirectXShaderCompiler-binaries" >> "$GITHUB_ENV"
+          git clone https://github.com/libsdl-org/SDL_shadercross.git shadercross
+          git -C shadercross checkout "$SHADERCROSS_COMMIT"
 
-      - name: Build SPIRV-Cross
-        working-directory: SDL_shadercross
-        shell: bash
+      - name: Build Windows
+        working-directory: shadercross
         run: |
-          cmake -S external/SPIRV-Cross \
-            -B spirv_cross_build \
-            -GNinja \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DSPIRV_CROSS_SHARED=ON \
-            -DSPIRV_CROSS_STATIC=ON \
-            -DCMAKE_INSTALL_PREFIX="${PWD}/spirv_cross_prefix"
+          docker compose \
+            -f "$GITHUB_WORKSPACE/docker/compose.shadercross.yaml" \
+            build windows-x64
 
-          cmake --build spirv_cross_build
-          cmake --install spirv_cross_build
+          docker compose \
+            -f "$GITHUB_WORKSPACE/docker/compose.shadercross.yaml" \
+            run --rm windows-x64
 
-          echo "spirv_cross_c_shared_ROOT=${PWD}/spirv_cross_prefix;${PWD}/spirv_cross_prefix/share/spirv_cross_c_shared" >> "$GITHUB_ENV"
-
-      - name: Configure
-        working-directory: SDL_shadercross
-        shell: bash
+      - name: Collect artifact
         run: |
-          cmake -S . -B build -GNinja \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DSDLSHADERCROSS_SHARED=ON \
-            -DSDLSHADERCROSS_STATIC=OFF \
-            -DSDLSHADERCROSS_VENDORED=OFF \
-            -DSDLSHADERCROSS_CLI=OFF \
-            -DSDLSHADERCROSS_TESTS=OFF \
-            -DSDLSHADERCROSS_INSTALL=ON \
-            -DSDLSHADERCROSS_INSTALL_RUNTIME=ON \
-            -DCMAKE_INSTALL_PREFIX="${PWD}/prefix"
+          mkdir -p artifacts/windows
 
-      - name: Build
-        working-directory: SDL_shadercross
-        shell: bash
-        run: cmake --build build --parallel
-
-      - name: Install
-        working-directory: SDL_shadercross
-        shell: bash
-        run: cmake --install build
-
-      - name: Package
-        working-directory: SDL_shadercross
-        shell: bash
-        run: cmake --build build --target package
+          docker run --rm \
+            -v shadercross-windows-output:/output:ro \
+            -v "$PWD/artifacts/windows":/dest \
+            alpine \
+            sh -c 'cp -a /output/. /dest/'
 
       - uses: actions/upload-artifact@v4
         with:
           name: shadercross-windows
-          path: SDL_shadercross/build/dist/*
+          path: artifacts/windows/*
 
 
   release:
@@ -169,8 +127,8 @@ jobs:
     needs:
       - build-linux
       - build-windows
-    runs-on: [self-hosted, sprintrunner]
 
+    runs-on: [self-hosted, sprintrunner]
 
     steps:
       - name: Download Linux artifact
