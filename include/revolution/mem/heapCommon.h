@@ -1,6 +1,8 @@
 #ifndef HEAPCOMMON_H
 #define HEAPCOMMON_H
 
+#include <stdint.h>
+
 #ifdef __cplusplus
 #include <cstring>
 #else
@@ -36,7 +38,7 @@ struct MEMiHeapHead {
 
 typedef MEMiHeapHead* MEMHeapHandle;
 
-typedef u32 UIntPtr;
+typedef uintptr_t UIntPtr;
 
 static inline UIntPtr GetUIntPtr(const void* ptr) {
     return (UIntPtr)(ptr);
