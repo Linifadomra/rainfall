@@ -1,0 +1,191 @@
+name: Build SDL_Shadercross
+
+on:
+  push:
+    tags: ["shadercross-v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  SHADERCROSS_COMMIT: "e55cf5e31ced6f3d1be5cc6d0c50e99384f9f4ba"
+
+jobs:
+  build-linux:
+    name: Linux
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Clone Shadercross
+        run: |
+          git clone https://github.com/libsdl-org/SDL_shadercross.git
+          git -C SDL_shadercross checkout ${{ env.SHADERCROSS_COMMIT }}
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            ninja-build \
+            libxrandr-dev \
+            libjson-perl
+
+      - name: Download DirectXShaderCompiler binaries
+        working-directory: SDL_shadercross
+        run: |
+          cmake -P build-scripts/download-prebuilt-DirectXShaderCompiler.cmake
+          echo "DirectXShaderCompiler_ROOT=${PWD}/external/DirectXShaderCompiler-binaries" >> "$GITHUB_ENV"
+
+      - name: Build SPIRV-Cross
+        working-directory: SDL_shadercross
+        run: |
+          cmake -S external/SPIRV-Cross \
+            -B spirv_cross_build \
+            -GNinja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DSPIRV_CROSS_SHARED=ON \
+            -DSPIRV_CROSS_STATIC=ON \
+            -DCMAKE_INSTALL_PREFIX=${PWD}/spirv_cross_prefix
+
+          cmake --build spirv_cross_build
+          cmake --install spirv_cross_build
+
+          echo "spirv_cross_c_shared_ROOT=${PWD}/spirv_cross_prefix:${PWD}/spirv_cross_prefix/share/spirv_cross_c_shared" >> "$GITHUB_ENV"
+
+      - name: Configure
+        working-directory: SDL_shadercross
+        run: |
+          cmake -S . -B build -GNinja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DSDLSHADERCROSS_SHARED=ON \
+            -DSDLSHADERCROSS_STATIC=OFF \
+            -DSDLSHADERCROSS_VENDORED=OFF \
+            -DSDLSHADERCROSS_CLI=OFF \
+            -DSDLSHADERCROSS_TESTS=OFF \
+            -DSDLSHADERCROSS_INSTALL=ON \
+            -DSDLSHADERCROSS_INSTALL_RUNTIME=ON \
+            -DCMAKE_INSTALL_PREFIX="${PWD}/prefix"
+
+      - name: Build
+        working-directory: SDL_shadercross
+        run: cmake --build build --parallel
+
+      - name: Install
+        working-directory: SDL_shadercross
+        run: cmake --install build
+
+      - name: Package
+        working-directory: SDL_shadercross
+        run: cmake --build build --target package
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shadercross-linux
+          path: SDL_shadercross/build/dist/*
+
+
+  build-windows:
+    name: Windows
+    runs-on: windows-latest
+
+    steps:
+      - name: Clone Shadercross
+        shell: pwsh
+        run: |
+          git clone https://github.com/libsdl-org/SDL_shadercross.git
+          git -C SDL_shadercross checkout $env:SHADERCROSS_COMMIT
+
+      - name: Set up MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Set up Ninja
+        run: choco install ninja --yes
+
+      - name: Download DirectXShaderCompiler binaries
+        working-directory: SDL_shadercross
+        shell: bash
+        run: |
+          cmake -P build-scripts/download-prebuilt-DirectXShaderCompiler.cmake
+          echo "DirectXShaderCompiler_ROOT=${PWD}/external/DirectXShaderCompiler-binaries" >> "$GITHUB_ENV"
+
+      - name: Build SPIRV-Cross
+        working-directory: SDL_shadercross
+        shell: bash
+        run: |
+          cmake -S external/SPIRV-Cross \
+            -B spirv_cross_build \
+            -GNinja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DSPIRV_CROSS_SHARED=ON \
+            -DSPIRV_CROSS_STATIC=ON \
+            -DCMAKE_INSTALL_PREFIX="${PWD}/spirv_cross_prefix"
+
+          cmake --build spirv_cross_build
+          cmake --install spirv_cross_build
+
+          echo "spirv_cross_c_shared_ROOT=${PWD}/spirv_cross_prefix;${PWD}/spirv_cross_prefix/share/spirv_cross_c_shared" >> "$GITHUB_ENV"
+
+      - name: Configure
+        working-directory: SDL_shadercross
+        shell: bash
+        run: |
+          cmake -S . -B build -GNinja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DSDLSHADERCROSS_SHARED=ON \
+            -DSDLSHADERCROSS_STATIC=OFF \
+            -DSDLSHADERCROSS_VENDORED=OFF \
+            -DSDLSHADERCROSS_CLI=OFF \
+            -DSDLSHADERCROSS_TESTS=OFF \
+            -DSDLSHADERCROSS_INSTALL=ON \
+            -DSDLSHADERCROSS_INSTALL_RUNTIME=ON \
+            -DCMAKE_INSTALL_PREFIX="${PWD}/prefix"
+
+      - name: Build
+        working-directory: SDL_shadercross
+        shell: bash
+        run: cmake --build build --parallel
+
+      - name: Install
+        working-directory: SDL_shadercross
+        shell: bash
+        run: cmake --install build
+
+      - name: Package
+        working-directory: SDL_shadercross
+        shell: bash
+        run: cmake --build build --target package
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shadercross-windows
+          path: SDL_shadercross/build/dist/*
+
+
+  release:
+    name: Release
+    needs:
+      - build-linux
+      - build-windows
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download Linux artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: shadercross-linux
+          path: release/linux
+
+      - name: Download Windows artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: shadercross-windows
+          path: release/windows
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            release/linux/*
+            release/windows/*
