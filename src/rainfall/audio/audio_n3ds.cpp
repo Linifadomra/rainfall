@@ -38,6 +38,8 @@ constexpr uint32_t kLinearSamples = kWaveBufCount * kAudioBlockSamples;
 
 constexpr size_t kWorkerStackBytes = 16 * 1024;
 
+constexpr int kWorkerCores[] = {2, 1, 0};
+
 constexpr s64 kWorkerIdleNs = 3 * 1000 * 1000;
 
 constexpr u64 kWorkerJoinTimeoutNs = 500ull * 1000ull * 1000ull;
@@ -299,9 +301,9 @@ bool deviceStartWorker(void*) noexcept {
     if (prio < 0x18) prio = 0x18;
 
     g_workerRunning.store(true, std::memory_order_release);
-    g_worker = threadCreate(workerProc, nullptr, kWorkerStackBytes, prio, -2, false);
-    if (g_worker == nullptr) {
-        g_worker = threadCreate(workerProc, nullptr, kWorkerStackBytes, prio, 0, false);
+    for (int core : kWorkerCores) {
+        g_worker = threadCreate(workerProc, nullptr, kWorkerStackBytes, prio, core, false);
+        if (g_worker != nullptr) break;
     }
     if (g_worker == nullptr) {
         g_workerRunning.store(false, std::memory_order_release);

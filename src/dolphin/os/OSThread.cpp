@@ -7,6 +7,10 @@
 #include <pthread.h>
 #endif
 
+#ifdef __3DS__
+#include "rainfall/platform/ctru_compat.h"
+#endif
+
 #include <string.h>
 
 #if defined(_M_IX86) || defined(_M_X64) || defined(__i386__) || defined(__x86_64__)
@@ -77,6 +81,45 @@ static DWORD WINAPI ThreadEntry(LPVOID param) {
         entry(thread->val);
     return 0;
 }
+#elif defined(__3DS__)
+static void ThreadEntry(void* param) {
+    OSThread* thread = (OSThread*)param;
+    pcSetDenormalFlush();
+    while (!thread->state)
+        usleep(100);
+    OSThreadFunc entry = (OSThreadFunc)thread->pcEntry;
+    if (entry)
+        entry(thread->val);
+}
+
+static int n3dsMainPriority(void) {
+    static int cached = 0;
+    if (!cached) {
+        __ctru_s32 prio = 0x30;
+        if (R_FAILED(svcGetThreadPriority(&prio, CUR_THREAD_HANDLE)) || prio < 0x18 || prio > 0x3F)
+            prio = 0x30;
+        cached = prio;
+    }
+    return cached;
+}
+
+static int n3dsThreadPriority(OSPriority priority) {
+    const int mainPrio = n3dsMainPriority();
+    if (priority < OS_PRIORITY_MIN)
+        priority = OS_PRIORITY_MIN;
+    if (priority > OS_PRIORITY_MAX)
+        priority = OS_PRIORITY_MAX;
+    int mapped;
+    if (priority < 16)
+        mapped = 0x18 + (priority * (mainPrio - 1 - 0x18)) / 15;
+    else
+        mapped = (mainPrio + 1) + ((priority - 16) * (0x3F - (mainPrio + 1))) / 15;
+    if (mapped < 0x18)
+        mapped = 0x18;
+    if (mapped > 0x3F)
+        mapped = 0x3F;
+    return mapped;
+}
 #else
 static void* ThreadEntry(void* param) {
     OSThread* thread = (OSThread*)param;
@@ -115,6 +158,19 @@ BOOL OSCreateThread(OSThread* thread, OSThreadFunc func, void* param,
     );
 
     return thread->pcHandle != NULL;
+#elif defined(__3DS__)
+    static const int cores[] = { 2, 1, 0 };
+    const size_t stackBytes = stackSize < 64 * 1024 ? 64 * 1024 : stackSize;
+    const int prio = n3dsThreadPriority(priority);
+
+    Thread t = NULL;
+    for (size_t i = 0; i < sizeof(cores) / sizeof(cores[0]) && !t; i++)
+        t = threadCreate(ThreadEntry, thread, stackBytes, prio, cores[i], false);
+    if (!t)
+        t = threadCreate(ThreadEntry, thread, 32 * 1024, 0x3F, 0, false);
+
+    thread->pcHandle = (void*)t;
+    return t != NULL;
 #else
     pthread_t pt;
 
@@ -133,6 +189,8 @@ void OSExitThread(void* val) {
     (void)val;
 #ifdef _WIN32
     ExitThread(0);
+#elif defined(__3DS__)
+    threadExit(0);
 #else
     pthread_exit(NULL);
 #endif
@@ -145,6 +203,11 @@ void OSCancelThread(OSThread* thread) {
     if (thread->pcHandle) {
         TerminateThread((HANDLE)thread->pcHandle, 0);
         CloseHandle((HANDLE)thread->pcHandle);
+        thread->pcHandle = NULL;
+    }
+#elif defined(__3DS__)
+    if (thread->pcHandle) {
+        threadDetach((Thread)thread->pcHandle);
         thread->pcHandle = NULL;
     }
 #elif defined(__ANDROID__)
@@ -175,6 +238,13 @@ BOOL OSJoinThread(OSThread* thread, void** val) {
         thread->pcHandle = NULL;
         return TRUE;
     }
+#elif defined(__3DS__)
+    if (thread->pcHandle) {
+        threadJoin((Thread)thread->pcHandle, U64_MAX);
+        threadFree((Thread)thread->pcHandle);
+        thread->pcHandle = NULL;
+        return TRUE;
+    }
 #else
     if (thread->pcHandle) {
         pthread_join((pthread_t)thread->pcHandle, NULL);
@@ -191,6 +261,11 @@ void OSDetachThread(OSThread* thread) {
 #ifdef _WIN32
     if (thread->pcHandle) {
         CloseHandle((HANDLE)thread->pcHandle);
+        thread->pcHandle = NULL;
+    }
+#elif defined(__3DS__)
+    if (thread->pcHandle) {
+        threadDetach((Thread)thread->pcHandle);
         thread->pcHandle = NULL;
     }
 #else
