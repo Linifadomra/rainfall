@@ -34,7 +34,7 @@ set(RAINFALL_DOLPHIN_SOURCES
         ${DOLPHIN_FOLDER}/card/CARDMount.cpp
         ${DOLPHIN_FOLDER}/card/CARDNet.cpp
         ${DOLPHIN_FOLDER}/card/CARDOpen.cpp
-        ${DOLPHIN_FOLDER}/card/CARDWrite.cpp
+        ${DOLPHIN_FOLDER}/card/CARDOperation.cpp
         ${DOLPHIN_FOLDER}/card/CARDInit.cpp
         ${DOLPHIN_FOLDER}/card/CARDStat.cpp
         # thp

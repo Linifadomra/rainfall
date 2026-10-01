@@ -38,3 +38,14 @@ s32 CARDCreate(
 
     return CARD_RESULT_READY;
 }
+
+s32 CARDCreateAsync(s32 chan, const char* fileName, u32 size, CARDFileInfo* fileInfo,
+                    CARDCallback callback) {
+    const s32 result = CARDCreate(chan, fileName, size, fileInfo);
+
+    // synchronous
+    if (callback)
+        callback(fileInfo ? fileInfo->chan : -1, result);
+
+    return result;
+}

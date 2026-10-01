@@ -3,6 +3,30 @@
 
 namespace card = rainfall::card;
 
+s32 CARDFastOpen(
+    s32 chan,
+    s32 fileNo,
+    CARDFileInfo* fileInfo
+) {
+    if (!fileInfo || fileNo < 0)
+        return CARD_RESULT_FATAL_ERROR;
+
+    card::OpenFile& slot = card::s_openFiles[fileNo];
+
+    const card::Result result =
+        card::GetBackend().open(chan, slot.file.cardName, slot.file);
+
+    if (result != card::Result::Ok)
+        return card::TranslateResult(result);
+
+    fileInfo->chan = chan;
+    fileInfo->fileNo = fileNo;
+    fileInfo->offset = 0;
+    fileInfo->length = static_cast<s32>(slot.file.size);
+
+    return CARD_RESULT_READY;
+}
+
 s32 CARDOpen(
     s32 chan,
     const char* fileName,
@@ -75,4 +99,26 @@ s32 CARDRead(CARDFileInfo* fileInfo, void* buf, s32 length, s32 offset) {
         );
 
     return card::TranslateResult(result);
+}
+
+s32 CARDReadAsync(
+    CARDFileInfo* fileInfo,
+    void* buf,
+    s32 length,
+    s32 offset,
+    CARDCallback callback
+) {
+    const s32 result = CARDRead(fileInfo, buf, length, offset);
+
+    if (fileInfo) {
+        card::SetLastTransferLength(
+            fileInfo->chan,
+            result == CARD_RESULT_READY ? static_cast<size_t>(length) : 0
+        );
+    }
+
+    if (callback)
+        callback(fileInfo ? fileInfo->chan : -1, result);
+
+    return result;
 }

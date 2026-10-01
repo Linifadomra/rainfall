@@ -11,3 +11,13 @@ s32 CARDCheck(s32 chan) {
 
     return card::TranslateResult(result);
 }
+
+s32 CARDCheckAsync(s32 chan, CARDCallback callback)
+{
+    const s32 result = CARDCheck(chan);
+
+    if (callback)
+        callback(chan, result);
+
+    return result;
+}

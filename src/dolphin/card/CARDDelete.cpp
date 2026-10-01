@@ -13,9 +13,29 @@ s32 CARDDelete(s32 chan, const char* fileName) {
     return card::TranslateResult(result);
 }
 
+s32 CARDDeleteAsync(s32 chan, const char* fileName, CARDCallback callback)
+{
+    const s32 result = CARDDelete(chan, fileName);
+
+    if (callback)
+        callback(chan, result);
+
+    return result;
+}
+
 s32 CARDFormat(s32 chan) {
     const card::Result result =
         card::GetBackend().format(chan);
 
     return card::TranslateResult(result);
+}
+
+s32 CARDFormatAsync(s32 chan, CARDCallback callback)
+{
+    const s32 result = CARDFormat(chan);
+
+    if (callback)
+        callback(chan, result);
+
+    return result;
 }
