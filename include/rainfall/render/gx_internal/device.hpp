@@ -49,7 +49,7 @@ public:
     void GXSetDispCopyDst(u16 wd, u16 ht);
     void GXSetDispCopyFrame2Field(GXCopyMode mode);
     void GXSetCopyClamp(GXClamp clamp);
-    void GXSetDispCopyYScale(f32 vscale);
+    u32 GXSetDispCopyYScale(f32 vscale);
     void GXSetCopyClear(GXColor clear_clr, u32 clear_z);
     void GXSetDispCopyGamma(GXGamma gamma);
     void GXCopyDisp(void* dest, GXBool clear);

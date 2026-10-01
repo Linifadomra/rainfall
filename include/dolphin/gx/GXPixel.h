@@ -10,7 +10,7 @@ extern "C" {
 #endif
 
 void GXSetDispCopyFrame2Field(GXCopyMode mode);
-void GXSetDispCopyYScale(f32 scale);
+u32 GXSetDispCopyYScale(f32 scale);
 void GXSetFog(GXFogType type, f32 startZ, f32 endZ, f32 nearZ, f32 farZ, GXColor color);
 void GXSetFogRangeAdj(GXBool enable, u16 center, const GXFogAdjTable* table);
 void GXInitFogAdjTable(GXFogAdjTable* table, u16 width, const Mtx44 proj);

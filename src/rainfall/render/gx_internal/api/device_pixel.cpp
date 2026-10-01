@@ -108,7 +108,7 @@ void Device::GXSetDispCopySrc(u16 left, u16 top, u16 wd, u16 ht) {  // stub
 void Device::GXSetDispCopyDst(u16 wd, u16 ht) { (void)wd; (void)ht; }  // stub
 void Device::GXSetDispCopyFrame2Field(GXCopyMode mode) { (void)mode; }  // stub
 void Device::GXSetCopyClamp(GXClamp clamp) { (void)clamp; }  // stub
-void Device::GXSetDispCopyYScale(f32 vscale) { (void)vscale; }  // stub
+u32 Device::GXSetDispCopyYScale(f32 vscale) { return (u32)vscale; }  // stub
 
 void Device::GXSetCopyClear(GXColor clear_clr, u32 clear_z) {
     m_copyClearParams.color = clear_clr;

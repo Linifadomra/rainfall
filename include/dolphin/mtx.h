@@ -19,17 +19,41 @@
 extern "C" {
 #endif
 
+// Vec3
+
 typedef struct Vec {
     f32 x, y, z;
-} Vec, *VecPtr, Point3d, *Point3dPtr;
+} Vec, Vec3, *VecPtr, Point3d, *Point3dPtr;
+
+typedef struct {
+    s16 x, y, z;
+} S16Vec, *S16VecPtr;
+
+typedef struct {
+    s32 x, y, z;
+} S32Vec, S32Vec3, *S32VecPtr, *S32Vec3Ptr;
+
+typedef struct {
+    int x, y, z;
+} IntVec3, *IntVec3Ptr;
+
+typedef struct {
+    s8 x, y, z;
+} S8Vec3, S8Vec, *S8Vec3Ptr, *S8VecPtr;
+
+// Vec2
 
 typedef struct Vec2 {
     f32 x, y;
 } Vec2;
 
 typedef struct {
-    s16 x, y, z;
-} S16Vec, *S16VecPtr;
+    int x, y;
+} IntVec2, *IntVec2Ptr;
+
+typedef struct {
+    s32 x, y;
+} S32Vec2, *S32Vec2Ptr;
 
 typedef f32 Mtx[3][4];
 typedef f32 Mtx44[4][4];
@@ -48,7 +72,11 @@ typedef f32 QuaternionP[4];
 
 typedef struct Quaternion {
     f32 x, y, z, w;
-} Quaternion, *QuaternionPtr, Qtrn, *QtrnPtr;
+} Quaternion, Vec4, *QuaternionPtr, Qtrn, *QtrnPtr;
+
+typedef struct {
+    u8 x, y, z, w;
+} U8Vec4, *U8Vec4Ptr;
 
 void PSMTXIdentity(Mtx m);
 void PSMTXCopy(const Mtx src, Mtx dst);
@@ -105,10 +133,12 @@ void PSMTXMultS16VecArray(const ROMtx* m, const S16Vec* srcBase, Vec* dstBase, u
 void C_MTXLookAt(Mtx m, const Vec* camPos, const Vec* camUp, const Vec* target);
 void C_MTXPerspective(Mtx44 m, f32 fovY, f32 aspect, f32 n, f32 f);
 void C_MTXOrtho(Mtx44 m, f32 t, f32 b, f32 l, f32 r, f32 n, f32 f);
+void C_MTXFrustum(Mtx44 m, f32 t, f32 b, f32 l, f32 r, f32 n, f32 f);
 
 #define MTXLookAt C_MTXLookAt
 #define MTXPerspective C_MTXPerspective
 #define MTXOrtho C_MTXOrtho
+#define MTXFrustum C_MTXFrustum
 
 #if !defined(MTX_USE_PS) && !defined(MTX_USE_C)
 #define MTX_USE_PS 1

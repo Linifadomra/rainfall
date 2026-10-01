@@ -45,6 +45,9 @@ set(RAINFALL_DOLPHIN_SOURCES
         ${DOLPHIN_FOLDER}/gx/GXVerify.cpp
         # ai
         ${DOLPHIN_FOLDER}/ai/AI.cpp
+        # mcc / fio
+        ${DOLPHIN_FOLDER}/mcc/MCC.cpp
+        ${DOLPHIN_FOLDER}/mcc/FIO.cpp
 )
 
 if(RAINFALL_INCLUDE_GX_API)

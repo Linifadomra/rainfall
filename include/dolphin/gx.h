@@ -25,6 +25,9 @@
 
 #include <stdarg.h>
 
+#define GX_PROJECTION_SZ  7
+#define GX_VIEWPORT_SZ  6
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -143,7 +146,7 @@ void GXSetDispCopyGamma(GXGamma gamma);
 void GXSetDispCopyFrame2Field(GXCopyMode mode);
 void GXSetDispCopySrc(u16 left, u16 top, u16 width, u16 height);
 void GXSetDispCopyDst(u16 width, u16 height);
-void GXSetDispCopyYScale(f32 scale);
+u32 GXSetDispCopyYScale(f32 scale);
 void GXCopyDisp(void* dest, GXBool clear);
 void GXSetFog(GXFogType type, f32 startZ, f32 endZ, f32 nearZ, f32 farZ, GXColor color);
 void GXSetFogRangeAdj(GXBool enable, u16 center, const GXFogAdjTable* table);
@@ -235,7 +238,7 @@ void GXResetWriteGatherPipe(void);
 void GXSetAlphaReadMode(GXAlphaReadMode mode);
 void GXSetArrayImmutable_PC(GXBool immutable);
 void GXSetArrayNativeEndian_PC(GXBool native);
-void GXSetTevClampMode(void);
+void GXSetTevClampMode(int, int);
 void GXSetTevIndBumpST(GXTevStageID tev_stage, GXIndTexStageID ind_stage, GXIndTexMtxID matrix_sel);
 void GXSetTevIndBumpXYZ(GXTevStageID tev_stage, GXIndTexStageID ind_stage, GXIndTexMtxID matrix_sel);
 void GXSetTevIndRepeat(GXTevStageID tev_stage);

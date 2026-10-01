@@ -31,6 +31,8 @@ void GXSetLineWidth(u8 width, GXTexOffset texOffsets);
 void GXSetPointSize(u8 pointSize, GXTexOffset texOffsets);
 void GXEnableTexOffsets(GXTexCoordID coord, u8 line_enable, u8 point_enable);
 
+#define GXSETARRAY(attr, data, size, stride, le) GXSetArray((attr), (data), (stride))
+
 #ifdef __cplusplus
 }
 #endif

@@ -146,6 +146,14 @@ typedef enum _GXCITexFmt {
     GX_TF_C14X2 = 0xA,
 } GXCITexFmt;
 
+typedef enum _GXTevClampMode {
+    GX_TC_LINEAR,
+    GX_TC_GE,
+    GX_TC_EQ,
+    GX_TC_LE,
+    GX_MAX_TEVCLAMPMODE,
+} GXTevClampMode;
+
 typedef enum _GXTexWrapMode {
     GX_CLAMP,
     GX_REPEAT,

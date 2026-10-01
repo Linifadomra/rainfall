@@ -329,10 +329,10 @@ void OSRestart(int val) {
 // =============================================================================
 
 static u8 g_arenaLo[1024 * 1024];
-static u32 g_arenaOffset = 0;
+static u32 g_arenaLoOffset = 0;
 
 void* OSAllocFromArenaLo(u32 size, u32 align) {
-    u32 alignedOffset = (g_arenaOffset + align - 1) & ~(align - 1);
+    u32 alignedOffset = (g_arenaLoOffset + align - 1) & ~(align - 1);
 
     if (alignedOffset + size > sizeof(g_arenaLo)) {
         RF_ERROR("os", "arena allocation failed: out of memory");
@@ -340,7 +340,25 @@ void* OSAllocFromArenaLo(u32 size, u32 align) {
     }
 
     void* ptr = &g_arenaLo[alignedOffset];
-    g_arenaOffset = alignedOffset + size;
+    g_arenaLoOffset = alignedOffset + size;
+
+    return ptr;
+}
+
+static u8 g_arenaHi[1024 * 1024];
+static u32 g_arenaHiOffset = 0;
+
+void* OSAllocFromArenaHi(u32 size, u32 align) {
+    u32 newOffset = g_arenaHiOffset + size;
+    u32 alignedOffset = (newOffset + align - 1) & ~(align - 1);
+
+    if (alignedOffset > sizeof(g_arenaHi)) {
+        RF_ERROR("os", "arena allocation failed: out of memory");
+        return NULL;
+    }
+
+    g_arenaHiOffset = alignedOffset;
+    void* ptr = &g_arenaHi[sizeof(g_arenaHi) - alignedOffset];
 
     return ptr;
 }

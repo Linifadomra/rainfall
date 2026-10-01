@@ -235,6 +235,38 @@ void C_MTXOrtho(Mtx44 m, f32 t, f32 b, f32 l, f32 r, f32 n, f32 f) {
     m[3][3] = 1.0f;
 }
 
+void C_MTXFrustum(Mtx44 m, f32 t, f32 b, f32 l, f32 r, f32 n, f32 f) {
+    f32 tmp;
+
+    ASSERTMSGLINE(241, m, "MTXFrustum():  NULL Mtx44Ptr 'm' ");
+    ASSERTMSGLINE(242, t != b, "MTXFrustum():  't' and 'b' clipping planes are equal ");
+    ASSERTMSGLINE(243, l != r, "MTXFrustum():  'l' and 'r' clipping planes are equal ");
+    ASSERTMSGLINE(244, n != f, "MTXFrustum():  'n' and 'f' clipping planes are equal ");
+
+    tmp = 1.0f / (r - l);
+    m[0][0] = 2.0f * n * tmp;
+    m[0][1] = 0.0f;
+    m[0][2] = tmp * (r + l);
+    m[0][3] = 0.0f;
+
+    tmp = 1.0f / (t - b);
+    m[1][0] = 0.0f;
+    m[1][1] = 2.0f * n * tmp;
+    m[1][2] = tmp * (t + b);
+    m[1][3] = 0.0f;
+
+    m[2][0] = 0.0f;
+    m[2][1] = 0.0f;
+    tmp = 1.0f / (f - n);
+    m[2][2] = -n * tmp;
+    m[2][3] = tmp * -(f * n);
+
+    m[3][0] = 0.0f;
+    m[3][1] = 0.0f;
+    m[3][2] = -1.0f;
+    m[3][3] = 0.0f;
+}
+
 void PSVECAdd(const Vec* a, const Vec* b, Vec* ab) {
     ab->x = a->x + b->x;
     ab->y = a->y + b->y;
