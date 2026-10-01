@@ -20,15 +20,20 @@ void Device::GXSetProjection(const f32 mtx[4][4], GXProjectionType type) {
         rfGXCmdWriteOpcode(RF_GPU_CMD_GX_SET_PROJECTION);
         rfGXCmdWriteU8((u8)type);
         rfGXCmdWriteData(adjusted, sizeof(RFMtx44));
+        f32 next[4][4];
         if (wide) {
-            memcpy(m_submitState.projection, adjusted, sizeof(RFMtx44));
+            memcpy(next, adjusted, sizeof(RFMtx44));
             if (mirror) {
-                m_submitState.projection[0][0] = -m_submitState.projection[0][0];
-                m_submitState.projection[0][3] = -m_submitState.projection[0][3];
+                next[0][0] = -next[0][0];
+                next[0][3] = -next[0][3];
             }
         } else {
-            memcpy(m_submitState.projection, mtx, sizeof(RFMtx44));
+            memcpy(next, mtx, sizeof(RFMtx44));
         }
+        if (m_submitState.projType == type &&
+            memcmp(m_submitState.projection, next, sizeof(RFMtx44)) == 0)
+            return;
+        memcpy(m_submitState.projection, next, sizeof(RFMtx44));
         m_submitState.projType = type;
         state::setDirty(&m_submitState, RF_DIRTY_MATRIX);
         return;
@@ -36,6 +41,9 @@ void Device::GXSetProjection(const f32 mtx[4][4], GXProjectionType type) {
     rfGXCmdWriteOpcode(RF_GPU_CMD_GX_SET_PROJECTION);
     rfGXCmdWriteU8((u8)type);
     rfGXCmdWriteData(mtx, sizeof(RFMtx44));
+    if (m_submitState.projType == type &&
+        memcmp(m_submitState.projection, mtx, sizeof(RFMtx44)) == 0)
+        return;
     memcpy(m_submitState.projection, mtx, sizeof(RFMtx44));
     m_submitState.projType = type;
     state::setDirty(&m_submitState, RF_DIRTY_MATRIX);
@@ -86,6 +94,8 @@ void Device::GXLoadPosMtxImm(const f32 mtx[3][4], u32 id) {
     rfGXCmdWriteOpcode(RF_GPU_CMD_GX_LOAD_POS_MTX_IMM);
     rfGXCmdWriteU32(id);
     rfGXCmdWriteData(mtx, sizeof(RFMtx34));
+    if (memcmp(m_submitState.pnMtx[idx].pos, mtx, sizeof(RFMtx34)) == 0)
+        return;
     memcpy(m_submitState.pnMtx[idx].pos, mtx, sizeof(RFMtx34));
     state::setDirty(&m_submitState, RF_DIRTY_POSMTX);
 }
@@ -152,35 +162,37 @@ void Device::GXLoadTexMtxImm(const f32 mtx[][4], u32 id, GXTexMtxType type) {
         rfGXCmdWriteData(mtx, sizeof(RFMtx34));
     else
         rfGXCmdWriteData(mtx, sizeof(f32) * 8);
+    f32 (*dst)[4] = nullptr;
+    GXBool* valid = nullptr;
     if (id >= GX_TEXMTX0 && id <= GX_TEXMTX9) {
         u32 idx = (id - GX_TEXMTX0) / 3;
         if (idx < RF_MAX_TEXMTX) {
-            if (type == GX_MTX3x4)
-                memcpy(m_submitState.texMtx[idx], mtx, sizeof(RFMtx34));
-            else {
-                memcpy(m_submitState.texMtx[idx], mtx, sizeof(f32) * 8);
-                m_submitState.texMtx[idx][2][0] = 0.0f;
-                m_submitState.texMtx[idx][2][1] = 0.0f;
-                m_submitState.texMtx[idx][2][2] = 1.0f;
-                m_submitState.texMtx[idx][2][3] = 0.0f;
-            }
-            m_submitState.texMtxValid[idx] = GX_TRUE;
+            dst = m_submitState.texMtx[idx];
+            valid = &m_submitState.texMtxValid[idx];
         }
     } else if (id >= GX_PTTEXMTX0 && id <= GX_PTTEXMTX19) {
         u32 idx = (id - GX_PTTEXMTX0) / 3;
         if (idx < RF_MAX_PTTEXMTX) {
-            if (type == GX_MTX3x4)
-                memcpy(m_submitState.ptTexMtx[idx], mtx, sizeof(RFMtx34));
-            else {
-                memcpy(m_submitState.ptTexMtx[idx], mtx, sizeof(f32) * 8);
-                m_submitState.ptTexMtx[idx][2][0] = 0.0f;
-                m_submitState.ptTexMtx[idx][2][1] = 0.0f;
-                m_submitState.ptTexMtx[idx][2][2] = 1.0f;
-                m_submitState.ptTexMtx[idx][2][3] = 0.0f;
-            }
-            m_submitState.ptTexMtxValid[idx] = GX_TRUE;
+            dst = m_submitState.ptTexMtx[idx];
+            valid = &m_submitState.ptTexMtxValid[idx];
         }
     }
+    if (!dst)
+        return;
+    f32 next[3][4];
+    if (type == GX_MTX3x4) {
+        memcpy(next, mtx, sizeof(RFMtx34));
+    } else {
+        memcpy(next, mtx, sizeof(f32) * 8);
+        next[2][0] = 0.0f;
+        next[2][1] = 0.0f;
+        next[2][2] = 1.0f;
+        next[2][3] = 0.0f;
+    }
+    if (*valid && memcmp(dst, next, sizeof(RFMtx34)) == 0)
+        return;
+    memcpy(dst, next, sizeof(RFMtx34));
+    *valid = GX_TRUE;
     state::setDirty(&m_submitState, RF_DIRTY_MATRIX);
 }
 

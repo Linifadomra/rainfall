@@ -18,7 +18,7 @@ void Device::GetFragUniforms(RFGPUFragUniforms* frag, u32 dirty, bool dlFogCoefV
             frag->kColor[i][3] = m_submitState.tevKColors[i].a * (1.0f / 255.0f);
         }
     }
-    if (dirty & RF_DIRTY_LIGHTING) {
+    if (dirty & (RF_DIRTY_LIGHTING | RF_DIRTY_LIGHTDATA)) {
         for (int i = 0; i < 2; i++) {
             frag->matColor[i][0] = m_submitState.chanMatColor[i * 2].r * (1.0f / 255.0f);
             frag->matColor[i][1] = m_submitState.chanMatColor[i * 2].g * (1.0f / 255.0f);

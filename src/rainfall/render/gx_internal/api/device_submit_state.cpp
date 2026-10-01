@@ -6,11 +6,6 @@
 #include <string.h>
 
 namespace {
-    const u32 kSubmitStateRestoreDirty =
-            RF_DIRTY_TEV | RF_DIRTY_TEXTURE | RF_DIRTY_BLEND | RF_DIRTY_LIGHTING | RF_DIRTY_FOG |
-            RF_DIRTY_ALPHA | RF_DIRTY_ZMODE | RF_DIRTY_CULL | RF_DIRTY_TEXGEN | RF_DIRTY_INDIRECT |
-            RF_DIRTY_POSMTX | RF_DIRTY_ZTEX | RF_DIRTY_TEVREG | RF_DIRTY_TEXBIND;
-
     void applyFogCoefs(const RFFogState *fog) {
         f32 depthRange = fog->farZ - fog->nearZ;
         f32 fogRange = fog->endZ - fog->startZ;
@@ -73,15 +68,25 @@ GXBool rfGXRestoreSubmitState(const RFGXSubmitStateSnapshot *snapshot) {
     }
 
     RFGXState *state = rainfall::gx::GetDevice().SubmitState();
+    u32 dirty = 0;
 
+    if (state->numTevStages != snapshot->numTevStages ||
+        memcmp(state->tevStages, snapshot->tevStages, sizeof(state->tevStages)) != 0 ||
+        memcmp(state->tevSwapTable, snapshot->tevSwapTable, sizeof(state->tevSwapTable)) != 0)
+        dirty |= RF_DIRTY_TEV | RF_DIRTY_INDIRECT;
     memcpy(state->tevStages, snapshot->tevStages, sizeof(state->tevStages));
     state->numTevStages = snapshot->numTevStages;
 
+    if (memcmp(state->tevRegs, snapshot->tevRegs, sizeof(state->tevRegs)) != 0 ||
+        memcmp(state->tevKColors, snapshot->tevKColors, sizeof(state->tevKColors)) != 0)
+        dirty |= RF_DIRTY_TEVREG;
     for (int i = GX_TEVREG0; i < GX_MAX_TEVREG; i++)
         state->tevRegs[i] = snapshot->tevRegs[i];
     memcpy(state->tevKColors, snapshot->tevKColors, sizeof(state->tevKColors));
     memcpy(state->tevSwapTable, snapshot->tevSwapTable, sizeof(state->tevSwapTable));
 
+    RFTexObjState prevTextures[GX_MAX_TEXMAP];
+    memcpy(prevTextures, state->textures, sizeof(prevTextures));
     for (int i = 0; i < GX_MAX_TEXMAP; i++) {
         u8 biasClamp = state->textures[i].biasClamp;
         u8 doEdgeLod = state->textures[i].doEdgeLod;
@@ -89,18 +94,44 @@ GXBool rfGXRestoreSubmitState(const RFGXSubmitStateSnapshot *snapshot) {
         state->textures[i].biasClamp = biasClamp;
         state->textures[i].doEdgeLod = doEdgeLod;
     }
+    if (memcmp(prevTextures, state->textures, sizeof(prevTextures)) != 0)
+        dirty |= RF_DIRTY_TEXTURE | RF_DIRTY_TEXBIND;
+
+    if (state->numTexGens != snapshot->numTexGens ||
+        memcmp(state->texCoordGens, snapshot->texCoordGens, sizeof(state->texCoordGens)) != 0)
+        dirty |= RF_DIRTY_TEXGEN;
     memcpy(state->texCoordGens, snapshot->texCoordGens, sizeof(state->texCoordGens));
     state->numTexGens = snapshot->numTexGens;
 
+    if (state->numIndStages != snapshot->numIndStages ||
+        memcmp(state->indStages, snapshot->indStages, sizeof(state->indStages)) != 0)
+        dirty |= RF_DIRTY_INDIRECT;
     memcpy(state->indStages, snapshot->indStages, sizeof(state->indStages));
     for (int i = 0; i < 3; i++) {
+        if (state->indTexMtx[i].scaleExp != snapshot->indTexMtx[i].scaleExp ||
+            memcmp(state->indTexMtx[i].mtx, snapshot->indTexMtx[i].mtx,
+                   sizeof(state->indTexMtx[i].mtx)) != 0)
+            dirty |= RF_DIRTY_INDIRECT;
         memcpy(state->indTexMtx[i].mtx, snapshot->indTexMtx[i].mtx, sizeof(state->indTexMtx[i].mtx));
         state->indTexMtx[i].scaleExp = snapshot->indTexMtx[i].scaleExp;
     }
     state->numIndStages = snapshot->numIndStages;
 
+    if (state->currentPnMtx != snapshot->currentPnMtx)
+        dirty |= RF_DIRTY_POSMTX;
     state->currentPnMtx = snapshot->currentPnMtx;
 
+    if (memcmp(&state->blend, &snapshot->blend, sizeof(state->blend)) != 0 ||
+        state->colorUpdate != snapshot->colorUpdate || state->alphaUpdate != snapshot->alphaUpdate)
+        dirty |= RF_DIRTY_BLEND;
+    if (memcmp(&state->alphaCompare, &snapshot->alphaCompare, sizeof(state->alphaCompare)) != 0)
+        dirty |= RF_DIRTY_ALPHA;
+    if (memcmp(&state->zMode, &snapshot->zMode, sizeof(state->zMode)) != 0)
+        dirty |= RF_DIRTY_ZMODE;
+    if (state->zCompLoc != snapshot->zCompLoc)
+        dirty |= RF_DIRTY_ZTEX;
+    if (state->cullMode != snapshot->cullMode)
+        dirty |= RF_DIRTY_CULL;
     state->blend = snapshot->blend;
     state->alphaCompare = snapshot->alphaCompare;
     state->zMode = snapshot->zMode;
@@ -110,15 +141,24 @@ GXBool rfGXRestoreSubmitState(const RFGXSubmitStateSnapshot *snapshot) {
     state->colorUpdate = snapshot->colorUpdate;
     state->alphaUpdate = snapshot->alphaUpdate;
 
+    if (state->numChans != snapshot->numChans ||
+        memcmp(state->channelConfig, snapshot->channelConfig, sizeof(state->channelConfig)) != 0)
+        dirty |= RF_DIRTY_LIGHTING;
     memcpy(state->channelConfig, snapshot->channelConfig, sizeof(state->channelConfig));
     state->numChans = snapshot->numChans;
 
+    if (memcmp(state->chanMatColor, snapshot->chanMatColor, sizeof(state->chanMatColor)) != 0 ||
+        memcmp(state->chanAmbColor, snapshot->chanAmbColor, sizeof(state->chanAmbColor)) != 0)
+        dirty |= RF_DIRTY_LIGHTDATA;
     memcpy(state->chanMatColor, snapshot->chanMatColor, sizeof(state->chanMatColor));
     memcpy(state->chanAmbColor, snapshot->chanAmbColor, sizeof(state->chanAmbColor));
 
+    if (memcmp(&state->fog, &snapshot->fog, sizeof(state->fog)) != 0)
+        dirty |= RF_DIRTY_FOG;
     state->fog = snapshot->fog;
     applyFogCoefs(&snapshot->fog);
 
-    rainfall::gx::state::setDirty(state, kSubmitStateRestoreDirty);
+    if (dirty)
+        rainfall::gx::state::setDirty(state, dirty);
     return GX_TRUE;
 }

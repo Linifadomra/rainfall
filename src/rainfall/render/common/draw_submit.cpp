@@ -19,18 +19,22 @@
 
 #define RF_SHADER_DIRTY                                                                            \
     (RF_DIRTY_TEV | RF_DIRTY_TEXGEN | RF_DIRTY_LIGHTING | RF_DIRTY_ALPHA | RF_DIRTY_FOG |          \
-     RF_DIRTY_INDIRECT | RF_DIRTY_CULL | RF_DIRTY_TEXTURE)
+     RF_DIRTY_INDIRECT | RF_DIRTY_TEXTURE)
 #define RF_TEXBIND_DIRTY (RF_DIRTY_TEV | RF_DIRTY_TEXTURE | RF_DIRTY_TEXBIND)
 #define RF_DRAW_VTX_DIRTY (RF_DIRTY_POSMTX)
-#define RF_STATE_VTX_DIRTY (RF_DIRTY_MATRIX | RF_DIRTY_LIGHTING)
+#define RF_STATE_VTX_DIRTY (RF_DIRTY_MATRIX | RF_DIRTY_LIGHTING | RF_DIRTY_LIGHTDATA)
 #define RF_FRAG_DIRTY                                                                              \
-    (RF_DIRTY_TEV | RF_DIRTY_TEVREG | RF_DIRTY_FOG | RF_DIRTY_LIGHTING | RF_DIRTY_INDIRECT)
+    (RF_DIRTY_TEV | RF_DIRTY_TEVREG | RF_DIRTY_FOG | RF_DIRTY_LIGHTING | RF_DIRTY_LIGHTDATA |      \
+     RF_DIRTY_INDIRECT)
 #define RF_RSTATE_DIRTY (RF_DIRTY_BLEND | RF_DIRTY_ZMODE | RF_DIRTY_CULL)
 
 static f32 s_dlFogA = 0, s_dlFogB = 0.5f, s_dlFogC = 0;
 static bool s_dlFogCoefValid = false;
 
 void rfDLSetFogCoefs(f32 a, f32 b, f32 c) {
+    if (s_dlFogCoefValid && s_dlFogA == a && s_dlFogB == b && s_dlFogC == c)
+        return;
+    rainfall::gx::state::setDirty(&g_gxState, RF_DIRTY_FOG);
     s_dlFogA = a;
     s_dlFogB = b;
     s_dlFogC = c;
@@ -228,7 +232,7 @@ static bool rfBuildStateVtxUniforms(RFGPUStateVtxUniforms* su, const RFShaderCon
             changed |= rfStateVtxCommitRange(su, offsetof(RFGPUStateVtxUniforms, projection),
                                              offsetof(RFGPUStateVtxUniforms, lights));
         }
-        if (dirty & RF_DIRTY_LIGHTING) {
+        if (dirty & (RF_DIRTY_LIGHTING | RF_DIRTY_LIGHTDATA)) {
             device.GetStateVtxUniformsLighting(&s_stateVtxScratch);
             changed |= rfStateVtxCommitRange(su, offsetof(RFGPUStateVtxUniforms, lights),
                                              offsetof(RFGPUStateVtxUniforms, lightMask));

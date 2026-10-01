@@ -11,6 +11,9 @@ void Device::GXSetZMode(GXBool compare_enable, GXCompare func, GXBool update_ena
     rfGXCmdWriteU8((u8)compare_enable);
     rfGXCmdWriteU8((u8)func);
     rfGXCmdWriteU8((u8)update_enable);
+    if (m_submitState.zMode.enable == compare_enable && m_submitState.zMode.func == func &&
+        m_submitState.zMode.updateEnable == update_enable)
+        return;
     m_submitState.zMode.enable = compare_enable;
     m_submitState.zMode.func = func;
     m_submitState.zMode.updateEnable = update_enable;
@@ -20,6 +23,8 @@ void Device::GXSetZMode(GXBool compare_enable, GXCompare func, GXBool update_ena
 void Device::GXSetZCompLoc(GXBool before_tex) {
     rfGXCmdWriteOpcode(RF_GPU_CMD_GX_SET_ZCOMPLOC);
     rfGXCmdWriteU8((u8)before_tex);
+    if (m_submitState.zCompLoc == before_tex)
+        return;
     m_submitState.zCompLoc = before_tex;
     state::setDirty(&m_submitState, RF_DIRTY_ZTEX);
 }
@@ -30,6 +35,9 @@ void Device::GXSetBlendMode(GXBlendMode type, GXBlendFactor src_factor, GXBlendF
     rfGXCmdWriteU8((u8)src_factor);
     rfGXCmdWriteU8((u8)dst_factor);
     rfGXCmdWriteU8((u8)op);
+    if (m_submitState.blend.mode == type && m_submitState.blend.srcFactor == src_factor &&
+        m_submitState.blend.dstFactor == dst_factor && m_submitState.blend.logicOp == op)
+        return;
     m_submitState.blend.mode = type;
     m_submitState.blend.srcFactor = src_factor;
     m_submitState.blend.dstFactor = dst_factor;
@@ -40,6 +48,8 @@ void Device::GXSetBlendMode(GXBlendMode type, GXBlendFactor src_factor, GXBlendF
 void Device::GXSetColorUpdate(GXBool update_enable) {
     rfGXCmdWriteOpcode(RF_GPU_CMD_GX_SET_COLOR_UPDATE);
     rfGXCmdWriteU8((u8)update_enable);
+    if (m_submitState.colorUpdate == update_enable)
+        return;
     m_submitState.colorUpdate = update_enable;
     state::setDirty(&m_submitState, RF_DIRTY_BLEND);
 }
@@ -47,6 +57,8 @@ void Device::GXSetColorUpdate(GXBool update_enable) {
 void Device::GXSetAlphaUpdate(GXBool update_enable) {
     rfGXCmdWriteOpcode(RF_GPU_CMD_GX_SET_ALPHA_UPDATE);
     rfGXCmdWriteU8((u8)update_enable);
+    if (m_submitState.alphaUpdate == update_enable)
+        return;
     m_submitState.alphaUpdate = update_enable;
     state::setDirty(&m_submitState, RF_DIRTY_BLEND);
 }
@@ -55,6 +67,8 @@ void Device::GXSetDstAlpha(GXBool enable, u8 alpha) {
     rfGXCmdWriteOpcode(RF_GPU_CMD_GX_SET_DST_ALPHA);
     rfGXCmdWriteU8((u8)enable);
     rfGXCmdWriteU8(alpha);
+    if (m_submitState.dstAlphaEnabled == enable && m_submitState.dstAlpha == alpha)
+        return;
     m_submitState.dstAlphaEnabled = enable;
     m_submitState.dstAlpha = alpha;
     state::setDirty(&m_submitState, RF_DIRTY_TEV | RF_DIRTY_BLEND);
@@ -70,6 +84,8 @@ void Device::GXSetCoPlanar(GXBool enable) { (void)enable; }
 void Device::GXSetCullMode(GXCullMode mode) {
     rfGXCmdWriteOpcode(RF_GPU_CMD_GX_SET_CULL_MODE);
     rfGXCmdWriteU8((u8)mode);
+    if (m_submitState.cullMode == mode)
+        return;
     m_submitState.cullMode = mode;
     state::setDirty(&m_submitState, RF_DIRTY_CULL);
 }

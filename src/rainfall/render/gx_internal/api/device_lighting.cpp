@@ -22,9 +22,15 @@ namespace rainfall::gx {
 #define LT_SPOTFN(obj)  (*((u8*)(obj) + 0x00))
 #define LT_DISTFN(obj)  (*((u8*)(obj) + 0x04))
 
+static inline bool rfColorEqual(GXColor a, GXColor b) {
+    return a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a;
+}
+
 void Device::GXSetNumChans(u8 nChans) {
     rfGXCmdWriteOpcode(RF_GPU_CMD_GX_SET_NUM_CHANS);
     rfGXCmdWriteU8(nChans);
+    if (m_submitState.numChans == nChans)
+        return;
     m_submitState.numChans = nChans;
     state::setDirty(&m_submitState, RF_DIRTY_LIGHTING);
 }
@@ -55,12 +61,16 @@ void Device::GXSetChanCtrl(GXChannelID chan, GXBool enable, GXColorSrc amb_src, 
     rfGXCmdWriteU32(light_mask);
     rfGXCmdWriteU8((u8)diff_fn);
     rfGXCmdWriteU8((u8)attn_fn);
-    m_submitState.channelConfig[idx].lightingEnabled = enable;
-    m_submitState.channelConfig[idx].ambSrc = amb_src;
-    m_submitState.channelConfig[idx].matSrc = mat_src;
-    m_submitState.channelConfig[idx].lightMask = light_mask;
-    m_submitState.channelConfig[idx].diffFn = diff_fn;
-    m_submitState.channelConfig[idx].attnFn = attn_fn;
+    RFChannelConfig& cfg = m_submitState.channelConfig[idx];
+    if (cfg.lightingEnabled == enable && cfg.ambSrc == amb_src && cfg.matSrc == mat_src &&
+        cfg.lightMask == light_mask && cfg.diffFn == diff_fn && cfg.attnFn == attn_fn)
+        return;
+    cfg.lightingEnabled = enable;
+    cfg.ambSrc = amb_src;
+    cfg.matSrc = mat_src;
+    cfg.lightMask = light_mask;
+    cfg.diffFn = diff_fn;
+    cfg.attnFn = attn_fn;
     state::setDirty(&m_submitState, RF_DIRTY_LIGHTING);
 }
 
@@ -78,8 +88,10 @@ void Device::GXSetChanAmbColor(GXChannelID chan, GXColor amb_color) {
     rfGXCmdWriteOpcode(RF_GPU_CMD_GX_SET_CHAN_AMB_COLOR);
     rfGXCmdWriteU8((u8)chan);
     rfGXCmdWriteData(&amb_color, sizeof(amb_color));
+    if (rfColorEqual(m_submitState.chanAmbColor[idx], amb_color))
+        return;
     m_submitState.chanAmbColor[idx] = amb_color;
-    state::setDirty(&m_submitState, RF_DIRTY_LIGHTING);
+    state::setDirty(&m_submitState, RF_DIRTY_LIGHTDATA);
 }
 
 void Device::GXSetChanMatColor(GXChannelID chan, GXColor mat_color) {
@@ -96,8 +108,10 @@ void Device::GXSetChanMatColor(GXChannelID chan, GXColor mat_color) {
     rfGXCmdWriteOpcode(RF_GPU_CMD_GX_SET_CHAN_MAT_COLOR);
     rfGXCmdWriteU8((u8)chan);
     rfGXCmdWriteData(&mat_color, sizeof(mat_color));
+    if (rfColorEqual(m_submitState.chanMatColor[idx], mat_color))
+        return;
     m_submitState.chanMatColor[idx] = mat_color;
-    state::setDirty(&m_submitState, RF_DIRTY_LIGHTING);
+    state::setDirty(&m_submitState, RF_DIRTY_LIGHTDATA);
 }
 
 void Device::GXInitLightAttn(GXLightObj* lt_obj, f32 a0, f32 a1, f32 a2, f32 k0, f32 k1, f32 k2) {
@@ -203,6 +217,7 @@ void Device::GXLoadLightObjImm(const GXLightObj* lt_obj, GXLightID light) {
     rfGXCmdWriteF32(LT_A0(lt_obj)); rfGXCmdWriteF32(LT_A1(lt_obj)); rfGXCmdWriteF32(LT_A2(lt_obj));
     rfGXCmdWriteF32(LT_K0(lt_obj)); rfGXCmdWriteF32(LT_K1(lt_obj)); rfGXCmdWriteF32(LT_K2(lt_obj));
     RFLightState* ls = &m_submitState.lights[idx];
+    const RFLightState prev = *ls;
     ls->posX = LT_POSX(lt_obj);
     ls->posY = LT_POSY(lt_obj);
     ls->posZ = LT_POSZ(lt_obj);
@@ -219,7 +234,8 @@ void Device::GXLoadLightObjImm(const GXLightObj* lt_obj, GXLightID light) {
     ls->k0 = LT_K0(lt_obj);
     ls->k1 = LT_K1(lt_obj);
     ls->k2 = LT_K2(lt_obj);
-    state::setDirty(&m_submitState, RF_DIRTY_LIGHTING);
+    if (memcmp(&prev, ls, sizeof(RFLightState)) != 0)
+        state::setDirty(&m_submitState, RF_DIRTY_LIGHTDATA);
 }
 
 void Device::GXLoadLightObjIndx(u32 lt_obj_indx, GXLightID light) {

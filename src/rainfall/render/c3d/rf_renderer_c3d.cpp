@@ -268,8 +268,8 @@ static void rfC3DProcessFrame(RFGPUFrameData* frameData) {
     s_lastPreMergeCount = frameData->commandCount;
     s_lastVertexBytes   = frameData->cpuWriteOffset;
     rainfall::frame::finalizeCommands(frameData);
-    rainfall::frame::mergeCommands(frameData);
-    s_lastDrawCount = frameData->commandCount;
+    const u32 mergedCount = rainfall::frame::mergeCommands(frameData);
+    s_lastDrawCount = frameData->commandCount - mergedCount;
     g_rfRenderState.lastDrawCount     = s_lastDrawCount;
     g_rfRenderState.lastPreMergeCount = s_lastPreMergeCount;
     g_rfRenderState.lastVertexBytes   = s_lastVertexBytes;

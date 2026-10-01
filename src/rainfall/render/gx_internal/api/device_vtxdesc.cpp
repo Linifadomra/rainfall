@@ -145,21 +145,31 @@ void Device::GXSetTexCoordGen2(GXTexCoordID dst_coord, GXTexGenType func, GXTexG
     rfGXCmdWriteU8((u8)normalize);
     rfGXCmdWriteU32(pt_texmtx);
     u32 idx = (u32)(dst_coord - GX_TEXCOORD0);
-    m_submitState.texCoordGens[idx].type = func;
-    m_submitState.texCoordGens[idx].src = src_param;
-    m_submitState.texCoordGens[idx].mtx = (GXTexMtx)mtx;
-    m_submitState.texCoordGens[idx].normalize = normalize;
-    m_submitState.texCoordGens[idx].postMtx = (GXPTTexMtx)pt_texmtx;
+    RFTexCoordGen& gen = m_submitState.texCoordGens[idx];
+    if (gen.type == func && gen.src == src_param && gen.mtx == (GXTexMtx)mtx &&
+        gen.normalize == normalize && gen.postMtx == (GXPTTexMtx)pt_texmtx)
+        return;
+    gen.type = func;
+    gen.src = src_param;
+    gen.mtx = (GXTexMtx)mtx;
+    gen.normalize = normalize;
+    gen.postMtx = (GXPTTexMtx)pt_texmtx;
     state::setDirty(&m_submitState, RF_DIRTY_TEXGEN);
 }
 
 void Device::GXSetNumTexGens(u8 nTexGens) {
     rfGXCmdWriteOpcode(RF_GPU_CMD_GX_SET_NUM_TEX_GENS);
     rfGXCmdWriteU8(nTexGens);
+    bool changed = m_submitState.numTexGens != nTexGens;
     m_submitState.numTexGens = nTexGens;
-    for (int i = nTexGens; i < 8; i++)
-        m_submitState.texCoordGens[i].type = GX_TG_MTX2x4;
-    state::setDirty(&m_submitState, RF_DIRTY_TEXGEN);
+    for (int i = nTexGens; i < 8; i++) {
+        if (m_submitState.texCoordGens[i].type != GX_TG_MTX2x4) {
+            m_submitState.texCoordGens[i].type = GX_TG_MTX2x4;
+            changed = true;
+        }
+    }
+    if (changed)
+        state::setDirty(&m_submitState, RF_DIRTY_TEXGEN);
 }
 
 void Device::GXSetLineWidth(u8 width, GXTexOffset texOffsets) {
