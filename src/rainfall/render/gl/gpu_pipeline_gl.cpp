@@ -353,7 +353,8 @@ struct DrawXform {
 R"(    mat4 prevModelView;
 )"
 #endif
-R"(};
+R"(    vec4 normalMtx[3];
+};
 
 layout(std140) uniform DrawUniforms {
     DrawXform u_draw[%d];

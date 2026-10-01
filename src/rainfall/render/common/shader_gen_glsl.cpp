@@ -252,6 +252,7 @@ std::string rfShaderGenVertexGLSL(const RFShaderConfig& config, const RFShaderGe
 #if RF_GPU_MOTION_VECTORS
         vs << "    mat4 prevModelView;\n";
 #endif
+        vs << "    vec4 normalMtx[3];\n";
         vs << "};\n\n";
 
         rfShaderGenBeginUniformBlock(vs, options.explicitBindings, 0, "DrawUniforms");
@@ -267,6 +268,7 @@ std::string rfShaderGenVertexGLSL(const RFShaderConfig& config, const RFShaderGe
 #endif
         vs << "    uint u_hasBones;\n";
         vs << "    uint _bonePad0, _bonePad1, _bonePad2;\n";
+        vs << "    vec4 u_boneNrmMtx[" << RF_GPU_MAX_BONE_MATRICES * 3 << "];\n";
         vs << "};\n\n";
     };
     auto emitStateUniforms = [&]() {
@@ -354,9 +356,13 @@ std::string rfShaderGenVertexGLSL(const RFShaderConfig& config, const RFShaderGe
         vs << "    vec3 mvPos = viewPos.xyz;\n";
         vs << "    vec3 mvNrm;\n";
         vs << "    if (u_hasBones != 0u) {\n";
-        vs << "        mvNrm = normalize(mat3(u_boneMtx[a_boneIdx]) * normal);\n";
+        vs << "        uint nrmBase = a_boneIdx * 3u;\n";
+        vs << "        mvNrm = normalize(vec3(dot(u_boneNrmMtx[nrmBase].xyz, normal), dot(u_boneNrmMtx[nrmBase + 1u].xyz, normal), dot(u_boneNrmMtx[nrmBase + 2u].xyz, normal)));\n";
         vs << "    } else {\n";
-        vs << "        mvNrm = normalize(mat3(mv) * normal);\n";
+        vs << "        vec4 nrmRow0 = u_draw[gl_InstanceID].normalMtx[0];\n";
+        vs << "        vec4 nrmRow1 = u_draw[gl_InstanceID].normalMtx[1];\n";
+        vs << "        vec4 nrmRow2 = u_draw[gl_InstanceID].normalMtx[2];\n";
+        vs << "        mvNrm = normalize(vec3(dot(nrmRow0.xyz, normal), dot(nrmRow1.xyz, normal), dot(nrmRow2.xyz, normal)));\n";
         vs << "    }\n\n";
 
         for (int ch = 0; ch < 2; ch++) {

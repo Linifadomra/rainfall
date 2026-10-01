@@ -665,6 +665,7 @@ void addDrawCommand(RFGPUFrameData* frame,
             RFGPUDrawVtxUniforms* du = (RFGPUDrawVtxUniforms*)(frame->uniformBuffer + drawOff);
             memset(du, 0, sizeof(RFGPUDrawVtxUniforms));
             du->modelView[0] = du->modelView[5] = du->modelView[10] = du->modelView[15] = 1.0f;
+            du->normalMtx[0][0] = du->normalMtx[1][1] = du->normalMtx[2][2] = 1.0f;
         }
         frame->cachedDrawVtxOffset = drawOff;
     }
