@@ -194,7 +194,7 @@ static void rfC3DProcessFrame(RFGPUFrameData* frameData) {
     g_rfC3DSubmitCommands = frameData->commandCount;
     g_rfC3DSubmitBytes    = frameData->cpuWriteOffset;
     g_rfC3DSubmitsIssued++;
-    C3D_FrameEnd(0);
+    C3D_FrameEnd(GX_CMDLIST_FLUSH);
     g_rfC3DSubmitsDone++;
 
     rfC3DEFBReclaimStale();
