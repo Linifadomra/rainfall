@@ -1,6 +1,7 @@
 .out outpos position
 .out outclr color
 .out outtc0 texcoord0
+.out outtc0w texcoord0w
 .out outtc1 texcoord1
 .out outtc2 texcoord2
 
@@ -233,13 +234,11 @@
     dp4 r5.x, texgen[0], r4
     dp4 r5.y, texgen[1], r4
     dp4 r3.x, texgen[2], r4
-    max r3.x, eps, r3.x
-    rcp r3.x, r3.x
-    mul r5.xy, r5.xy, r3.xxx
     mov r6, zero
     mul r6.xy, uvScale0, r5
-    add r6.y, one, -r6.y
+    add r6.y, r3.x, -r6.y
     mov outtc0, r6
+    mov outtc0w, r3.xxxx
 
     mov r0, tgCfg[1]
     mov r1.xyz, inpos

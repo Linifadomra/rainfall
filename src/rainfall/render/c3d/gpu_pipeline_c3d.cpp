@@ -409,6 +409,7 @@ struct RFC3DDrawStateCache {
     u8 boundUnitWrapT[3];
     u8 boundUnitMin[3];
     u8 boundUnitMag[3];
+    u8 boundUnit0Proj;
     u8 fogStage;
     u8 fogVsOn;
     u32 fogColor;
@@ -1200,6 +1201,11 @@ void rfC3DResolveMemoBeginFrame(void) {
     s_texResolveEpoch++;
 }
 
+static void rfC3DApplyTexProjection(RFC3DTexture* tex, bool projective) {
+    const u32 mode = GPU_TEXTURE_MODE(projective ? GPU_TEX_PROJECTION : GPU_TEX_2D);
+    tex->tex.param = (tex->tex.param & ~GPU_TEXTURE_MODE(7)) | mode;
+}
+
 static RFC3DTexture* rfC3DResolveTextureBinding(const RFGPUFrameData* frame,
                                                const RFGPUTexBinding& binding) {
     if (binding.texture && binding.texture != binding.sourceData &&
@@ -1767,6 +1773,14 @@ void rfC3DFlushDrawCommandRangeInternal(RFGPUFrameData* frame,
             RFGPUTexBinding* bindings =
                 (RFGPUTexBinding*)(frame->texBindingsPool + cmd.texBindingsOffset);
 
+            bool unit0Proj = false;
+            if (tevCfg) {
+                int ch0 = 0;
+                if (tev && tev->texCoordForUnit[0] < 8) ch0 = tev->texCoordForUnit[0];
+                unit0Proj = ch0 < (int)tevCfg->numTexGens &&
+                            tevCfg->texGens[ch0].type == GX_TG_MTX3x4;
+            }
+
             for (int unit = 0; unit < RF_C3D_TEV_MAX_UNITS; unit++) {
                 int map = -1;
                 if (tev) {
@@ -1801,12 +1815,17 @@ void rfC3DFlushDrawCommandRangeInternal(RFGPUFrameData* frame,
                     rfC3DDecodeSamplerHandle(bindings[map].sampler,
                                              &wrapS, &wrapT, &minFilter, &magFilter);
                 }
+                const bool projChanged = (unit == 0) && (st.boundUnit0Proj != (u8)unit0Proj);
                 if (st.boundUnitTex[unit] != t ||
                     st.boundUnitWrapS[unit] != wrapS ||
                     st.boundUnitWrapT[unit] != wrapT ||
                     st.boundUnitMin[unit] != minFilter ||
-                    st.boundUnitMag[unit] != magFilter) {
+                    st.boundUnitMag[unit] != magFilter || projChanged) {
                     rfC3DApplySamplerToTexture(t, wrapS, wrapT, minFilter, magFilter);
+                    if (unit == 0) {
+                        rfC3DApplyTexProjection(t, unit0Proj);
+                        st.boundUnit0Proj = (u8)unit0Proj;
+                    }
                     C3D_TexBind(unit, &t->tex);
                     st.boundUnitTex[unit]   = t;
                     st.boundUnitWrapS[unit] = wrapS;

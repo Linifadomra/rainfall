@@ -943,6 +943,10 @@ static bool stageUsesTexture(const RFShaderTevStageConfig& st) {
     return false;
 }
 
+static bool texCoordIsProjective(const RFShaderConfig* cfg, u8 coord) {
+    return coord < cfg->numTexGens && cfg->texGens[coord].type == GX_TG_MTX3x4;
+}
+
 bool rfC3DTevTranslate(const RFShaderConfig* cfg, RFC3DTevPlan* out) {
     if (!cfg || !out) return false;
 
@@ -1188,6 +1192,23 @@ bool rfC3DTevTranslate(const RFShaderConfig* cfg, RFC3DTevPlan* out) {
         pairMap[unitCount]   = allPairMap[best];
         pairCoord[unitCount] = allPairCoord[best];
         unitCount++;
+    }
+
+    if (unitCount > 1 && !texCoordIsProjective(cfg, pairCoord[0])) {
+        for (int u = 1; u < unitCount; u++) {
+            if (!texCoordIsProjective(cfg, pairCoord[u])) continue;
+            const u8 map0 = pairMap[0];
+            const u8 coord0 = pairCoord[0];
+            pairMap[0] = pairMap[u];
+            pairCoord[0] = pairCoord[u];
+            pairMap[u] = map0;
+            pairCoord[u] = coord0;
+            for (int k = 0; k < allPairCount; k++) {
+                if (unitOfPair[k] == 0) unitOfPair[k] = (signed char)u;
+                else if (unitOfPair[k] == u) unitOfPair[k] = 0;
+            }
+            break;
+        }
     }
 
     for (int k = 0; k < allPairCount; k++) {
