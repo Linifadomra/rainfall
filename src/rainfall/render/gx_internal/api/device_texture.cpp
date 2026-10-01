@@ -1,4 +1,5 @@
 #include "rainfall/render/gx_internal/device.hpp"
+#include "rainfall/log.h"
 #include "rainfall/render/backend.h"
 #include "rainfall/render/texture/texture_pack.h"
 #include "rainfall/platform/pc.h"
@@ -236,8 +237,8 @@ void Device::GXInitTexObjTlut(GXTexObj* obj, u32 tlut_name) {
     pcData->tlutIdx = tlut_name;
 }
 
-void Device::GXInitTexObjUserData(GXTexObj* obj, void* user_data) { (void)obj; (void)user_data; }  // stub
-void* Device::GXGetTexObjUserData(const GXTexObj* obj) { (void)obj; return NULL; }  // stub
+void Device::GXInitTexObjUserData(GXTexObj* obj, void* user_data) { RF_STUB(); (void)obj; (void)user_data; }
+void* Device::GXGetTexObjUserData(const GXTexObj* obj) { RF_STUB(); (void)obj; return NULL; }
 
 u16 Device::GXGetTexObjWidth(const GXTexObj* obj) {
     if (!obj) return 0;
@@ -458,7 +459,7 @@ void Device::GXLoadTexObj(const GXTexObj* obj, GXTexMapID id) {
     state::setDirty(&m_submitState, RF_DIRTY_TEXTURE);
 }
 
-void Device::GXLoadTexObjPreLoaded(GXTexObj* obj, GXTexRegion* region, GXTexMapID id) { (void)obj; (void)region; (void)id; }  // stub
+void Device::GXLoadTexObjPreLoaded(GXTexObj* obj, GXTexRegion* region, GXTexMapID id) { RF_STUB(); (void)obj; (void)region; (void)id; }
 
 void Device::GXInitTlutObj(GXTlutObj* tlut_obj, const void* data, GXTlutFmt fmt, u16 entries) {
     memset(tlut_obj, 0, sizeof(PCTlutObjData));
@@ -501,12 +502,12 @@ void Device::GXInitTexPreLoadRegion(GXTexRegion* region, u32 tmem_even, u32 size
     (void)region; (void)tmem_even; (void)size_even; (void)tmem_odd; (void)size_odd;
 }
 
-void Device::GXInitTlutRegion(GXTlutRegion* region, u32 tmem_addr, GXTlutSize tlut_size) { (void)region; (void)tmem_addr; (void)tlut_size; }  // stub
-void Device::GXInvalidateTexRegion(GXTexRegion* region) { (void)region; }  // stub
+void Device::GXInitTlutRegion(GXTlutRegion* region, u32 tmem_addr, GXTlutSize tlut_size) { RF_STUB(); (void)region; (void)tmem_addr; (void)tlut_size; }
+void Device::GXInvalidateTexRegion(GXTexRegion* region) { RF_STUB(); (void)region; }
 void Device::GXInvalidateTexAll(void) { g_rfTextureCache.invalidateAll(); }
-GXTexRegionCallback Device::GXSetTexRegionCallback(GXTexRegionCallback f) { (void)f; return NULL; }  // stub
-GXTlutRegionCallback Device::GXSetTlutRegionCallback(GXTlutRegionCallback f) { (void)f; return NULL; }  // stub
-void Device::GXPreLoadEntireTexture(GXTexObj* tex_obj, GXTexRegion* region) { (void)tex_obj; (void)region; }  // stub
+GXTexRegionCallback Device::GXSetTexRegionCallback(GXTexRegionCallback f) { RF_STUB(); (void)f; return NULL; }
+GXTlutRegionCallback Device::GXSetTlutRegionCallback(GXTlutRegionCallback f) { RF_STUB(); (void)f; return NULL; }
+void Device::GXPreLoadEntireTexture(GXTexObj* tex_obj, GXTexRegion* region) { RF_STUB(); (void)tex_obj; (void)region; }
 
 void Device::GXSetTexCoordScaleManually(GXTexCoordID coord, u8 enable, u16 ss, u16 ts) {
     if (coord >= GX_MAX_TEXCOORD) return;
