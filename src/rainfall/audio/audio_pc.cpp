@@ -390,6 +390,28 @@ static volatile float g_astFadeVolume = 1.0f;
 static volatile int   g_astFadeSamplesRemaining = 0;
 static float          g_astFadeStep = 0.0f;
 static volatile float g_astStreamVolume = 1.0f;
+static const int PC_AST_MAX_CHANNELS = 8;
+static const float PC_AST_MASTER_GAIN = 0.5f;
+static volatile float g_astChannelVolume[PC_AST_MAX_CHANNELS] = {1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f};
+
+static void astMixFrame(const s16* frame, int channels, float* outL, float* outR) {
+    float l = 0.0f;
+    float r = 0.0f;
+    if (channels == 1) {
+        l = r = frame[0] * g_astChannelVolume[0];
+    } else {
+        for (int c = 0; c < channels && c < PC_AST_MAX_CHANNELS; c++) {
+            const float v = frame[c] * g_astChannelVolume[c];
+            if (c & 1) {
+                r += v;
+            } else {
+                l += v;
+            }
+        }
+    }
+    *outL = l;
+    *outR = r;
+}
 
 static void decodeAFCADPCM(const u8* src, s16* dst, int numSamples, ADPCMState* state, int stride) {
     int srcIdx = 0;
@@ -572,14 +594,11 @@ static bool decodeNextASTBlock() {
         samplesPerChannel = bytesPerChannel / 2;
         if (samplesPerChannel > 16384) samplesPerChannel = 16384;
 
+        const u32 channels = g_astHeader.channels < PC_AST_MAX_CHANNELS ? g_astHeader.channels : PC_AST_MAX_CHANNELS;
         for (u32 i = 0; i < samplesPerChannel; i++) {
-            s16 sampleL = (s16)((blockData[i * 2] << 8) | blockData[i * 2 + 1]);
-            g_astDecodeBuffer[i * g_astHeader.channels] = sampleL;
-
-            if (g_astHeader.channels == 2) {
-                u32 rOffset = bytesPerChannel + i * 2;
-                s16 sampleR = (s16)((blockData[rOffset] << 8) | blockData[rOffset + 1]);
-                g_astDecodeBuffer[i * 2 + 1] = sampleR;
+            for (u32 c = 0; c < channels; c++) {
+                const u32 offset = bytesPerChannel * c + i * 2;
+                g_astDecodeBuffer[i * g_astHeader.channels + c] = (s16)((blockData[offset] << 8) | blockData[offset + 1]);
             }
         }
     }
@@ -630,7 +649,7 @@ static int SDLCALL astPlaybackThreadProc(void* param) {
 
     SDL_AudioSpec spec = {};
     spec.format = SDL_AUDIO_S16LE;
-    spec.channels = (int)g_astHeader.channels;
+    spec.channels = 2;
     spec.freq = (int)g_astHeader.sampleRate;
 
     SDL_AudioStream* astStream = SDL_OpenAudioDeviceStream(
@@ -657,6 +676,7 @@ static int SDLCALL astPlaybackThreadProc(void* param) {
 
         s16 scaledBuf[4096];
         int toPush = 0;
+        const int astChannels = (int)g_astHeader.channels;
 
         SDL_LockMutex(g_astDecodeLock);
         if (g_astDecodePos >= g_astDecodeLen) {
@@ -665,24 +685,31 @@ static int SDLCALL astPlaybackThreadProc(void* param) {
                 break;
             }
         }
-        int remaining = (int)(g_astDecodeLen - g_astDecodePos);
-        toPush = remaining < 4096 ? remaining : 4096;
-        for (int j = 0; j < toPush; j++) {
-            if (g_astFadeSamplesRemaining > 0) {
-                g_astFadeVolume -= g_astFadeStep;
-                if (g_astFadeVolume < 0.0f) g_astFadeVolume = 0.0f;
-                g_astFadeSamplesRemaining = g_astFadeSamplesRemaining - 1;
-                if (g_astFadeSamplesRemaining == 0) {
-                    fadeDone = true;
+        int framesRemaining = (int)(g_astDecodeLen - g_astDecodePos) / astChannels;
+        int frames = framesRemaining < 2048 ? framesRemaining : 2048;
+        for (int j = 0; j < frames; j++) {
+            float mixL;
+            float mixR;
+            astMixFrame(&g_astDecodeBuffer[g_astDecodePos + j * astChannels], astChannels, &mixL, &mixR);
+            float out[2] = {mixL, mixR};
+            for (int k = 0; k < 2; k++) {
+                if (g_astFadeSamplesRemaining > 0) {
+                    g_astFadeVolume -= g_astFadeStep;
+                    if (g_astFadeVolume < 0.0f) g_astFadeVolume = 0.0f;
+                    g_astFadeSamplesRemaining = g_astFadeSamplesRemaining - 1;
+                    if (g_astFadeSamplesRemaining == 0) {
+                        fadeDone = true;
+                    }
                 }
+                float vol = g_pcAudioMuted ? 0.0f : (PC_AST_MASTER_GAIN * g_astFadeVolume * g_astStreamVolume);
+                s32 v = (s32)(out[k] * vol);
+                if (v > 32767) v = 32767;
+                if (v < -32768) v = -32768;
+                scaledBuf[j * 2 + k] = (s16)v;
             }
-            float vol = g_pcAudioMuted ? 0.0f : (0.1f * g_astFadeVolume * g_astStreamVolume);
-            s32 s = (s32)(g_astDecodeBuffer[g_astDecodePos + j] * vol);
-            if (s > 32767) s = 32767;
-            if (s < -32768) s = -32768;
-            scaledBuf[j] = (s16)s;
         }
-        g_astDecodePos += toPush;
+        toPush = frames * 2;
+        g_astDecodePos += frames * astChannels;
         SDL_UnlockMutex(g_astDecodeLock);
 
         if (!SDL_PutAudioStreamData(astStream, scaledBuf, toPush * (int)sizeof(s16))) {
@@ -743,6 +770,9 @@ u32 PC_PlayAST(const char* filename, bool loop) {
     g_astFadeSamplesRemaining = 0;
     g_astFadeStep = 0.0f;
     g_astStreamVolume = 1.0f;
+    for (int c = 0; c < PC_AST_MAX_CHANNELS; c++) {
+        g_astChannelVolume[c] = 1.0f;
+    }
 
     g_astBlockSamples = (g_astHeader.format == 0) ? (g_astHeader.blockSize * 16) / 9
                                                   : g_astHeader.blockSize / 2;
@@ -1086,6 +1116,14 @@ void PC_SetASTVolume(u32 token, float volume) {
     g_astStreamVolume = volume;
 }
 
+void PC_SetASTChannelVolume(u32 token, int channel, float volume) {
+    if (token != 0 && token != g_astOwner) return;
+    if (channel < 0 || channel >= PC_AST_MAX_CHANNELS) return;
+    if (volume < 0.0f) volume = 0.0f;
+    if (volume > 1.0f) volume = 1.0f;
+    g_astChannelVolume[channel] = volume;
+}
+
 bool PC_IsASTPlaying() {
     return g_astPlaying;
 }
@@ -1108,15 +1146,13 @@ void PC_MixAST(s16* output, int numSamples) {
             }
         }
 
-        s16 sampleL = g_astDecodeBuffer[g_astDecodePos];
-        s16 sampleR = sampleL;
-        if (astChannels == 2 && (g_astDecodePos + 1 < g_astDecodeLen)) {
-            sampleR = g_astDecodeBuffer[g_astDecodePos + 1];
-        }
+        float frameL;
+        float frameR;
+        astMixFrame(&g_astDecodeBuffer[g_astDecodePos], astChannels, &frameL, &frameR);
 
         int outIdx = i * 2;
-        s32 mixL = output[outIdx] + (s32)(sampleL * astVolume);
-        s32 mixR = output[outIdx + 1] + (s32)(sampleR * astVolume);
+        s32 mixL = output[outIdx] + (s32)(frameL * astVolume);
+        s32 mixR = output[outIdx + 1] + (s32)(frameR * astVolume);
 
         if (mixL > 32767) mixL = 32767;
         if (mixL < -32768) mixL = -32768;
