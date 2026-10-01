@@ -302,6 +302,7 @@ static void rfC3DProcessFrame(RFGPUFrameData* frameData) {
     rfC3DEFBBeginFrame(frameData);
     rfC3DSetRouteTargets(s_topTarget, s_offscreenTarget);
     rfC3DBeginOffscreenFrame();
+    rfC3DBeginKickFrame();
 
     if (frameData->efbCopyCount > 0) {
         u32 cmdStart = 0;

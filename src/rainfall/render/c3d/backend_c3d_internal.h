@@ -212,6 +212,7 @@ void rfC3DFlushDrawCommandRangeInternal(RFGPUFrameData* frame,
                                         bool indicesReady = true);
 void rfC3DSetRouteTargets(void* screenTarget, void* offscreenTarget);
 void rfC3DBeginOffscreenFrame(void);
+void rfC3DBeginKickFrame(void);
 bool rfC3DLastFlushEndedOffscreen(void);
 void rfC3DInvalidateCachedDrawState(void);
 bool rfC3DTevWriteStage(int id, const C3D_TexEnv* env);

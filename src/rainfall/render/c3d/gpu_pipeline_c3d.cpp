@@ -231,6 +231,7 @@ static u32 s_dbgMaxVtxPhys = 0;
 static u32 s_nativeIndexBytesUsed = 0;
 static u32 s_nativeIndexBytesPeak = 0;
 static u32 s_nativeIndexOffsets[RF_C3D_MAX_DRAW_COMMANDS];
+static u32 s_nativeIndexWindow[RF_C3D_MAX_DRAW_COMMANDS];
 static u32 s_nativeIndexCommandCount = 0;
 static bool s_nativeIndexReady = false;
 
@@ -298,6 +299,7 @@ bool rfC3DPrepareIndices(RFGPUFrameData* frame) {
     }
 
     u32 writeOffset = 0;
+    u32 ringWindow = 0xFFFFFFFFu;
     for (u32 i = 0; i < frame->commandCount; i++) {
         const RFGPUDrawCommand& cmd = frame->commands[i];
         if (cmd.indexCount == 0 || cmd.indexBufferHandle != 0) continue;
@@ -313,14 +315,27 @@ bool rfC3DPrepareIndices(RFGPUFrameData* frame) {
             frame->cpuIndexBuffer + cmd.indexOffset);
         u16* destination = s_nativeIndexArena + writeOffset / (u32)sizeof(u16);
         const u32 baseVertex = cmd.vertexOffset / RF_GPU_FIXED_VERTEX_STRIDE;
-        const RFC3DIndexPackResult result = rfC3DPackIndicesU16(
-            source, cmd.indexCount, baseVertex, cmd.vertexCount, destination);
+        u32 window = baseVertex;
+        if (cmd.vertexBufferHandle == 0 &&
+            (cmd.vertexOffset % RF_GPU_FIXED_VERTEX_STRIDE) == 0 &&
+            cmd.vertexCount <= 65535u) {
+            if (ringWindow == 0xFFFFFFFFu || baseVertex < ringWindow ||
+                baseVertex - ringWindow > 65535u - cmd.vertexCount) {
+                ringWindow = baseVertex;
+            }
+            window = ringWindow;
+        }
+        const RFC3DIndexPackResult result = rfC3DPackIndicesU16Window(
+            source, cmd.indexCount, baseVertex, cmd.vertexCount, window, destination);
         if (result.status != RF_C3D_INDEX_PACK_OK ||
             result.written != cmd.indexCount) {
             writeOffset += cmdBytes;
             continue;
         }
         s_nativeIndexOffsets[i] = writeOffset;
+        s_nativeIndexWindow[i]  = (window == baseVertex)
+            ? cmd.vertexOffset
+            : window * RF_GPU_FIXED_VERTEX_STRIDE;
         writeOffset += cmdBytes;
     }
 
@@ -366,6 +381,14 @@ const u16* rfC3DNativeIndices(u32 commandIndex) {
     return s_nativeIndexArena + s_nativeIndexOffsets[commandIndex] / (u32)sizeof(u16);
 }
 
+static u32 rfC3DNativeIndexVertexOffset(u32 commandIndex, u32 fallback) {
+    if (!s_nativeIndexReady || commandIndex >= s_nativeIndexCommandCount ||
+        s_nativeIndexOffsets[commandIndex] == 0xFFFFFFFFu) {
+        return fallback;
+    }
+    return s_nativeIndexWindow[commandIndex];
+}
+
 struct RFC3DDrawStateCache {
     bool valid;
     RFC3DShaderProgram* program;
@@ -409,6 +432,7 @@ struct RFC3DDrawStateCache {
     u8 boundUnitWrapT[3];
     u8 boundUnitMin[3];
     u8 boundUnitMag[3];
+    bool unitOff[3];
     u8 boundUnit0Proj;
     u8 fogStage;
     u8 fogVsOn;
@@ -1601,6 +1625,30 @@ static void rfC3DUploadTexGen(const RFC3DTevPlan* tev, RFC3DShaderProgram* prog,
     }
 }
 
+extern "C" gxCmdQueue_s __C3D_Context;
+
+#define RF_C3D_KICK_WORDS         (16u * 1024u)
+#define RF_C3D_KICK_MAX_PER_FRAME 8u
+#define RF_C3D_KICK_QUEUE_RESERVE 16u
+
+static u32 s_kicksThisFrame = 0;
+
+void rfC3DBeginKickFrame(void) {
+    s_kicksThisFrame = 0;
+}
+
+static void rfC3DMaybeKickGPU(void) {
+    if (s_kicksThisFrame >= RF_C3D_KICK_MAX_PER_FRAME) return;
+    u32 pending = 0;
+    GPUCMD_GetBuffer(nullptr, nullptr, &pending);
+    if (pending < RF_C3D_KICK_WORDS) return;
+    gxCmdQueue_s* queue = &__C3D_Context;
+    if ((u32)queue->numEntries + RF_C3D_KICK_QUEUE_RESERVE >= (u32)queue->maxEntries) return;
+    C3D_FrameSplit(GX_CMDLIST_FLUSH);
+    gxCmdQueueRun(queue);
+    s_kicksThisFrame++;
+}
+
 static C3D_RenderTarget* s_routeScreenTarget    = nullptr;
 static C3D_RenderTarget* s_routeOffscreenTarget = nullptr;
 static bool s_offscreenClearedThisFrame = false;
@@ -1861,6 +1909,7 @@ void rfC3DFlushDrawCommandRangeInternal(RFGPUFrameData* frame,
                         st.boundUnit0Proj = (u8)unit0Proj;
                     }
                     C3D_TexBind(unit, &t->tex);
+                    st.unitOff[unit]        = false;
                     st.boundUnitTex[unit]   = t;
                     st.boundUnitWrapS[unit] = wrapS;
                     st.boundUnitWrapT[unit] = wrapT;
@@ -1878,6 +1927,7 @@ void rfC3DFlushDrawCommandRangeInternal(RFGPUFrameData* frame,
             RFC3DTexture* wtex = rfC3DGetWhiteTexture();
             if (wtex && st.boundUnitTex[0] != wtex) {
                 C3D_TexBind(0, &wtex->tex);
+                st.unitOff[0]      = false;
                 st.boundUnitTex[0] = wtex;
             }
         }
@@ -1975,7 +2025,16 @@ void rfC3DFlushDrawCommandRangeInternal(RFGPUFrameData* frame,
         }
         if (vf.on && st.boundUnitTex[2] != vf.ramp) {
             C3D_TexBind(2, &vf.ramp->tex);
+            st.unitOff[2]      = false;
             st.boundUnitTex[2] = vf.ramp;
+        }
+        for (int unit = 1; unit < RF_C3D_TEV_MAX_UNITS; unit++) {
+            const bool used = (tev && tev->texMapForUnit[unit] != 0xFF) ||
+                              (unit == 2 && vf.on);
+            if (used || st.unitOff[unit]) continue;
+            C3D_TexBind(unit, nullptr);
+            st.unitOff[unit]      = true;
+            st.boundUnitTex[unit] = nullptr;
         }
         if (prog->locFogOn >= 0 && (programChanged || (u8)vf.on != st.fogVsOn)) {
             C3D_BoolUnifSet(GPU_VERTEX_SHADER, prog->locFogOn, vf.on);
@@ -2095,7 +2154,13 @@ void rfC3DFlushDrawCommandRangeInternal(RFGPUFrameData* frame,
                                                 cmd.indexCount)
                 : rfC3DNativeIndices(i);
             if (!indices) continue;
-            drawVertexBase = vertexBase + cmd.vertexOffset;
+            drawVertexBase = vertexBase + ((cmd.indexBufferHandle != 0)
+                ? cmd.vertexOffset
+                : rfC3DNativeIndexVertexOffset(i, cmd.vertexOffset));
+        } else if (st.vertexBase >= vertexBase &&
+                   st.vertexBase <= vertexBase + cmd.vertexOffset &&
+                   ((u32)(st.vertexBase - vertexBase) % RF_GPU_FIXED_VERTEX_STRIDE) == 0) {
+            drawVertexBase = st.vertexBase;
         }
 
         if (drawVertexBase != st.vertexBase) {
@@ -2110,13 +2175,16 @@ void rfC3DFlushDrawCommandRangeInternal(RFGPUFrameData* frame,
             C3D_DrawElements(GPU_TRIANGLES, static_cast<int>(cmd.indexCount),
                              C3D_UNSIGNED_SHORT, indices);
         } else {
-            const int firstVertex = (int)(cmd.vertexOffset / RF_GPU_FIXED_VERTEX_STRIDE);
+            const int firstVertex =
+                (int)((u32)(vertexBase + cmd.vertexOffset - drawVertexBase) /
+                      RF_GPU_FIXED_VERTEX_STRIDE);
             const GPU_Primitive_t prim =
                 (cmd.primitiveType == RF_PRIM_TRIANGLESTRIP) ? GPU_TRIANGLE_STRIP
                                                              : GPU_TRIANGLES;
 
             C3D_DrawArrays(prim, firstVertex, (int)cmd.vertexCount);
         }
+        rfC3DMaybeKickGPU();
     }
 }
 
