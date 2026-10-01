@@ -412,6 +412,8 @@ struct RFC3DDrawStateCache {
     u8 boundUnit0Proj;
     u8 fogStage;
     u8 fogVsOn;
+    u8 vsLightCount;
+    u8 vsTgMask;
     u32 fogColor;
     float fogK1;
     float fogK2;
@@ -420,10 +422,40 @@ struct RFC3DDrawStateCache {
 
 static RFC3DDrawStateCache s_drawState = {};
 
+static u8 s_vsUnifKnown[C3D_FVUNIF_COUNT];
+static bool s_depthMapKnown = false;
+static bool s_depthMapLastZ = false;
+static float s_depthMapLastScale = 0.0f;
+
+static void rfC3DVsUnifWrite(int id, const C3D_FVec* src, int n) {
+    if (id < 0 || n <= 0 || id + n > C3D_FVUNIF_COUNT) return;
+    for (int i = 0; i < n; i++) {
+        const int r = id + i;
+        if (s_vsUnifKnown[r] &&
+            memcmp(&C3D_FVUnif[GPU_VERTEX_SHADER][r], &src[i], sizeof(C3D_FVec)) == 0) {
+            continue;
+        }
+        *C3D_FVUnifWritePtr(GPU_VERTEX_SHADER, r, 1) = src[i];
+        s_vsUnifKnown[r] = 1;
+    }
+}
+
+static void rfC3DVsUnifSet(int id, float x, float y, float z, float w) {
+    C3D_FVec v;
+    v.x = x;
+    v.y = y;
+    v.z = z;
+    v.w = w;
+    rfC3DVsUnifWrite(id, &v, 1);
+}
+
 static void rfC3DFogInvalidate(void);
 
 void rfC3DInvalidateCachedDrawState(void) {
     rfC3DFogInvalidate();
+    rfC3DTevShadowInvalidate();
+    memset(s_vsUnifKnown, 0, sizeof(s_vsUnifKnown));
+    s_depthMapKnown = false;
     memset(&s_drawState, 0, sizeof(s_drawState));
     s_drawState.depthTest       = 0xFF;
     s_drawState.depthFunc       = 0xFF;
@@ -447,6 +479,8 @@ void rfC3DInvalidateCachedDrawState(void) {
     s_drawState.tevFragOffset   = 0xFFFFFFFFu;
     s_drawState.fogStage        = 0xFF;
     s_drawState.fogVsOn         = 0xFF;
+    s_drawState.vsLightCount    = 0xFF;
+    s_drawState.vsTgMask        = 0xFF;
 }
 
 u32 rfC3DGetSkippedPrimCount(void) {
@@ -870,17 +904,24 @@ static void rfC3DComputeVertexFog(u8 fogType, const RFGPUFragUniforms* frag,
 }
 
 static void rfC3DApplyFogTexEnv(u8 stage, u32 color) {
-    C3D_TexEnv* env = C3D_GetTexEnv(stage);
-    C3D_TexEnvInit(env);
-    C3D_TexEnvSrc(env, C3D_RGB, GPU_CONSTANT, GPU_PREVIOUS, GPU_TEXTURE2);
-    C3D_TexEnvOpRgb(env, GPU_TEVOP_RGB_SRC_COLOR, GPU_TEVOP_RGB_SRC_COLOR,
+    C3D_TexEnv env;
+    C3D_TexEnvInit(&env);
+    C3D_TexEnvSrc(&env, C3D_RGB, GPU_CONSTANT, GPU_PREVIOUS, GPU_TEXTURE2);
+    C3D_TexEnvOpRgb(&env, GPU_TEVOP_RGB_SRC_COLOR, GPU_TEVOP_RGB_SRC_COLOR,
                     GPU_TEVOP_RGB_SRC_COLOR);
-    C3D_TexEnvSrc(env, C3D_Alpha, GPU_PREVIOUS, GPU_PREVIOUS, GPU_PREVIOUS);
-    C3D_TexEnvOpAlpha(env, GPU_TEVOP_A_SRC_ALPHA, GPU_TEVOP_A_SRC_ALPHA,
+    C3D_TexEnvSrc(&env, C3D_Alpha, GPU_PREVIOUS, GPU_PREVIOUS, GPU_PREVIOUS);
+    C3D_TexEnvOpAlpha(&env, GPU_TEVOP_A_SRC_ALPHA, GPU_TEVOP_A_SRC_ALPHA,
                       GPU_TEVOP_A_SRC_ALPHA);
-    C3D_TexEnvFunc(env, C3D_RGB, GPU_INTERPOLATE);
-    C3D_TexEnvFunc(env, C3D_Alpha, GPU_REPLACE);
-    C3D_TexEnvColor(env, color);
+    C3D_TexEnvFunc(&env, C3D_RGB, GPU_INTERPOLATE);
+    C3D_TexEnvFunc(&env, C3D_Alpha, GPU_REPLACE);
+    C3D_TexEnvColor(&env, color);
+    rfC3DTevWriteStage(stage, &env);
+}
+
+static void rfC3DResetTexEnvStage(int stage) {
+    C3D_TexEnv env;
+    C3D_TexEnvInit(&env);
+    rfC3DTevWriteStage(stage, &env);
 }
 
 static void rfC3DApplyDepthState(const RFGPURenderState& state) {
@@ -1286,15 +1327,16 @@ static void rfC3DConfigureAttrInfo(void) {
 }
 
 static void rfC3DConfigureTexEnvUntextured(void) {
-    C3D_TexEnv* env = C3D_GetTexEnv(0);
-    C3D_TexEnvInit(env);
-    C3D_TexEnvSrc(env, C3D_Both, GPU_PRIMARY_COLOR, GPU_PRIMARY_COLOR, GPU_PREVIOUS);
-    C3D_TexEnvFunc(env, C3D_Both, GPU_REPLACE);
+    C3D_TexEnv env;
+    C3D_TexEnvInit(&env);
+    C3D_TexEnvSrc(&env, C3D_Both, GPU_PRIMARY_COLOR, GPU_PRIMARY_COLOR, GPU_PREVIOUS);
+    C3D_TexEnvFunc(&env, C3D_Both, GPU_REPLACE);
+    rfC3DTevWriteStage(0, &env);
 }
 
 static void rfC3DResetTexEnvStages(void) {
     for (int i = 1; i < 6; i++) {
-        C3D_TexEnvInit(C3D_GetTexEnv(i));
+        rfC3DResetTexEnvStage(i);
     }
 }
 
@@ -1320,7 +1362,14 @@ void rfC3DUpdateDepthMap(const float projGX[16]) {
             s_projPersp = false;
         }
     }
-    C3D_DepthMap(s_depthMapIsZ, s_depthMapIsZ ? -1.0f : (s_projPersp ? (-1.0f / s_projNear) : -1.0f), 0.0f);
+    const float scale = s_depthMapIsZ ? -1.0f : (s_projPersp ? (-1.0f / s_projNear) : -1.0f);
+    if (s_depthMapKnown && s_depthMapLastZ == s_depthMapIsZ && s_depthMapLastScale == scale) {
+        return;
+    }
+    C3D_DepthMap(s_depthMapIsZ, scale, 0.0f);
+    s_depthMapKnown = true;
+    s_depthMapLastZ = s_depthMapIsZ;
+    s_depthMapLastScale = scale;
 }
 
 void rfC3DBuildProjection(C3D_Mtx* out, const float projGX[16]) {
@@ -1395,15 +1444,12 @@ static void rfC3DComputeLightCfg(const RFShaderConfig* tevCfg, RFC3DLightCfg* ou
 
 static void rfC3DUploadLightCfg(RFC3DShaderProgram* prog, const RFC3DLightCfg& lc,
                                 const RFC3DVertexFog& vf) {
-    if (prog->locCfgA >= 0)
-        C3D_FVUnifSet(GPU_VERTEX_SHADER, prog->locCfgA,
-                      lc.colorLightEn, lc.alphaLightEn, lc.colorMatVtx, lc.alphaMatVtx);
-    if (prog->locCfgB >= 0)
-        C3D_FVUnifSet(GPU_VERTEX_SHADER, prog->locCfgB,
-                      lc.colorAmbVtx, lc.alphaAmbVtx, lc.attnNone, lc.diffNone);
-    if (prog->locCfgC >= 0)
-        C3D_FVUnifSet(GPU_VERTEX_SHADER, prog->locCfgC,
-                      lc.diffClamp, -vf.k1, vf.k2, -vf.c);
+    rfC3DVsUnifSet(prog->locCfgA,
+                   lc.colorLightEn, lc.alphaLightEn, lc.colorMatVtx, lc.alphaMatVtx);
+    rfC3DVsUnifSet(prog->locCfgB,
+                   lc.colorAmbVtx, lc.alphaAmbVtx, lc.attnNone, lc.diffNone);
+    rfC3DVsUnifSet(prog->locCfgC,
+                   lc.diffClamp, -vf.k1, vf.k2, -vf.c);
 }
 
 static void rfC3DUploadLightState(RFC3DShaderProgram* prog,
@@ -1411,22 +1457,19 @@ static void rfC3DUploadLightState(RFC3DShaderProgram* prog,
                                   u32 colorLightMask, bool needsLights) {
     if (!prog || !su) return;
 
-    if (prog->locMatCol >= 0)
-        C3D_FVUnifSet(GPU_VERTEX_SHADER, prog->locMatCol,
-                      su->matColor[0][0], su->matColor[0][1],
-                      su->matColor[0][2], su->matColor[0][3]);
-    if (prog->locAmbCol >= 0)
-        C3D_FVUnifSet(GPU_VERTEX_SHADER, prog->locAmbCol,
-                      su->ambColor[0][0], su->ambColor[0][1],
-                      su->ambColor[0][2], su->ambColor[0][3]);
+    rfC3DVsUnifSet(prog->locMatCol,
+                   su->matColor[0][0], su->matColor[0][1],
+                   su->matColor[0][2], su->matColor[0][3]);
+    rfC3DVsUnifSet(prog->locAmbCol,
+                   su->ambColor[0][0], su->ambColor[0][1],
+                   su->ambColor[0][2], su->ambColor[0][3]);
 
     if (!needsLights) return;
 
     const int maxLights = (int)prog->maxLights;
-    if (prog->locLights >= 0 && maxLights > 0) {
-        C3D_FVec* lp = C3D_FVUnifWritePtr(GPU_VERTEX_SHADER, prog->locLights,
-                                          maxLights * 4);
-        if (lp) {
+    if (prog->locLights >= 0 && maxLights > 0 && maxLights <= 8) {
+        C3D_FVec lp[8 * 4];
+        {
             int slot = 0;
             for (int li = 0; li < 8 && slot < maxLights; li++) {
                 if (!(colorLightMask & (1u << li))) continue;
@@ -1438,12 +1481,7 @@ static void rfC3DUploadLightState(RFC3DShaderProgram* prog,
                 b[3].x = L.color[0];   b[3].y = L.color[1];   b[3].z = L.color[2];   b[3].w = L.color[3];
                 slot++;
             }
-            for (; slot < maxLights; slot++) {
-                C3D_FVec* b = &lp[slot * 4];
-                for (int k = 0; k < 4; k++) {
-                    b[k].x = 0.0f; b[k].y = 0.0f; b[k].z = 0.0f; b[k].w = 0.0f;
-                }
-            }
+            if (slot > 0) rfC3DVsUnifWrite(prog->locLights, lp, slot * 4);
         }
     }
 }
@@ -1539,31 +1577,27 @@ static void rfC3DUploadTexGen(const RFC3DTevPlan* tev, RFC3DShaderProgram* prog,
     }
 
     if (prog->locTexGen >= 0) {
-        C3D_FVec* tp = C3D_FVUnifWritePtr(GPU_VERTEX_SHADER, prog->locTexGen,
-                                          RF_C3D_TEV_MAX_UNITS * 3);
-        if (tp) {
-            for (int u = 0; u < RF_C3D_TEV_MAX_UNITS; u++) {
-                for (int r = 0; r < 3; r++) {
-                    C3D_FVec* d = &tp[u * 3 + r];
-                    d->x = rows[u][r][0];
-                    d->y = rows[u][r][1];
-                    d->z = rows[u][r][2];
-                    d->w = rows[u][r][3];
-                }
+        C3D_FVec tp[RF_C3D_TEV_MAX_UNITS * 3];
+        for (int u = 0; u < RF_C3D_TEV_MAX_UNITS; u++) {
+            for (int r = 0; r < 3; r++) {
+                C3D_FVec* d = &tp[u * 3 + r];
+                d->x = rows[u][r][0];
+                d->y = rows[u][r][1];
+                d->z = rows[u][r][2];
+                d->w = rows[u][r][3];
             }
         }
+        rfC3DVsUnifWrite(prog->locTexGen, tp, RF_C3D_TEV_MAX_UNITS * 3);
     }
     if (prog->locTgCfg >= 0) {
-        C3D_FVec* cp = C3D_FVUnifWritePtr(GPU_VERTEX_SHADER, prog->locTgCfg,
-                                          RF_C3D_TEV_MAX_UNITS);
-        if (cp) {
-            for (int u = 0; u < RF_C3D_TEV_MAX_UNITS; u++) {
-                cp[u].x = flags[u][0];
-                cp[u].y = flags[u][1];
-                cp[u].z = flags[u][2];
-                cp[u].w = flags[u][3];
-            }
+        C3D_FVec cp[RF_C3D_TEV_MAX_UNITS];
+        for (int u = 0; u < RF_C3D_TEV_MAX_UNITS; u++) {
+            cp[u].x = flags[u][0];
+            cp[u].y = flags[u][1];
+            cp[u].z = flags[u][2];
+            cp[u].w = flags[u][3];
         }
+        rfC3DVsUnifWrite(prog->locTgCfg, cp, RF_C3D_TEV_MAX_UNITS);
     }
 }
 
@@ -1633,7 +1667,7 @@ void rfC3DFlushDrawCommandRangeInternal(RFGPUFrameData* frame,
         rfC3DInvalidateCachedDrawState();
         rfC3DResetTexEnvStages();
         rfC3DConfigureTexEnvUntextured();
-        C3D_AlphaTest(false, GPU_ALWAYS, 0);
+        rfC3DTevSetAlphaTest(false, GPU_ALWAYS, 0);
         rfC3DConfigureAttrInfo();
         st.valid = true;
     }
@@ -1757,7 +1791,7 @@ void rfC3DFlushDrawCommandRangeInternal(RFGPUFrameData* frame,
         } else if (st.tevProgram != nullptr) {
             rfC3DResetTexEnvStages();
             rfC3DConfigureTexEnvUntextured();
-            C3D_AlphaTest(false, GPU_ALWAYS, 0);
+            rfC3DTevSetAlphaTest(false, GPU_ALWAYS, 0);
             st.tevProgram    = nullptr;
             st.tevFragOffset = 0xFFFFFFFFu;
             tevReapplied     = true;
@@ -1864,7 +1898,7 @@ void rfC3DFlushDrawCommandRangeInternal(RFGPUFrameData* frame,
             lc.needsLights ? (u32)__builtin_popcount(lc.colorLightMask) : 0u;
 
         RFC3DShaderProgram* prog = bones ? rfC3DGetSkinnedProgram()
-                                         : rfC3DGetBasicProgramLights(lightCount);
+                                         : rfC3DGetBasicProgram();
         if (!prog || !prog->valid) continue;
 
         bool programChanged = (prog != st.program);
@@ -1875,6 +1909,35 @@ void rfC3DFlushDrawCommandRangeInternal(RFGPUFrameData* frame,
             st.drawVtxOffset  = 0xFFFFFFFFu;
             st.boneVtxOffset  = 0xFFFFFFFFu;
             st.uvScaleSet     = false;
+            st.vsLightCount   = 0xFF;
+            st.vsTgMask       = 0xFF;
+        }
+
+        {
+            const u8 vsLights = (u8)(lightCount < prog->maxLights ? lightCount : prog->maxLights);
+            if (vsLights != st.vsLightCount) {
+                if (prog->locLightOn >= 0) {
+                    C3D_BoolUnifSet(GPU_VERTEX_SHADER, prog->locLightOn, vsLights > 0);
+                }
+                if (prog->locLightLoop >= 0 && vsLights > 0) {
+                    C3D_IVUnifSet(GPU_VERTEX_SHADER, prog->locLightLoop, vsLights - 1, 0, 4, 0);
+                }
+                st.vsLightCount = vsLights;
+            }
+            u8 tgMask = 0;
+            if (tev) {
+                if (tev->texMapForUnit[1] < 8) tgMask |= 1u;
+                if (tev->texMapForUnit[2] < 8) tgMask |= 2u;
+            }
+            if (tgMask != st.vsTgMask) {
+                if (prog->locTg1On >= 0) {
+                    C3D_BoolUnifSet(GPU_VERTEX_SHADER, prog->locTg1On, (tgMask & 1u) != 0);
+                }
+                if (prog->locTg2On >= 0) {
+                    C3D_BoolUnifSet(GPU_VERTEX_SHADER, prog->locTg2On, (tgMask & 2u) != 0);
+                }
+                st.vsTgMask = tgMask;
+            }
         }
 
         if (cmd.stateVtxUniformOffset != st.stateVtxOffset) {
@@ -1885,7 +1948,7 @@ void rfC3DFlushDrawCommandRangeInternal(RFGPUFrameData* frame,
             if (prog->locProjection >= 0) {
                 C3D_Mtx proj;
                 rfC3DBuildProjection(&proj, su->projection);
-                C3D_FVUnifMtx4x4(GPU_VERTEX_SHADER, prog->locProjection, &proj);
+                rfC3DVsUnifWrite(prog->locProjection, proj.r, 4);
             }
             st.stateVtxOffset = cmd.stateVtxUniformOffset;
         }
@@ -1904,7 +1967,7 @@ void rfC3DFlushDrawCommandRangeInternal(RFGPUFrameData* frame,
         const u8 fogStage = vf.on ? tev->numStages : (u8)0xFF;
         if (tevReapplied || fogStage != st.fogStage || vf.color != st.fogColor) {
             if (!tevReapplied && st.fogStage != 0xFF && st.fogStage != fogStage) {
-                C3D_TexEnvInit(C3D_GetTexEnv(st.fogStage));
+                rfC3DResetTexEnvStage(st.fogStage);
             }
             if (vf.on) rfC3DApplyFogTexEnv(fogStage, vf.color);
             st.fogStage = fogStage;
@@ -1926,7 +1989,7 @@ void rfC3DFlushDrawCommandRangeInternal(RFGPUFrameData* frame,
             if (prog->locModelView >= 0) {
                 C3D_Mtx mv;
                 rfC3DLoadMtx(&mv, du->modelView);
-                C3D_FVUnifMtx4x4(GPU_VERTEX_SHADER, prog->locModelView, &mv);
+                rfC3DVsUnifWrite(prog->locModelView, mv.r, 4);
             }
             st.drawVtxOffset = cmd.drawVtxUniformOffset;
         }
@@ -1979,11 +2042,9 @@ void rfC3DFlushDrawCommandRangeInternal(RFGPUFrameData* frame,
             if (!st.uvScaleSet || u0 != st.uvScaleU || v0 != st.uvScaleV ||
                 u1 != st.uvScaleU1 || v1 != st.uvScaleV1 ||
                 u2 != st.uvScaleU2 || v2 != st.uvScaleV2) {
-                C3D_FVUnifSet(GPU_VERTEX_SHADER, prog->locUvScale, u0, v0, u1, v1);
-                if (prog->locUvScale1 >= 0) {
-                    C3D_FVUnifSet(GPU_VERTEX_SHADER, prog->locUvScale1,
-                                  u2, v2, RF_C3D_FOG_TC_LIMIT, -RF_C3D_FOG_TC_LIMIT);
-                }
+                rfC3DVsUnifSet(prog->locUvScale, u0, v0, u1, v1);
+                rfC3DVsUnifSet(prog->locUvScale1,
+                               u2, v2, RF_C3D_FOG_TC_LIMIT, -RF_C3D_FOG_TC_LIMIT);
                 st.uvScaleU2  = u2;
                 st.uvScaleV2  = v2;
                 st.uvScaleU1  = u1;

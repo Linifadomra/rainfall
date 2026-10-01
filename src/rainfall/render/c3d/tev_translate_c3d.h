@@ -124,6 +124,7 @@ extern u8 g_rfC3DTevRegSchedule;
 
 #ifdef __3DS__
 void rfC3DTevApply(const RFC3DTevPlan* plan, const RFGPUFragUniforms* frag);
+void rfC3DTevShadowInvalidate(void);
 #endif
 
 #ifdef __cplusplus

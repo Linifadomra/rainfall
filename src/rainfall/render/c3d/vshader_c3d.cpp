@@ -10,19 +10,10 @@
 
 extern "C" const u8 vshader_basic_shbin[];
 extern "C" const u8 vshader_basic_shbin_end[];
-extern "C" const u8 vshader_basic_l0_shbin[];
-extern "C" const u8 vshader_basic_l0_shbin_end[];
-extern "C" const u8 vshader_basic_l2_shbin[];
-extern "C" const u8 vshader_basic_l2_shbin_end[];
-extern "C" const u8 vshader_basic_l4_shbin[];
-extern "C" const u8 vshader_basic_l4_shbin_end[];
 extern "C" const u8 vshader_skinned_shbin[];
 extern "C" const u8 vshader_skinned_shbin_end[];
 
 static RFC3DShaderProgram s_basicProgram   = {};
-static RFC3DShaderProgram s_basicL0;
-static RFC3DShaderProgram s_basicL2;
-static RFC3DShaderProgram s_basicL4;
 static RFC3DShaderProgram s_skinnedProgram = {};
 
 static bool rfC3DLoadProgram(RFC3DShaderProgram* prog,
@@ -54,6 +45,10 @@ static bool rfC3DLoadProgram(RFC3DShaderProgram* prog,
     prog->locTexGen     = shaderInstanceGetUniformLocation(prog->program.vertexShader, "texgen");
     prog->locTgCfg      = shaderInstanceGetUniformLocation(prog->program.vertexShader, "tgCfg");
     prog->locFogOn      = shaderInstanceGetUniformLocation(prog->program.vertexShader, "fogOn");
+    prog->locLightOn    = shaderInstanceGetUniformLocation(prog->program.vertexShader, "lightOn");
+    prog->locTg1On      = shaderInstanceGetUniformLocation(prog->program.vertexShader, "tg1On");
+    prog->locTg2On      = shaderInstanceGetUniformLocation(prog->program.vertexShader, "tg2On");
+    prog->locLightLoop  = shaderInstanceGetUniformLocation(prog->program.vertexShader, "lightLoop");
     prog->maxLights     = maxLights;
     prog->valid = true;
     return true;
@@ -73,12 +68,6 @@ bool rfC3DShaderProgramsInit(void) {
                           vshader_basic_shbin_end, 8, "vshader_basic")) {
         return false;
     }
-    rfC3DLoadProgram(&s_basicL0, vshader_basic_l0_shbin,
-                     vshader_basic_l0_shbin_end, 0, "vshader_basic_l0");
-    rfC3DLoadProgram(&s_basicL2, vshader_basic_l2_shbin,
-                     vshader_basic_l2_shbin_end, 2, "vshader_basic_l2");
-    rfC3DLoadProgram(&s_basicL4, vshader_basic_l4_shbin,
-                     vshader_basic_l4_shbin_end, 4, "vshader_basic_l4");
     if (!rfC3DLoadProgram(&s_skinnedProgram, vshader_skinned_shbin,
                           vshader_skinned_shbin_end, 3, "vshader_skinned")) {
         rfC3DUnloadProgram(&s_basicProgram);
@@ -88,18 +77,8 @@ bool rfC3DShaderProgramsInit(void) {
 }
 
 void rfC3DShaderProgramsShutdown(void) {
-    rfC3DUnloadProgram(&s_basicL4);
-    rfC3DUnloadProgram(&s_basicL2);
-    rfC3DUnloadProgram(&s_basicL0);
     rfC3DUnloadProgram(&s_skinnedProgram);
     rfC3DUnloadProgram(&s_basicProgram);
-}
-
-RFC3DShaderProgram* rfC3DGetBasicProgramLights(u32 lightCount) {
-    if (lightCount == 0 && s_basicL0.valid) return &s_basicL0;
-    if (lightCount <= 2 && s_basicL2.valid) return &s_basicL2;
-    if (lightCount <= 4 && s_basicL4.valid) return &s_basicL4;
-    return s_basicProgram.valid ? &s_basicProgram : nullptr;
 }
 
 RFC3DShaderProgram* rfC3DGetBasicProgram(void) {

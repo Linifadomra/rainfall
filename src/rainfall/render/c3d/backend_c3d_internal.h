@@ -147,6 +147,10 @@ struct RFC3DShaderProgram {
     s8 locTexGen;
     s8 locTgCfg;
     s8 locFogOn;
+    s8 locLightOn;
+    s8 locTg1On;
+    s8 locTg2On;
+    s8 locLightLoop;
     u8 maxLights;
     bool valid;
 };
@@ -154,7 +158,6 @@ struct RFC3DShaderProgram {
 bool rfC3DShaderProgramsInit(void);
 void rfC3DShaderProgramsShutdown(void);
 RFC3DShaderProgram* rfC3DGetBasicProgram(void);
-RFC3DShaderProgram* rfC3DGetBasicProgramLights(u32 lightCount);
 RFC3DShaderProgram* rfC3DGetSkinnedProgram(void);
 
 bool rfC3DTexturesInit(void);
@@ -211,6 +214,8 @@ void rfC3DSetRouteTargets(void* screenTarget, void* offscreenTarget);
 void rfC3DBeginOffscreenFrame(void);
 bool rfC3DLastFlushEndedOffscreen(void);
 void rfC3DInvalidateCachedDrawState(void);
+bool rfC3DTevWriteStage(int id, const C3D_TexEnv* env);
+void rfC3DTevSetAlphaTest(bool enable, GPU_TESTFUNC func, int ref);
 u8* rfC3DResolvePersistentVertexBase(u64 vertexBufferHandle);
 void rfC3DDestroyPersistentVertexPages(void);
 void rfC3DReclaimDeadPersistentPages(void);

@@ -1986,6 +1986,47 @@ static GPU_TEVSCALE scaleToC3D(u8 s) {
 }
 
 
+namespace {
+
+static C3D_TexEnv s_envShadow[RF_C3D_TEV_MAX_STAGES];
+static u8 s_envShadowValid = 0;
+static int s_bufRgbShadow = -1;
+static int s_bufAlphaShadow = -1;
+static bool s_bufColorShadowValid = false;
+static u32 s_alphaTestShadow = 0xFFFFFFFFu;
+
+}
+
+void rfC3DTevShadowInvalidate(void) {
+    s_envShadowValid = 0;
+    s_bufRgbShadow = -1;
+    s_bufAlphaShadow = -1;
+    s_bufColorShadowValid = false;
+    s_alphaTestShadow = 0xFFFFFFFFu;
+}
+
+bool rfC3DTevWriteStage(int id, const C3D_TexEnv* env) {
+    if (id < 0 || id >= RF_C3D_TEV_MAX_STAGES) return false;
+    const u8 bit = (u8)(1u << id);
+    if ((s_envShadowValid & bit) &&
+        memcmp(&s_envShadow[id], env, sizeof(C3D_TexEnv)) == 0) {
+        return false;
+    }
+    C3D_TexEnv* dst = C3D_GetTexEnv(id);
+    if (!dst) return false;
+    *dst = *env;
+    s_envShadow[id] = *env;
+    s_envShadowValid |= bit;
+    return true;
+}
+
+void rfC3DTevSetAlphaTest(bool enable, GPU_TESTFUNC func, int ref) {
+    const u32 key = (enable ? 1u : 0u) | ((u32)func << 1) | ((u32)(ref & 0xFF) << 8);
+    if (key == s_alphaTestShadow) return;
+    C3D_AlphaTest(enable, func, ref);
+    s_alphaTestShadow = key;
+}
+
 void rfC3DTevApply(const RFC3DTevPlan* prog, const RFGPUFragUniforms* frag) {
     if (!prog) return;
 
@@ -1997,23 +2038,23 @@ void rfC3DTevApply(const RFC3DTevPlan* prog, const RFGPUFragUniforms* frag) {
 
     for (int i = 0; i < n; i++) {
         const RFC3DTevStagePlan& sp = prog->stages[i];
-        C3D_TexEnv* env = C3D_GetTexEnv(i);
-        C3D_TexEnvInit(env);
+        C3D_TexEnv env;
+        C3D_TexEnvInit(&env);
 
-        C3D_TexEnvSrc(env, C3D_RGB,
+        C3D_TexEnvSrc(&env, C3D_RGB,
                       srcToC3D(sp.srcC[0], sp.texUnit),
                       srcToC3D(sp.srcC[1], sp.texUnit),
                       srcToC3D(sp.srcC[2], sp.texUnit));
-        C3D_TexEnvSrc(env, C3D_Alpha,
+        C3D_TexEnvSrc(&env, C3D_Alpha,
                       srcToC3D(sp.srcA[0], sp.texUnit),
                       srcToC3D(sp.srcA[1], sp.texUnit),
                       srcToC3D(sp.srcA[2], sp.texUnit));
 
-        C3D_TexEnvOpRgb(env,
+        C3D_TexEnvOpRgb(&env,
                         opToC3DRgb(sp.opC[0]),
                         opToC3DRgb(sp.opC[1]),
                         opToC3DRgb(sp.opC[2]));
-        C3D_TexEnvOpAlpha(env,
+        C3D_TexEnvOpAlpha(&env,
                           opToC3DAlpha(sp.opA[0]),
                           opToC3DAlpha(sp.opA[1]),
                           opToC3DAlpha(sp.opA[2]));
@@ -2035,35 +2076,46 @@ void rfC3DTevApply(const RFC3DTevPlan* prog, const RFGPUFragUniforms* frag) {
             a = -a;
         }
 
-        C3D_TexEnvFunc(env, C3D_RGB, funcToC3D(funcC));
-        C3D_TexEnvFunc(env, C3D_Alpha, funcToC3D(funcA));
+        C3D_TexEnvFunc(&env, C3D_RGB, funcToC3D(funcC));
+        C3D_TexEnvFunc(&env, C3D_Alpha, funcToC3D(funcA));
 
-        C3D_TexEnvScale(env, C3D_RGB, scaleToC3D(sp.scaleC));
-        C3D_TexEnvScale(env, C3D_Alpha, scaleToC3D(sp.scaleA));
+        C3D_TexEnvScale(&env, C3D_RGB, scaleToC3D(sp.scaleC));
+        C3D_TexEnvScale(&env, C3D_Alpha, scaleToC3D(sp.scaleA));
         u32 color = (u32)f2b(rgb[0]) |
                     ((u32)f2b(rgb[1]) << 8) |
                     ((u32)f2b(rgb[2]) << 16) |
                     ((u32)f2b(a) << 24);
-        C3D_TexEnvColor(env, color);
+        C3D_TexEnvColor(&env, color);
+        rfC3DTevWriteStage(i, &env);
     }
 
-    for (int i = n; i < RF_C3D_TEV_MAX_STAGES; i++) {
-        C3D_TexEnvInit(C3D_GetTexEnv(i));
+    if (n < RF_C3D_TEV_MAX_STAGES) {
+        C3D_TexEnv idle;
+        C3D_TexEnvInit(&idle);
+        for (int i = n; i < RF_C3D_TEV_MAX_STAGES; i++) {
+            rfC3DTevWriteStage(i, &idle);
+        }
     }
 
+    int rgbMask = 0;
+    int alphaMask = 0;
     if (prog->usesPrevBuffer) {
-        int rgbMask = 0;
-        int alphaMask = 0;
         for (int i = 0; i < n; i++) {
             if (prog->stages[i].bufUpdateRgb) rgbMask |= (1 << i);
             if (prog->stages[i].bufUpdateAlpha) alphaMask |= (1 << i);
         }
-        C3D_TexEnvBufColor(0);
+        if (!s_bufColorShadowValid) {
+            C3D_TexEnvBufColor(0);
+            s_bufColorShadowValid = true;
+        }
+    }
+    if (rgbMask != s_bufRgbShadow) {
         C3D_TexEnvBufUpdate(C3D_RGB, rgbMask);
+        s_bufRgbShadow = rgbMask;
+    }
+    if (alphaMask != s_bufAlphaShadow) {
         C3D_TexEnvBufUpdate(C3D_Alpha, alphaMask);
-    } else {
-        C3D_TexEnvBufUpdate(C3D_RGB, 0);
-        C3D_TexEnvBufUpdate(C3D_Alpha, 0);
+        s_bufAlphaShadow = alphaMask;
     }
 
     GPU_TESTFUNC func = GPU_ALWAYS;
@@ -2078,7 +2130,7 @@ void rfC3DTevApply(const RFC3DTevPlan* prog, const RFGPUFragUniforms* frag) {
         case GX_ALWAYS:
         default:         func = GPU_ALWAYS;   break;
     }
-    C3D_AlphaTest(prog->alphaTestEnabled != 0, func, prog->alphaTestRef);
+    rfC3DTevSetAlphaTest(prog->alphaTestEnabled != 0, func, prog->alphaTestRef);
 }
 
 #endif
