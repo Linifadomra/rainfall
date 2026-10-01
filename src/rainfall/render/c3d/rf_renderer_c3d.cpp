@@ -33,6 +33,10 @@ void rfC3DGetBigDrawProjZW(float* out8);
 void rfC3DGetBigDrawLight(u32* lightMask, u32* vColor);
 void rfC3DGetBigDrawVtx(u32* vOff, float* triArea, u32* reached, u32* idxPhys, u32* vtxPhys);
 void rfC3DApplyPersistentVertexResetIfPending(void);
+void rfC3DTevGetCounters(u64* translations, u64* applies);
+void rfC3DTextureGetCreateTotals(u64* count, u64* bytes);
+
+#define RF_C3D_CMDBUF_BYTES (C3D_DEFAULT_CMDBUF_SIZE * 8)
 
 #define RF_C3D_DISPLAY_TRANSFER_FLAGS \
     (GX_TRANSFER_FLIP_VERT(0) | GX_TRANSFER_OUT_TILED(0) | GX_TRANSFER_RAW_COPY(0) | \
@@ -104,6 +108,7 @@ static u32   s_diagRingHighWater    = 0;
 static u8*   s_ringBase             = nullptr;
 static u32   s_ringBaseCapacity     = 0;
 static u8*   s_ringOrphan           = nullptr;
+static RFC3DProfileTotals s_profile  = {};
 
 static void rfC3DAdoptVertexRing(RFGPUFrameData* frameData) {
     s_ringBase         = frameData->cpuBuffer;
@@ -243,9 +248,19 @@ extern "C" void rfC3DDiagGetStats(RFC3DDiagStats* out) {
     out->ovfN3dsIndexPackFail        = g_rfOverflowStats.n3dsIndexPackFail;
 }
 
+extern "C" void rfC3DDiagGetProfileTotals(RFC3DProfileTotals* out) {
+    if (!out) return;
+    *out = s_profile;
+    rfC3DTevGetCounters(&out->tevTranslations, &out->tevApplies);
+    rfC3DTextureGetCreateTotals(&out->textureCreates, &out->textureCreateBytes);
+}
+
 static void rfC3DProcessFrame(RFGPUFrameData* frameData) {
     rfC3DResetTextureFrameStats();
     if (!frameData || !s_topTarget) return;
+    const u64 processStart = s_diagEnabled ? svcGetSystemTick() : 0;
+    u64 phaseStart = processStart;
+    u64 efbTicks   = 0;
 
     s_pendingVSync.exchange(-1, std::memory_order_acquire);
     s_pendingRenderScale.exchange(-1.0f, std::memory_order_acquire);
@@ -275,12 +290,16 @@ static void rfC3DProcessFrame(RFGPUFrameData* frameData) {
     const u64 beginStart = s_diagEnabled ? svcGetSystemTick() : 0;
     const bool began = C3D_FrameBegin(beginFlags);
     if (s_diagEnabled) {
-        s_diagBeginWaitTicks = svcGetSystemTick() - beginStart;
+        phaseStart           = svcGetSystemTick();
+        s_diagBeginWaitTicks = phaseStart - beginStart;
         s_diagGpuMs          = C3D_GetDrawingTime();
         s_diagCpuMs          = C3D_GetProcessingTime();
+        s_profile.prepareTicks   += beginStart - processStart;
+        s_profile.beginWaitTicks += s_diagBeginWaitTicks;
     }
     if (!began) {
         s_diagPresentSkipped++;
+        s_profile.presentSkipped++;
         return;
     }
     if (s_ringOrphan) {
@@ -302,6 +321,11 @@ static void rfC3DProcessFrame(RFGPUFrameData* frameData) {
     rfC3DEFBBeginFrame(frameData);
     rfC3DSetRouteTargets(s_topTarget, s_offscreenTarget);
     rfC3DBeginOffscreenFrame();
+    if (s_diagEnabled) {
+        const u64 now = svcGetSystemTick();
+        s_profile.prepareTicks += now - phaseStart;
+        phaseStart = now;
+    }
     rfC3DBeginKickFrame();
 
     if (frameData->efbCopyCount > 0) {
@@ -329,6 +353,7 @@ static void rfC3DProcessFrame(RFGPUFrameData* frameData) {
                 const bool srcOffscreen = s_offscreenTarget &&
                                           rfC3DLastFlushEndedOffscreen();
                 C3D_RenderTarget* srcTarget = srcOffscreen ? s_offscreenTarget : s_topTarget;
+                const u64 efbStart = s_diagEnabled ? svcGetSystemTick() : 0;
                 if (!efb.isDepth && efb.destPtr) {
                     rfC3DEFBCaptureColorRT(&efb, srcTarget);
                 } else if (efb.isDepth && efb.destPtr && s_topTarget->frameBuf.depthBuf) {
@@ -347,6 +372,7 @@ static void rfC3DProcessFrame(RFGPUFrameData* frameData) {
                         rfC3DEFBInvalidateScratch();
                     }
                 }
+                if (efbStart != 0) efbTicks += svcGetSystemTick() - efbStart;
                 C3D_FrameDrawOn(s_topTarget);
                 rfC3DInvalidateCachedDrawState();
                 efbIdx   = curEfb + 1;
@@ -378,7 +404,15 @@ static void rfC3DProcessFrame(RFGPUFrameData* frameData) {
     g_rfC3DSubmitsIssued++;
     const u64 endStart = s_diagEnabled ? svcGetSystemTick() : 0;
     C3D_FrameEnd(GX_CMDLIST_FLUSH);
-    if (s_diagEnabled) s_diagFrameEndTicks = svcGetSystemTick() - endStart;
+    if (s_diagEnabled) {
+        const u64 now = svcGetSystemTick();
+        s_diagFrameEndTicks = now - endStart;
+        s_profile.emitTicks     += endStart - phaseStart - efbTicks;
+        s_profile.efbTicks      += efbTicks;
+        s_profile.frameEndTicks += s_diagFrameEndTicks;
+        s_profile.commandBytes  += (u64)(C3D_GetCmdBufUsage() * (float)RF_C3D_CMDBUF_BYTES);
+        phaseStart = now;
+    }
     g_rfC3DSubmitsDone++;
 
     rfC3DUpdateVertexRing(frameData);
@@ -386,6 +420,20 @@ static void rfC3DProcessFrame(RFGPUFrameData* frameData) {
     rfC3DEFBReclaimStale();
 
     rfTextureCacheFlushDeferred();
+
+    if (s_diagEnabled) {
+        RFC3DEFBFrameStats efbStats;
+        rfC3DEFBGetFrameStats(&efbStats);
+        s_profile.frames++;
+        s_profile.finishTicks    += svcGetSystemTick() - phaseStart;
+        s_profile.gpuMicros      += (u64)(s_diagGpuMs * 1000.0f);
+        s_profile.drawCount      += s_lastDrawCount;
+        s_profile.preMergeCount  += s_lastPreMergeCount;
+        s_profile.vertexBytes    += s_lastVertexBytes;
+        s_profile.efbCopies      += efbStats.copies;
+        s_profile.efbGpuDrains   += efbStats.gpuDrains;
+        s_profile.efbCpuCaptures += efbStats.cpuCaptures;
+    }
 
     g_rfRenderThreadFramesDone.fetch_add(1, std::memory_order_release);
 }
@@ -398,7 +446,7 @@ bool RFBackendC3D::init(const RFBackendInitParams* params) {
 
     gfxInitDefault();
 
-    if (!C3D_Init(C3D_DEFAULT_CMDBUF_SIZE * 8)) {
+    if (!C3D_Init(RF_C3D_CMDBUF_BYTES)) {
         fprintf(stderr, "[rfc3d] C3D_Init failed\n");
         gfxExit();
         return false;

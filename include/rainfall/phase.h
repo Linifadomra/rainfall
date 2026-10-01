@@ -54,6 +54,21 @@ struct RFPhaseScope {
         rfPhaseSet(prev);
     }
 };
+
+struct RFPhaseMark {
+    const char* prev;
+
+    explicit RFPhaseMark(const char* name)
+        : prev(g_rfPhaseName)
+    {
+        g_rfPhaseName = name;
+    }
+
+    ~RFPhaseMark()
+    {
+        g_rfPhaseName = prev;
+    }
+};
 #endif
 
 #endif

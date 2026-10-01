@@ -35,6 +35,8 @@ static u32 s_textureEpoch = 1;
 static u32 s_textureEvictedLastFrame = 0;
 static void* s_textureStaging[RF_C3D_MAX_TEX_STAGING];
 static u32 s_textureStagingCount = 0;
+static u64 s_textureCreateCount = 0;
+static u64 s_textureCreateBytes = 0;
 
 static void rfC3DTextureRegister(RFC3DTexture* tex) {
     if (s_textureRegistryCount >= s_textureRegistryCapacity) {
@@ -71,6 +73,8 @@ void rfC3DTextureTrackAllocation(RFC3DTexture* tex) {
     if (!tex) return;
     s_liveTextureCount++;
     if (!tex->inVram) s_liveTextureBytes += tex->tex.size;
+    s_textureCreateCount++;
+    s_textureCreateBytes += tex->tex.size;
     tex->lastUsedEpoch = s_textureEpoch;
     rfC3DTextureRegister(tex);
 }
@@ -87,6 +91,11 @@ void rfC3DTextureRetireStaging(void* staging) {
         return;
     }
     s_textureStaging[s_textureStagingCount++] = staging;
+}
+
+void rfC3DTextureGetCreateTotals(u64* count, u64* bytes) {
+    if (count) *count = s_textureCreateCount;
+    if (bytes) *bytes = s_textureCreateBytes;
 }
 
 void rfC3DTextureBeginFrame(void) {

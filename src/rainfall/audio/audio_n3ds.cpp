@@ -68,6 +68,8 @@ std::mutex g_dmaSubmitMutex;
 
 std::atomic<uint32_t> g_decodeMicrosMax{0};
 std::atomic<uint32_t> g_workerMicrosMax{0};
+std::atomic<uint32_t> g_decodeMicrosTotal{0};
+std::atomic<uint32_t> g_workerMicrosTotal{0};
 std::atomic<uint32_t> g_lastError{RF_N3DS_AUDIO_ERROR_NONE};
 
 std::atomic<uint32_t> g_ndspDryPasses{0};
@@ -237,7 +239,9 @@ void invokeProducer() noexcept {
         if (callback != nullptr) callback();
     }
 
-    raiseMax(g_decodeMicrosMax, nowMicros() - start);
+    const u64 elapsed = nowMicros() - start;
+    raiseMax(g_decodeMicrosMax, elapsed);
+    g_decodeMicrosTotal.fetch_add(static_cast<uint32_t>(elapsed), std::memory_order_relaxed);
 }
 
 void workerProc(void*) noexcept {
@@ -286,7 +290,9 @@ void workerProc(void*) noexcept {
             }
         }
 
-        raiseMax(g_workerMicrosMax, nowMicros() - passStart);
+        const u64 passMicros = nowMicros() - passStart;
+        raiseMax(g_workerMicrosMax, passMicros);
+        g_workerMicrosTotal.fetch_add(static_cast<uint32_t>(passMicros), std::memory_order_relaxed);
 
         LightEvent_WaitTimeout(&g_workerWake, kWorkerIdleNs);
     }
@@ -406,6 +412,11 @@ extern "C" RFN3DSAudioStats rfN3dsAudioGetStats(void) {
                          g_workerMicrosMax.load(std::memory_order_relaxed),
                          g_ndspDryPasses.load(std::memory_order_relaxed),
                          g_ndspFreeMax.load(std::memory_order_relaxed));
+}
+
+extern "C" void rfN3dsAudioGetBusyMicros(uint32_t* workerMicros, uint32_t* producerMicros) {
+    if (workerMicros) *workerMicros = g_workerMicrosTotal.load(std::memory_order_relaxed);
+    if (producerMicros) *producerMicros = g_decodeMicrosTotal.load(std::memory_order_relaxed);
 }
 
 extern "C" {

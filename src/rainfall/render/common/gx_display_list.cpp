@@ -2743,6 +2743,7 @@ __attribute__((hot))
 #endif
 void GXCallDisplayList(const void* list, u32 nbytes) {
     if (!list || nbytes == 0) return;
+    RFPhaseMark phaseMark("gx-displist");
 
     rfGXDLFlushBatch(nullptr, 0);
 
@@ -2906,6 +2907,7 @@ __attribute__((hot))
 #endif
 void GXCallDisplayListFast(const void* list, u32 nbytes, void** cachePtr, u32* cacheGen) {
     if (!list || nbytes == 0) return;
+    RFPhaseMark phaseMark("gx-displist");
 
     rfGXDLFlushBatch(nullptr, 0);
 

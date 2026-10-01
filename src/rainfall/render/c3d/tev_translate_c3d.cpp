@@ -1754,6 +1754,8 @@ std::unordered_map<u64, RFC3DTevPlan> g_tevCache;
 
 static u64 s_lastTevHash = 0;
 static const RFC3DTevPlan* s_lastTevPlan = nullptr;
+static u64 s_tevTranslations = 0;
+static u64 s_tevApplies = 0;
 
 }
 
@@ -1769,6 +1771,7 @@ const RFC3DTevPlan* rfC3DTevPlanCacheGet(u64 shaderHash,
         return &it->second;
     }
     RFC3DTevPlan prog;
+    s_tevTranslations++;
     if (!rfC3DTevTranslate(cfg, &prog)) {
         return nullptr;
     }
@@ -1783,6 +1786,11 @@ void rfC3DTevPlanCacheClear(void) {
     g_tevCache.clear();
     s_lastTevHash = 0;
     s_lastTevPlan = nullptr;
+}
+
+void rfC3DTevGetCounters(u64* translations, u64* applies) {
+    if (translations) *translations = s_tevTranslations;
+    if (applies) *applies = s_tevApplies;
 }
 
 #ifdef __3DS__
@@ -2029,6 +2037,7 @@ void rfC3DTevSetAlphaTest(bool enable, GPU_TESTFUNC func, int ref) {
 
 void rfC3DTevApply(const RFC3DTevPlan* prog, const RFGPUFragUniforms* frag) {
     if (!prog) return;
+    s_tevApplies++;
 
     static const RFGPUFragUniforms s_defaultFrag = {};
     if (!frag) frag = &s_defaultFrag;

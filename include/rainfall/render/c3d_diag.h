@@ -83,9 +83,33 @@ uint32_t rfC3DDiagFrameSkipMode(void);
 #define RF_C3D_EFB_SCALE_MAX     100u
 #define RF_C3D_EFB_SCALE_DEFAULT 100u
 
+typedef struct RFC3DProfileTotals {
+    uint64_t frames;
+    uint64_t presentSkipped;
+    uint64_t prepareTicks;
+    uint64_t beginWaitTicks;
+    uint64_t emitTicks;
+    uint64_t efbTicks;
+    uint64_t frameEndTicks;
+    uint64_t finishTicks;
+    uint64_t gpuMicros;
+    uint64_t drawCount;
+    uint64_t preMergeCount;
+    uint64_t vertexBytes;
+    uint64_t commandBytes;
+    uint64_t efbCopies;
+    uint64_t efbGpuDrains;
+    uint64_t efbCpuCaptures;
+    uint64_t tevTranslations;
+    uint64_t tevApplies;
+    uint64_t textureCreates;
+    uint64_t textureCreateBytes;
+} RFC3DProfileTotals;
+
 void     rfC3DDiagSetEfbScale(uint32_t percent);
 uint32_t rfC3DDiagEfbScale(void);
 void     rfC3DDiagGetStats(RFC3DDiagStats* out);
+void     rfC3DDiagGetProfileTotals(RFC3DProfileTotals* out);
 
 #ifdef __cplusplus
 }

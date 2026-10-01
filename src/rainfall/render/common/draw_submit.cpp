@@ -7,6 +7,7 @@
 #include "rainfall/render/gx_internal/shader.h"
 #include "rainfall/render/gx_internal/texture.h"
 #include "rainfall/profiling.h"
+#include "rainfall/phase.h"
 #include <chrono>
 #include <math.h>
 #include <stdint.h>
@@ -273,6 +274,7 @@ void rfSubmitDraw(u32 ringOffset, u32 vertCount, u8 sdlPrim) {
 void rfSubmitDrawWithVertexBuffer(u64 vertexBufferHandle, u32 ringOffset,
                                   u32 vertCount, u8 sdlPrim) {
     RF_ZONE_NAMED("rfSubmitDrawWithVertexBuffer");
+    RFPhaseMark phaseMark("gx-submit");
     RF_ZONE_VALUE((uint64_t)vertCount);
     if (!s_gpuFrameData)
         return;

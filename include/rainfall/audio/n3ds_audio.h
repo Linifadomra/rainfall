@@ -57,6 +57,8 @@ void rfN3dsAudioShutdown(void);
 
 RFN3DSAudioStats rfN3dsAudioGetStats(void);
 
+void rfN3dsAudioGetBusyMicros(uint32_t* workerMicros, uint32_t* producerMicros);
+
 #ifdef __cplusplus
 }
 #endif

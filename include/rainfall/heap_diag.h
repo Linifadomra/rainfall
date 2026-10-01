@@ -10,6 +10,10 @@ extern "C" {
 
 void rfDLCacheClear(void);
 void rfDLCacheInvalidateRange(const void* start, const void* end);
+void rfDLCacheGetStats(uint32_t* entries, uint32_t* replayPersistent, uint32_t* replayFallback,
+                       uint32_t* uploadFailures);
+void rfDLCacheGetCaptureStats(uint32_t* captures, uint32_t* captureFailures,
+                              uint32_t* uncachedDecodes);
 
 size_t rfTextureCacheSize(void);
 void rfTextureCacheInvalidate(const void* imagePtr);
