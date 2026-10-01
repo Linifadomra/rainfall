@@ -37,6 +37,7 @@ enum class MemoKind : u8 {
 struct MemoRun {
     u16 offset;
     u16 length;
+    u32 dirty;
 };
 
 template <typename T>
@@ -49,7 +50,6 @@ struct MemoEntry {
     HostVector<MemoRun> runs;
     u32 nbytes = 0;
     u32 dirty = 0;
-    u32 layoutGenDelta = 0;
     u32 lastEpoch = 0;
     u8 mismatches = 0;
     MemoKind kind = MemoKind::Pending;
@@ -94,6 +94,101 @@ bool isResidualRegister(u8 reg) {
     return reg == 0x00 || reg == 0x41 || reg == 0x43 || (reg >= 0xEE && reg <= 0xF1) ||
            (reg >= 0x88 && reg <= 0x8B) || (reg >= 0xA8 && reg <= 0xAB) ||
            (reg >= 0x94 && reg <= 0x97) || (reg >= 0xB4 && reg <= 0xB7);
+}
+
+static_assert(offsetof(RFGXState, vtxDesc) == 0, "vertex layout must lead RFGXState");
+static_assert(offsetof(RFGXState, tevStages) < offsetof(RFGXState, numTevStages) &&
+              offsetof(RFGXState, numTevStages) < offsetof(RFGXState, tevRegs) &&
+              offsetof(RFGXState, tevRegs) < offsetof(RFGXState, tevKColors) &&
+              offsetof(RFGXState, tevKColors) < offsetof(RFGXState, tevSwapTable) &&
+              offsetof(RFGXState, tevSwapTable) < offsetof(RFGXState, textures) &&
+              offsetof(RFGXState, textures) < offsetof(RFGXState, texCoordGens) &&
+              offsetof(RFGXState, texCoordGens) < offsetof(RFGXState, texCoordScales) &&
+              offsetof(RFGXState, texCoordScales) < offsetof(RFGXState, numTexGens) &&
+              offsetof(RFGXState, numTexGens) < offsetof(RFGXState, texMtx) &&
+              offsetof(RFGXState, texMtx) < offsetof(RFGXState, texMtxValid) &&
+              offsetof(RFGXState, texMtxValid) < offsetof(RFGXState, ptTexMtx) &&
+              offsetof(RFGXState, ptTexMtx) < offsetof(RFGXState, ptTexMtxValid) &&
+              offsetof(RFGXState, ptTexMtxValid) < offsetof(RFGXState, indStages) &&
+              offsetof(RFGXState, indStages) < offsetof(RFGXState, indTexMtx) &&
+              offsetof(RFGXState, indTexMtx) < offsetof(RFGXState, numIndStages) &&
+              offsetof(RFGXState, numIndStages) < offsetof(RFGXState, pnMtx) &&
+              offsetof(RFGXState, pnMtx) < offsetof(RFGXState, currentPnMtx) &&
+              offsetof(RFGXState, currentPnMtx) < offsetof(RFGXState, projection) &&
+              offsetof(RFGXState, projection) < offsetof(RFGXState, blend) &&
+              offsetof(RFGXState, blend) < offsetof(RFGXState, alphaCompare) &&
+              offsetof(RFGXState, alphaCompare) < offsetof(RFGXState, zMode) &&
+              offsetof(RFGXState, zMode) < offsetof(RFGXState, zTexture) &&
+              offsetof(RFGXState, zTexture) < offsetof(RFGXState, zCompLoc) &&
+              offsetof(RFGXState, zCompLoc) < offsetof(RFGXState, cullMode) &&
+              offsetof(RFGXState, cullMode) < offsetof(RFGXState, clipMode) &&
+              offsetof(RFGXState, clipMode) < offsetof(RFGXState, colorUpdate) &&
+              offsetof(RFGXState, colorUpdate) < offsetof(RFGXState, alphaUpdate) &&
+              offsetof(RFGXState, alphaUpdate) < offsetof(RFGXState, dstAlphaEnabled) &&
+              offsetof(RFGXState, dstAlphaEnabled) < offsetof(RFGXState, channelConfig) &&
+              offsetof(RFGXState, channelConfig) < offsetof(RFGXState, numChans) &&
+              offsetof(RFGXState, numChans) < offsetof(RFGXState, chanMatColor) &&
+              offsetof(RFGXState, chanMatColor) < offsetof(RFGXState, chanAmbColor) &&
+              offsetof(RFGXState, chanAmbColor) < offsetof(RFGXState, lights) &&
+              offsetof(RFGXState, lights) < offsetof(RFGXState, fog) &&
+              offsetof(RFGXState, fog) < offsetof(RFGXState, clearColor) &&
+              offsetof(RFGXState, clearColor) < offsetof(RFGXState, dirtyFlags),
+              "stateByteDirty expects the RFGXState member order");
+
+constexpr u32 kLayoutEnd = (u32)offsetof(RFGXState, tevStages);
+
+u32 stateByteDirty(u32 offset) {
+    if (offset < offsetof(RFGXState, tevStages))
+        return 0;
+    if (offset < offsetof(RFGXState, numTevStages)) {
+        const u32 rel = (u32)((offset - offsetof(RFGXState, tevStages)) % sizeof(RFTevStage));
+        return rel >= offsetof(RFTevStage, indTexStage) ? RF_DIRTY_INDIRECT : RF_DIRTY_TEV;
+    }
+    if (offset < offsetof(RFGXState, tevRegs))
+        return RF_DIRTY_TEV;
+    if (offset < offsetof(RFGXState, tevSwapTable))
+        return RF_DIRTY_TEVREG;
+    if (offset < offsetof(RFGXState, textures))
+        return RF_DIRTY_TEV;
+    if (offset < offsetof(RFGXState, texCoordGens))
+        return RF_DIRTY_TEXTURE;
+    if (offset < offsetof(RFGXState, texCoordScales))
+        return RF_DIRTY_TEXGEN;
+    if (offset < offsetof(RFGXState, numTexGens))
+        return RF_DIRTY_INDIRECT | RF_DIRTY_TEXGEN;
+    if (offset < offsetof(RFGXState, texMtx))
+        return RF_DIRTY_TEXGEN;
+    if (offset < offsetof(RFGXState, indStages))
+        return RF_DIRTY_MATRIX;
+    if (offset < offsetof(RFGXState, pnMtx))
+        return RF_DIRTY_INDIRECT;
+    if (offset < offsetof(RFGXState, currentPnMtx))
+        return RF_DIRTY_POSMTX;
+    if (offset < offsetof(RFGXState, projection))
+        return RF_DIRTY_TEXGEN | RF_DIRTY_POSMTX;
+    if (offset < offsetof(RFGXState, blend))
+        return RF_DIRTY_ALL;
+    if (offset < offsetof(RFGXState, alphaCompare))
+        return RF_DIRTY_BLEND;
+    if (offset < offsetof(RFGXState, zMode))
+        return RF_DIRTY_ALPHA;
+    if (offset < offsetof(RFGXState, zTexture))
+        return RF_DIRTY_ZMODE;
+    if (offset < offsetof(RFGXState, cullMode))
+        return RF_DIRTY_ZTEX;
+    if (offset < offsetof(RFGXState, clipMode))
+        return RF_DIRTY_CULL;
+    if (offset < offsetof(RFGXState, dstAlphaEnabled))
+        return RF_DIRTY_BLEND;
+    if (offset < offsetof(RFGXState, channelConfig))
+        return RF_DIRTY_TEV | RF_DIRTY_BLEND;
+    if (offset < offsetof(RFGXState, chanMatColor))
+        return RF_DIRTY_LIGHTING;
+    if (offset < offsetof(RFGXState, fog))
+        return RF_DIRTY_LIGHTDATA;
+    if (offset < offsetof(RFGXState, clearColor))
+        return RF_DIRTY_FOG;
+    return RF_DIRTY_ALL;
 }
 
 bool isTrackedByte(u32 offset) {
@@ -190,11 +285,12 @@ bool buildRuns(MemoEntry& entry, const RFGXState* before, const RFGXState* after
     entry.runs.clear();
     entry.values.clear();
     u32 runStart = 0;
+    u32 runDirty = 0;
     bool inRun = false;
     for (u32 i = 0; i < (u32)sizeof(RFGXState);) {
         if (loadWord(a, i) == loadWord(b, i) && loadWord(t, i) == loadWord(s, i)) {
             if (inRun) {
-                entry.runs.push_back({(u16)runStart, (u16)(i - runStart)});
+                entry.runs.push_back({(u16)runStart, (u16)(i - runStart), runDirty});
                 inRun = false;
             }
             i += 4u;
@@ -207,32 +303,64 @@ bool buildRuns(MemoEntry& entry, const RFGXState* before, const RFGXState* after
                 if (written && a[i] != t[i]) return false;
             }
             if (written) {
+                const u32 dirty = stateByteDirty(i);
+                if (inRun && dirty != runDirty) {
+                    entry.runs.push_back({(u16)runStart, (u16)(i - runStart), runDirty});
+                    inRun = false;
+                }
                 if (!inRun) {
                     runStart = i;
+                    runDirty = dirty;
                     inRun = true;
                 }
                 entry.values.push_back(a[i]);
             } else if (inRun) {
-                entry.runs.push_back({(u16)runStart, (u16)(i - runStart)});
+                entry.runs.push_back({(u16)runStart, (u16)(i - runStart), runDirty});
                 inRun = false;
             }
         }
     }
     if (inRun) {
-        entry.runs.push_back({(u16)runStart, (u16)((u32)sizeof(RFGXState) - runStart)});
+        entry.runs.push_back({(u16)runStart, (u16)((u32)sizeof(RFGXState) - runStart), runDirty});
     }
+    return true;
+}
+
+bool matchesParse(const RFGXState* before, const RFGXState* parsed, const RFGXState* memo) {
+    const u8* b = reinterpret_cast<const u8*>(before);
+    const u8* p = reinterpret_cast<const u8*>(parsed);
+    const u8* m = reinterpret_cast<const u8*>(memo);
+    u32 required = 0;
+    bool layoutChanged = false;
+    for (u32 i = 0; i < (u32)sizeof(RFGXState); i++) {
+        if (!isTrackedByte(i)) continue;
+        if (p[i] != m[i]) return false;
+        if (p[i] != b[i]) {
+            required |= stateByteDirty(i);
+            if (i < kLayoutEnd) layoutChanged = true;
+        }
+    }
+    if ((required & ~memo->dirtyFlags) != 0) return false;
+    if (layoutChanged && memo->vtxLayoutGen == before->vtxLayoutGen) return false;
     return true;
 }
 
 void applyMemo(RFGXState* state, const MemoEntry& entry) {
     u8* base = reinterpret_cast<u8*>(state);
     const u8* src = entry.values.data();
+    u32 dirty = entry.dirty;
+    bool layoutChanged = false;
     for (const MemoRun& run : entry.runs) {
-        memcpy(base + run.offset, src, run.length);
+        u8* dst = base + run.offset;
+        if (memcmp(dst, src, run.length) != 0) {
+            memcpy(dst, src, run.length);
+            dirty |= run.dirty;
+            if (run.offset < kLayoutEnd) layoutChanged = true;
+        }
         src += run.length;
     }
-    state->dirtyFlags |= entry.dirty;
-    state->vtxLayoutGen += entry.layoutGenDelta;
+    if (dirty) state->dirtyFlags |= dirty;
+    if (layoutChanged) state->vtxLayoutGen++;
 }
 
 void replayEntry(const MemoEntry& entry) {
@@ -267,22 +395,22 @@ bool compileEntry(MemoEntry& entry, const u8* data, u32 nbytes) {
     s_workAlt = s_sentinel;
     parseInto(&s_workAlt, s_core);
     if (!buildRuns(entry, &s_before, &s_work, &s_sentinel, &s_workAlt)) return false;
-    entry.dirty = s_workAlt.dirtyFlags;
-    entry.layoutGenDelta = s_workAlt.vtxLayoutGen - s_sentinel.vtxLayoutGen;
-    if (s_work.vtxLayoutGen - s_before.vtxLayoutGen != entry.layoutGenDelta) return false;
+    s_work.dirtyFlags = 0;
+    parseInto(&s_work, s_core);
+    entry.dirty = s_work.dirtyFlags;
     entry.residual.assign(s_residual.begin(), s_residual.end());
 
     s_work = s_before;
     parseInto(&s_work, entry.residual);
     applyMemo(&s_work, entry);
-    if (memcmp(&s_work, live, sizeof(RFGXState)) != 0) return false;
+    if (!matchesParse(&s_before, live, &s_work)) return false;
 
     s_work = s_sentinel;
     rfGXReplayDisplayListStateOnlyEx(&s_work, GX_FALSE, data, nbytes);
     s_workAlt = s_sentinel;
     parseInto(&s_workAlt, entry.residual);
     applyMemo(&s_workAlt, entry);
-    if (memcmp(&s_work, &s_workAlt, sizeof(RFGXState)) != 0) return false;
+    if (!matchesParse(&s_sentinel, &s_work, &s_workAlt)) return false;
 
     entry.source.assign(data, data + nbytes);
     entry.nbytes = nbytes;

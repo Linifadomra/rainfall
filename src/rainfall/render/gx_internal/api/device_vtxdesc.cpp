@@ -34,6 +34,8 @@ void Device::GXSetVtxDesc(GXAttr attr, GXAttrType type) {
         rfGXCmdWriteOpcode(RF_GPU_CMD_GX_SET_VTX_DESC);
         rfGXCmdWriteU8((u8)attr);
         rfGXCmdWriteU8((u8)type);
+        if (m_submitState.vtxDesc[attr] == type)
+            return;
         m_submitState.vtxDesc[attr] = type;
         state::setDirty(&m_submitState, RF_DIRTY_VERTEX);
     }
@@ -45,6 +47,7 @@ void Device::GXSetVtxDescv(const GXVtxDescList* attrPtr) {
     for (const GXVtxDescList* it = attrPtr; it->attr != GX_VA_NULL; ++it) count++;
     rfGXCmdWriteOpcode(RF_GPU_CMD_GX_SET_VTX_DESCV);
     rfGXCmdWriteU8(count);
+    bool changed = false;
     for (; attrPtr->attr != GX_VA_NULL; attrPtr++) {
         GXAttr attr = attrPtr->attr;
         GXAttrType type = attrPtr->type;
@@ -54,11 +57,13 @@ void Device::GXSetVtxDescv(const GXVtxDescList* attrPtr) {
         }
         rfGXCmdWriteU8((u8)attr);
         rfGXCmdWriteU8((u8)type);
-        if (attr < GX_VA_MAX_ATTR) {
+        if (attr < GX_VA_MAX_ATTR && m_submitState.vtxDesc[attr] != type) {
             m_submitState.vtxDesc[attr] = type;
+            changed = true;
         }
     }
-    state::setDirty(&m_submitState, RF_DIRTY_VERTEX);
+    if (changed)
+        state::setDirty(&m_submitState, RF_DIRTY_VERTEX);
 }
 
 void Device::GXClearVtxDesc(void) {
@@ -66,8 +71,15 @@ void Device::GXClearVtxDesc(void) {
     m_hasNrms = 0;
     m_hasBiNrms = 0;
     m_nrmType = GX_NONE;
-    for (int i = 0; i < GX_VA_MAX_ATTR; i++) m_submitState.vtxDesc[i] = GX_NONE;
-    state::setDirty(&m_submitState, RF_DIRTY_VERTEX);
+    bool changed = false;
+    for (int i = 0; i < GX_VA_MAX_ATTR; i++) {
+        if (m_submitState.vtxDesc[i] != GX_NONE) {
+            m_submitState.vtxDesc[i] = GX_NONE;
+            changed = true;
+        }
+    }
+    if (changed)
+        state::setDirty(&m_submitState, RF_DIRTY_VERTEX);
 }
 
 void Device::GXSetVtxAttrFmt(GXVtxFmt vtxfmt, GXAttr attr, GXCompCnt cnt, GXCompType type, u8 frac) {
@@ -79,9 +91,12 @@ void Device::GXSetVtxAttrFmt(GXVtxFmt vtxfmt, GXAttr attr, GXCompCnt cnt, GXComp
         rfGXCmdWriteU8((u8)cnt);
         rfGXCmdWriteU8((u8)type);
         rfGXCmdWriteU8(frac);
-        m_submitState.vtxFmts[vtxfmt].attrs[attr].cnt = cnt;
-        m_submitState.vtxFmts[vtxfmt].attrs[attr].type = type;
-        m_submitState.vtxFmts[vtxfmt].attrs[attr].frac = frac;
+        RFVtxAttrFmt& fmt = m_submitState.vtxFmts[vtxfmt].attrs[attr];
+        if (fmt.cnt == cnt && fmt.type == type && fmt.frac == frac)
+            return;
+        fmt.cnt = cnt;
+        fmt.type = type;
+        fmt.frac = frac;
         state::setDirty(&m_submitState, RF_DIRTY_VERTEX);
     }
 }
@@ -93,6 +108,7 @@ void Device::GXSetVtxAttrFmtv(GXVtxFmt vtxfmt, const GXVtxAttrFmtList* list) {
     rfGXCmdWriteOpcode(RF_GPU_CMD_GX_SET_VTX_ATTR_FMTV);
     rfGXCmdWriteU8((u8)vtxfmt);
     rfGXCmdWriteU8(count);
+    bool changed = false;
     for (; list->attr != GX_VA_NULL; list++) {
         GXAttr attr = (list->attr == GX_VA_NBT) ? GX_VA_NRM : list->attr;
         rfGXCmdWriteU8((u8)attr);
@@ -100,12 +116,17 @@ void Device::GXSetVtxAttrFmtv(GXVtxFmt vtxfmt, const GXVtxAttrFmtList* list) {
         rfGXCmdWriteU8((u8)list->type);
         rfGXCmdWriteU8(list->frac);
         if (attr < GX_VA_MAX_ATTR) {
-            m_submitState.vtxFmts[vtxfmt].attrs[attr].cnt = list->cnt;
-            m_submitState.vtxFmts[vtxfmt].attrs[attr].type = list->type;
-            m_submitState.vtxFmts[vtxfmt].attrs[attr].frac = list->frac;
+            RFVtxAttrFmt& fmt = m_submitState.vtxFmts[vtxfmt].attrs[attr];
+            if (fmt.cnt != list->cnt || fmt.type != list->type || fmt.frac != list->frac) {
+                fmt.cnt = list->cnt;
+                fmt.type = list->type;
+                fmt.frac = list->frac;
+                changed = true;
+            }
         }
     }
-    state::setDirty(&m_submitState, RF_DIRTY_VERTEX);
+    if (changed)
+        state::setDirty(&m_submitState, RF_DIRTY_VERTEX);
 }
 
 void Device::GXSetArray(GXAttr attr, const void* data, u8 stride) {
@@ -115,10 +136,16 @@ void Device::GXSetArray(GXAttr attr, const void* data, u8 stride) {
         rfGXCmdWriteU8((u8)attr);
         rfGXCmdWriteData(&data, sizeof(data));
         rfGXCmdWriteU8(stride);
-        m_submitState.vtxArrays[attr].data = data;
-        m_submitState.vtxArrays[attr].stride = stride;
-        m_submitState.vtxArrays[attr].nativeEndian = m_nativeEndianArrays ? 1 : 0;
-        m_submitState.vtxArrays[attr].immutable = m_immutableArrays ? 1 : 0;
+        RFVtxArray& array = m_submitState.vtxArrays[attr];
+        const u8 nativeEndian = m_nativeEndianArrays ? 1 : 0;
+        const u8 immutable = m_immutableArrays ? 1 : 0;
+        if (array.data == data && array.stride == stride && array.nativeEndian == nativeEndian &&
+            array.immutable == immutable)
+            return;
+        array.data = data;
+        array.stride = stride;
+        array.nativeEndian = nativeEndian;
+        array.immutable = immutable;
         state::setDirty(&m_submitState, RF_DIRTY_VERTEX);
     }
 }

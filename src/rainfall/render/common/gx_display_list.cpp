@@ -80,6 +80,7 @@ struct RFDLCachedList {
     u32                         uploadGeneration        = 0;
     u64                         keyDecodeStateHash      = 0;
     u32                         lastUsedEpoch           = 0;
+    bool                        stateFree               = false;
 };
 
 #ifdef __3DS__
@@ -254,6 +255,7 @@ struct RFDLCaptureState {
 static RFDLCache s_dlCache;
 static RFDLCaptureState s_dlCapture = {};
 static bool s_dlCaptureSawDraw = false;
+static bool s_dlCaptureSawState = false;
 static bool s_dlCaptureInvalid = false;
 
 static std::unordered_map<RFDLCacheKey, u32, RFDLCacheKeyHash, RFDLCacheKeyEq,
@@ -556,6 +558,43 @@ static inline u32 rfClampPnMtxIndex(u32 idx) {
     return (idx < RF_MAX_PNMTX) ? idx : (RF_MAX_PNMTX - 1);
 }
 
+static inline bool DL_StoreF32Bits(f32* dst, u32 bits) {
+    u32 cur;
+    memcpy(&cur, dst, sizeof(u32));
+    if (cur == bits)
+        return false;
+    memcpy(dst, &bits, sizeof(u32));
+    return true;
+}
+
+static inline bool DL_StoreF32(f32* dst, f32 value) {
+    u32 bits;
+    memcpy(&bits, &value, sizeof(u32));
+    return DL_StoreF32Bits(dst, bits);
+}
+
+static inline bool DL_ColorEqual(const GXColor& a, const GXColor& b) {
+    return a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a;
+}
+
+static inline bool DL_SetTevOrder(RFTevStage* stage, GXTexMapID texMap, GXTexCoordID texCoord,
+                                  GXChannelID channel) {
+    if (stage->texMapId == texMap && stage->texCoordId == texCoord && stage->channelId == channel)
+        return false;
+    stage->texMapId = texMap;
+    stage->texCoordId = texCoord;
+    stage->channelId = channel;
+    return true;
+}
+
+static inline bool DL_SetTevKSel(RFTevStage* stage, GXTevKColorSel kcSel, GXTevKAlphaSel kaSel) {
+    if (stage->kcSel == kcSel && stage->kaSel == kaSel)
+        return false;
+    stage->kcSel = kcSel;
+    stage->kaSel = kaSel;
+    return true;
+}
+
 static void DL_ApplyXFWord(RFGXState* state, u32 addr, u32 val, u32* xfDirty) {
     if (addr >= 0x0078 && addr < 0x00F0) {
         u32 mtxWord = addr - 0x0078;
@@ -564,11 +603,11 @@ static void DL_ApplyXFWord(RFGXState* state, u32 addr, u32 val, u32* xfDirty) {
         if (mtxSlot < RF_MAX_TEXMTX) {
             u32 row = mtxElement / 4;
             u32 col = mtxElement % 4;
-            f32 fval;
-            memcpy(&fval, &val, sizeof(f32));
-            state->texMtx[mtxSlot][row][col] = fval;
-            state->texMtxValid[mtxSlot] = GX_TRUE;
-            *xfDirty |= RF_DIRTY_MATRIX;
+            const bool changed = DL_StoreF32Bits(&state->texMtx[mtxSlot][row][col], val);
+            if (changed || state->texMtxValid[mtxSlot] != GX_TRUE) {
+                state->texMtxValid[mtxSlot] = GX_TRUE;
+                *xfDirty |= RF_DIRTY_MATRIX;
+            }
         }
     }
 
@@ -579,11 +618,11 @@ static void DL_ApplyXFWord(RFGXState* state, u32 addr, u32 val, u32* xfDirty) {
         if (ptSlot < RF_MAX_PTTEXMTX) {
             u32 row = ptElement / 4;
             u32 col = ptElement % 4;
-            f32 fval;
-            memcpy(&fval, &val, sizeof(f32));
-            state->ptTexMtx[ptSlot][row][col] = fval;
-            state->ptTexMtxValid[ptSlot] = GX_TRUE;
-            *xfDirty |= RF_DIRTY_MATRIX;
+            const bool changed = DL_StoreF32Bits(&state->ptTexMtx[ptSlot][row][col], val);
+            if (changed || state->ptTexMtxValid[ptSlot] != GX_TRUE) {
+                state->ptTexMtxValid[ptSlot] = GX_TRUE;
+                *xfDirty |= RF_DIRTY_MATRIX;
+            }
         }
     }
 
@@ -593,10 +632,8 @@ static void DL_ApplyXFWord(RFGXState* state, u32 addr, u32 val, u32* xfDirty) {
         if (mtxSlot < RF_MAX_PNMTX) {
             u32 row = mtxElement / 4;
             u32 col = mtxElement % 4;
-            f32 fval;
-            memcpy(&fval, &val, sizeof(f32));
-            state->pnMtx[mtxSlot].pos[row][col] = fval;
-            *xfDirty |= RF_DIRTY_POSMTX;
+            if (DL_StoreF32Bits(&state->pnMtx[mtxSlot].pos[row][col], val))
+                *xfDirty |= RF_DIRTY_POSMTX;
         }
     }
 
@@ -607,10 +644,8 @@ static void DL_ApplyXFWord(RFGXState* state, u32 addr, u32 val, u32* xfDirty) {
         if (nrmSlot < RF_MAX_PNMTX) {
             u32 row = nrmElement / 3;
             u32 col = nrmElement % 3;
-            f32 fval;
-            memcpy(&fval, &val, sizeof(f32));
-            state->pnMtx[nrmSlot].nrm[row][col] = fval;
-            *xfDirty |= RF_DIRTY_POSMTX;
+            if (DL_StoreF32Bits(&state->pnMtx[nrmSlot].nrm[row][col], val))
+                *xfDirty |= RF_DIRTY_POSMTX;
         }
     }
 }
@@ -973,20 +1008,68 @@ static u32 DL_CalcVertexSize(const RFGXState* state, GXVtxFmt vtxfmt) {
     return size;
 }
 
-static void DL_ProcessCPCommand(RFGXState* state, u8 cpAddr, u32 cpVal) {
+static bool DL_SetTexGenMtx(RFGXState* state, u32 first, const GXTexMtx* mtx) {
+    bool changed = false;
+    for (u32 i = 0; i < 4; i++) {
+        if (state->texCoordGens[first + i].mtx != mtx[i]) {
+            state->texCoordGens[first + i].mtx = mtx[i];
+            changed = true;
+        }
+    }
+    return changed;
+}
+
+static u32 DL_SetCurrentPnMtx(RFGXState* state, u32 value) {
+    const u32 pnMtx = rfClampPnMtxIndex((value & 0x3F) / 3);
+    if (state->currentPnMtx == pnMtx)
+        return 0;
+    state->currentPnMtx = pnMtx;
+    return RF_DIRTY_TEXGEN | RF_DIRTY_POSMTX;
+}
+
+static inline bool DL_SetVtxDesc(RFGXState* state, int attr, u32 type) {
+    if (state->vtxDesc[attr] == (GXAttrType)type)
+        return false;
+    state->vtxDesc[attr] = (GXAttrType)type;
+    return true;
+}
+
+static inline bool DL_SetAttrCntType(RFVtxAttrFmt* fmt, u32 cnt, u32 type) {
+    if (fmt->cnt == (GXCompCnt)cnt && fmt->type == (GXCompType)type)
+        return false;
+    fmt->cnt = (GXCompCnt)cnt;
+    fmt->type = (GXCompType)type;
+    return true;
+}
+
+static inline bool DL_SetAttrFrac(RFVtxAttrFmt* fmt, u32 frac) {
+    if (fmt->frac == (u8)frac)
+        return false;
+    fmt->frac = (u8)frac;
+    return true;
+}
+
+static bool DL_ProcessCPCommand(RFGXState* state, u8 cpAddr, u32 cpVal) {
     if (cpAddr == 0x30) {
-        state->texCoordGens[0].mtx = (GXTexMtx)(((cpVal >> 6) & 0x3F));
-        state->texCoordGens[1].mtx = (GXTexMtx)(((cpVal >> 12) & 0x3F));
-        state->texCoordGens[2].mtx = (GXTexMtx)(((cpVal >> 18) & 0x3F));
-        state->texCoordGens[3].mtx = (GXTexMtx)(((cpVal >> 24) & 0x3F));
-        state->currentPnMtx = rfClampPnMtxIndex((cpVal & 0x3F) / 3);
-        setDirty(state, RF_DIRTY_TEXGEN | RF_DIRTY_POSMTX);
+        const GXTexMtx mtx[4] = {
+            (GXTexMtx)(((cpVal >> 6) & 0x3F)),
+            (GXTexMtx)(((cpVal >> 12) & 0x3F)),
+            (GXTexMtx)(((cpVal >> 18) & 0x3F)),
+            (GXTexMtx)(((cpVal >> 24) & 0x3F)),
+        };
+        u32 dirty = DL_SetTexGenMtx(state, 0, mtx) ? (u32)RF_DIRTY_TEXGEN : 0u;
+        dirty |= DL_SetCurrentPnMtx(state, cpVal);
+        if (dirty)
+            setDirty(state, dirty);
     } else if (cpAddr == 0x40) {
-        state->texCoordGens[4].mtx = (GXTexMtx)((cpVal & 0x3F));
-        state->texCoordGens[5].mtx = (GXTexMtx)(((cpVal >> 6) & 0x3F));
-        state->texCoordGens[6].mtx = (GXTexMtx)(((cpVal >> 12) & 0x3F));
-        state->texCoordGens[7].mtx = (GXTexMtx)(((cpVal >> 18) & 0x3F));
-        setDirty(state, RF_DIRTY_TEXGEN);
+        const GXTexMtx mtx[4] = {
+            (GXTexMtx)((cpVal & 0x3F)),
+            (GXTexMtx)(((cpVal >> 6) & 0x3F)),
+            (GXTexMtx)(((cpVal >> 12) & 0x3F)),
+            (GXTexMtx)(((cpVal >> 18) & 0x3F)),
+        };
+        if (DL_SetTexGenMtx(state, 4, mtx))
+            setDirty(state, RF_DIRTY_TEXGEN);
     } else if (cpAddr >= 0xA0 && cpAddr <= 0xAB) {
     } else if (cpAddr >= 0xB0 && cpAddr <= 0xBB) {
         u32 idx = cpAddr - 0xB0;
@@ -1029,13 +1112,15 @@ static void DL_ProcessCPCommand(RFGXState* state, u8 cpAddr, u32 cpVal) {
             attr = GX_VA_TEX7;
             break;
         default:
-            return;
+            return false;
         }
         u8 stride = (u8)(cpVal & 0xFF);
-        if (attr < GX_VA_MAX_ATTR) {
+        if (attr < GX_VA_MAX_ATTR && state->vtxArrays[attr].stride != stride) {
             state->vtxArrays[attr].stride = stride;
+            return true;
         }
     }
+    return false;
 }
 
 int g_rfDLUniformMtx = -1;
@@ -1878,91 +1963,82 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
             s_dlBatchVertCount = 0;
         }
 
+        if (captureTarget)
+            s_dlCaptureSawState = true;
+
         switch (cmd) {
         case GX_LOAD_CP_REG: {
-            state->vtxLayoutGen++;
             if (pos + 5 > nbytes)
                 goto done;
             u8 cpAddr = data[pos];
             u32 cpVal = DL_ReadU32(data + pos + 1);
             pos += 5;
 
+            bool layoutChanged = false;
             if (cpAddr == 0x50) {
-                state->vtxDesc[GX_VA_PNMTXIDX] = (GXAttrType)((cpVal >> 0) & 0x1);
-                state->vtxDesc[GX_VA_TEX0MTXIDX] = (GXAttrType)((cpVal >> 1) & 0x1);
-                state->vtxDesc[GX_VA_TEX1MTXIDX] = (GXAttrType)((cpVal >> 2) & 0x1);
-                state->vtxDesc[GX_VA_TEX2MTXIDX] = (GXAttrType)((cpVal >> 3) & 0x1);
-                state->vtxDesc[GX_VA_TEX3MTXIDX] = (GXAttrType)((cpVal >> 4) & 0x1);
-                state->vtxDesc[GX_VA_TEX4MTXIDX] = (GXAttrType)((cpVal >> 5) & 0x1);
-                state->vtxDesc[GX_VA_TEX5MTXIDX] = (GXAttrType)((cpVal >> 6) & 0x1);
-                state->vtxDesc[GX_VA_TEX6MTXIDX] = (GXAttrType)((cpVal >> 7) & 0x1);
-                state->vtxDesc[GX_VA_TEX7MTXIDX] = (GXAttrType)((cpVal >> 8) & 0x1);
-                state->vtxDesc[GX_VA_POS] = (GXAttrType)((cpVal >> 9) & 0x3);
-                state->vtxDesc[GX_VA_NRM] = (GXAttrType)((cpVal >> 11) & 0x3);
-                state->vtxDesc[GX_VA_CLR0] = (GXAttrType)((cpVal >> 13) & 0x3);
-                state->vtxDesc[GX_VA_CLR1] = (GXAttrType)((cpVal >> 15) & 0x3);
+                layoutChanged |= DL_SetVtxDesc(state, GX_VA_PNMTXIDX, (cpVal >> 0) & 0x1);
+                layoutChanged |= DL_SetVtxDesc(state, GX_VA_TEX0MTXIDX, (cpVal >> 1) & 0x1);
+                layoutChanged |= DL_SetVtxDesc(state, GX_VA_TEX1MTXIDX, (cpVal >> 2) & 0x1);
+                layoutChanged |= DL_SetVtxDesc(state, GX_VA_TEX2MTXIDX, (cpVal >> 3) & 0x1);
+                layoutChanged |= DL_SetVtxDesc(state, GX_VA_TEX3MTXIDX, (cpVal >> 4) & 0x1);
+                layoutChanged |= DL_SetVtxDesc(state, GX_VA_TEX4MTXIDX, (cpVal >> 5) & 0x1);
+                layoutChanged |= DL_SetVtxDesc(state, GX_VA_TEX5MTXIDX, (cpVal >> 6) & 0x1);
+                layoutChanged |= DL_SetVtxDesc(state, GX_VA_TEX6MTXIDX, (cpVal >> 7) & 0x1);
+                layoutChanged |= DL_SetVtxDesc(state, GX_VA_TEX7MTXIDX, (cpVal >> 8) & 0x1);
+                layoutChanged |= DL_SetVtxDesc(state, GX_VA_POS, (cpVal >> 9) & 0x3);
+                layoutChanged |= DL_SetVtxDesc(state, GX_VA_NRM, (cpVal >> 11) & 0x3);
+                layoutChanged |= DL_SetVtxDesc(state, GX_VA_CLR0, (cpVal >> 13) & 0x3);
+                layoutChanged |= DL_SetVtxDesc(state, GX_VA_CLR1, (cpVal >> 15) & 0x3);
             } else if (cpAddr == 0x60) {
-                state->vtxDesc[GX_VA_TEX0] = (GXAttrType)((cpVal >> 0) & 0x3);
-                state->vtxDesc[GX_VA_TEX1] = (GXAttrType)((cpVal >> 2) & 0x3);
-                state->vtxDesc[GX_VA_TEX2] = (GXAttrType)((cpVal >> 4) & 0x3);
-                state->vtxDesc[GX_VA_TEX3] = (GXAttrType)((cpVal >> 6) & 0x3);
-                state->vtxDesc[GX_VA_TEX4] = (GXAttrType)((cpVal >> 8) & 0x3);
-                state->vtxDesc[GX_VA_TEX5] = (GXAttrType)((cpVal >> 10) & 0x3);
-                state->vtxDesc[GX_VA_TEX6] = (GXAttrType)((cpVal >> 12) & 0x3);
-                state->vtxDesc[GX_VA_TEX7] = (GXAttrType)((cpVal >> 14) & 0x3);
+                layoutChanged |= DL_SetVtxDesc(state, GX_VA_TEX0, (cpVal >> 0) & 0x3);
+                layoutChanged |= DL_SetVtxDesc(state, GX_VA_TEX1, (cpVal >> 2) & 0x3);
+                layoutChanged |= DL_SetVtxDesc(state, GX_VA_TEX2, (cpVal >> 4) & 0x3);
+                layoutChanged |= DL_SetVtxDesc(state, GX_VA_TEX3, (cpVal >> 6) & 0x3);
+                layoutChanged |= DL_SetVtxDesc(state, GX_VA_TEX4, (cpVal >> 8) & 0x3);
+                layoutChanged |= DL_SetVtxDesc(state, GX_VA_TEX5, (cpVal >> 10) & 0x3);
+                layoutChanged |= DL_SetVtxDesc(state, GX_VA_TEX6, (cpVal >> 12) & 0x3);
+                layoutChanged |= DL_SetVtxDesc(state, GX_VA_TEX7, (cpVal >> 14) & 0x3);
             } else if (cpAddr >= 0x70 && cpAddr <= 0x77) {
-                u8 vf = cpAddr - 0x70;
-                state->vtxFmts[vf].attrs[GX_VA_POS].cnt = (GXCompCnt)((cpVal >> 0) & 0x1);
-                state->vtxFmts[vf].attrs[GX_VA_POS].type = (GXCompType)((cpVal >> 1) & 0x7);
-                state->vtxFmts[vf].attrs[GX_VA_POS].frac = (cpVal >> 4) & 0x1F;
+                RFVtxAttrFmt* attrs = state->vtxFmts[cpAddr - 0x70].attrs;
+                layoutChanged |= DL_SetAttrCntType(&attrs[GX_VA_POS], (cpVal >> 0) & 0x1, (cpVal >> 1) & 0x7);
+                layoutChanged |= DL_SetAttrFrac(&attrs[GX_VA_POS], (cpVal >> 4) & 0x1F);
                 {
                     u32 nrmCntBit = (cpVal >> 9) & 0x1;
                     u32 nrmIdx3 = (cpVal >> 31) & 0x1;
-                    if (nrmCntBit == 1 && nrmIdx3 == 1)
-                        state->vtxFmts[vf].attrs[GX_VA_NRM].cnt = GX_NRM_NBT3;
-                    else
-                        state->vtxFmts[vf].attrs[GX_VA_NRM].cnt = (GXCompCnt)nrmCntBit;
+                    const u32 nrmCnt = (nrmCntBit == 1 && nrmIdx3 == 1) ? (u32)GX_NRM_NBT3 : nrmCntBit;
+                    layoutChanged |= DL_SetAttrCntType(&attrs[GX_VA_NRM], nrmCnt, (cpVal >> 10) & 0x7);
                 }
-                state->vtxFmts[vf].attrs[GX_VA_NRM].type = (GXCompType)((cpVal >> 10) & 0x7);
-                state->vtxFmts[vf].attrs[GX_VA_CLR0].cnt = (GXCompCnt)((cpVal >> 13) & 0x1);
-                state->vtxFmts[vf].attrs[GX_VA_CLR0].type = (GXCompType)((cpVal >> 14) & 0x7);
-                state->vtxFmts[vf].attrs[GX_VA_CLR1].cnt = (GXCompCnt)((cpVal >> 17) & 0x1);
-                state->vtxFmts[vf].attrs[GX_VA_CLR1].type = (GXCompType)((cpVal >> 18) & 0x7);
-                state->vtxFmts[vf].attrs[GX_VA_TEX0].cnt = (GXCompCnt)((cpVal >> 21) & 0x1);
-                state->vtxFmts[vf].attrs[GX_VA_TEX0].type = (GXCompType)((cpVal >> 22) & 0x7);
-                state->vtxFmts[vf].attrs[GX_VA_TEX0].frac = (cpVal >> 25) & 0x1F;
+                layoutChanged |= DL_SetAttrCntType(&attrs[GX_VA_CLR0], (cpVal >> 13) & 0x1, (cpVal >> 14) & 0x7);
+                layoutChanged |= DL_SetAttrCntType(&attrs[GX_VA_CLR1], (cpVal >> 17) & 0x1, (cpVal >> 18) & 0x7);
+                layoutChanged |= DL_SetAttrCntType(&attrs[GX_VA_TEX0], (cpVal >> 21) & 0x1, (cpVal >> 22) & 0x7);
+                layoutChanged |= DL_SetAttrFrac(&attrs[GX_VA_TEX0], (cpVal >> 25) & 0x1F);
             } else if (cpAddr >= 0x80 && cpAddr <= 0x87) {
-                u8 vf = cpAddr - 0x80;
-                state->vtxFmts[vf].attrs[GX_VA_TEX1].cnt = (GXCompCnt)((cpVal >> 0) & 0x1);
-                state->vtxFmts[vf].attrs[GX_VA_TEX1].type = (GXCompType)((cpVal >> 1) & 0x7);
-                state->vtxFmts[vf].attrs[GX_VA_TEX1].frac = (cpVal >> 4) & 0x1F;
-                state->vtxFmts[vf].attrs[GX_VA_TEX2].cnt = (GXCompCnt)((cpVal >> 9) & 0x1);
-                state->vtxFmts[vf].attrs[GX_VA_TEX2].type = (GXCompType)((cpVal >> 10) & 0x7);
-                state->vtxFmts[vf].attrs[GX_VA_TEX2].frac = (cpVal >> 13) & 0x1F;
-                state->vtxFmts[vf].attrs[GX_VA_TEX3].cnt = (GXCompCnt)((cpVal >> 18) & 0x1);
-                state->vtxFmts[vf].attrs[GX_VA_TEX3].type = (GXCompType)((cpVal >> 19) & 0x7);
-                state->vtxFmts[vf].attrs[GX_VA_TEX3].frac = (cpVal >> 22) & 0x1F;
-                state->vtxFmts[vf].attrs[GX_VA_TEX4].cnt = (GXCompCnt)((cpVal >> 27) & 0x1);
-                state->vtxFmts[vf].attrs[GX_VA_TEX4].type = (GXCompType)((cpVal >> 28) & 0x7);
+                RFVtxAttrFmt* attrs = state->vtxFmts[cpAddr - 0x80].attrs;
+                layoutChanged |= DL_SetAttrCntType(&attrs[GX_VA_TEX1], (cpVal >> 0) & 0x1, (cpVal >> 1) & 0x7);
+                layoutChanged |= DL_SetAttrFrac(&attrs[GX_VA_TEX1], (cpVal >> 4) & 0x1F);
+                layoutChanged |= DL_SetAttrCntType(&attrs[GX_VA_TEX2], (cpVal >> 9) & 0x1, (cpVal >> 10) & 0x7);
+                layoutChanged |= DL_SetAttrFrac(&attrs[GX_VA_TEX2], (cpVal >> 13) & 0x1F);
+                layoutChanged |= DL_SetAttrCntType(&attrs[GX_VA_TEX3], (cpVal >> 18) & 0x1, (cpVal >> 19) & 0x7);
+                layoutChanged |= DL_SetAttrFrac(&attrs[GX_VA_TEX3], (cpVal >> 22) & 0x1F);
+                layoutChanged |= DL_SetAttrCntType(&attrs[GX_VA_TEX4], (cpVal >> 27) & 0x1, (cpVal >> 28) & 0x7);
             } else if (cpAddr >= 0x90 && cpAddr <= 0x97) {
-                u8 vf = cpAddr - 0x90;
-                state->vtxFmts[vf].attrs[GX_VA_TEX4].frac = (cpVal >> 0) & 0x1F;
-                state->vtxFmts[vf].attrs[GX_VA_TEX5].cnt = (GXCompCnt)((cpVal >> 5) & 0x1);
-                state->vtxFmts[vf].attrs[GX_VA_TEX5].type = (GXCompType)((cpVal >> 6) & 0x7);
-                state->vtxFmts[vf].attrs[GX_VA_TEX5].frac = (cpVal >> 9) & 0x1F;
-                state->vtxFmts[vf].attrs[GX_VA_TEX6].cnt = (GXCompCnt)((cpVal >> 14) & 0x1);
-                state->vtxFmts[vf].attrs[GX_VA_TEX6].type = (GXCompType)((cpVal >> 15) & 0x7);
-                state->vtxFmts[vf].attrs[GX_VA_TEX6].frac = (cpVal >> 18) & 0x1F;
-                state->vtxFmts[vf].attrs[GX_VA_TEX7].cnt = (GXCompCnt)((cpVal >> 23) & 0x1);
-                state->vtxFmts[vf].attrs[GX_VA_TEX7].type = (GXCompType)((cpVal >> 24) & 0x7);
-                state->vtxFmts[vf].attrs[GX_VA_TEX7].frac = (cpVal >> 27) & 0x1F;
+                RFVtxAttrFmt* attrs = state->vtxFmts[cpAddr - 0x90].attrs;
+                layoutChanged |= DL_SetAttrFrac(&attrs[GX_VA_TEX4], (cpVal >> 0) & 0x1F);
+                layoutChanged |= DL_SetAttrCntType(&attrs[GX_VA_TEX5], (cpVal >> 5) & 0x1, (cpVal >> 6) & 0x7);
+                layoutChanged |= DL_SetAttrFrac(&attrs[GX_VA_TEX5], (cpVal >> 9) & 0x1F);
+                layoutChanged |= DL_SetAttrCntType(&attrs[GX_VA_TEX6], (cpVal >> 14) & 0x1, (cpVal >> 15) & 0x7);
+                layoutChanged |= DL_SetAttrFrac(&attrs[GX_VA_TEX6], (cpVal >> 18) & 0x1F);
+                layoutChanged |= DL_SetAttrCntType(&attrs[GX_VA_TEX7], (cpVal >> 23) & 0x1, (cpVal >> 24) & 0x7);
+                layoutChanged |= DL_SetAttrFrac(&attrs[GX_VA_TEX7], (cpVal >> 27) & 0x1F);
             } else if (cpAddr == 0x30 || cpAddr == 0x40) {
                 DL_ProcessCPCommand(state, cpAddr, cpVal);
             } else if (cpAddr >= 0xA0 && cpAddr <= 0xAB) {
                 DL_ProcessCPCommand(state, cpAddr, cpVal);
             } else if (cpAddr >= 0xB0 && cpAddr <= 0xBB) {
-                DL_ProcessCPCommand(state, cpAddr, cpVal);
+                layoutChanged |= DL_ProcessCPCommand(state, cpAddr, cpVal);
             }
+            if (layoutChanged)
+                state->vtxLayoutGen++;
             break;
         }
 
@@ -1983,21 +2059,30 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                 u32 val = DL_ReadU32(xfData + i * 4);
 
                 if (addr == 0x1009) {
-                    state->numChans = val & 0x3;
-                    xfDirty |= RF_DIRTY_LIGHTING;
+                    const u8 numChans = val & 0x3;
+                    if (state->numChans != numChans) {
+                        state->numChans = numChans;
+                        xfDirty |= RF_DIRTY_LIGHTING;
+                    }
                 } else if (addr == 0x103F) {
-                    state->numTexGens = val & 0xF;
-                    xfDirty |= RF_DIRTY_TEXGEN;
+                    const u8 numTexGens = val & 0xF;
+                    if (state->numTexGens != numTexGens) {
+                        state->numTexGens = numTexGens;
+                        xfDirty |= RF_DIRTY_TEXGEN;
+                    }
                 } else if (addr >= 0x1040 && addr <= 0x1047) {
                     u32 idx = addr - 0x1040;
                     u32 projection = (val >> 1) & 0x1;
                     u32 texgentype = (val >> 4) & 0x7;
                     u32 sourcerow = (val >> 7) & 0x1F;
+                    RFTexCoordGen& gen = state->texCoordGens[idx];
+                    const GXTexGenType prevType = gen.type;
+                    const GXTexGenSrc prevSrc = gen.src;
 
                     if (texgentype == 0) {
-                        state->texCoordGens[idx].type = projection ? GX_TG_MTX3x4 : GX_TG_MTX2x4;
+                        gen.type = projection ? GX_TG_MTX3x4 : GX_TG_MTX2x4;
                     } else if (texgentype == 2 || texgentype == 3) {
-                        state->texCoordGens[idx].type = GX_TG_SRTG;
+                        gen.type = GX_TG_SRTG;
                     }
 
                     GXTexGenSrc gxSrc;
@@ -2024,15 +2109,21 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                             gxSrc = GX_TG_TEX0;
                         break;
                     }
-                    state->texCoordGens[idx].src = gxSrc;
-                    xfDirty |= RF_DIRTY_TEXGEN;
+                    gen.src = gxSrc;
+                    if (gen.type != prevType || gen.src != prevSrc)
+                        xfDirty |= RF_DIRTY_TEXGEN;
                 } else if (addr >= 0x1050 && addr <= 0x1057) {
                     u32 idx = addr - 0x1050;
                     u32 ptIndex = val & 0x3F;
                     bool normalize = (val >> 8) & 1;
-                    state->texCoordGens[idx].normalize = normalize ? GX_TRUE : GX_FALSE;
-                    state->texCoordGens[idx].postMtx = (GXPTTexMtx)(GX_PTTEXMTX0 + ptIndex);
-                    xfDirty |= RF_DIRTY_TEXGEN;
+                    const GXBool nextNormalize = normalize ? GX_TRUE : GX_FALSE;
+                    const GXPTTexMtx nextPostMtx = (GXPTTexMtx)(GX_PTTEXMTX0 + ptIndex);
+                    RFTexCoordGen& gen = state->texCoordGens[idx];
+                    if (gen.normalize != nextNormalize || gen.postMtx != nextPostMtx) {
+                        gen.normalize = nextNormalize;
+                        gen.postMtx = nextPostMtx;
+                        xfDirty |= RF_DIRTY_TEXGEN;
+                    }
                 } else if (addr == 0x100A || addr == 0x100B) {
                     u32 idx = addr - 0x100A;
                     GXColor c;
@@ -2040,9 +2131,12 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                     c.b = (val >> 16) & 0xFF;
                     c.g = (val >> 8) & 0xFF;
                     c.r = val & 0xFF;
-                    state->chanAmbColor[idx * 2] = c;
-                    state->chanAmbColor[idx * 2 + 1] = c;
-                    xfDirty |= RF_DIRTY_LIGHTING;
+                    if (!DL_ColorEqual(state->chanAmbColor[idx * 2], c) ||
+                        !DL_ColorEqual(state->chanAmbColor[idx * 2 + 1], c)) {
+                        state->chanAmbColor[idx * 2] = c;
+                        state->chanAmbColor[idx * 2 + 1] = c;
+                        xfDirty |= RF_DIRTY_LIGHTDATA;
+                    }
                 } else if (addr == 0x100C || addr == 0x100D) {
                     u32 idx = addr - 0x100C;
                     GXColor c;
@@ -2050,66 +2144,69 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                     c.b = (val >> 16) & 0xFF;
                     c.g = (val >> 8) & 0xFF;
                     c.r = val & 0xFF;
-                    state->chanMatColor[idx * 2] = c;
-                    state->chanMatColor[idx * 2 + 1] = c;
-                    xfDirty |= RF_DIRTY_LIGHTING;
+                    if (!DL_ColorEqual(state->chanMatColor[idx * 2], c) ||
+                        !DL_ColorEqual(state->chanMatColor[idx * 2 + 1], c)) {
+                        state->chanMatColor[idx * 2] = c;
+                        state->chanMatColor[idx * 2 + 1] = c;
+                        xfDirty |= RF_DIRTY_LIGHTDATA;
+                    }
                 } else if (addr >= 0x0600 && addr <= 0x067F) {
                     u32 lightIdx = (addr - 0x0600) / 16;
                     u32 field = (addr - 0x0600) % 16;
                     if (lightIdx < 8) {
                         RFLightState* ls = &state->lights[lightIdx];
-                        f32 fval;
-                        memcpy(&fval, &val, sizeof(f32));
+                        bool changed = false;
                         switch (field) {
                         case 0x03: {
                             u8 cr = (val >> 24) & 0xFF;
                             u8 cg = (val >> 16) & 0xFF;
                             u8 cb = (val >> 8) & 0xFF;
                             u8 ca = val & 0xFF;
-                            ls->color.r = cr / 255.0f;
-                            ls->color.g = cg / 255.0f;
-                            ls->color.b = cb / 255.0f;
-                            ls->color.a = ca / 255.0f;
+                            changed |= DL_StoreF32(&ls->color.r, cr / 255.0f);
+                            changed |= DL_StoreF32(&ls->color.g, cg / 255.0f);
+                            changed |= DL_StoreF32(&ls->color.b, cb / 255.0f);
+                            changed |= DL_StoreF32(&ls->color.a, ca / 255.0f);
                             break;
                         }
                         case 0x04:
-                            ls->a0 = fval;
+                            changed = DL_StoreF32Bits(&ls->a0, val);
                             break;
                         case 0x05:
-                            ls->a1 = fval;
+                            changed = DL_StoreF32Bits(&ls->a1, val);
                             break;
                         case 0x06:
-                            ls->a2 = fval;
+                            changed = DL_StoreF32Bits(&ls->a2, val);
                             break;
                         case 0x07:
-                            ls->k0 = fval;
+                            changed = DL_StoreF32Bits(&ls->k0, val);
                             break;
                         case 0x08:
-                            ls->k1 = fval;
+                            changed = DL_StoreF32Bits(&ls->k1, val);
                             break;
                         case 0x09:
-                            ls->k2 = fval;
+                            changed = DL_StoreF32Bits(&ls->k2, val);
                             break;
                         case 0x0A:
-                            ls->posX = fval;
+                            changed = DL_StoreF32Bits(&ls->posX, val);
                             break;
                         case 0x0B:
-                            ls->posY = fval;
+                            changed = DL_StoreF32Bits(&ls->posY, val);
                             break;
                         case 0x0C:
-                            ls->posZ = fval;
+                            changed = DL_StoreF32Bits(&ls->posZ, val);
                             break;
                         case 0x0D:
-                            ls->dirX = fval;
+                            changed = DL_StoreF32Bits(&ls->dirX, val);
                             break;
                         case 0x0E:
-                            ls->dirY = fval;
+                            changed = DL_StoreF32Bits(&ls->dirY, val);
                             break;
                         case 0x0F:
-                            ls->dirZ = fval;
+                            changed = DL_StoreF32Bits(&ls->dirZ, val);
                             break;
                         }
-                        xfDirty |= RF_DIRTY_LIGHTING;
+                        if (changed)
+                            xfDirty |= RF_DIRTY_LIGHTDATA;
                     }
                 } else if (addr >= 0x100E && addr <= 0x1011) {
                     static const u32 xfToChanCtrl[] = {0, 2, 1, 3};
@@ -2122,32 +2219,42 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                     u8 attnEnable = (val >> 9) & 0x1;
                     u8 attnSelect = (val >> 10) & 0x1;
                     u8 lightMask4 = (val >> 11) & 0xF;
-                    state->channelConfig[ch].matSrc = (GXColorSrc)matSrc;
-                    state->channelConfig[ch].ambSrc = (GXColorSrc)ambSrc;
-                    state->channelConfig[ch].lightingEnabled = enable ? GX_TRUE : GX_FALSE;
-                    state->channelConfig[ch].lightMask = lightMask0 | (lightMask4 << 4);
-                    state->channelConfig[ch].diffFn = (GXDiffuseFn)diffFn;
+                    RFChannelConfig& cfg = state->channelConfig[ch];
+                    RFChannelConfig prev;
+                    memcpy(&prev, &cfg, sizeof(prev));
+                    cfg.matSrc = (GXColorSrc)matSrc;
+                    cfg.ambSrc = (GXColorSrc)ambSrc;
+                    cfg.lightingEnabled = enable ? GX_TRUE : GX_FALSE;
+                    cfg.lightMask = lightMask0 | (lightMask4 << 4);
+                    cfg.diffFn = (GXDiffuseFn)diffFn;
                     if (!attnEnable) {
-                        state->channelConfig[ch].attnFn = GX_AF_NONE;
+                        cfg.attnFn = GX_AF_NONE;
                     } else if (attnSelect) {
-                        state->channelConfig[ch].attnFn = GX_AF_SPOT;
+                        cfg.attnFn = GX_AF_SPOT;
                     } else {
-                        state->channelConfig[ch].attnFn = GX_AF_SPEC;
+                        cfg.attnFn = GX_AF_SPEC;
                     }
-                    xfDirty |= RF_DIRTY_LIGHTING;
+                    if (memcmp(&prev, &cfg, sizeof(prev)) != 0)
+                        xfDirty |= RF_DIRTY_LIGHTING;
                 } else if (addr == 0x1018) {
-                    state->currentPnMtx = rfClampPnMtxIndex((val & 0x3F) / 3);
-                    state->texCoordGens[0].mtx = (GXTexMtx)((val >> 6) & 0x3F);
-                    state->texCoordGens[1].mtx = (GXTexMtx)((val >> 12) & 0x3F);
-                    state->texCoordGens[2].mtx = (GXTexMtx)((val >> 18) & 0x3F);
-                    state->texCoordGens[3].mtx = (GXTexMtx)((val >> 24) & 0x3F);
-                    xfDirty |= RF_DIRTY_TEXGEN;
+                    const GXTexMtx mtx[4] = {
+                        (GXTexMtx)((val >> 6) & 0x3F),
+                        (GXTexMtx)((val >> 12) & 0x3F),
+                        (GXTexMtx)((val >> 18) & 0x3F),
+                        (GXTexMtx)((val >> 24) & 0x3F),
+                    };
+                    if (DL_SetTexGenMtx(state, 0, mtx))
+                        xfDirty |= RF_DIRTY_TEXGEN;
+                    xfDirty |= DL_SetCurrentPnMtx(state, val);
                 } else if (addr == 0x1019) {
-                    state->texCoordGens[4].mtx = (GXTexMtx)(val & 0x3F);
-                    state->texCoordGens[5].mtx = (GXTexMtx)((val >> 6) & 0x3F);
-                    state->texCoordGens[6].mtx = (GXTexMtx)((val >> 12) & 0x3F);
-                    state->texCoordGens[7].mtx = (GXTexMtx)((val >> 18) & 0x3F);
-                    xfDirty |= RF_DIRTY_TEXGEN;
+                    const GXTexMtx mtx[4] = {
+                        (GXTexMtx)(val & 0x3F),
+                        (GXTexMtx)((val >> 6) & 0x3F),
+                        (GXTexMtx)((val >> 12) & 0x3F),
+                        (GXTexMtx)((val >> 18) & 0x3F),
+                    };
+                    if (DL_SetTexGenMtx(state, 4, mtx))
+                        xfDirty |= RF_DIRTY_TEXGEN;
                 }
 
                 DL_ApplyXFWord(state, addr, val, &xfDirty);
@@ -2219,6 +2326,10 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                 u8 srcFactor = (bpData >> 8) & 0x7;
                 bool subtractMode = (bpData >> 11) & 0x1;
                 u8 logicOp = (bpData >> 12) & 0xF;
+                RFBlendState prevBlend;
+                memcpy(&prevBlend, &state->blend, sizeof(prevBlend));
+                const GXBool prevColorUpdate = state->colorUpdate;
+                const GXBool prevAlphaUpdate = state->alphaUpdate;
                 state->colorUpdate = colorUpdateEnable ? GX_TRUE : GX_FALSE;
                 state->alphaUpdate = alphaUpdateEnable ? GX_TRUE : GX_FALSE;
                 if (blendEnable) {
@@ -2235,36 +2346,54 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                 } else {
                     state->blend.mode = GX_BM_NONE;
                 }
-                setDirty(state, RF_DIRTY_BLEND);
+                if (prevColorUpdate != state->colorUpdate || prevAlphaUpdate != state->alphaUpdate ||
+                    memcmp(&prevBlend, &state->blend, sizeof(prevBlend)) != 0)
+                    setDirty(state, RF_DIRTY_BLEND);
             } else if (bpReg == 0xF3) {
+                RFAlphaCompareState prev;
+                memcpy(&prev, &state->alphaCompare, sizeof(prev));
                 state->alphaCompare.ref0 = bpData & 0xFF;
                 state->alphaCompare.ref1 = (bpData >> 8) & 0xFF;
                 state->alphaCompare.comp0 = (GXCompare)((bpData >> 16) & 0x7);
                 state->alphaCompare.comp1 = (GXCompare)((bpData >> 19) & 0x7);
                 state->alphaCompare.op = (GXAlphaOp)((bpData >> 22) & 0x3);
-                setDirty(state, RF_DIRTY_ALPHA);
+                if (memcmp(&prev, &state->alphaCompare, sizeof(prev)) != 0)
+                    setDirty(state, RF_DIRTY_ALPHA);
             } else if (bpReg == 0x40) {
                 bool compareEnable = (bpData >> 0) & 0x1;
                 u8 func = (bpData >> 1) & 0x7;
                 bool writeEnable = (bpData >> 4) & 0x1;
+                RFZModeState prev;
+                memcpy(&prev, &state->zMode, sizeof(prev));
                 state->zMode.enable = compareEnable ? GX_TRUE : GX_FALSE;
                 state->zMode.func = (GXCompare)func;
                 state->zMode.updateEnable = writeEnable ? GX_TRUE : GX_FALSE;
-                setDirty(state, RF_DIRTY_ZMODE);
+                if (memcmp(&prev, &state->zMode, sizeof(prev)) != 0)
+                    setDirty(state, RF_DIRTY_ZMODE);
             } else if (bpReg == 0x43) {
-                state->zCompLoc = ((bpData >> 6) & 0x1) ? GX_TRUE : GX_FALSE;
-                setDirty(state, RF_DIRTY_ZTEX);
+                const GXBool zCompLoc = ((bpData >> 6) & 0x1) ? GX_TRUE : GX_FALSE;
+                if (state->zCompLoc != zCompLoc) {
+                    state->zCompLoc = zCompLoc;
+                    setDirty(state, RF_DIRTY_ZTEX);
+                }
             } else if (bpReg == 0xF4) {
-                state->zTexture.bias = bpData & 0xFFFFFF;
-                setDirty(state, RF_DIRTY_ZTEX);
+                const u32 bias = bpData & 0xFFFFFF;
+                if (state->zTexture.bias != bias) {
+                    state->zTexture.bias = bias;
+                    setDirty(state, RF_DIRTY_ZTEX);
+                }
             } else if (bpReg == 0xF5) {
                 static const GXTexFmt zTexFmts[] = {
                     GX_TF_Z8, GX_TF_Z16, GX_TF_Z24X8, GX_TF_Z24X8,
                 };
                 u8 type = bpData & 0x3;
-                state->zTexture.fmt = zTexFmts[type];
-                state->zTexture.op = (GXZTexOp)((bpData >> 2) & 0x3);
-                setDirty(state, RF_DIRTY_ZTEX);
+                const GXTexFmt fmt = zTexFmts[type];
+                const GXZTexOp op = (GXZTexOp)((bpData >> 2) & 0x3);
+                if (state->zTexture.fmt != fmt || state->zTexture.op != op) {
+                    state->zTexture.fmt = fmt;
+                    state->zTexture.op = op;
+                    setDirty(state, RF_DIRTY_ZTEX);
+                }
             } else if ((bpReg >= 0x80 && bpReg <= 0x83) || (bpReg >= 0xA0 && bpReg <= 0xA3)) {
                 u32 texIdx = (bpReg >= 0xA0) ? (bpReg - 0xA0) + 4 : (bpReg - 0x80);
                 static const u8 hw2gxFilter[] = {0, 2, 4, 0, 1, 3, 5, 0};
@@ -2275,22 +2404,28 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                 s8 lodBiasFixed = (s8)((bpData >> 9) & 0xFF);
                 f32 lodBias = (f32)lodBiasFixed / 32.0f;
                 if (texIdx < GX_MAX_TEXMAP) {
-                    state->textures[texIdx].wrapS = (GXTexWrapMode)ws;
-                    state->textures[texIdx].wrapT = (GXTexWrapMode)wt;
-                    state->textures[texIdx].magFilter = (GXTexFilter)mag;
-                    state->textures[texIdx].minFilter = (GXTexFilter)min;
-                    state->textures[texIdx].lodBias = lodBias;
+                    RFTexObjState& tex = state->textures[texIdx];
+                    bool changed = tex.wrapS != (GXTexWrapMode)ws || tex.wrapT != (GXTexWrapMode)wt ||
+                                   tex.magFilter != (GXTexFilter)mag ||
+                                   tex.minFilter != (GXTexFilter)min;
+                    tex.wrapS = (GXTexWrapMode)ws;
+                    tex.wrapT = (GXTexWrapMode)wt;
+                    tex.magFilter = (GXTexFilter)mag;
+                    tex.minFilter = (GXTexFilter)min;
+                    changed |= DL_StoreF32(&tex.lodBias, lodBias);
+                    if (changed)
+                        setDirty(state, RF_DIRTY_TEXTURE);
                 }
-                setDirty(state, RF_DIRTY_TEXTURE);
             } else if ((bpReg >= 0x84 && bpReg <= 0x87) || (bpReg >= 0xA4 && bpReg <= 0xA7)) {
                 u32 texIdx = (bpReg >= 0xA4) ? (bpReg - 0xA4) + 4 : (bpReg - 0x84);
                 u8 minLodFixed = (u8)(bpData & 0xFF);
                 u8 maxLodFixed = (u8)((bpData >> 8) & 0xFF);
                 if (texIdx < GX_MAX_TEXMAP) {
-                    state->textures[texIdx].minLOD = (f32)minLodFixed / 16.0f;
-                    state->textures[texIdx].maxLOD = (f32)maxLodFixed / 16.0f;
+                    bool changed = DL_StoreF32(&state->textures[texIdx].minLOD, (f32)minLodFixed / 16.0f);
+                    changed |= DL_StoreF32(&state->textures[texIdx].maxLOD, (f32)maxLodFixed / 16.0f);
+                    if (changed)
+                        setDirty(state, RF_DIRTY_TEXTURE);
                 }
-                setDirty(state, RF_DIRTY_TEXTURE);
             } else if (bpReg >= 0x94 && bpReg <= 0x97) {
                 rfResolveDisplayListTexture(state, bpReg - 0x94, bpData << 5);
                 setDirty(state, RF_DIRTY_TEXTURE);
@@ -2298,32 +2433,24 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                 rfResolveDisplayListTexture(state, (bpReg - 0xB4) + 4,
                                             bpData << 5);
                 setDirty(state, RF_DIRTY_TEXTURE);
-            } else if (bpReg >= 0x88 && bpReg <= 0x8B) {
-                u32 texIdx = bpReg - 0x88;
+            } else if ((bpReg >= 0x88 && bpReg <= 0x8B) || (bpReg >= 0xA8 && bpReg <= 0xAB)) {
+                u32 texIdx = (bpReg >= 0xA8) ? (bpReg - 0xA8) + 4 : (bpReg - 0x88);
                 u16 width = (bpData & 0x3FF) + 1;
                 u16 height = ((bpData >> 10) & 0x3FF) + 1;
                 u8 format = (bpData >> 20) & 0x0F;
                 if (texIdx < GX_MAX_TEXMAP) {
-                    state->textures[texIdx].width = width;
-                    state->textures[texIdx].height = height;
-                    state->textures[texIdx].format = (GXTexFmt)format;
-                    if (state->textures[texIdx].data)
-                        state->textures[texIdx].valid = GX_TRUE;
+                    RFTexObjState& tex = state->textures[texIdx];
+                    const GXBool prevValid = tex.valid;
+                    bool changed = tex.width != width || tex.height != height ||
+                                   tex.format != (GXTexFmt)format;
+                    tex.width = width;
+                    tex.height = height;
+                    tex.format = (GXTexFmt)format;
+                    if (tex.data)
+                        tex.valid = GX_TRUE;
+                    if (changed || tex.valid != prevValid)
+                        setDirty(state, RF_DIRTY_TEXTURE);
                 }
-                setDirty(state, RF_DIRTY_TEXTURE);
-            } else if (bpReg >= 0xA8 && bpReg <= 0xAB) {
-                u32 texIdx = (bpReg - 0xA8) + 4;
-                u16 width = (bpData & 0x3FF) + 1;
-                u16 height = ((bpData >> 10) & 0x3FF) + 1;
-                u8 format = (bpData >> 20) & 0x0F;
-                if (texIdx < GX_MAX_TEXMAP) {
-                    state->textures[texIdx].width = width;
-                    state->textures[texIdx].height = height;
-                    state->textures[texIdx].format = (GXTexFmt)format;
-                    if (state->textures[texIdx].data)
-                        state->textures[texIdx].valid = GX_TRUE;
-                }
-                setDirty(state, RF_DIRTY_TEXTURE);
             } else if (bpReg == 0x00) {
                 u8 numTexGens = bpData & 0xF;
                 u8 numChans = (bpData >> 4) & 0x7;
@@ -2348,26 +2475,40 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                     cullMode = GX_CULL_NONE;
                     break;
                 }
-                state->numTexGens = numTexGens;
-                state->numChans = numChans;
-                state->numTevStages = numTevStages;
-                state->cullMode = cullMode;
-                state->numIndStages = numIndStages;
-                setDirty(state, RF_DIRTY_TEV | RF_DIRTY_TEXGEN | RF_DIRTY_LIGHTING |
-                                        RF_DIRTY_CULL | RF_DIRTY_INDIRECT);
+                u32 dirty = 0;
+                if (state->numTexGens != numTexGens) {
+                    state->numTexGens = numTexGens;
+                    dirty |= RF_DIRTY_TEXGEN;
+                }
+                if (state->numChans != numChans) {
+                    state->numChans = numChans;
+                    dirty |= RF_DIRTY_LIGHTING;
+                }
+                if (state->numTevStages != numTevStages) {
+                    state->numTevStages = numTevStages;
+                    dirty |= RF_DIRTY_TEV;
+                }
+                if (state->cullMode != cullMode) {
+                    state->cullMode = cullMode;
+                    dirty |= RF_DIRTY_CULL;
+                }
+                if (state->numIndStages != numIndStages) {
+                    state->numIndStages = numIndStages;
+                    dirty |= RF_DIRTY_INDIRECT;
+                }
+                if (dirty)
+                    setDirty(state, dirty);
             } else if (bpReg >= 0x28 && bpReg <= 0x2F) {
                 u32 trefIdx = bpReg - 0x28;
                 u32 evenStage = trefIdx * 2;
                 u32 oddStage = evenStage + 1;
+                bool changed = false;
 
                 if (evenStage < GX_MAX_TEVSTAGE) {
                     u8 texMap = bpData & 0x7;
                     u8 texCoord = (bpData >> 3) & 0x7;
                     bool texEnable = (bpData >> 6) & 0x1;
                     u8 colorChan = (bpData >> 7) & 0x7;
-                    state->tevStages[evenStage].texMapId =
-                        texEnable ? (GXTexMapID)texMap : GX_TEXMAP_NULL;
-                    state->tevStages[evenStage].texCoordId = (GXTexCoordID)texCoord;
                     GXChannelID chanId;
                     if (colorChan == 0)
                         chanId = GX_COLOR0A0;
@@ -2375,16 +2516,15 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                         chanId = GX_COLOR1A1;
                     else
                         chanId = GX_COLOR_NULL;
-                    state->tevStages[evenStage].channelId = chanId;
+                    changed |= DL_SetTevOrder(&state->tevStages[evenStage],
+                                              texEnable ? (GXTexMapID)texMap : GX_TEXMAP_NULL,
+                                              (GXTexCoordID)texCoord, chanId);
                 }
                 if (oddStage < GX_MAX_TEVSTAGE) {
                     u8 texMap = (bpData >> 12) & 0x7;
                     u8 texCoord = (bpData >> 15) & 0x7;
                     bool texEnable = (bpData >> 18) & 0x1;
                     u8 colorChan = (bpData >> 19) & 0x7;
-                    state->tevStages[oddStage].texMapId =
-                        texEnable ? (GXTexMapID)texMap : GX_TEXMAP_NULL;
-                    state->tevStages[oddStage].texCoordId = (GXTexCoordID)texCoord;
                     GXChannelID chanId;
                     if (colorChan == 0)
                         chanId = GX_COLOR0A0;
@@ -2392,95 +2532,120 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                         chanId = GX_COLOR1A1;
                     else
                         chanId = GX_COLOR_NULL;
-                    state->tevStages[oddStage].channelId = chanId;
+                    changed |= DL_SetTevOrder(&state->tevStages[oddStage],
+                                              texEnable ? (GXTexMapID)texMap : GX_TEXMAP_NULL,
+                                              (GXTexCoordID)texCoord, chanId);
                 }
-                setDirty(state, RF_DIRTY_TEV);
+                if (changed)
+                    setDirty(state, RF_DIRTY_TEV);
             } else if (bpReg >= 0xC0 && bpReg <= 0xDF) {
                 bool isAlpha = (bpReg & 1);
                 u32 stage = (bpReg - 0xC0) / 2;
                 if (stage < GX_MAX_TEVSTAGE) {
+                    RFTevStage& tev = state->tevStages[stage];
+                    RFTevColorPass prevColorIn;
+                    RFTevAlphaPass prevAlphaIn;
+                    RFTevOpConfig prevColorOp;
+                    RFTevOpConfig prevAlphaOp;
+                    const GXTevSwapSel prevRasSwap = tev.rasSwap;
+                    const GXTevSwapSel prevTexSwap = tev.texSwap;
+                    memcpy(&prevColorIn, &tev.colorIn, sizeof(prevColorIn));
+                    memcpy(&prevAlphaIn, &tev.alphaIn, sizeof(prevAlphaIn));
+                    memcpy(&prevColorOp, &tev.colorOp, sizeof(prevColorOp));
+                    memcpy(&prevAlphaOp, &tev.alphaOp, sizeof(prevAlphaOp));
                     if (!isAlpha) {
-                        state->tevStages[stage].colorIn.d = (GXTevColorArg)(bpData & 0xF);
-                        state->tevStages[stage].colorIn.c = (GXTevColorArg)((bpData >> 4) & 0xF);
-                        state->tevStages[stage].colorIn.b = (GXTevColorArg)((bpData >> 8) & 0xF);
-                        state->tevStages[stage].colorIn.a = (GXTevColorArg)((bpData >> 12) & 0xF);
+                        tev.colorIn.d = (GXTevColorArg)(bpData & 0xF);
+                        tev.colorIn.c = (GXTevColorArg)((bpData >> 4) & 0xF);
+                        tev.colorIn.b = (GXTevColorArg)((bpData >> 8) & 0xF);
+                        tev.colorIn.a = (GXTevColorArg)((bpData >> 12) & 0xF);
                         u8 bias = (bpData >> 16) & 0x3;
                         u8 op = (bpData >> 18) & 0x1;
                         u8 clamp = (bpData >> 19) & 0x1;
                         u8 scale = (bpData >> 20) & 0x3;
                         u8 dest = (bpData >> 22) & 0x3;
                         if (bias == 3) {
-                            state->tevStages[stage].colorOp.op =
-                                (GXTevOp)(GX_TEV_COMP_R8_GT + scale * 2 + op);
-                            state->tevStages[stage].colorOp.bias = GX_TB_ZERO;
-                            state->tevStages[stage].colorOp.scale = GX_CS_SCALE_1;
+                            tev.colorOp.op = (GXTevOp)(GX_TEV_COMP_R8_GT + scale * 2 + op);
+                            tev.colorOp.bias = GX_TB_ZERO;
+                            tev.colorOp.scale = GX_CS_SCALE_1;
                         } else {
-                            state->tevStages[stage].colorOp.op = (GXTevOp)op;
-                            state->tevStages[stage].colorOp.bias = (GXTevBias)bias;
-                            state->tevStages[stage].colorOp.scale = (GXTevScale)scale;
+                            tev.colorOp.op = (GXTevOp)op;
+                            tev.colorOp.bias = (GXTevBias)bias;
+                            tev.colorOp.scale = (GXTevScale)scale;
                         }
-                        state->tevStages[stage].colorOp.clamp = (GXBool)clamp;
-                        state->tevStages[stage].colorOp.outReg = (GXTevRegID)dest;
+                        tev.colorOp.clamp = (GXBool)clamp;
+                        tev.colorOp.outReg = (GXTevRegID)dest;
                     } else {
-                        state->tevStages[stage].rasSwap = (GXTevSwapSel)(bpData & 0x3);
-                        state->tevStages[stage].texSwap = (GXTevSwapSel)((bpData >> 2) & 0x3);
-                        state->tevStages[stage].alphaIn.d = (GXTevAlphaArg)((bpData >> 4) & 0x7);
-                        state->tevStages[stage].alphaIn.c = (GXTevAlphaArg)((bpData >> 7) & 0x7);
-                        state->tevStages[stage].alphaIn.b = (GXTevAlphaArg)((bpData >> 10) & 0x7);
-                        state->tevStages[stage].alphaIn.a = (GXTevAlphaArg)((bpData >> 13) & 0x7);
+                        tev.rasSwap = (GXTevSwapSel)(bpData & 0x3);
+                        tev.texSwap = (GXTevSwapSel)((bpData >> 2) & 0x3);
+                        tev.alphaIn.d = (GXTevAlphaArg)((bpData >> 4) & 0x7);
+                        tev.alphaIn.c = (GXTevAlphaArg)((bpData >> 7) & 0x7);
+                        tev.alphaIn.b = (GXTevAlphaArg)((bpData >> 10) & 0x7);
+                        tev.alphaIn.a = (GXTevAlphaArg)((bpData >> 13) & 0x7);
                         u8 bias = (bpData >> 16) & 0x3;
                         u8 op = (bpData >> 18) & 0x1;
                         u8 clamp = (bpData >> 19) & 0x1;
                         u8 scale = (bpData >> 20) & 0x3;
                         u8 dest = (bpData >> 22) & 0x3;
                         if (bias == 3) {
-                            state->tevStages[stage].alphaOp.op =
-                                (GXTevOp)(GX_TEV_COMP_R8_GT + scale * 2 + op);
-                            state->tevStages[stage].alphaOp.bias = GX_TB_ZERO;
-                            state->tevStages[stage].alphaOp.scale = GX_CS_SCALE_1;
+                            tev.alphaOp.op = (GXTevOp)(GX_TEV_COMP_R8_GT + scale * 2 + op);
+                            tev.alphaOp.bias = GX_TB_ZERO;
+                            tev.alphaOp.scale = GX_CS_SCALE_1;
                         } else {
-                            state->tevStages[stage].alphaOp.op = (GXTevOp)op;
-                            state->tevStages[stage].alphaOp.bias = (GXTevBias)bias;
-                            state->tevStages[stage].alphaOp.scale = (GXTevScale)scale;
+                            tev.alphaOp.op = (GXTevOp)op;
+                            tev.alphaOp.bias = (GXTevBias)bias;
+                            tev.alphaOp.scale = (GXTevScale)scale;
                         }
-                        state->tevStages[stage].alphaOp.clamp = (GXBool)clamp;
-                        state->tevStages[stage].alphaOp.outReg = (GXTevRegID)dest;
+                        tev.alphaOp.clamp = (GXBool)clamp;
+                        tev.alphaOp.outReg = (GXTevRegID)dest;
                     }
+                    if (memcmp(&prevColorIn, &tev.colorIn, sizeof(prevColorIn)) != 0 ||
+                        memcmp(&prevColorOp, &tev.colorOp, sizeof(prevColorOp)) != 0 ||
+                        memcmp(&prevAlphaIn, &tev.alphaIn, sizeof(prevAlphaIn)) != 0 ||
+                        memcmp(&prevAlphaOp, &tev.alphaOp, sizeof(prevAlphaOp)) != 0 ||
+                        prevRasSwap != tev.rasSwap || prevTexSwap != tev.texSwap)
+                        setDirty(state, RF_DIRTY_TEV);
                 }
-                setDirty(state, RF_DIRTY_TEV);
             } else if (bpReg >= 0xE0 && bpReg <= 0xE7) {
                 bool isHigh = (bpReg & 1);
                 u32 regIdx = (bpReg - 0xE0) / 2;
                 u8 type = (bpData >> 23) & 0x1;
                 u16 lo = bpData & 0x7FF;
                 u16 hi = (bpData >> 12) & 0x7FF;
+                bool changed = false;
                 if (type == 0) {
                     s16 loS16 = (s16)((lo & 0x400) ? (lo | 0xF800) : lo);
                     s16 hiS16 = (s16)((hi & 0x400) ? (hi | 0xF800) : hi);
                     if (regIdx < GX_MAX_TEVREG &&
                         !(regIdx == 2 && s_skipDisplayListTevColorReg1)) {
+                        GXColorS10& reg = state->tevRegs[regIdx];
                         if (!isHigh) {
-                            state->tevRegs[regIdx].r = loS16;
-                            state->tevRegs[regIdx].a = hiS16;
+                            changed = reg.r != loS16 || reg.a != hiS16;
+                            reg.r = loS16;
+                            reg.a = hiS16;
                         } else {
-                            state->tevRegs[regIdx].b = loS16;
-                            state->tevRegs[regIdx].g = hiS16;
+                            changed = reg.b != loS16 || reg.g != hiS16;
+                            reg.b = loS16;
+                            reg.g = hiS16;
                         }
                     }
                 } else {
                     u8 loVal = (u8)(lo > 255 ? 255 : lo);
                     u8 hiVal = (u8)(hi > 255 ? 255 : hi);
                     if (regIdx < GX_MAX_KCOLOR) {
+                        GXColor& reg = state->tevKColors[regIdx];
                         if (!isHigh) {
-                            state->tevKColors[regIdx].r = loVal;
-                            state->tevKColors[regIdx].a = hiVal;
+                            changed = reg.r != loVal || reg.a != hiVal;
+                            reg.r = loVal;
+                            reg.a = hiVal;
                         } else {
-                            state->tevKColors[regIdx].b = loVal;
-                            state->tevKColors[regIdx].g = hiVal;
+                            changed = reg.b != loVal || reg.g != hiVal;
+                            reg.b = loVal;
+                            reg.g = hiVal;
                         }
                     }
                 }
-                setDirty(state, RF_DIRTY_TEVREG);
+                if (changed)
+                    setDirty(state, RF_DIRTY_TEVREG);
             } else if (bpReg >= 0xEE && bpReg <= 0xF2) {
                 static u32 fogHW_a = 0, fogHW_bm = 0, fogHW_bexp = 0;
                 switch (bpReg) {
@@ -2496,7 +2661,7 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                 case 0xF1: {
                     u32 fogHW_c = bpData & 0xFFFFF;
                     u8 fsel = (bpData >> 21) & 0x7;
-                    state->fog.type = (GXFogType)fsel;
+                    const GXFogType fogType = (GXFogType)fsel;
                     u32 a_hex = (fogHW_a & 0xFFFFF) << 12;
                     u32 c_hex = (fogHW_c & 0xFFFFF) << 12;
                     f32 A_f, C_f;
@@ -2506,15 +2671,20 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                     f32 scaleA = (f32)(1u << (fogHW_bexp & 0x1F));
                     f32 scaleB = (fogHW_bexp > 0) ? (f32)(1u << ((fogHW_bexp - 1) & 0x1F)) : 0.5f;
                     rfDLSetFogCoefs(A_f * scaleA, B_mant * scaleB, C_f);
-                    setDirty(state, RF_DIRTY_FOG);
+                    if (state->fog.type != fogType) {
+                        state->fog.type = fogType;
+                        setDirty(state, RF_DIRTY_FOG);
+                    }
                     break;
                 }
-                case 0xF2:
-                    state->fog.color.r = ((bpData >> 16) & 0xFF) / 255.0f;
-                    state->fog.color.g = ((bpData >> 8) & 0xFF) / 255.0f;
-                    state->fog.color.b = (bpData & 0xFF) / 255.0f;
-                    setDirty(state, RF_DIRTY_FOG);
+                case 0xF2: {
+                    bool changed = DL_StoreF32(&state->fog.color.r, ((bpData >> 16) & 0xFF) / 255.0f);
+                    changed |= DL_StoreF32(&state->fog.color.g, ((bpData >> 8) & 0xFF) / 255.0f);
+                    changed |= DL_StoreF32(&state->fog.color.b, (bpData & 0xFF) / 255.0f);
+                    if (changed)
+                        setDirty(state, RF_DIRTY_FOG);
                     break;
+                }
                 }
             } else if (bpReg >= 0xF6 && bpReg <= 0xFD) {
                 u32 kselIdx = bpReg - 0xF6;
@@ -2524,27 +2694,34 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                 u8 kaSel0 = (bpData >> 9) & 0x1F;
                 u8 kcSel1 = (bpData >> 14) & 0x1F;
                 u8 kaSel1 = (bpData >> 19) & 0x1F;
+                bool changed = false;
                 if (evenStage < GX_MAX_TEVSTAGE) {
-                    state->tevStages[evenStage].kcSel = (GXTevKColorSel)kcSel0;
-                    state->tevStages[evenStage].kaSel = (GXTevKAlphaSel)kaSel0;
+                    changed |= DL_SetTevKSel(&state->tevStages[evenStage], (GXTevKColorSel)kcSel0,
+                                             (GXTevKAlphaSel)kaSel0);
                 }
                 if (oddStage < GX_MAX_TEVSTAGE) {
-                    state->tevStages[oddStage].kcSel = (GXTevKColorSel)kcSel1;
-                    state->tevStages[oddStage].kaSel = (GXTevKAlphaSel)kaSel1;
+                    changed |= DL_SetTevKSel(&state->tevStages[oddStage], (GXTevKColorSel)kcSel1,
+                                             (GXTevKAlphaSel)kaSel1);
                 }
                 u32 tableIdx = kselIdx / 2;
                 if (tableIdx < GX_MAX_TEVSWAP) {
                     u8 swapA = bpData & 0x3;
                     u8 swapB = (bpData >> 2) & 0x3;
+                    RFTevSwap& swap = state->tevSwapTable[tableIdx];
                     if ((kselIdx & 1) == 0) {
-                        state->tevSwapTable[tableIdx].red = (GXTevColorChan)swapA;
-                        state->tevSwapTable[tableIdx].green = (GXTevColorChan)swapB;
+                        changed |= swap.red != (GXTevColorChan)swapA ||
+                                   swap.green != (GXTevColorChan)swapB;
+                        swap.red = (GXTevColorChan)swapA;
+                        swap.green = (GXTevColorChan)swapB;
                     } else {
-                        state->tevSwapTable[tableIdx].blue = (GXTevColorChan)swapA;
-                        state->tevSwapTable[tableIdx].alpha = (GXTevColorChan)swapB;
+                        changed |= swap.blue != (GXTevColorChan)swapA ||
+                                   swap.alpha != (GXTevColorChan)swapB;
+                        swap.blue = (GXTevColorChan)swapA;
+                        swap.alpha = (GXTevColorChan)swapB;
                     }
                 }
-                setDirty(state, RF_DIRTY_TEV);
+                if (changed)
+                    setDirty(state, RF_DIRTY_TEV);
             } else if (bpReg >= 0x10 && bpReg <= 0x1F) {
                 u32 stageIdx = bpReg - 0x10;
                 if (stageIdx < GX_MAX_TEVSTAGE) {
@@ -2557,18 +2734,25 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                     u8 wrapT = (bpData >> 16) & 0x7;
                     u8 utcLod = (bpData >> 19) & 0x1;
                     u8 addPrev = (bpData >> 20) & 0x1;
-                    state->tevStages[stageIdx].indTexStage = (GXIndTexStageID)indStage;
-                    state->tevStages[stageIdx].indTexFormat = (GXIndTexFormat)fmt;
-                    state->tevStages[stageIdx].indTexBiasSel = (GXIndTexBiasSel)bias;
-                    state->tevStages[stageIdx].indTexAlphaSel = (GXIndTexAlphaSel)alphaSelect;
-                    state->tevStages[stageIdx].indTexMtxId = (GXIndTexMtxID)mtxId;
-                    state->tevStages[stageIdx].indTexWrapS = (GXIndTexWrap)wrapS;
-                    state->tevStages[stageIdx].indTexWrapT = (GXIndTexWrap)wrapT;
-                    state->tevStages[stageIdx].indTexUseOrigLOD = utcLod ? GX_TRUE : GX_FALSE;
-                    state->tevStages[stageIdx].indTexAddPrev = addPrev ? GX_TRUE : GX_FALSE;
+                    RFTevStage& tev = state->tevStages[stageIdx];
+                    const size_t indBegin = offsetof(RFTevStage, indTexStage);
+                    u8 prev[sizeof(RFTevStage) - offsetof(RFTevStage, indTexStage)];
+                    memcpy(prev, (const u8*)&tev + indBegin, sizeof(prev));
+                    tev.indTexStage = (GXIndTexStageID)indStage;
+                    tev.indTexFormat = (GXIndTexFormat)fmt;
+                    tev.indTexBiasSel = (GXIndTexBiasSel)bias;
+                    tev.indTexAlphaSel = (GXIndTexAlphaSel)alphaSelect;
+                    tev.indTexMtxId = (GXIndTexMtxID)mtxId;
+                    tev.indTexWrapS = (GXIndTexWrap)wrapS;
+                    tev.indTexWrapT = (GXIndTexWrap)wrapT;
+                    tev.indTexUseOrigLOD = utcLod ? GX_TRUE : GX_FALSE;
+                    tev.indTexAddPrev = addPrev ? GX_TRUE : GX_FALSE;
+                    if (memcmp(prev, (const u8*)&tev + indBegin, sizeof(prev)) != 0)
+                        setDirty(state, RF_DIRTY_INDIRECT);
                 }
-                setDirty(state, RF_DIRTY_INDIRECT);
             } else if (bpReg == 0x27) {
+                RFIndStage prev[GX_MAX_INDTEXSTAGE];
+                memcpy(prev, state->indStages, sizeof(prev));
                 if (0 < GX_MAX_INDTEXSTAGE) {
                     state->indStages[0].texMapId = (GXTexMapID)(bpData & 0x7);
                     state->indStages[0].texCoordId = (GXTexCoordID)((bpData >> 3) & 0x7);
@@ -2585,9 +2769,12 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                     state->indStages[3].texMapId = (GXTexMapID)((bpData >> 18) & 0x7);
                     state->indStages[3].texCoordId = (GXTexCoordID)((bpData >> 21) & 0x7);
                 }
-                setDirty(state, RF_DIRTY_INDIRECT);
+                if (memcmp(prev, state->indStages, sizeof(prev)) != 0)
+                    setDirty(state, RF_DIRTY_INDIRECT);
             } else if (bpReg == 0x25 || bpReg == 0x26) {
                 u32 baseStage = (bpReg - 0x25) * 2;
+                RFIndStage prev[GX_MAX_INDTEXSTAGE];
+                memcpy(prev, state->indStages, sizeof(prev));
                 if (baseStage < GX_MAX_INDTEXSTAGE) {
                     state->indStages[baseStage].scaleS = (GXIndTexScale)(bpData & 0xF);
                     state->indStages[baseStage].scaleT = (GXIndTexScale)((bpData >> 4) & 0xF);
@@ -2596,7 +2783,8 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                     state->indStages[baseStage + 1].scaleS = (GXIndTexScale)((bpData >> 8) & 0xF);
                     state->indStages[baseStage + 1].scaleT = (GXIndTexScale)((bpData >> 12) & 0xF);
                 }
-                setDirty(state, RF_DIRTY_INDIRECT);
+                if (memcmp(prev, state->indStages, sizeof(prev)) != 0)
+                    setDirty(state, RF_DIRTY_INDIRECT);
             } else if (bpReg >= 0x06 && bpReg <= 0x0E) {
                 u32 mtxIdx = (bpReg - 0x06) / 3;
                 u32 colIdx = (bpReg - 0x06) % 3;
@@ -2608,15 +2796,19 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                 if (row1val & 0x400)
                     row1val |= 0xFFFFF800;
                 if (mtxIdx < 3) {
-                    state->indTexMtx[mtxIdx].mtx[0][colIdx] = row0val / 1024.0f;
-                    state->indTexMtx[mtxIdx].mtx[1][colIdx] = row1val / 1024.0f;
+                    RFIndTexMtxInfo& info = state->indTexMtx[mtxIdx];
+                    RFIndTexMtxInfo prev;
+                    memcpy(&prev, &info, sizeof(prev));
+                    info.mtx[0][colIdx] = row0val / 1024.0f;
+                    info.mtx[1][colIdx] = row1val / 1024.0f;
                     u32 shift = colIdx * 2;
-                    u8 raw = state->indTexMtx[mtxIdx].adjScaleRaw;
+                    u8 raw = info.adjScaleRaw;
                     raw = (raw & ~(3u << shift)) | (scaleBits << shift);
-                    state->indTexMtx[mtxIdx].adjScaleRaw = raw;
-                    state->indTexMtx[mtxIdx].scaleExp = (s8)((raw & 0x1F) - 17);
+                    info.adjScaleRaw = raw;
+                    info.scaleExp = (s8)((raw & 0x1F) - 17);
+                    if (memcmp(&prev, &info, sizeof(prev)) != 0)
+                        setDirty(state, RF_DIRTY_INDIRECT);
                 }
-                setDirty(state, RF_DIRTY_INDIRECT);
             }
             break;
         }
@@ -2654,6 +2846,11 @@ void rfGXReplayDisplayListStateOnlyEx(RFGXState* state, GXBool nativeEndian, con
     s_dlReplayStateOverride = prevState;
     s_dlReplayNativeEndianOverrideValid = prevNativeEndianValid;
     s_dlReplayNativeEndianOverride = prevNativeEndian;
+}
+
+static inline bool DL_CanReplayDrawsDirect(const RFDLCachedList& entry, const RFGXState* state) {
+    return entry.stateFree && state->vtxArrays[GX_VA_POS].data &&
+           state->vtxArrays[GX_VA_POS].stride != 0;
 }
 
 static constexpr size_t RF_DL_CACHE_MAX_ENTRIES = 4000;
@@ -2826,7 +3023,7 @@ void GXCallDisplayList(const void* list, u32 nbytes) {
         g_rfDLReplayCpuBase = entry.vertexData;
         g_rfDLReplayCpuHandle = baseHandle;
         g_rfDLReplayCpuBaseOffset = baseOffset;
-        if (nbytes < 1024) {
+        if (nbytes < 1024 && !DL_CanReplayDrawsDirect(entry, state)) {
             rfGXParseDisplayListInternal(list, nbytes, false, &entry,
                                          baseHandle, baseOffset, usePersistent);
         } else {
@@ -2855,11 +3052,13 @@ void GXCallDisplayList(const void* list, u32 nbytes) {
     s_dlCapture.target = &entry;
     s_dlCapture.vertexBaseOffset = rainfall::gx::GetDevice().GPUFrameData() ? rainfall::gx::GetDevice().GPUFrameData()->cpuWriteOffset : 0;
     s_dlCaptureSawDraw = false;
+    s_dlCaptureSawState = false;
     s_dlCaptureInvalid = false;
     {
         RFPhaseScope phaseScope(RF_PHASE_DL_CAPTURE, "displist-capture");
         rfGXParseDisplayListInternal(list, nbytes, true);
     }
+    entry.stateFree = !s_dlCaptureSawState;
     u32 capturedVertexBaseOffset = s_dlCapture.vertexBaseOffset;
 
     s_dlCapture.capturing = false;
@@ -2981,11 +3180,13 @@ void GXCallDisplayListFast(const void* list, u32 nbytes, void** cachePtr, u32* c
             s_dlCapture.target = &entry;
             s_dlCapture.vertexBaseOffset = rainfall::gx::GetDevice().GPUFrameData() ? rainfall::gx::GetDevice().GPUFrameData()->cpuWriteOffset : 0;
             s_dlCaptureSawDraw = false;
+            s_dlCaptureSawState = false;
             s_dlCaptureInvalid = false;
             {
                 RFPhaseScope phaseScope(RF_PHASE_DL_CAPTURE, "displist-capture");
                 rfGXParseDisplayListInternal(list, nbytes, true);
             }
+            entry.stateFree = !s_dlCaptureSawState;
             u32 capturedVertexBaseOffset = s_dlCapture.vertexBaseOffset;
 
             s_dlCapture.capturing = false;
@@ -3059,7 +3260,7 @@ void GXCallDisplayListFast(const void* list, u32 nbytes, void** cachePtr, u32* c
         g_rfDLReplayCpuBase = cachedList->vertexData;
         g_rfDLReplayCpuHandle = baseHandle;
         g_rfDLReplayCpuBaseOffset = baseOffset;
-        if (nbytes < 1024) {
+        if (nbytes < 1024 && !DL_CanReplayDrawsDirect(*cachedList, fastState)) {
             rfGXParseDisplayListInternal(list, nbytes, false, cachedList,
                                          baseHandle, baseOffset, usePersistent);
         } else {
