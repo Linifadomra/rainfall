@@ -17,15 +17,142 @@
 extern "C" SDL_GPUTexture* rfC3DTexCacheCreateFmt(u16 w, u16 h, const u8* d,
                                                   int lvl, u8 gxFormat, u8 dynamic);
 
+#define RF_C3D_MAX_RETIRED_TEXTURES 1024u
+
 static RFC3DTexture* s_whiteTexture = nullptr;
 static RFC3DTexture* s_grayTexture  = nullptr;
 static u32 s_liveTextureCount = 0;
 static u32 s_liveTextureBytes = 0;
+static RFC3DTexture* s_retiredTextures[RF_C3D_MAX_RETIRED_TEXTURES];
+static u32 s_retiredTextureCount = 0;
+static u32 s_retiredTextureBytes = 0;
+static u32 s_textureCreateFailCount = 0;
+static u32 s_textureCreateFailBytes = 0;
+static RFC3DTexture** s_textureRegistry = nullptr;
+static u32 s_textureRegistryCount = 0;
+static u32 s_textureRegistryCapacity = 0;
+static u32 s_textureEpoch = 1;
+static u32 s_textureEvictedLastFrame = 0;
+
+static void rfC3DTextureRegister(RFC3DTexture* tex) {
+    if (s_textureRegistryCount >= s_textureRegistryCapacity) {
+        u32 grown = s_textureRegistryCapacity ? s_textureRegistryCapacity * 2u : 256u;
+        RFC3DTexture** next =
+            (RFC3DTexture**)realloc(s_textureRegistry, grown * sizeof(RFC3DTexture*));
+        if (!next) return;
+        s_textureRegistry = next;
+        s_textureRegistryCapacity = grown;
+    }
+    s_textureRegistry[s_textureRegistryCount] = tex;
+    tex->registrySlot = s_textureRegistryCount + 1u;
+    s_textureRegistryCount++;
+}
+
+static void rfC3DTextureUnregister(RFC3DTexture* tex) {
+    if (tex->registrySlot == 0) return;
+    const u32 slot = tex->registrySlot - 1u;
+    if (slot >= s_textureRegistryCount || s_textureRegistry[slot] != tex) {
+        tex->registrySlot = 0;
+        return;
+    }
+    const u32 last = s_textureRegistryCount - 1u;
+    if (slot != last) {
+        s_textureRegistry[slot] = s_textureRegistry[last];
+        s_textureRegistry[slot]->registrySlot = slot + 1u;
+    }
+    s_textureRegistry[last] = nullptr;
+    s_textureRegistryCount = last;
+    tex->registrySlot = 0;
+}
 
 void rfC3DTextureTrackAllocation(RFC3DTexture* tex) {
     if (!tex) return;
     s_liveTextureCount++;
     s_liveTextureBytes += tex->tex.size;
+    tex->lastUsedEpoch = s_textureEpoch;
+    rfC3DTextureRegister(tex);
+}
+
+void rfC3DTextureBeginFrame(void) {
+    s_textureEpoch++;
+}
+
+void rfC3DTextureMarkUsed(RFC3DTexture* tex) {
+    if (tex) tex->lastUsedEpoch = s_textureEpoch;
+}
+
+u32 rfC3DTextureEvictedLastFrame(void) {
+    return s_textureEvictedLastFrame;
+}
+
+static int rfC3DTextureCompareAge(const void* a, const void* b) {
+    const RFC3DTexture* ta = *(RFC3DTexture* const*)a;
+    const RFC3DTexture* tb = *(RFC3DTexture* const*)b;
+    if (ta->lastUsedEpoch < tb->lastUsedEpoch) return -1;
+    if (ta->lastUsedEpoch > tb->lastUsedEpoch) return 1;
+    return 0;
+}
+
+u32 rfC3DTextureEvictOverBudget(void) {
+    s_textureEvictedLastFrame = 0;
+    if (s_liveTextureBytes <= RF_C3D_TEX_EVICT_CEIL || s_textureRegistryCount == 0)
+        return 0;
+
+    RFC3DTexture** candidates =
+        (RFC3DTexture**)malloc(s_textureRegistryCount * sizeof(RFC3DTexture*));
+    if (!candidates) return 0;
+    u32 candidateCount = 0;
+    for (u32 i = 0; i < s_textureRegistryCount; i++) {
+        RFC3DTexture* tex = s_textureRegistry[i];
+        if (tex == s_whiteTexture || tex == s_grayTexture) continue;
+        if (tex->lastUsedEpoch == s_textureEpoch) continue;
+        candidates[candidateCount++] = tex;
+    }
+    qsort(candidates, candidateCount, sizeof(RFC3DTexture*), rfC3DTextureCompareAge);
+
+    u32 remaining = s_liveTextureBytes;
+    u32 evicted = 0;
+    for (u32 i = 0; i < candidateCount && remaining > RF_C3D_TEX_EVICT_FLOOR; i++) {
+        RFC3DTexture* tex = candidates[i];
+        if (!g_rfTextureCache.evictGpuTexture(tex)) continue;
+        remaining -= tex->tex.size < remaining ? tex->tex.size : remaining;
+        evicted++;
+    }
+    free(candidates);
+    s_textureEvictedLastFrame = evicted;
+    return evicted;
+}
+
+void rfC3DTextureNoteCreateFailure(u32 bytes) {
+    s_textureCreateFailCount++;
+    s_textureCreateFailBytes = bytes;
+}
+
+static void rfC3DTextureRelease(RFC3DTexture* tex) {
+    C3D_TexDelete(&tex->tex);
+    free(tex);
+}
+
+void rfC3DTextureFreeRetired(void) {
+    for (u32 i = 0; i < s_retiredTextureCount; i++) {
+        rfC3DTextureRelease(s_retiredTextures[i]);
+        s_retiredTextures[i] = nullptr;
+    }
+    s_retiredTextureCount = 0;
+    s_retiredTextureBytes = 0;
+}
+
+void rfC3DGetTextureMemoryStats(u32* liveCount, u32* liveBytes, u32* retiredCount,
+                                u32* retiredBytes, u32* createFailCount,
+                                u32* createFailBytes, u32* linearFree, u32* vramFree) {
+    if (liveCount) *liveCount = s_liveTextureCount;
+    if (liveBytes) *liveBytes = s_liveTextureBytes;
+    if (retiredCount) *retiredCount = s_retiredTextureCount;
+    if (retiredBytes) *retiredBytes = s_retiredTextureBytes;
+    if (createFailCount) *createFailCount = s_textureCreateFailCount;
+    if (createFailBytes) *createFailBytes = s_textureCreateFailBytes;
+    if (linearFree) *linearFree = linearSpaceFree();
+    if (vramFree) *vramFree = vramSpaceFree();
 }
 
 static u16 rfC3DPotDim(u16 v) {
@@ -95,8 +222,13 @@ void rfC3DTextureDestroyInternal(RFC3DTexture* tex) {
         s_liveTextureCount--;
         s_liveTextureBytes -= tex->tex.size;
     }
-    C3D_TexDelete(&tex->tex);
-    free(tex);
+    rfC3DTextureUnregister(tex);
+    if (s_retiredTextureCount >= RF_C3D_MAX_RETIRED_TEXTURES) {
+        rfC3DTextureRelease(tex);
+        return;
+    }
+    s_retiredTextures[s_retiredTextureCount++] = tex;
+    s_retiredTextureBytes += tex->tex.size;
 }
 
 u32 rfC3DTextureLiveCount(void) {
@@ -191,6 +323,7 @@ bool rfC3DTexturesInit(void) {
 }
 
 void rfC3DTexturesShutdown(void) {
+    rfC3DTextureFreeRetired();
     if (s_whiteTexture) {
         C3D_TexDelete(&s_whiteTexture->tex);
         free(s_whiteTexture);

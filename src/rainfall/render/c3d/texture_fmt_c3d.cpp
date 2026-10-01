@@ -72,6 +72,7 @@ static RFC3DTexture* rfC3DTexInitPlan(const RFC3DTexturePlan* plan,
 
     const RFPicaTexFormat fmt = (RFPicaTexFormat)plan->fmt;
     if (!C3D_TexInit(&tex->tex, plan->potW, plan->potH, rfPicaToGpuFmt(fmt))) {
+        rfC3DTextureNoteCreateFailure(plan->byteSize);
         free(tex);
         return nullptr;
     }

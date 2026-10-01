@@ -741,6 +741,21 @@ void RFTextureCache::destroyAll() {
     }
 }
 
+bool RFTextureCache::evictGpuTexture(void* tex) {
+    if (!tex) return false;
+    std::unique_lock<std::shared_mutex> lock(m_mutex);
+    bool evicted = false;
+    for (auto it = m_cache.begin(); it != m_cache.end(); ++it) {
+        if (it->second.gpuTexture != tex || it->second.isEFB || it->second.isOverride)
+            continue;
+        invalidateEntryLocked(it);
+        evicted = true;
+    }
+    if (evicted)
+        incrementGeneration();
+    return evicted;
+}
+
 void RFTextureCache::flushDeferred() {
     std::vector<SDL_GPUTexture*> toDestroy;
     RFTextureCacheCallbacks callbacks;

@@ -119,6 +119,7 @@ public:
     void invalidateDecodedAll();
     void invalidateAll();
     void destroyAll();
+    bool evictGpuTexture(void* tex);
     void flushDeferred();
 
     int isPendingDestroy(void* tex) const;
