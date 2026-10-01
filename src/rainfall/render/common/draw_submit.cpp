@@ -199,27 +199,50 @@ static void rfMotionXformStoreCurrent(const RFGPUDrawVtxUniforms* du,
 #endif
 
 static bool s_stateVtxInitialized = false;
+static RFGPUStateVtxUniforms s_stateVtxScratch;
 
-static void rfBuildStateVtxUniforms(RFGPUStateVtxUniforms* su, const RFShaderConfig* config, u32 dirty, bool shaderChanged) {
+static bool rfStateVtxCommitRange(RFGPUStateVtxUniforms* su, size_t begin, size_t end) {
+    u8* dst = (u8*)su + begin;
+    const u8* src = (const u8*)&s_stateVtxScratch + begin;
+    if (memcmp(dst, src, end - begin) == 0)
+        return false;
+    memcpy(dst, src, end - begin);
+    return true;
+}
+
+static bool rfBuildStateVtxUniforms(RFGPUStateVtxUniforms* su, const RFShaderConfig* config, u32 dirty, bool shaderChanged) {
     auto& device = rainfall::gx::GetDevice();
-    s_stateVtxVersion++;
+    bool changed = false;
     if (!s_stateVtxInitialized) {
         memset(su, 0, sizeof(RFGPUStateVtxUniforms));
         device.GetStateVtxUniformsProjection(su);
         device.GetStateVtxUniformsTexMtx(su);
         device.GetStateVtxUniformsLighting(su);
         s_stateVtxInitialized = true;
+        changed = true;
     } else {
         if (dirty & RF_DIRTY_MATRIX) {
-            device.GetStateVtxUniformsProjection(su);
-            device.GetStateVtxUniformsTexMtx(su);
+            device.GetStateVtxUniformsProjection(&s_stateVtxScratch);
+            device.GetStateVtxUniformsTexMtx(&s_stateVtxScratch);
+            changed |= rfStateVtxCommitRange(su, offsetof(RFGPUStateVtxUniforms, projection),
+                                             offsetof(RFGPUStateVtxUniforms, lights));
         }
         if (dirty & RF_DIRTY_LIGHTING) {
-            device.GetStateVtxUniformsLighting(su);
+            device.GetStateVtxUniformsLighting(&s_stateVtxScratch);
+            changed |= rfStateVtxCommitRange(su, offsetof(RFGPUStateVtxUniforms, lights),
+                                             offsetof(RFGPUStateVtxUniforms, lightMask));
         }
     }
-    for (int i = 0; i < 4; i++)
-        su->lightMask[i] = config->colorChans[i].lightMask;
+    for (int i = 0; i < 4; i++) {
+        const u32 mask = config->colorChans[i].lightMask;
+        if (su->lightMask[i] != mask) {
+            su->lightMask[i] = mask;
+            changed = true;
+        }
+    }
+    if (changed)
+        s_stateVtxVersion++;
+    return changed;
 }
 
 void rfDrawSubmitBeginFrame(void) {
@@ -431,16 +454,21 @@ void rfSubmitDrawWithVertexBuffer(u64 vertexBufferHandle, u32 ringOffset,
 #endif
     ) {
         rfBuildDrawVtxUniforms(&s_drawVtxUniforms);
-        rfBuildBoneVtxUniforms(&s_boneVtxUniforms);
 #if RF_GPU_MOTION_VECTORS
+        rfBuildBoneVtxUniforms(&s_boneVtxUniforms);
         rfMotionXformStoreCurrent(&s_drawVtxUniforms, &s_boneVtxUniforms);
         s_lastMotionKeyBuilt = s_motionXformKey;
-#endif
         s_boneVtxDirty = true;
+#else
+        if (s_shaderConfig.useBones) {
+            rfBuildBoneVtxUniforms(&s_boneVtxUniforms);
+            s_boneVtxDirty = true;
+        }
+#endif
     }
     if ((dirty & RF_STATE_VTX_DIRTY) || !s_stateVtxInitialized) {
-        rfBuildStateVtxUniforms(&s_stateVtxUniforms, &s_shaderConfig, dirty, shaderChanged);
-        s_stateVtxDirty = true;
+        if (rfBuildStateVtxUniforms(&s_stateVtxUniforms, &s_shaderConfig, dirty, shaderChanged))
+            s_stateVtxDirty = true;
     } else if (shaderChanged) {
         for (int i = 0; i < 4; i++) {
             const u32 mask = s_shaderConfig.colorChans[i].lightMask;

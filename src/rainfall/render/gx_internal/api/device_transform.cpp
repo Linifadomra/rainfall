@@ -137,8 +137,10 @@ void Device::GXSetCurrentMtx(u32 id) {
     if (idx < RF_MAX_PNMTX) {
         rfGXCmdWriteOpcode(RF_GPU_CMD_GX_SET_CURRENT_MTX);
         rfGXCmdWriteU32(id);
-        m_submitState.currentPnMtx = idx;
-        state::setDirty(&m_submitState, RF_DIRTY_POSMTX | RF_DIRTY_TEXGEN);
+        if (m_submitState.currentPnMtx != idx) {
+            m_submitState.currentPnMtx = idx;
+            state::setDirty(&m_submitState, RF_DIRTY_POSMTX);
+        }
     }
 }
 

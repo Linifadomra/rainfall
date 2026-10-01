@@ -30,32 +30,37 @@ struct ConfigCacheEntry {
     bool valid;
 };
 
+static constexpr u32 kConfigCacheSize = 4;
+
+struct ConfigCache {
+    ConfigCacheEntry entries[kConfigCacheSize];
+    u32 last;
+    u32 next;
+};
+
 u64 configHash(const RFShaderConfig* config) {
     if (!config) return 0;
-    static constexpr size_t CACHE_SIZE = 4;
-    static thread_local ConfigCacheEntry s_cache[CACHE_SIZE] = {};
+    static thread_local ConfigCache s_cacheStore = {};
+    ConfigCache& cache = s_cacheStore;
 
-    for (size_t i = 0; i < CACHE_SIZE; i++) {
-        if (s_cache[i].valid && memcmp(config, &s_cache[i].config, sizeof(RFShaderConfig)) == 0) {
-            if (i > 0) {
-                ConfigCacheEntry hit = s_cache[i];
-                for (size_t j = i; j > 0; j--) {
-                    s_cache[j] = s_cache[j - 1];
-                }
-                s_cache[0] = hit;
-            }
-            return s_cache[0].hash;
+    for (u32 n = 0; n < kConfigCacheSize; n++) {
+        const u32 i = (cache.last + n) & (kConfigCacheSize - 1);
+        ConfigCacheEntry& e = cache.entries[i];
+        if (e.valid && e.config.numTevStages == config->numTevStages &&
+            memcmp(config, &e.config, sizeof(RFShaderConfig)) == 0) {
+            cache.last = i;
+            return e.hash;
         }
     }
 
     u64 h = rfHashBytes(config, sizeof(RFShaderConfig));
 
-    for (size_t j = CACHE_SIZE - 1; j > 0; j--) {
-        s_cache[j] = s_cache[j - 1];
-    }
-    s_cache[0].config = *config;
-    s_cache[0].hash = h;
-    s_cache[0].valid = true;
+    const u32 slot = cache.next;
+    cache.next = (slot + 1) & (kConfigCacheSize - 1);
+    cache.entries[slot].config = *config;
+    cache.entries[slot].hash = h;
+    cache.entries[slot].valid = true;
+    cache.last = slot;
 
     return h;
 }
