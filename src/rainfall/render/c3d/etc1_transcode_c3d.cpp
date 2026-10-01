@@ -96,9 +96,11 @@ extern "C" RFPicaTexFormat rfPicaSelectFormat(u8 gxFormat, const u8* rgba,
 
     switch (gxFormat) {
         case GX_TF_I4:
+            return anyAlpha ? RF_PICA_LA4 : RF_PICA_L4;
         case GX_TF_I8:
             return anyAlpha ? RF_PICA_LA8 : RF_PICA_L8;
         case GX_TF_IA4:
+            return RF_PICA_LA4;
         case GX_TF_IA8:
             return RF_PICA_LA8;
         case GX_TF_RGB565:
@@ -121,6 +123,8 @@ extern "C" u32 rfPicaTiledByteSize(RFPicaTexFormat fmt, u16 potW, u16 potH) {
     switch (fmt) {
         case RF_PICA_ETC1:   return texels / 2;
         case RF_PICA_ETC1A4: return texels;
+        case RF_PICA_L4:     return texels / 2;
+        case RF_PICA_LA4:    return texels;
         case RF_PICA_L8:     return texels;
         case RF_PICA_LA8:    return texels * 2;
         case RF_PICA_RGB565: return texels * 2;
@@ -131,7 +135,7 @@ extern "C" u32 rfPicaTiledByteSize(RFPicaTexFormat fmt, u16 potW, u16 potH) {
 }
 
 extern "C" int rfPicaFormatHasAlpha(RFPicaTexFormat fmt) {
-    return fmt == RF_PICA_LA8 || fmt == RF_PICA_RGBA4 ||
+    return fmt == RF_PICA_LA8 || fmt == RF_PICA_LA4 || fmt == RF_PICA_RGBA4 ||
            fmt == RF_PICA_RGBA8 || fmt == RF_PICA_ETC1A4;
 }
 
@@ -149,6 +153,25 @@ static void subblockAvg(const u8* block, const u8 coords[8][2], int avgOut[3]) {
 static void fitBase(const u8* block, const u8 coords[8][2],
                     int base8R, int base8G, int base8B,
                     int* tableOut, u8 selOut[8], long* errOut) {
+    int pr[8], pg[8], pb[8];
+    long dsum[8], dsq[8];
+    for (int i = 0; i < 8; i++) {
+        const u8* px = block + ((int)coords[i][1] * 4 + (int)coords[i][0]) * 4;
+        pr[i] = px[0];
+        pg[i] = px[1];
+        pb[i] = px[2];
+        const long dr = pr[i] - base8R;
+        const long dg = pg[i] - base8G;
+        const long db = pb[i] - base8B;
+        dsum[i] = dr + dg + db;
+        dsq[i] = dr * dr + dg * dg + db * db;
+    }
+
+    int baseLo = base8R < base8G ? base8R : base8G;
+    if (base8B < baseLo) baseLo = base8B;
+    int baseHi = base8R > base8G ? base8R : base8G;
+    if (base8B > baseHi) baseHi = base8B;
+
     long bestErr = 0x7FFFFFFFL;
     int bestTable = 0;
     u8 bestSel[8];
@@ -156,20 +179,44 @@ static void fitBase(const u8* block, const u8 coords[8][2],
     for (int t = 0; t < 8; t++) {
         long err = 0;
         u8 sel[8];
-        for (int i = 0; i < 8; i++) {
-            const u8* px = block + ((int)coords[i][1] * 4 + (int)coords[i][0]) * 4;
-            long pixBest = 0x7FFFFFFFL;
-            int pixSel = 0;
+        const int reach = kEtc1Inten[t][3];
+        if (baseLo - reach >= 0 && baseHi + reach <= 255) {
+            long mod[4], modSq3[4];
             for (int s = 0; s < 4; s++) {
-                int mod = kEtc1Inten[t][s];
-                int dr = px[0] - clampByte(base8R + mod);
-                int dg = px[1] - clampByte(base8G + mod);
-                int db = px[2] - clampByte(base8B + mod);
-                long e = (long)dr * dr + (long)dg * dg + (long)db * db;
-                if (e < pixBest) { pixBest = e; pixSel = s; }
+                mod[s] = 2L * kEtc1Inten[t][s];
+                modSq3[s] = 3L * kEtc1Inten[t][s] * kEtc1Inten[t][s];
             }
-            sel[i] = (u8)pixSel;
-            err += pixBest;
+            for (int i = 0; i < 8; i++) {
+                long pixBest = 0x7FFFFFFFL;
+                int pixSel = 0;
+                for (int s = 0; s < 4; s++) {
+                    long e = dsq[i] - mod[s] * dsum[i] + modSq3[s];
+                    if (e < pixBest) { pixBest = e; pixSel = s; }
+                }
+                sel[i] = (u8)pixSel;
+                err += pixBest;
+            }
+        } else {
+            int qr[4], qg[4], qb[4];
+            for (int s = 0; s < 4; s++) {
+                const int m = kEtc1Inten[t][s];
+                qr[s] = clampByte(base8R + m);
+                qg[s] = clampByte(base8G + m);
+                qb[s] = clampByte(base8B + m);
+            }
+            for (int i = 0; i < 8; i++) {
+                long pixBest = 0x7FFFFFFFL;
+                int pixSel = 0;
+                for (int s = 0; s < 4; s++) {
+                    int dr = pr[i] - qr[s];
+                    int dg = pg[i] - qg[s];
+                    int db = pb[i] - qb[s];
+                    long e = (long)dr * dr + (long)dg * dg + (long)db * db;
+                    if (e < pixBest) { pixBest = e; pixSel = s; }
+                }
+                sel[i] = (u8)pixSel;
+                err += pixBest;
+            }
         }
         if (err < bestErr) {
             bestErr = err;
@@ -368,6 +415,13 @@ extern "C" void rfPicaPackNative(const u8* rgba, u16 srcW, u16 srcH,
             u32 elem = tile * 64 + mortonIndex8(x & 7, y & 7);
 
             switch (fmt) {
+                case RF_PICA_L4:
+                    if (elem & 1) out[elem >> 1] |= (u8)(px[0] & 0xF0);
+                    else out[elem >> 1] = (u8)(px[0] >> 4);
+                    break;
+                case RF_PICA_LA4:
+                    out[elem] = (u8)((px[0] & 0xF0) | (px[3] >> 4));
+                    break;
                 case RF_PICA_L8:
                     out[elem] = px[0];
                     break;

@@ -113,6 +113,12 @@ bool rfC3DEfbDepthCopyOptimized(const RFC3DEfbRect* rect, const u32* dsrc,
 #ifndef RF_C3D_TEX_EVICT_CEIL
 #define RF_C3D_TEX_EVICT_CEIL (8u * 1024u * 1024u)
 #endif
+#ifndef RF_C3D_TEX_VRAM_RESERVE
+#define RF_C3D_TEX_VRAM_RESERVE (2u * 1024u * 1024u)
+#endif
+#ifndef RF_C3D_MAX_TEX_STAGING
+#define RF_C3D_MAX_TEX_STAGING 256u
+#endif
 #ifndef RF_C3D_PERSISTENT_VERTEX_BUDGET
 #define RF_C3D_PERSISTENT_VERTEX_BUDGET (8u * 1024u * 1024u)
 #endif
@@ -128,6 +134,7 @@ struct RFC3DTexture {
     u16 origH;
     u32 lastUsedEpoch;
     u32 registrySlot;
+    u8 inVram;
 };
 
 struct RFC3DShaderProgram {
@@ -178,6 +185,8 @@ void rfC3DGetTextureMemoryStats(u32* liveCount, u32* liveBytes, u32* retiredCoun
                                 u32* createFailBytes, u32* linearFree, u32* vramFree);
 u32 rfC3DTextureEvictedLastFrame(void);
 void rfC3DTextureTrackAllocation(RFC3DTexture* tex);
+bool rfC3DTextureVramFits(u32 bytes);
+void rfC3DTextureRetireStaging(void* staging);
 void rfC3DApplySamplerToTexture(RFC3DTexture* tex,
                                 u8 wrapS, u8 wrapT, u8 minFilter, u8 magFilter);
 u32 rfC3DTextureLiveCount(void);

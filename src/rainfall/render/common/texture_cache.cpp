@@ -113,6 +113,8 @@ std::unordered_map<uintptr_t, uint32_t, std::hash<uintptr_t>, std::equal_to<uint
                    RFHostAllocator<std::pair<const uintptr_t, uint32_t> > >
     s_blobSizes;
 std::shared_mutex s_blobMutex;
+std::atomic<uint32_t> s_blobRegGen{1};
+std::atomic<u32> s_texHashEpoch{1};
 
 void (*s_hostInvalidateRange)(uintptr_t, uintptr_t) = nullptr;
 
@@ -128,6 +130,7 @@ extern "C" void pcEmbeddedBlobRegister(const void* ptr, uint32_t byteSize) {
     }
     std::unique_lock<std::shared_mutex> lock(s_blobMutex);
     s_blobSizes[reinterpret_cast<uintptr_t>(ptr)] = byteSize;
+    s_blobRegGen.fetch_add(1, std::memory_order_release);
 }
 
 extern "C" uint32_t pcEmbeddedBlobByteSize(const void* ptr) {
@@ -137,27 +140,25 @@ extern "C" uint32_t pcEmbeddedBlobByteSize(const void* ptr) {
     struct BlobCacheEntry {
         const void* ptr;
         uint32_t size;
-        bool valid;
+        uint32_t gen;
     };
-    static constexpr size_t BLOB_CACHE_SIZE = 4;
+    static constexpr size_t BLOB_CACHE_SIZE = 64;
     static thread_local BlobCacheEntry s_blobCache[BLOB_CACHE_SIZE] = {};
 
-    for (size_t i = 0; i < BLOB_CACHE_SIZE; i++) {
-        if (s_blobCache[i].valid && s_blobCache[i].ptr == ptr) {
-            return s_blobCache[i].size;
-        }
+    const uint32_t gen = s_blobRegGen.load(std::memory_order_acquire);
+    BlobCacheEntry& slot =
+        s_blobCache[(reinterpret_cast<uintptr_t>(ptr) >> 5) & (BLOB_CACHE_SIZE - 1)];
+    if (slot.gen == gen && slot.ptr == ptr) {
+        return slot.size;
     }
 
     std::shared_lock<std::shared_mutex> lock(s_blobMutex);
     auto it = s_blobSizes.find(reinterpret_cast<uintptr_t>(ptr));
     uint32_t sz = (it != s_blobSizes.end()) ? it->second : 0;
 
-    for (size_t j = BLOB_CACHE_SIZE - 1; j > 0; j--) {
-        s_blobCache[j] = s_blobCache[j - 1];
-    }
-    s_blobCache[0].ptr = ptr;
-    s_blobCache[0].size = sz;
-    s_blobCache[0].valid = true;
+    slot.ptr = ptr;
+    slot.size = sz;
+    slot.gen = gen;
 
     return sz;
 }
@@ -215,32 +216,22 @@ u32 textureDataHashCapped(const void* data, u16 width, u16 height, u8 format, u3
 
     struct TexHashEntry {
         const void* ptr;
+        u32 cap;
+        u32 hash;
+        u32 epoch;
         u16 w;
         u16 h;
         u8 fmt;
-        u32 cap;
-        u32 hash;
-        bool valid;
     };
-    static constexpr size_t TEX_CACHE_SIZE = 8;
+    static constexpr size_t TEX_CACHE_SIZE = 256;
     static thread_local TexHashEntry s_texHashCache[TEX_CACHE_SIZE] = {};
 
-    for (size_t i = 0; i < TEX_CACHE_SIZE; i++) {
-        if (s_texHashCache[i].valid &&
-            s_texHashCache[i].ptr == data &&
-            s_texHashCache[i].w == width &&
-            s_texHashCache[i].h == height &&
-            s_texHashCache[i].fmt == format &&
-            s_texHashCache[i].cap == blobCap) {
-            if (i > 0) {
-                TexHashEntry hit = s_texHashCache[i];
-                for (size_t j = i; j > 0; j--) {
-                    s_texHashCache[j] = s_texHashCache[j - 1];
-                }
-                s_texHashCache[0] = hit;
-            }
-            return s_texHashCache[0].hash;
-        }
+    const u32 epoch = s_texHashEpoch.load(std::memory_order_relaxed);
+    TexHashEntry& slot =
+        s_texHashCache[(reinterpret_cast<uintptr_t>(data) >> 5) & (TEX_CACHE_SIZE - 1)];
+    if (slot.epoch == epoch && slot.ptr == data && slot.w == width &&
+        slot.h == height && slot.fmt == format && slot.cap == blobCap) {
+        return slot.hash;
     }
 
     const u8* p = (const u8*)data;
@@ -277,16 +268,13 @@ u32 textureDataHashCapped(const void* data, u16 width, u16 height, u8 format, u3
     h ^= dataSize;
     h *= 0x01000193;
 
-    for (size_t j = TEX_CACHE_SIZE - 1; j > 0; j--) {
-        s_texHashCache[j] = s_texHashCache[j - 1];
-    }
-    s_texHashCache[0].ptr = data;
-    s_texHashCache[0].w = width;
-    s_texHashCache[0].h = height;
-    s_texHashCache[0].fmt = format;
-    s_texHashCache[0].cap = blobCap;
-    s_texHashCache[0].hash = h;
-    s_texHashCache[0].valid = true;
+    slot.ptr = data;
+    slot.cap = blobCap;
+    slot.hash = h;
+    slot.epoch = epoch;
+    slot.w = width;
+    slot.h = height;
+    slot.fmt = format;
 
     return h;
 }
@@ -756,7 +744,31 @@ bool RFTextureCache::evictGpuTexture(void* tex) {
     return evicted;
 }
 
+u32 RFTextureCache::evictGpuTextures(void** textures, u32 count) {
+    if (!textures || count == 0) return 0;
+    RFVoidPtrSet wanted(textures, textures + count);
+    RFVoidPtrSet hit;
+    {
+        std::unique_lock<std::shared_mutex> lock(m_mutex);
+        for (auto it = m_cache.begin(); it != m_cache.end(); ++it) {
+            void* gpu = it->second.gpuTexture;
+            if (!gpu || it->second.isEFB || it->second.isOverride) continue;
+            if (!wanted.count(gpu)) continue;
+            invalidateEntryLocked(it);
+            hit.insert(gpu);
+        }
+        if (!hit.empty())
+            incrementGeneration();
+    }
+    u32 kept = 0;
+    for (u32 i = 0; i < count; i++) {
+        if (hit.count(textures[i])) textures[kept++] = textures[i];
+    }
+    return kept;
+}
+
 void RFTextureCache::flushDeferred() {
+    s_texHashEpoch.fetch_add(1, std::memory_order_relaxed);
     std::vector<SDL_GPUTexture*> toDestroy;
     RFTextureCacheCallbacks callbacks;
     {

@@ -120,6 +120,7 @@ public:
     void invalidateAll();
     void destroyAll();
     bool evictGpuTexture(void* tex);
+    u32 evictGpuTextures(void** textures, u32 count);
     void flushDeferred();
 
     int isPendingDestroy(void* tex) const;

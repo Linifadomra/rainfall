@@ -16,7 +16,9 @@ typedef enum RFPicaTexFormat {
     RF_PICA_RGBA4,
     RF_PICA_RGBA8,
     RF_PICA_ETC1,
-    RF_PICA_ETC1A4
+    RF_PICA_ETC1A4,
+    RF_PICA_LA4,
+    RF_PICA_L4
 } RFPicaTexFormat;
 
 RFPicaTexFormat rfPicaSelectFormat(u8 gxFormat, const u8* rgba,

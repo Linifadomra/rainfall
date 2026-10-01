@@ -33,6 +33,8 @@ static u32 s_textureRegistryCount = 0;
 static u32 s_textureRegistryCapacity = 0;
 static u32 s_textureEpoch = 1;
 static u32 s_textureEvictedLastFrame = 0;
+static void* s_textureStaging[RF_C3D_MAX_TEX_STAGING];
+static u32 s_textureStagingCount = 0;
 
 static void rfC3DTextureRegister(RFC3DTexture* tex) {
     if (s_textureRegistryCount >= s_textureRegistryCapacity) {
@@ -68,9 +70,23 @@ static void rfC3DTextureUnregister(RFC3DTexture* tex) {
 void rfC3DTextureTrackAllocation(RFC3DTexture* tex) {
     if (!tex) return;
     s_liveTextureCount++;
-    s_liveTextureBytes += tex->tex.size;
+    if (!tex->inVram) s_liveTextureBytes += tex->tex.size;
     tex->lastUsedEpoch = s_textureEpoch;
     rfC3DTextureRegister(tex);
+}
+
+bool rfC3DTextureVramFits(u32 bytes) {
+    if (s_textureStagingCount >= RF_C3D_MAX_TEX_STAGING) return false;
+    return vramSpaceFree() >= bytes + RF_C3D_TEX_VRAM_RESERVE;
+}
+
+void rfC3DTextureRetireStaging(void* staging) {
+    if (!staging) return;
+    if (s_textureStagingCount >= RF_C3D_MAX_TEX_STAGING) {
+        linearFree(staging);
+        return;
+    }
+    s_textureStaging[s_textureStagingCount++] = staging;
 }
 
 void rfC3DTextureBeginFrame(void) {
@@ -106,17 +122,30 @@ u32 rfC3DTextureEvictOverBudget(void) {
         RFC3DTexture* tex = s_textureRegistry[i];
         if (tex == s_whiteTexture || tex == s_grayTexture) continue;
         if (tex->lastUsedEpoch == s_textureEpoch) continue;
+        if (tex->inVram) continue;
         candidates[candidateCount++] = tex;
     }
     qsort(candidates, candidateCount, sizeof(RFC3DTexture*), rfC3DTextureCompareAge);
 
     u32 remaining = s_liveTextureBytes;
     u32 evicted = 0;
-    for (u32 i = 0; i < candidateCount && remaining > RF_C3D_TEX_EVICT_FLOOR; i++) {
-        RFC3DTexture* tex = candidates[i];
-        if (!g_rfTextureCache.evictGpuTexture(tex)) continue;
-        remaining -= tex->tex.size < remaining ? tex->tex.size : remaining;
-        evicted++;
+    u32 next = 0;
+    while (next < candidateCount && remaining > RF_C3D_TEX_EVICT_FLOOR) {
+        u32 projected = remaining;
+        u32 end = next;
+        while (end < candidateCount && projected > RF_C3D_TEX_EVICT_FLOOR) {
+            const u32 size = candidates[end]->tex.size;
+            projected -= size < projected ? size : projected;
+            end++;
+        }
+        const u32 hit =
+            g_rfTextureCache.evictGpuTextures((void**)(candidates + next), end - next);
+        for (u32 i = 0; i < hit; i++) {
+            const u32 size = candidates[next + i]->tex.size;
+            remaining -= size < remaining ? size : remaining;
+        }
+        evicted += hit;
+        next = end;
     }
     free(candidates);
     s_textureEvictedLastFrame = evicted;
@@ -140,6 +169,11 @@ void rfC3DTextureFreeRetired(void) {
     }
     s_retiredTextureCount = 0;
     s_retiredTextureBytes = 0;
+    for (u32 i = 0; i < s_textureStagingCount; i++) {
+        linearFree(s_textureStaging[i]);
+        s_textureStaging[i] = nullptr;
+    }
+    s_textureStagingCount = 0;
 }
 
 void rfC3DGetTextureMemoryStats(u32* liveCount, u32* liveBytes, u32* retiredCount,
@@ -220,7 +254,7 @@ void rfC3DTextureDestroyInternal(RFC3DTexture* tex) {
     if (tex == s_whiteTexture || tex == s_grayTexture) return;
     if (!rfC3DEFBIsEFBTexture(tex)) {
         s_liveTextureCount--;
-        s_liveTextureBytes -= tex->tex.size;
+        if (!tex->inVram) s_liveTextureBytes -= tex->tex.size;
     }
     rfC3DTextureUnregister(tex);
     if (s_retiredTextureCount >= RF_C3D_MAX_RETIRED_TEXTURES) {

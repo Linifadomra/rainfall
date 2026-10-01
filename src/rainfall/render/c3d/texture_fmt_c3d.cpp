@@ -33,6 +33,8 @@ static GPU_TEXCOLOR rfPicaToGpuFmt(RFPicaTexFormat fmt) {
     switch (fmt) {
         case RF_PICA_L8:     return GPU_L8;
         case RF_PICA_LA8:    return GPU_LA8;
+        case RF_PICA_L4:     return GPU_L4;
+        case RF_PICA_LA4:    return GPU_LA4;
         case RF_PICA_RGB565: return GPU_RGB565;
         case RF_PICA_RGBA4:  return GPU_RGBA4;
         case RF_PICA_ETC1:   return GPU_ETC1;
@@ -71,28 +73,44 @@ static RFC3DTexture* rfC3DTexInitPlan(const RFC3DTexturePlan* plan,
     if (!tex) return nullptr;
 
     const RFPicaTexFormat fmt = (RFPicaTexFormat)plan->fmt;
-    if (!C3D_TexInit(&tex->tex, plan->potW, plan->potH, rfPicaToGpuFmt(fmt))) {
+    const GPU_TEXCOLOR gpuFmt = rfPicaToGpuFmt(fmt);
+    u8* staging = nullptr;
+    if (rfC3DTextureVramFits(plan->byteSize) &&
+        C3D_TexInitVRAM(&tex->tex, plan->potW, plan->potH, gpuFmt)) {
+        staging = (u8*)linearAlloc(tex->tex.size);
+        if (staging) {
+            tex->inVram = 1;
+        } else {
+            C3D_TexDelete(&tex->tex);
+        }
+    }
+    if (!tex->inVram && !C3D_TexInit(&tex->tex, plan->potW, plan->potH, gpuFmt)) {
         rfC3DTextureNoteCreateFailure(plan->byteSize);
         free(tex);
         return nullptr;
     }
 
+    u8* dst = staging ? staging : (u8*)tex->tex.data;
     const int useDisk = (fmt == RF_PICA_ETC1 || fmt == RF_PICA_ETC1A4);
     const u32 hash = useDisk
         ? rfPicaHashDecoded(pixels, plan->srcW, plan->srcH, gxFormat, fmt) : 0u;
 
     if (!useDisk ||
         !rfTexDiskCacheLoad(hash, (u8)fmt, plan->potW, plan->potH,
-                            (u8*)tex->tex.data, tex->tex.size)) {
+                            dst, tex->tex.size)) {
         rfPicaBuildTiled(pixels, plan->srcW, plan->srcH, plan->potW, plan->potH,
-                         fmt, (u8*)tex->tex.data);
+                         fmt, dst);
         if (useDisk)
             rfTexDiskCacheStore(hash, (u8)fmt, plan->srcW, plan->srcH,
                                 plan->potW, plan->potH,
-                                (const u8*)tex->tex.data, tex->tex.size);
+                                dst, tex->tex.size);
     }
 
-    GSPGPU_FlushDataCache(tex->tex.data, tex->tex.size);
+    GSPGPU_FlushDataCache(dst, tex->tex.size);
+    if (staging) {
+        C3D_TexLoadImage(&tex->tex, staging, GPU_TEXFACE_2D, 0);
+        rfC3DTextureRetireStaging(staging);
+    }
 
     tex->origW  = plan->srcW;
     tex->origH  = plan->srcH;
