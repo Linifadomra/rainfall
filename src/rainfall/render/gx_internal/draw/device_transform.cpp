@@ -41,7 +41,8 @@ void Device::GetStateVtxUniformsProjection(RFGPUStateVtxUniforms* su) {
     memcpy(su->projection, m_submitState.projection, 64);
     if (rfRendererClipDepthRemapEnabled()) {
         const bool glClipDepth = (g_rfBackend != nullptr &&
-                                  g_rfBackend->kind == RF_BACKEND_KIND_OPENGL);
+                                  g_rfBackend->kind == RF_BACKEND_KIND_OPENGL &&
+                                  !g_rfBackend->reversedDepth);
         if (glClipDepth) {
             for (int i = 0; i < 4; i++) {
                 su->projection[8 + i] = 2.0f * su->projection[8 + i] + su->projection[12 + i];
@@ -50,6 +51,11 @@ void Device::GetStateVtxUniformsProjection(RFGPUStateVtxUniforms* su) {
             for (int i = 0; i < 4; i++) {
                 su->projection[8 + i] += su->projection[12 + i];
             }
+        }
+    }
+    if (rfRendererReversedDepthActive()) {
+        for (int i = 0; i < 4; i++) {
+            su->projection[8 + i] = su->projection[12 + i] - su->projection[8 + i];
         }
     }
     if (rfRendererIsMirrorModeEnabled()) {

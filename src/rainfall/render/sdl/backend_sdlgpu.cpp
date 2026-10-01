@@ -15,7 +15,7 @@ extern "C" void rfGPUShaderPrecompile(void);
 
 class RFBackendSDL final : public IRFBackend {
 public:
-    RFBackendSDL() { kind = RF_BACKEND_KIND_SDL3GPU; name = "sdl3gpu"; }
+    RFBackendSDL() { kind = RF_BACKEND_KIND_SDL3GPU; name = "sdl3gpu"; reversedDepth = true; }
 
     bool init(const RFBackendInitParams* params) override {
         return sdlgpu_rendererInit(params);

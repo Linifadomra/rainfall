@@ -561,21 +561,21 @@ static SDL_GPUCompareOp gxToSDLCompareOp(u8 gxFunc) {
     case RF_GPU_COMPARE_NEVER:
         return SDL_GPU_COMPAREOP_NEVER;
     case RF_GPU_COMPARE_LESS:
-        return SDL_GPU_COMPAREOP_LESS;
+        return SDL_GPU_COMPAREOP_GREATER;
     case RF_GPU_COMPARE_EQUAL:
         return SDL_GPU_COMPAREOP_EQUAL;
     case RF_GPU_COMPARE_LEQUAL:
-        return SDL_GPU_COMPAREOP_LESS_OR_EQUAL;
+        return SDL_GPU_COMPAREOP_GREATER_OR_EQUAL;
     case RF_GPU_COMPARE_GREATER:
-        return SDL_GPU_COMPAREOP_GREATER;
+        return SDL_GPU_COMPAREOP_LESS;
     case RF_GPU_COMPARE_NEQUAL:
         return SDL_GPU_COMPAREOP_NOT_EQUAL;
     case RF_GPU_COMPARE_GEQUAL:
-        return SDL_GPU_COMPAREOP_GREATER_OR_EQUAL;
+        return SDL_GPU_COMPAREOP_LESS_OR_EQUAL;
     case RF_GPU_COMPARE_ALWAYS:
         return SDL_GPU_COMPAREOP_ALWAYS;
     default:
-        return SDL_GPU_COMPAREOP_LESS_OR_EQUAL;
+        return SDL_GPU_COMPAREOP_GREATER_OR_EQUAL;
     }
 }
 
@@ -3447,8 +3447,8 @@ static void rfGPUFlushDrawCommandRangeInternal(SDL_GPUCommandBuffer* cmdBuf,
                 vp.y = s_winVpY + cmd.viewport.y * scaleY;
                 vp.w = cmd.viewport.w * scaleX;
                 vp.h = cmd.viewport.h * scaleY;
-                vp.min_depth = cmd.viewport.minDepth;
-                vp.max_depth = cmd.viewport.maxDepth;
+                vp.min_depth = 1.0f - cmd.viewport.maxDepth;
+                vp.max_depth = 1.0f - cmd.viewport.minDepth;
                 SDL_SetGPUViewport(renderPass, &vp);
             } else {
                 SDL_GPUViewport vp = {};

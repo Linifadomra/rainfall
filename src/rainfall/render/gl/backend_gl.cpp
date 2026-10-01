@@ -8,6 +8,10 @@ RFBackendGL::RFBackendGL() {
 
 static RFBackendGL s_glBackend;
 
+extern "C" bool rfGLReversedDepthActive(void) {
+    return s_glBackend.reversedDepth;
+}
+
 void RFBackendGL::resetPersistentVertices() {
     gl_resetPersistentVertices(nullptr);
 }
