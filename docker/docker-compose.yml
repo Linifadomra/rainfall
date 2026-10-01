@@ -1,0 +1,113 @@
+name: rainfall
+
+x-common: &common
+  init: true
+  build:
+    context: ..
+    dockerfile: docker/Dockerfile
+  environment:
+    CCACHE_DIR: /ccache
+    CCACHE_MAXSIZE: 5G
+
+services:
+  linux-x64:
+    <<: *common
+    command:
+      - bash
+      - -c
+      - |
+        cmake -S /src -B /build/linux-x64 -G Ninja \
+          -DCMAKE_BUILD_TYPE=Release \
+          -DRAINFALL_BUILD_TESTS=ON \
+          -DRAINFALL_INCLUDE_GX_API=OFF \
+          -DCMAKE_PREFIX_PATH=/opt/sdl3/linux-x64 \
+          -DCMAKE_C_COMPILER_LAUNCHER=ccache \
+          -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+        && cmake --build /build/linux-x64 --parallel $$(nproc) \
+        && ctest --test-dir /build/linux-x64 -C Release --output-on-failure \
+        && xvfb-run -a env RAINFALL_HOST_CONTRACT_INIT=sdl3gpu \
+             /build/linux-x64/test/rainfall_host_contract_test
+    volumes:
+      - ..:/src:ro
+      - ccache:/ccache
+      - build-linux-x64:/build/linux-x64
+
+  windows-x86:
+    <<: *common
+    command:
+      - bash
+      - -c
+      - |
+        cmake -S /src -B /build/windows-x86 -G Ninja \
+          -DCMAKE_TOOLCHAIN_FILE=/opt/toolchains/i686-w64-mingw32.cmake \
+          -DCMAKE_BUILD_TYPE=Release \
+          -DRAINFALL_BUILD_TESTS=ON \
+          -DCMAKE_C_COMPILER_LAUNCHER=ccache \
+          -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+        && cmake --build /build/windows-x86 --parallel $$(nproc)
+    volumes:
+      - ..:/src:ro
+      - ccache:/ccache
+      - build-windows-x86:/build/windows-x86
+
+  windows-x64:
+    <<: *common
+    command:
+      - bash
+      - -c
+      - |
+        cmake -S /src -B /build/windows-x64 -G Ninja \
+          -DCMAKE_TOOLCHAIN_FILE=/opt/toolchains/x86_64-w64-mingw32.cmake \
+          -DCMAKE_BUILD_TYPE=Release \
+          -DRAINFALL_BUILD_TESTS=ON \
+          -DCMAKE_C_COMPILER_LAUNCHER=ccache \
+          -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+        && cmake --build /build/windows-x64 --parallel $$(nproc)
+    volumes:
+      - ..:/src:ro
+      - ccache:/ccache
+      - build-windows-x64:/build/windows-x64
+
+  macos-cross:
+    <<: *common
+    command:
+      - bash
+      - -c
+      - |
+        set -e
+        for f in /opt/mac/MacOSX.sdk /opt/mac/libclang_rt.osx.a; do
+          [ -e "$$f" ] || { echo "missing: $$f"; exit 1; }
+        done
+        rt="$$(/usr/lib/llvm-19/bin/clang -print-resource-dir)/lib/darwin"
+        mkdir -p "$$rt" && cp /opt/mac/libclang_rt.osx.a "$$rt/"
+        export PKG_CONFIG=/bin/false
+        cmake -S /opt/SDL-src -B /build/macos-arm64/sdl3-build -G Ninja \
+          -DCMAKE_TOOLCHAIN_FILE=/opt/toolchains/arm64-apple-macos.cmake \
+          -DCMAKE_BUILD_TYPE=Release \
+          -DCMAKE_INSTALL_PREFIX=/build/macos-arm64/sdl3 \
+          -DCMAKE_C_COMPILER_LAUNCHER=ccache \
+          -DCMAKE_OBJC_COMPILER_LAUNCHER=ccache
+        cmake --build /build/macos-arm64/sdl3-build --parallel $$(nproc)
+        cmake --install /build/macos-arm64/sdl3-build
+        cmake -S /src -B /build/macos-arm64/rainfall -G Ninja \
+          -DCMAKE_TOOLCHAIN_FILE=/opt/toolchains/arm64-apple-macos.cmake \
+          -DCMAKE_BUILD_TYPE=Release \
+          -DRAINFALL_BUILD_TESTS=ON \
+          -DSDLSHADERCROSS_DXC=OFF \
+          -DCMAKE_C_COMPILER_LAUNCHER=ccache \
+          -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+          -DCMAKE_OBJC_COMPILER_LAUNCHER=ccache \
+          -DCMAKE_OBJCXX_COMPILER_LAUNCHER=ccache
+        cmake --build /build/macos-arm64/rainfall --parallel $$(nproc)
+    volumes:
+      - ..:/src:ro
+      - ccache:/ccache
+      - build-macos-arm64:/build/macos-arm64
+      - ${MAC_SDK_DIR:-/opt/mac}:/opt/mac:ro
+
+volumes:
+  ccache:
+  build-linux-x64:
+  build-windows-x86:
+  build-windows-x64:
+  build-macos-arm64:
