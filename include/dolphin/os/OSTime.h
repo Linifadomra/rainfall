@@ -63,7 +63,7 @@ OSTime __OSGetSystemTime();
 #define OSMillisecondsToTicks(ms) ((OSTime)((ms) * (OS_TIMER_CLOCK / 1000)))
 #define OSMicrosecondsToTicks(us) ((OSTime)((us) * (OS_TIMER_CLOCK / 1000000)))
 
-#define OSDiffTick(tick1, tick0) ((s32)(tick1) - (s32)(tick0))
+#define OSDiffTick(tick1, tick0) ((s32)((u32)(tick1) - (u32)(tick0)))
 
 // Time-related getters.
 OSTick OSGetTick();

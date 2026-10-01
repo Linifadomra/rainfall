@@ -832,6 +832,17 @@ static void rfGLDecodeRenderCommands(const RFGPUFrameData* frame) {
                 break;
             }
 
+            case RF_GPU_CMD_GX_SET_ARRAY_BASE: {
+                GXAttr attr = (GXAttr)rfGLCmdReadU8(&reader);
+                const void* dataPtr = NULL;
+                rfGLCmdReadBytes(&reader, &dataPtr, sizeof(dataPtr));
+                if (attr < GX_VA_MAX_ATTR) {
+                    g_gxState.vtxArrays[attr].data = dataPtr;
+                    setDirty(&g_gxState, RF_DIRTY_VERTEX);
+                }
+                break;
+            }
+
             case RF_GPU_CMD_GX_SET_ARRAY_NATIVE_ENDIAN:
                 s_nativeEndianArrays = (GXBool)rfGLCmdReadU8(&reader);
                 break;

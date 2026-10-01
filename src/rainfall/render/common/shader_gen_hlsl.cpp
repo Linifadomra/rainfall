@@ -529,7 +529,7 @@ std::string rfShaderGenVertexHLSL(const RFShaderConfig& config) {
                 int texIdx = tcg.src >= GX_TG_TEX0 ? tcg.src - GX_TG_TEX0 : 0;
                 if (texIdx > 2) texIdx = 2;
                 std::string texN = "input.tex" + std::to_string(texIdx);
-                coordExpr = need3 ? "float3(" + texN + ", 0.0)" : texN;
+                coordExpr = need3 ? "float3(" + texN + ", 1.0)" : texN;
             }
             coordDim = need3 ? 3 : 2;
         } else if ((u32)tcg.mtx < 30) {
@@ -556,7 +556,7 @@ std::string rfShaderGenVertexHLSL(const RFShaderConfig& config) {
             } else {
                 int clampedI = i > 2 ? 2 : i;
                 if (tcg.type == GX_TG_MTX3x4) {
-                    coordExpr = "float3(input.tex" + std::to_string(clampedI) + ", 0.0)";
+                    coordExpr = "float3(input.tex" + std::to_string(clampedI) + ", 1.0)";
                     coordDim = 3;
                 } else {
                     coordExpr = "input.tex" + std::to_string(clampedI);
@@ -1048,7 +1048,8 @@ std::string rfShaderGenFragmentHLSL(const RFShaderConfig& config, int* outNumSam
 
     fs << "    // INJECT_BEFORE_FOG\n";
     if (config.fogType != GX_FOG_NONE) {
-        fs << "    float fogF = clamp((u_fogParams.x / (u_fogParams.y - input.position.z)) - u_fogParams.z, 0.0, 1.0);\n";
+        fs << "    float z_gx = input.position.z;\n";
+        fs << "    float fogF = clamp((u_fogParams.x / (u_fogParams.y - z_gx)) - u_fogParams.z, 0.0, 1.0);\n";
         switch (config.fogType) {
             case GX_FOG_PERSP_LIN: case GX_FOG_ORTHO_LIN:
                 fs << "    float fogZ = fogF;\n"; break;

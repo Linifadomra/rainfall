@@ -123,6 +123,19 @@ void Device::GXSetArray(GXAttr attr, const void* data, u8 stride) {
     }
 }
 
+void Device::GXSetArrayBase(GXAttr attr, const void* data) {
+    if (attr == GX_VA_NBT) attr = GX_VA_NRM;
+    if (attr < GX_VA_MAX_ATTR) {
+        rfGXCmdWriteOpcode(RF_GPU_CMD_GX_SET_ARRAY_BASE);
+        rfGXCmdWriteU8((u8)attr);
+        rfGXCmdWriteData(&data, sizeof(data));
+        m_submitState.vtxArrays[attr].data = data;
+        m_submitState.vtxArrays[attr].nativeEndian = m_nativeEndianArrays ? 1 : 0;
+        m_submitState.vtxArrays[attr].immutable = m_immutableArrays ? 1 : 0;
+        state::setDirty(&m_submitState, RF_DIRTY_VERTEX);
+    }
+}
+
 void Device::GXSetArrayNativeEndian_PC(GXBool native) {
     rfGXCmdWriteOpcode(RF_GPU_CMD_GX_SET_ARRAY_NATIVE_ENDIAN);
     rfGXCmdWriteU8((u8)native);

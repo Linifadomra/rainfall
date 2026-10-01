@@ -493,7 +493,7 @@ std::string rfShaderGenVertexGLSL(const RFShaderConfig& config, const RFShaderGe
                 int texIdx = tcg.src >= GX_TG_TEX0 ? tcg.src - GX_TG_TEX0 : 0;
                 if (texIdx > 2) texIdx = 2;
                 std::string texN = "a_tex" + std::to_string(texIdx);
-                coordExpr = need3 ? "vec3(" + texN + ", 0.0)" : texN;
+                coordExpr = need3 ? "vec3(" + texN + ", 1.0)" : texN;
             }
             coordDim = need3 ? 3 : 2;
         } else if ((u32)tcg.mtx < 30) {

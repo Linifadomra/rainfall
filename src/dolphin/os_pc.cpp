@@ -54,14 +54,14 @@ void OSInitMutex(OSMutex* mutex) {
         return;
     memset(mutex, 0, sizeof(OSMutex));
 #ifdef _WIN32
-    CRITICAL_SECTION* cs = new CRITICAL_SECTION;
+    CRITICAL_SECTION* cs = (CRITICAL_SECTION*)malloc(sizeof(CRITICAL_SECTION));
     InitializeCriticalSection(cs);
     registerMutex_PC(mutex, cs);
 #else
     pthread_mutexattr_t attr;
     pthread_mutexattr_init(&attr);
     pthread_mutexattr_settype(&attr, PTHREAD_MUTEX_RECURSIVE);
-    pthread_mutex_t* pm = new pthread_mutex_t;
+    pthread_mutex_t* pm = (pthread_mutex_t*)malloc(sizeof(pthread_mutex_t));
     pthread_mutex_init(pm, &attr);
     pthread_mutexattr_destroy(&attr);
     registerMutex_PC(mutex, pm);
@@ -136,8 +136,8 @@ void OSInitMessageQueue(OSMessageQueue* queue, OSMessage* messages, s32 count) {
     InitializeCriticalSection((CRITICAL_SECTION*)queue->cs);
     InitializeConditionVariable((CONDITION_VARIABLE*)queue->cv);
 #else
-    pthread_mutex_t* m = new pthread_mutex_t;
-    pthread_cond_t* c = new pthread_cond_t;
+    pthread_mutex_t* m = (pthread_mutex_t*)malloc(sizeof(pthread_mutex_t));
+    pthread_cond_t* c = (pthread_cond_t*)malloc(sizeof(pthread_cond_t));
     pthread_mutex_init(m, NULL);
     pthread_cond_init(c, NULL);
     queue->mutex[0] = m;

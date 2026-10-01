@@ -20,3 +20,14 @@ void OSClearContext(OSContext* context)
 }
 
 void OSLoadContext(OSContext* context) {}
+
+void OSFillFPUContext(OSContext* context)
+{
+    (void)context;
+}
+
+u32 OSGetStackPointer(void)
+{
+    volatile u32 dummy = 0;
+    return (u32)(uintptr_t)&dummy;
+}

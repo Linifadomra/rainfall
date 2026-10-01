@@ -30,9 +30,25 @@ typedef struct _GXRenderModeObj {
     u8 vfilter[7];
 } GXRenderModeObj;
 
-typedef struct _GXColor {
+#if defined(_MSC_VER)
+#  define GXCOLOR_ALIGN __declspec(align(4))
+#else
+#  define GXCOLOR_ALIGN __attribute__((aligned(4)))
+#endif
+
+typedef struct GXCOLOR_ALIGN _GXColor {
     u8 r, g, b, a;
 } GXColor;
+
+#undef GXCOLOR_ALIGN
+
+#ifndef GXCOLOR_AS_U32
+#define GXCOLOR_AS_U32(c) (*(u32*)&(c))
+#endif
+
+#ifndef RGBA_TO_U32
+#define RGBA_TO_U32(r, g, b, a) (((u32)(r) << 24) | ((u32)(g) << 16) | ((u32)(b) << 8) | (u32)(a))
+#endif
 
 typedef struct _GXColorS10 {
     s16 r, g, b, a;
@@ -69,19 +85,69 @@ typedef struct _GXTlutRegion {
 } GXTlutRegion;
 
 typedef struct _GXFogAdjTable {
-    u16 r[10];
+    union {
+        u16 r[10];
+        u16 fogVals[10];
+    };
 } GXFogAdjTable;
 
+#ifndef GX_FIFO_CMD_LOAD_XF_REG
+#define GX_FIFO_CMD_LOAD_XF_REG GX_CMD_LOAD_XF_REG
+#endif
+
+#ifndef GX_FIFO_CMD_LOAD_BP_REG
+#define GX_FIFO_CMD_LOAD_BP_REG GX_CMD_LOAD_BP_REG
+#endif
+
+#ifndef GX_FIFO_CMD_LOAD_CP_REG
+#define GX_FIFO_CMD_LOAD_CP_REG GX_CMD_LOAD_CP_REG
+#endif
+
+#ifndef GX_FIFO_CMD_LOAD_INDX_A
+#define GX_FIFO_CMD_LOAD_INDX_A GX_CMD_LOAD_INDX_A
+#endif
+
+#ifndef GX_FIFO_CMD_LOAD_INDX_B
+#define GX_FIFO_CMD_LOAD_INDX_B GX_CMD_LOAD_INDX_B
+#endif
+
+#ifndef GX_FIFO_CMD_LOAD_INDX_C
+#define GX_FIFO_CMD_LOAD_INDX_C GX_CMD_LOAD_INDX_C
+#endif
+
+#ifndef GX_FIFO_CMD_LOAD_INDX_D
+#define GX_FIFO_CMD_LOAD_INDX_D GX_CMD_LOAD_INDX_D
+#endif
+
 typedef struct _GXVtxDescList {
-    GXAttr attr;
-    GXAttrType type;
+    union {
+        GXAttr attr;
+        GXAttr mAttr;
+    };
+    union {
+        GXAttrType type;
+        GXAttrType mType;
+    };
 } GXVtxDescList;
 
 typedef struct _GXVtxAttrFmtList {
-    GXAttr attr;
-    GXCompCnt cnt;
-    GXCompType type;
-    u8 frac;
+    union {
+        GXAttr attr;
+        GXAttr mAttr;
+    };
+    union {
+        GXCompCnt cnt;
+        GXCompCnt mCount;
+        GXCompCnt count;
+    };
+    union {
+        GXCompType type;
+        GXCompType mType;
+    };
+    union {
+        u8 frac;
+        u8 mFrac;
+    };
 } GXVtxAttrFmtList;
 
 typedef struct {

@@ -9,13 +9,18 @@ extern "C" {
 #define CARD_ENCODE_ANSI 0u
 #define CARD_ENCODE_SJIS 1u
 
-/* Sizes */
 #define CARD_WORKAREA_SIZE (5 * 8 * 1024)
 #define CARD_READ_SIZE 512
 #define CARD_MAX_FILE 127
 #define CARD_COMMENT_SIZE 64
 #define CARD_FILENAME_MAX 32
 #define CARD_ICON_MAX 8
+
+typedef struct CARDMemoryCard {
+    u8 workArea[CARD_WORKAREA_SIZE];
+} CARDMemoryCard;
+
+
 #define CARD_ICON_WIDTH 32
 #define CARD_ICON_HEIGHT 32
 #define CARD_BANNER_WIDTH 96
@@ -71,9 +76,21 @@ extern "C" {
 #define CARD_STAT_BANNER_RGB5A3 2
 #define CARD_STAT_BANNER_MASK 3
 
+enum {
+    BannerColorCI8 = CARD_STAT_BANNER_C8,
+    BannerColorRGB = CARD_STAT_BANNER_RGB5A3,
+};
+
+
 #define CARD_STAT_ANIM_LOOP 0x00
 #define CARD_STAT_ANIM_BOUNCE 0x04
 #define CARD_STAT_ANIM_MASK 0x04
+
+enum {
+    IconAnimationLoop     = CARD_STAT_ANIM_LOOP,
+    IconAnimationPingPong = CARD_STAT_ANIM_BOUNCE,
+};
+
 
 #define CARD_STAT_SPEED_END 0
 #define CARD_STAT_SPEED_FAST 1

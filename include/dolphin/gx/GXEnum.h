@@ -215,6 +215,11 @@ typedef enum _GXTexGenType {
     GX_TG_SRTG,
 } GXTexGenType;
 
+#define GX_TG_MTX3X4 GX_TG_MTX3x4
+#define GX_TG_MTX2X4 GX_TG_MTX2x4
+#define GX_MTX3X4 GX_MTX3x4
+#define GX_MTX2X4 GX_MTX2x4
+
 typedef enum _GXTexGenSrc {
     GX_TG_POS,
     GX_TG_NRM,
@@ -277,7 +282,10 @@ typedef enum _GXTlut {
     GX_BIGTLUT1,
     GX_BIGTLUT2,
     GX_BIGTLUT3,
+    GX_MAX_TLUT = 16,
 } GXTlut;
+
+#define GX_MAX_TLUT GX_MAX_TLUT
 
 typedef enum _GXTlutFmt {
     GX_TL_IA8,
@@ -319,6 +327,8 @@ typedef enum _GXTevStageID {
     GX_TEVSTAGE15,
     GX_MAX_TEVSTAGE,
 } GXTevStageID;
+
+#define GX_MAXTEVSTAGE GX_MAX_TEVSTAGE
 
 typedef enum _GXTevMode {
     GX_MODULATE,
@@ -488,6 +498,11 @@ typedef enum _GXIndTexStageID {
     GX_INDTEXSTAGE2,
     GX_INDTEXSTAGE3,
     GX_MAX_INDTEXSTAGE,
+    GX_IND_TEX_STAGE_0 = GX_INDTEXSTAGE0,
+    GX_IND_TEX_STAGE_1 = GX_INDTEXSTAGE1,
+    GX_IND_TEX_STAGE_2 = GX_INDTEXSTAGE2,
+    GX_IND_TEX_STAGE_3 = GX_INDTEXSTAGE3,
+    GX_IND_MAX_TEX_STAGE_ID = GX_MAX_INDTEXSTAGE,
 } GXIndTexStageID;
 
 typedef enum _GXIndTexFormat {
@@ -577,9 +592,10 @@ typedef enum _GXTexMtx {
     GX_TEXMTX5  = 45,
     GX_TEXMTX6  = 48,
     GX_TEXMTX7  = 51,
-    GX_TEXMTX8  = 54,
-    GX_TEXMTX9  = 57,
-    GX_IDENTITY = 60,
+    GX_TEXMTX8    = 54,
+    GX_TEXMTX9    = 57,
+    GX_IDENTITY   = 60,
+    GX_TEXMTX_NULL = 255,
 } GXTexMtx;
 
 typedef enum _GXPTTexMtx {
@@ -739,6 +755,8 @@ typedef enum _GXCullMode {
     GX_CULL_ALL,
 } GXCullMode;
 
+#define GX_CULL_INVALID 0xFF
+
 typedef enum _GXFogType {
     GX_FOG_NONE         = 0,
     GX_FOG_PERSP_LIN    = 2,
@@ -752,6 +770,7 @@ typedef enum _GXFogType {
     GX_FOG_ORTHO_REVEXP = 14,
     GX_FOG_ORTHO_REVEXP2 = 15,
     GX_FOG_LIN     = 2,
+    GX_FOG_LINEAR  = 2,
     GX_FOG_EXP     = 4,
     GX_FOG_EXP2    = 5,
     GX_FOG_REVEXP  = 6,

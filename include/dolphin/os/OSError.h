@@ -28,11 +28,13 @@ typedef void (*OSErrorHandler)(OSError error, OSContext* context, ...);
 #define OS_ERROR_BREAKPOINT         12
 #define OS_ERROR_SYSTEM_INTERRUPT   13
 #define OS_ERROR_THERMAL_INTERRUPT  14
-#define OS_ERROR_MAX                (OS_ERROR_THERMAL_INTERRUPT + 1)
+#define OS_ERROR_PROTECTION         15
+#define OS_ERROR_FP_EXCEPTION       16
+#define OS_ERROR_MAX                (OS_ERROR_FP_EXCEPTION)
 
 OSErrorHandler OSSetErrorHandler(OSError error, OSErrorHandler handler);
 extern u32 __OSFpscrEnableBits;
-extern OSErrorHandler __OSErrorTable[17];
+extern OSErrorHandler __OSErrorTable[OS_ERROR_MAX + 1];
 
 #ifdef __cplusplus
 }

@@ -216,9 +216,9 @@ OSPowerCallback OSSetPowerCallback(OSPowerCallback callback) {
 
 void OSRegisterResetFunction(OSResetFunction* func) {}
 
-static OSErrorHandler g_errorHandlers[16] = {0};
+static OSErrorHandler g_errorHandlers[OS_ERROR_MAX + 1] = {0};
 OSErrorHandler OSSetErrorHandler(u16 error, OSErrorHandler handler) {
-    if (error >= 16) return NULL;
+    if (error > OS_ERROR_MAX) return NULL;
     OSErrorHandler old = g_errorHandlers[error];
     g_errorHandlers[error] = handler;
     return old;
@@ -570,8 +570,33 @@ void C_MTXLightFrustum(Mtx m, f32 t, f32 b, f32 l, f32 r, f32 n, f32 scaleS, f32
     m[2][2] = -1.0f;
 }
 
-// demo
-
 void DEMOInit(struct _GXRenderModeObj *mode) {}
 void DEMOUpdateStats(unsigned char inc) {}
 void DEMOPrintStats(void) {}
+
+u32 OSGetFontEncode(void) {
+    return 0;
+}
+
+BOOL OSInitFont(OSFontHeader* fontData) {
+    (void)fontData;
+    return TRUE;
+}
+
+char* OSGetFontTexture(const char* string, void** image, s32* x, s32* y, s32* width) {
+    if (image) *image = nullptr;
+    if (x) *x = 0;
+    if (y) *y = 0;
+    if (width) *width = 0;
+    return (char*)string;
+}
+
+char* OSGetFontWidth(const char* string, s32* width) {
+    if (width) *width = 0;
+    return (char*)string;
+}
+
+u32 ___OSFpscrEnableBits = 0;
+float ___float_nan = 0.0f / 0.0f;
+
+

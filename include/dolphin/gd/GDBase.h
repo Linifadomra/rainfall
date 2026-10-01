@@ -15,9 +15,15 @@ extern "C" {
 typedef void (*GDOverflowCb)(void);
 
 typedef struct _GDLObj {
-	u8* start;
+	union {
+		u8* start;
+		u8* begin;
+	};
 	u32 length;
-	u8* ptr;
+	union {
+		u8* ptr;
+		u8* data;
+	};
 	u8* top;
 } GDLObj;
 
@@ -135,8 +141,8 @@ static inline void GDSetCurrOffset(u32 offset) {
     __GDCurrentDL->ptr = __GDCurrentDL->start + offset;
 }
 
-static inline void* GDGetCurrPointer(void) {
-    return (void*)__GDCurrentDL->ptr;
+static inline u8* GDGetCurrPointer(void) {
+    return __GDCurrentDL->ptr;
 }
 
 static inline u8* GDGetCurrPointer2(void) {

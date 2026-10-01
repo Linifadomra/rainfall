@@ -512,6 +512,11 @@ void GDSetVtxDescv(const GXVtxDescList* attrPtr);
 void GDSetVtxAttrFmtv(GXVtxFmt vtxfmt, const GXVtxAttrFmtList* list);
 void GDSetArray(GXAttr attr, void* base_ptr, u8 stride);
 void GDSetArrayRaw(GXAttr attr, u32 base_ptr_raw, u8 stride);
+#ifdef __cplusplus
+static inline void GDSetArrayRaw(GXAttr attr, void* base_ptr, u8 stride) {
+    GDSetArrayRaw(attr, (u32)(uintptr_t)base_ptr, stride);
+}
+#endif
 void GDPatchArrayPtr(void* base_ptr);
 void GDSetTexCoordGen(GXTexCoordID dst_coord, GXTexGenType func, GXTexGenSrc src_param, u8 normalize, u32 postmtx);
 void GDSetCullMode(GXCullMode mode);
