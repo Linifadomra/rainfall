@@ -113,6 +113,9 @@ static inline void DL_ReleasePersistent(RFDLCachedList& entry) {
 static u32 s_dlReplayPersistentCount = 0;
 static u32 s_dlReplayFallbackCount = 0;
 static u32 s_dlPersistentUploadFailures = 0;
+static u32 s_dlCaptureCount = 0;
+static u32 s_dlCaptureFailCount = 0;
+static u32 s_dlUncachedDecodeCount = 0;
 
 struct RFDLCacheKey {
     const void* list            = nullptr;
@@ -124,29 +127,41 @@ static inline u64 DL_HashValue(u64 seed, u64 value) {
     return rainfall::gpu::hashBytes64(&value, sizeof(value), seed);
 }
 
-static u64 DL_HashVertexAttribute(u64 h, const RFGXState* state, int attr) {
+static u32 DL_PackVertexAttribute(u32* words, const RFGXState* state, int attr) {
     const GXAttrType desc = state->vtxDesc[attr];
-    h = DL_HashValue(h, ((u64)attr << 8) | (u64)desc);
+    u32 n = 0;
+    words[n++] = ((u32)attr << 24) | (u32)desc;
     if (desc == GX_NONE || attr < GX_VA_POS) {
-        return h;
+        return n;
     }
     for (int fmt = 0; fmt < GX_MAX_VTXFMT; fmt++) {
         const RFVtxAttrFmt& attrFmt = state->vtxFmts[fmt].attrs[attr];
-        h = DL_HashValue(h, (u64)attrFmt.cnt | ((u64)attrFmt.type << 16) | ((u64)attrFmt.frac << 32));
+        words[n++] = ((u32)attrFmt.cnt & 0xFFu) | (((u32)attrFmt.type & 0xFFu) << 8) |
+                     ((u32)attrFmt.frac << 16);
     }
     if (desc == GX_INDEX8 || desc == GX_INDEX16) {
         const RFVtxArray& array = state->vtxArrays[attr];
-        h = DL_HashValue(h, (u64)reinterpret_cast<uintptr_t>(array.data));
-        h = DL_HashValue(h, (u64)array.stride | ((u64)array.nativeEndian << 8));
+        const u64 data = (u64)reinterpret_cast<uintptr_t>(array.data);
+        words[n++] = (u32)data;
+        words[n++] = (u32)(data >> 32);
+        words[n++] = (u32)array.stride | ((u32)array.nativeEndian << 8);
     }
-    return h;
+    return n;
 }
 
 static u64 DL_HashDefaultVertexColor(u64 h, const RFGXState* state) {
     if (state->vtxDesc[GX_VA_CLR0] != GX_NONE) {
         return h;
     }
-    const GXColorSrc matSrc = state->channelConfig[0].matSrc;
+    const RFChannelConfig& colorChan = state->channelConfig[0];
+    const RFChannelConfig& alphaChan = state->channelConfig[1];
+    const bool readsVertexColor =
+        colorChan.matSrc == GX_SRC_VTX || colorChan.ambSrc == GX_SRC_VTX ||
+        alphaChan.matSrc == GX_SRC_VTX || alphaChan.ambSrc == GX_SRC_VTX;
+    if (!readsVertexColor) {
+        return DL_HashValue(h, 0x10000u);
+    }
+    const GXColorSrc matSrc = colorChan.matSrc;
     h = DL_HashValue(h, (u64)matSrc);
     if (matSrc == GX_SRC_REG) {
         const GXColor& color = state->chanMatColor[0];
@@ -155,12 +170,26 @@ static u64 DL_HashDefaultVertexColor(u64 h, const RFGXState* state) {
     return h;
 }
 
-static u64 DL_HashVertexDecodeState(const RFGXState* state) {
-    u64 h = 0;
-    for (int attr = GX_VA_PNMTXIDX; attr <= GX_VA_TEX7; attr++) {
-        h = DL_HashVertexAttribute(h, state, attr);
+static u64 DL_HashVertexLayout(const RFGXState* state) {
+    static const RFGXState* cachedState = nullptr;
+    static u32 cachedGen = 0xFFFFFFFFu;
+    static u64 cachedHash = 0;
+    if (state == cachedState && state->vtxLayoutGen == cachedGen) {
+        return cachedHash;
     }
-    return DL_HashDefaultVertexColor(h, state);
+    alignas(8) u32 words[(GX_VA_TEX7 + 1) * (GX_MAX_VTXFMT + 4)];
+    u32 n = 0;
+    for (int attr = GX_VA_PNMTXIDX; attr <= GX_VA_TEX7; attr++) {
+        n += DL_PackVertexAttribute(words + n, state, attr);
+    }
+    cachedState = state;
+    cachedGen = state->vtxLayoutGen;
+    cachedHash = rainfall::gpu::hashBytes64(words, n * (u32)sizeof(u32), 0);
+    return cachedHash;
+}
+
+static u64 DL_HashVertexDecodeState(const RFGXState* state) {
+    return DL_HashDefaultVertexColor(DL_HashVertexLayout(state), state);
 }
 
 struct RFDLCacheKeyHash {
@@ -238,6 +267,7 @@ static inline bool DL_CaptureBlockedThisFrame(const RFDLCacheKey& key) {
 }
 
 static inline void DL_NoteCaptureFailed(const RFDLCacheKey& key) {
+    s_dlCaptureFailCount++;
     s_dlCaptureFailures[key] = rainfall::gx::GetDevice().FrameEpoch();
 }
 
@@ -271,6 +301,13 @@ extern "C" void rfDLCacheGetStats(u32* entries, u32* replayPersistent, u32* repl
     if (replayPersistent) *replayPersistent = s_dlReplayPersistentCount;
     if (replayFallback) *replayFallback = s_dlReplayFallbackCount;
     if (uploadFailures) *uploadFailures = s_dlPersistentUploadFailures;
+}
+
+extern "C" void rfDLCacheGetCaptureStats(u32* captures, u32* captureFailures,
+                                         u32* uncachedDecodes) {
+    if (captures) *captures = s_dlCaptureCount;
+    if (captureFailures) *captureFailures = s_dlCaptureFailCount;
+    if (uncachedDecodes) *uncachedDecodes = s_dlUncachedDecodeCount;
 }
 
 extern "C" void rfDLCacheClear(void) {
@@ -364,6 +401,112 @@ static bool DL_EnsurePersistentVertices(RFDLCachedList& entry) {
     entry.uploadGeneration = generation;
     rfGXDLEnsurePersistentIndices(entry);
     return true;
+}
+
+static inline u32 DL_HashVertexBytes(const u8* vertex) {
+    u32 h = 0x811C9DC5u;
+    for (u32 i = 0; i < RF_GPU_FIXED_VERTEX_STRIDE; i += 4) {
+        u32 word;
+        memcpy(&word, vertex + i, sizeof(word));
+        h = (h ^ word) * 0x01000193u;
+    }
+    h ^= h >> 16;
+    h *= 0x7FEB352Du;
+    h ^= h >> 15;
+    return h;
+}
+
+static bool DL_CanCompactCapturedVertices(const RFDLCachedList& entry) {
+    const u32 stride = RF_GPU_FIXED_VERTEX_STRIDE;
+    const size_t indexTotal = entry.indexData.size();
+    for (const RFDLCachedDraw& d : entry.draws) {
+        if (d.vertexDataOffset > entry.vertexDataSize) return false;
+        if (d.vertCount > (entry.vertexDataSize - d.vertexDataOffset) / stride) return false;
+        if (d.indexCount == 0) continue;
+        if (d.indexDataOffset > indexTotal || d.indexCount > indexTotal - d.indexDataOffset) {
+            return false;
+        }
+        const u32* rel = entry.indexData.data() + d.indexDataOffset;
+        for (u32 k = 0; k < d.indexCount; k++) {
+            if (rel[k] >= d.vertCount) return false;
+        }
+    }
+    return true;
+}
+
+static void DL_CompactCapturedVertices(RFDLCachedList& entry) {
+    if (!entry.vertexData || entry.vertexDataSize == 0 || entry.indexData.empty()) return;
+    if (!DL_CanCompactCapturedVertices(entry)) return;
+
+    const u32 stride = RF_GPU_FIXED_VERTEX_STRIDE;
+    u32 tableCapacity = 16;
+    u32 maxVerts = 0;
+    for (const RFDLCachedDraw& d : entry.draws) {
+        if (d.indexCount > 0 && d.vertCount > maxVerts) maxVerts = d.vertCount;
+    }
+    while (tableCapacity < maxVerts + maxVerts / 2u) tableCapacity <<= 1;
+
+    u8* compact = static_cast<u8*>(malloc(entry.vertexDataSize));
+    u32* table = static_cast<u32*>(malloc((size_t)tableCapacity * sizeof(u32)));
+    u32* remap = static_cast<u32*>(malloc((size_t)(maxVerts ? maxVerts : 1u) * sizeof(u32)));
+    if (!compact || !table || !remap) {
+        free(compact);
+        free(table);
+        free(remap);
+        return;
+    }
+
+    u32 outBytes = 0;
+    for (RFDLCachedDraw& d : entry.draws) {
+        const u8* src = entry.vertexData + d.vertexDataOffset;
+        u8* dst = compact + outBytes;
+        if (d.indexCount == 0) {
+            memcpy(dst, src, (size_t)d.vertCount * stride);
+        } else {
+            u32 mask = 16;
+            while (mask < d.vertCount + d.vertCount / 2u) mask <<= 1;
+            mask -= 1;
+            memset(table, 0xFF, (size_t)(mask + 1u) * sizeof(u32));
+            u32 unique = 0;
+            for (u32 v = 0; v < d.vertCount; v++) {
+                const u8* vertex = src + v * stride;
+                u32 slot = DL_HashVertexBytes(vertex) & mask;
+                for (;;) {
+                    const u32 found = table[slot];
+                    if (found == 0xFFFFFFFFu) {
+                        memcpy(dst + unique * stride, vertex, stride);
+                        table[slot] = unique;
+                        remap[v] = unique++;
+                        break;
+                    }
+                    if (memcmp(dst + found * stride, vertex, stride) == 0) {
+                        remap[v] = found;
+                        break;
+                    }
+                    slot = (slot + 1u) & mask;
+                }
+            }
+            u32* rel = entry.indexData.data() + d.indexDataOffset;
+            for (u32 k = 0; k < d.indexCount; k++) {
+                rel[k] = remap[rel[k]];
+            }
+            d.vertCount = unique;
+        }
+        d.vertexDataOffset = outBytes;
+        d.vertexDataSize = d.vertCount * stride;
+        outBytes += d.vertexDataSize;
+    }
+
+    free(table);
+    free(remap);
+
+    if (outBytes > 0 && outBytes < entry.vertexDataSize) {
+        u8* shrunk = static_cast<u8*>(realloc(compact, outBytes));
+        if (shrunk) compact = shrunk;
+    }
+    free(entry.vertexData);
+    entry.vertexData = compact;
+    entry.vertexDataSize = outBytes;
 }
 
 static inline RFGXState* DL_GetState(void) {
@@ -1596,6 +1739,11 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                     }
                 }
 
+                if (out) {
+                    memset(out + 32, 0, 16);
+                    memset(out + 52, 0, RF_GPU_FIXED_VERTEX_STRIDE - 52);
+                }
+
                 for (int t = 0; t < 8; t++) {
                     if (texInfo[t].type == GX_NONE)
                         continue;
@@ -2609,6 +2757,7 @@ void GXCallDisplayList(const void* list, u32 nbytes) {
         if (state->vtxArrays[GX_VA_POS].nativeEndian &&
             !state->vtxArrays[GX_VA_POS].immutable &&
             (posDesc == GX_INDEX8 || posDesc == GX_INDEX16)) {
+            s_dlUncachedDecodeCount++;
             rfGXParseDisplayListInternal(list, nbytes, true);
             return;
         }
@@ -2700,6 +2849,7 @@ void GXCallDisplayList(const void* list, u32 nbytes) {
     if (reserveDraws < 8) reserveDraws = 8;
     entry.draws.reserve(reserveDraws);
 
+    s_dlCaptureCount++;
     s_dlCapture.capturing = true;
     s_dlCapture.target = &entry;
     s_dlCapture.vertexBaseOffset = rainfall::gx::GetDevice().GPUFrameData() ? rainfall::gx::GetDevice().GPUFrameData()->cpuWriteOffset : 0;
@@ -2732,6 +2882,7 @@ void GXCallDisplayList(const void* list, u32 nbytes) {
         memcpy(entry.vertexData,
                rainfall::gx::GetDevice().GPUFrameData()->cpuBuffer + capturedVertexBaseOffset,
                entry.vertexDataSize);
+        DL_CompactCapturedVertices(entry);
         DL_EnsurePersistentVertices(entry);
     }
 
@@ -2768,6 +2919,7 @@ void GXCallDisplayListFast(const void* list, u32 nbytes, void** cachePtr, u32* c
         if (state->vtxArrays[GX_VA_POS].nativeEndian &&
             !state->vtxArrays[GX_VA_POS].immutable &&
             (posDesc == GX_INDEX8 || posDesc == GX_INDEX16)) {
+            s_dlUncachedDecodeCount++;
             rfGXParseDisplayListInternal(list, nbytes, true);
             return;
         }
@@ -2822,6 +2974,7 @@ void GXCallDisplayListFast(const void* list, u32 nbytes, void** cachePtr, u32* c
                 if (reserveDraws < 8) reserveDraws = 8;
                 entry.draws.reserve(reserveDraws);
 
+            s_dlCaptureCount++;
             s_dlCapture.capturing = true;
             s_dlCapture.target = &entry;
             s_dlCapture.vertexBaseOffset = rainfall::gx::GetDevice().GPUFrameData() ? rainfall::gx::GetDevice().GPUFrameData()->cpuWriteOffset : 0;
@@ -2854,6 +3007,7 @@ void GXCallDisplayListFast(const void* list, u32 nbytes, void** cachePtr, u32* c
                 memcpy(entry.vertexData,
                        rainfall::gx::GetDevice().GPUFrameData()->cpuBuffer + capturedVertexBaseOffset,
                        entry.vertexDataSize);
+                DL_CompactCapturedVertices(entry);
                 DL_EnsurePersistentVertices(entry);
             }
 
