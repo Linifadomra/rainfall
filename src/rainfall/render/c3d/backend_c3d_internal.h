@@ -186,6 +186,8 @@ int rfC3DEFBFrameIsDiscardable(const RFGPUFrameData* frame);
 int rfC3DEFBIsEFBTexture(const RFC3DTexture* tex);
 void rfC3DEFBInit(void);
 void rfC3DEFBBeginFrame(const RFGPUFrameData* frame);
+void rfC3DEFBFreeRetired(void);
+void rfC3DEFBReserveQueue(void);
 void rfC3DEFBShutdown(void);
 RFC3DTexture* rfC3DEFBLookupColorTexture(const void* destPtr, u16 w, u16 h);
 int rfC3DEFBIsKnownDest(const void* destPtr);

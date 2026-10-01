@@ -294,6 +294,7 @@ enum {
 #define RF_C3D_EFB_RETIRED_CAP    (RF_GPU_MAX_EFB_COPIES * 2)
 #define RF_C3D_EFB_SCRATCH_W      256
 #define RF_C3D_EFB_SCRATCH_H      512
+#define RF_C3D_EFB_QUEUE_HEADROOM 8u
 
 static RFC3DEFBEntry      s_efbEntries[RF_GPU_MAX_EFB_COPIES];
 static int                s_efbEntryCount = 0;
@@ -340,7 +341,9 @@ static inline u32 rfC3DEFBPackColor(u32 r, u32 g, u32 b, u32 a) {
     return (r & 0xFFu) | ((g & 0xFFu) << 8) | ((b & 0xFFu) << 16) | ((a & 0xFFu) << 24);
 }
 
-static void rfC3DEFBFreeRetired(void) {
+void rfC3DEFBFreeRetired(void) {
+    if (s_efbRetiredCount == 0) return;
+    gxCmdQueueWait(&__C3D_Context, -1);
     for (int i = 0; i < s_efbRetiredCount; i++) {
         RFC3DEFBRetired& r = s_efbRetired[i];
         if (r.rt) C3D_RenderTargetDelete(r.rt);
@@ -437,7 +440,6 @@ static inline u32 rfC3DEFBPaletteLookup(const RFC3DEFBEntry* entry, u32 value) {
 }
 
 void rfC3DEFBBeginFrame(const RFGPUFrameData* frame) {
-    rfC3DEFBFreeRetired();
     s_efbSplitValid         = false;
     s_efbColorScratch.valid = false;
     s_efbDepthScratch.valid = false;
@@ -758,6 +760,12 @@ static void rfC3DEFBDrainGPU(void) {
         gxCmdQueueClear(queue);
     }
     s_efbStats.gpuDrains++;
+}
+
+void rfC3DEFBReserveQueue(void) {
+    const gxCmdQueue_s* queue = &__C3D_Context;
+    if ((u32)queue->numEntries + RF_C3D_EFB_QUEUE_HEADROOM <= (u32)queue->maxEntries) return;
+    rfC3DEFBDrainGPU();
 }
 
 static bool rfC3DEFBEnsureScratch(RFC3DEFBScratch* s, const RFGPUEFBCopyCmd* cmd,

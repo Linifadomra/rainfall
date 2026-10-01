@@ -271,6 +271,7 @@ static void rfC3DProcessFrame(RFGPUFrameData* frameData) {
     } else if (s_diagPresentMode == RF_C3D_PRESENT_VSYNC) {
         beginFlags = C3D_FRAME_SYNCDRAW;
     }
+    rfC3DEFBFreeRetired();
     const u64 beginStart = s_diagEnabled ? svcGetSystemTick() : 0;
     const bool began = C3D_FrameBegin(beginFlags);
     if (s_diagEnabled) {
@@ -322,6 +323,7 @@ static void rfC3DProcessFrame(RFGPUFrameData* frameData) {
             }
 
             if (curEfb != 0xFFFFFFFFu) {
+                rfC3DEFBReserveQueue();
                 const RFGPUEFBCopyCmd& efb = frameData->efbCopies[curEfb];
                 const bool srcOffscreen = s_offscreenTarget &&
                                           rfC3DLastFlushEndedOffscreen();
