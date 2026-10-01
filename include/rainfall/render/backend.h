@@ -80,6 +80,7 @@ public:
     virtual bool beginFrame() = 0;
     virtual void endFrame() = 0;
     virtual void discardFrame() = 0;
+    virtual bool frameIsDiscardable(const RFGPUFrameData* frame) const;
     virtual bool processEvents() = 0;
 
     virtual RFGPUHandle textureCreate(u16 width, u16 height,

@@ -11,6 +11,7 @@ public:
     bool beginFrame() override;
     void endFrame() override;
     void discardFrame() override;
+    bool frameIsDiscardable(const RFGPUFrameData* frame) const override;
     bool processEvents() override;
 
     RFGPUHandle textureCreate(u16 width, u16 height,

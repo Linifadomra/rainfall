@@ -305,11 +305,15 @@ extern "C" void rfRendererEndFrame(void) {
     g_rfBackend->endFrame();
 }
 
+bool IRFBackend::frameIsDiscardable(const RFGPUFrameData* frame) const {
+    return frame == nullptr || frame->efbCopyCount == 0;
+}
+
 extern "C" bool rfRendererDiscardFrame(void) {
     RF_ZONE_NAMED("rfRendererDiscardFrame");
     if (!g_rfBackend) return false;
     RFGPUFrameData* frameData = rfRendererGetFrameData();
-    if (frameData && frameData->efbCopyCount > 0) {
+    if (!g_rfBackend->frameIsDiscardable(frameData)) {
         rfRendererEndFrame();
         return false;
     }
