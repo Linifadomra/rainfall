@@ -621,6 +621,16 @@ void trimIndices(RFGPUFrameData* frame, u32 reservedIndices, u32 actualIndices) 
 void setLastDrawIndexed(RFGPUFrameData* frame, u32 indexByteOffset, u32 indexCount) {
     if (!frame || frame->commandCount == 0) return;
     RFGPUDrawCommand& cmd = frame->commands[frame->commandCount - 1];
+    cmd.indexBufferHandle = 0;
+    cmd.indexOffset = indexByteOffset;
+    cmd.indexCount = indexCount;
+}
+
+void setLastDrawIndexedPersistent(RFGPUFrameData* frame, u32 indexBufferHandle,
+                                  u32 indexByteOffset, u32 indexCount) {
+    if (!frame || frame->commandCount == 0) return;
+    RFGPUDrawCommand& cmd = frame->commands[frame->commandCount - 1];
+    cmd.indexBufferHandle = indexBufferHandle;
     cmd.indexOffset = indexByteOffset;
     cmd.indexCount = indexCount;
 }
@@ -838,6 +848,7 @@ void addDrawCommand(RFGPUFrameData* frame,
     cmd.vertexCount = vertexCount;
     cmd.indexOffset = 0;
     cmd.indexCount = 0;
+    cmd.indexBufferHandle = 0;
     cmd.primitiveType = primitiveType;
     cmd.orthographicProjection  = orthographicProjection;
     cmd.flags = 0;
@@ -962,7 +973,7 @@ u32 mergeCommands(RFGPUFrameData* frame) {
 
     for (u32 i = 0; i < cmdCount - 1; ) {
         RFGPUDrawCommand& base = cmds[i];
-        if (base.vertexCount == 0 || base.primitiveType != 0) {
+        if (base.vertexCount == 0 || base.primitiveType != 0 || base.indexBufferHandle != 0) {
             i++;
             continue;
         }
@@ -979,6 +990,7 @@ u32 mergeCommands(RFGPUFrameData* frame) {
             RFGPUDrawCommand& next = cmds[j];
             if (next.vertexCount == 0) { j++; continue; }
 
+            if (next.indexBufferHandle != 0) break;
             if (next.pipelineKey != base.pipelineKey) break;
             if (next.shaderHash != base.shaderHash) break;
             if (next.vertexBufferHandle != base.vertexBufferHandle) break;

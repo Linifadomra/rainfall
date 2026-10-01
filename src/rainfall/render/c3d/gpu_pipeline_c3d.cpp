@@ -32,6 +32,110 @@ static RFC3DPersistentVertexPage s_persistentVertexPages[RF_C3D_MAX_PERSISTENT_V
 static std::mutex s_persistentVertexMutex;
 static std::atomic<u32> s_persistentVertexPageCount = 0;
 
+#define RF_C3D_PERSISTENT_INDEX_PAGE_SIZE (256u * 1024u)
+#define RF_C3D_MAX_PERSISTENT_INDEX_PAGES 32u
+#define RF_C3D_MAX_RETIRED_INDEX_PAGES (2u * RF_C3D_MAX_PERSISTENT_INDEX_PAGES)
+
+struct RFC3DPersistentIndexPage {
+    u8* base;
+    u32 capacity;
+    u32 writeOffset;
+};
+
+static RFC3DPersistentIndexPage s_persistentIndexPages[RF_C3D_MAX_PERSISTENT_INDEX_PAGES];
+static std::atomic<u32> s_persistentIndexPageCount = 0;
+static u8* s_retiredIndexPages[RF_C3D_MAX_RETIRED_INDEX_PAGES];
+static u32 s_retiredIndexPageCount = 0;
+
+static u32 rfC3DGetPersistentIndexPageCapacity(u32 size) {
+    u32 capacity = RF_C3D_PERSISTENT_INDEX_PAGE_SIZE;
+    while (capacity < size) capacity <<= 1;
+    return capacity;
+}
+
+static void rfC3DRetirePersistentIndexPagesLocked(void) {
+    const u32 pageCount = s_persistentIndexPageCount.load(std::memory_order_relaxed);
+    for (u32 i = 0; i < pageCount; i++) {
+        RFC3DPersistentIndexPage& page = s_persistentIndexPages[i];
+        if (page.base) {
+            if (s_retiredIndexPageCount < RF_C3D_MAX_RETIRED_INDEX_PAGES) {
+                s_retiredIndexPages[s_retiredIndexPageCount++] = page.base;
+            } else {
+                linearFree(page.base);
+            }
+        }
+        page = {};
+    }
+    s_persistentIndexPageCount.store(0, std::memory_order_release);
+}
+
+static void rfC3DFreeRetiredIndexPagesLocked(void) {
+    for (u32 i = 0; i < s_retiredIndexPageCount; i++) {
+        linearFree(s_retiredIndexPages[i]);
+        s_retiredIndexPages[i] = nullptr;
+    }
+    s_retiredIndexPageCount = 0;
+}
+
+bool rfC3DAllocPersistentIndices(const u32* relativeIndices, u32 count,
+                                 u32* outBufferHandle, u32* outOffset) {
+    if (!relativeIndices || count == 0 || !outBufferHandle || !outOffset) return false;
+    if (count > 0xFFFFFFFFu / (u32)sizeof(u16)) return false;
+    const u32 size = count * (u32)sizeof(u16);
+    const u32 reserved = (size + 3u) & ~3u;
+    if (reserved < size) return false;
+
+    RFC3DPersistentIndexPage* targetPage = nullptr;
+    u32 offset = 0;
+    {
+        std::lock_guard<std::mutex> lock(s_persistentVertexMutex);
+
+        u32 pageIndex = s_persistentIndexPageCount.load(std::memory_order_relaxed);
+        if (pageIndex > 0) {
+            RFC3DPersistentIndexPage& page = s_persistentIndexPages[pageIndex - 1];
+            if (page.writeOffset + reserved <= page.capacity)
+                pageIndex--;
+        }
+
+        if (pageIndex == s_persistentIndexPageCount.load(std::memory_order_relaxed)) {
+            if (pageIndex >= RF_C3D_MAX_PERSISTENT_INDEX_PAGES) return false;
+            RFC3DPersistentIndexPage& page = s_persistentIndexPages[pageIndex];
+            page = {};
+            page.capacity = rfC3DGetPersistentIndexPageCapacity(reserved);
+            page.base = (u8*)linearAlloc(page.capacity);
+            if (!page.base) return false;
+            s_persistentIndexPageCount.store(pageIndex + 1, std::memory_order_release);
+        }
+
+        RFC3DPersistentIndexPage& page = s_persistentIndexPages[pageIndex];
+        offset = page.writeOffset;
+        page.writeOffset += reserved;
+        targetPage = &page;
+
+        *outBufferHandle = pageIndex + 1u;
+        *outOffset = offset;
+    }
+    u16* destination = reinterpret_cast<u16*>(targetPage->base + offset);
+    for (u32 i = 0; i < count; i++) {
+        destination[i] = static_cast<u16>(relativeIndices[i]);
+    }
+    GSPGPU_FlushDataCache(targetPage->base + offset, size);
+    return true;
+}
+
+static const u16* rfC3DResolvePersistentIndices(u32 indexBufferHandle, u32 byteOffset,
+                                                u32 count) {
+    if (indexBufferHandle == 0) return nullptr;
+    const u32 pageIndex = indexBufferHandle - 1u;
+    const u32 pageCount = s_persistentIndexPageCount.load(std::memory_order_acquire);
+    if (pageIndex >= pageCount) return nullptr;
+    const RFC3DPersistentIndexPage& page = s_persistentIndexPages[pageIndex];
+    if (!page.base || count > 0xFFFFFFFFu / (u32)sizeof(u16)) return nullptr;
+    const u32 bytes = count * (u32)sizeof(u16);
+    if (byteOffset > page.capacity || bytes > page.capacity - byteOffset) return nullptr;
+    return reinterpret_cast<const u16*>(page.base + byteOffset);
+}
+
 static u32 s_skippedNonTriangleDraws = 0;
 
 static u16* s_nativeIndexArena = nullptr;
@@ -79,7 +183,7 @@ bool rfC3DPrepareIndices(RFGPUFrameData* frame) {
     u32 totalBytes = 0;
     for (u32 i = 0; i < frame->commandCount; i++) {
         const RFGPUDrawCommand& cmd = frame->commands[i];
-        if (cmd.indexCount == 0) continue;
+        if (cmd.indexCount == 0 || cmd.indexBufferHandle != 0) continue;
 
         if (cmd.indexCount > 0xFFFFFFFFu / (u32)sizeof(u16)) {
             return rfC3DIndexPackFailure();
@@ -109,7 +213,7 @@ bool rfC3DPrepareIndices(RFGPUFrameData* frame) {
     u32 writeOffset = 0;
     for (u32 i = 0; i < frame->commandCount; i++) {
         const RFGPUDrawCommand& cmd = frame->commands[i];
-        if (cmd.indexCount == 0) continue;
+        if (cmd.indexCount == 0 || cmd.indexBufferHandle != 0) continue;
 
         const u32 cmdBytes = cmd.indexCount * (u32)sizeof(u16);
         const u32 sourceBytes = cmd.indexCount * (u32)sizeof(u32);
@@ -143,6 +247,11 @@ bool rfC3DPrepareIndices(RFGPUFrameData* frame) {
 }
 
 void rfC3DShutdownIndices(void) {
+    {
+        std::lock_guard<std::mutex> lock(s_persistentVertexMutex);
+        rfC3DRetirePersistentIndexPagesLocked();
+        rfC3DFreeRetiredIndexPagesLocked();
+    }
     if (s_nativeIndexArena) linearFree(s_nativeIndexArena);
     s_nativeIndexArena = nullptr;
     s_nativeIndexCapacity = 0;
@@ -305,6 +414,12 @@ void rfC3DDestroyPersistentVertexPages(void) {
         page = {};
     }
     s_persistentVertexPageCount.store(0, std::memory_order_release);
+    rfC3DRetirePersistentIndexPagesLocked();
+}
+
+static void rfC3DFreeRetiredPersistentIndexPages(void) {
+    std::lock_guard<std::mutex> lock(s_persistentVertexMutex);
+    rfC3DFreeRetiredIndexPagesLocked();
 }
 
 static std::atomic<bool> s_persistentVertexResetPending = false;
@@ -316,6 +431,7 @@ void rfC3DRequestPersistentVertexReset(void) {
 }
 
 void rfC3DApplyPersistentVertexResetIfPending(void) {
+    rfC3DFreeRetiredPersistentIndexPages();
     if (!s_persistentVertexResetPending.exchange(false, std::memory_order_acq_rel)) {
         return;
     }
@@ -1295,7 +1411,7 @@ void rfC3DFlushDrawCommandRangeInternal(RFGPUFrameData* frame,
         RFGPUDrawCommand& cmd = frame->commands[i];
         s_dbgCmdSeen++;
         if (cmd.vertexCount == 0) { s_dbgSkipVtx0++; continue; }
-        if (cmd.indexCount > 0 && !indicesReady) { s_dbgSkipNoIdx++; continue; }
+        if (cmd.indexCount > 0 && cmd.indexBufferHandle == 0 && !indicesReady) { s_dbgSkipNoIdx++; continue; }
         if ((cmd.renderState.cullMode & 3u) == 3u &&
             (cmd.primitiveType == RF_PRIM_TRIANGLELIST ||
              cmd.primitiveType == RF_PRIM_TRIANGLESTRIP)) {
@@ -1634,7 +1750,10 @@ void rfC3DFlushDrawCommandRangeInternal(RFGPUFrameData* frame,
         const u16* indices = nullptr;
         u8* drawVertexBase = vertexBase;
         if (cmd.indexCount > 0) {
-            indices = rfC3DNativeIndices(i);
+            indices = (cmd.indexBufferHandle != 0)
+                ? rfC3DResolvePersistentIndices(cmd.indexBufferHandle, cmd.indexOffset,
+                                                cmd.indexCount)
+                : rfC3DNativeIndices(i);
             if (!indices) continue;
             drawVertexBase = vertexBase + cmd.vertexOffset;
         }

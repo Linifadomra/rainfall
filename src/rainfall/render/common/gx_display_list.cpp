@@ -75,6 +75,8 @@ struct RFDLCachedList {
     u32                         vertexDataSize          = 0;
     u64                         persistentVertexHandle  = 0;
     u32                         persistentVertexOffset  = 0;
+    u32                         persistentIndexHandle   = 0;
+    u32                         persistentIndexOffset   = 0;
     u32                         uploadGeneration        = 0;
     u64                         keyDecodeStateHash      = 0;
     u32                         lastUsedEpoch           = 0;
@@ -231,6 +233,8 @@ u32 g_rfDLReplayCpuBaseOffset = 0;
 
 #ifdef __3DS__
 void rfC3DRequestPersistentVertexReset(void);
+bool rfC3DAllocPersistentIndices(const u32* relativeIndices, u32 count,
+                                 u32* outBufferHandle, u32* outOffset);
 #endif
 
 extern "C" void rfDLCacheClear(void) {
@@ -257,6 +261,44 @@ extern "C" void rfDLCacheInvalidateRange(const void* start, const void* end) {
     }
 }
 
+#ifdef __3DS__
+static bool rfGXDLPersistentIndicesFit(const RFDLCachedList& entry) {
+    const size_t total = entry.indexData.size();
+    for (const RFDLCachedDraw& d : entry.draws) {
+        if (d.indexCount == 0) continue;
+        if (d.vertCount > 65535u) return false;
+        if (d.indexDataOffset > total || d.indexCount > total - d.indexDataOffset) return false;
+        const u32* rel = entry.indexData.data() + d.indexDataOffset;
+        for (u32 k = 0; k < d.indexCount; k++) {
+            if (rel[k] >= d.vertCount) return false;
+        }
+    }
+    return true;
+}
+
+static void rfGXDLEnsurePersistentIndices(RFDLCachedList& entry) {
+    entry.persistentIndexHandle = 0;
+    entry.persistentIndexOffset = 0;
+    if (entry.indexData.empty()) return;
+    if (!rfGXDLPersistentIndicesFit(entry)) return;
+
+    u32 handle = 0;
+    u32 offset = 0;
+    if (!rfC3DAllocPersistentIndices(entry.indexData.data(), (u32)entry.indexData.size(),
+                                     &handle, &offset) ||
+        handle == 0) {
+        return;
+    }
+    entry.persistentIndexHandle = handle;
+    entry.persistentIndexOffset = offset;
+}
+#else
+static inline void rfGXDLEnsurePersistentIndices(RFDLCachedList& entry) {
+    entry.persistentIndexHandle = 0;
+    entry.persistentIndexOffset = 0;
+}
+#endif
+
 static bool DL_EnsurePersistentVertices(RFDLCachedList& entry) {
     if (!entry.vertexData || entry.vertexDataSize == 0) return false;
     if (!g_rfBackend) return false;
@@ -274,6 +316,8 @@ static bool DL_EnsurePersistentVertices(RFDLCachedList& entry) {
         handle == 0) {
         entry.persistentVertexHandle = 0;
         entry.persistentVertexOffset = 0;
+        entry.persistentIndexHandle = 0;
+        entry.persistentIndexOffset = 0;
         entry.uploadGeneration = 0;
         return false;
     }
@@ -281,6 +325,7 @@ static bool DL_EnsurePersistentVertices(RFDLCachedList& entry) {
     entry.persistentVertexHandle = handle;
     entry.persistentVertexOffset = offset;
     entry.uploadGeneration = generation;
+    rfGXDLEnsurePersistentIndices(entry);
     return true;
 }
 
@@ -964,10 +1009,20 @@ static void rfGXDLReplayCachedDraw(const RFDLCachedList* replayList, const RFDLC
                                    u64 replayBaseHandle, u32 replayBaseOffset, bool usePersistent) {
     u32 vtxByteOff = replayBaseOffset + d.vertexDataOffset;
     u64 handle = usePersistent ? replayBaseHandle : 0;
+    RFGPUFrameData* frame = rainfall::gx::GetDevice().GPUFrameData();
     g_rfDLUniformMtx = d.uniformMtx;
-    if (d.indexCount > 0 && rainfall::gx::GetDevice().GPUFrameData()) {
+    if (d.indexCount > 0 && frame && usePersistent && replayList->persistentIndexHandle != 0) {
+        const u32 cmdBefore = frame->commandCount;
+        rfSubmitDrawWithVertexBuffer(handle, vtxByteOff, d.vertCount, 0);
+        if (frame->commandCount > cmdBefore) {
+            setLastDrawIndexedPersistent(
+                frame, replayList->persistentIndexHandle,
+                replayList->persistentIndexOffset + d.indexDataOffset * (u32)sizeof(u16),
+                d.indexCount);
+        }
+    } else if (d.indexCount > 0 && frame) {
         u32 idxOff = 0;
-        u32* dst = allocIndices(rainfall::gx::GetDevice().GPUFrameData(), d.indexCount, &idxOff);
+        u32* dst = allocIndices(frame, d.indexCount, &idxOff);
         if (!dst) {
             g_rfDLUniformMtx = -1;
             return;

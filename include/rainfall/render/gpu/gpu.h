@@ -189,6 +189,7 @@ typedef struct RFGPUDrawCommand {
     u8 numTexBindings;
     u8 orthographicProjection;
     u8 flags;
+    u32 indexBufferHandle;
     u64 shaderHash;
     u32 shaderConfigOffset;
     u32 drawVtxUniformOffset;
@@ -407,6 +408,8 @@ void trimVertices(RFGPUFrameData* frame, u32 reservedVerts, u32 actualVerts);
 u32* allocIndices(RFGPUFrameData* frame, u32 numIndices, u32* outByteOffset);
 void trimIndices(RFGPUFrameData* frame, u32 reservedIndices, u32 actualIndices);
 void setLastDrawIndexed(RFGPUFrameData* frame, u32 indexByteOffset, u32 indexCount);
+void setLastDrawIndexedPersistent(RFGPUFrameData* frame, u32 indexBufferHandle,
+                                  u32 indexByteOffset, u32 indexCount);
 void addDrawCommand(RFGPUFrameData* frame,
                                u64 vertexBufferHandle,
                                u32 vertexOffset, u32 vertexCount, u8 primitiveType,
