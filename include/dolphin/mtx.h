@@ -32,6 +32,7 @@ typedef struct {
 } S16Vec, *S16VecPtr;
 
 typedef f32 Mtx[3][4];
+typedef f32 Mtx34[3][4];
 typedef f32 Mtx44[4][4];
 typedef f32 (*MtxPtr)[4];
 typedef f32 (*Mtx44Ptr)[4];
