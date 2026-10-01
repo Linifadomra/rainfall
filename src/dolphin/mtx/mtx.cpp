@@ -51,14 +51,16 @@ void PSMTXCopy(const Mtx src, Mtx dst) {
 }
 
 void PSMTXConcat(const Mtx a, const Mtx b, Mtx ab) {
-    Mtx temp;
+    f32 b00 = b[0][0], b01 = b[0][1], b02 = b[0][2], b03 = b[0][3];
+    f32 b10 = b[1][0], b11 = b[1][1], b12 = b[1][2], b13 = b[1][3];
+    f32 b20 = b[2][0], b21 = b[2][1], b22 = b[2][2], b23 = b[2][3];
     for (int i = 0; i < 3; i++) {
-        for (int j = 0; j < 4; j++) {
-            temp[i][j] = a[i][0] * b[0][j] + a[i][1] * b[1][j] + a[i][2] * b[2][j];
-            if (j == 3) temp[i][j] += a[i][3];
-        }
+        f32 x = a[i][0], y = a[i][1], z = a[i][2], w = a[i][3];
+        ab[i][0] = x * b00 + y * b10 + z * b20;
+        ab[i][1] = x * b01 + y * b11 + z * b21;
+        ab[i][2] = x * b02 + y * b12 + z * b22;
+        ab[i][3] = x * b03 + y * b13 + z * b23 + w;
     }
-    memcpy(ab, temp, sizeof(Mtx));
 }
 
 void PSMTXTranspose(const Mtx src, Mtx xPose) {

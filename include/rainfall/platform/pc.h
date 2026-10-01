@@ -41,51 +41,51 @@ static inline float __fres(float value) {
 #endif
 
 typedef struct PPCFrsqrteEntry {
-    u64 base;
-    s64 dec;
+    u32 base;
+    u32 dec;
 } PPCFrsqrteEntry;
 
-/**
- * @brief Bit-exact PowerPC 750CL `frsqrte` estimate.
- *
- * Reference: achurch.org/cpu-tests/ppc750cl.s
- */
-static inline double ppc_frsqrte(double val) {
-    static const PPCFrsqrteEntry table[32] = {
-        {0x69fa000000000ULL, -0x15a0000000LL},
-        {0x5f2e000000000ULL, -0x13cc000000LL},
-        {0x554a000000000ULL, -0x1234000000LL},
-        {0x4c30000000000ULL, -0x10d4000000LL},
-        {0x43c8000000000ULL, -0x0f9c000000LL},
-        {0x3bfc000000000ULL, -0x0e88000000LL},
-        {0x34b8000000000ULL, -0x0d94000000LL},
-        {0x2df0000000000ULL, -0x0cb8000000LL},
-        {0x2794000000000ULL, -0x0bf0000000LL},
-        {0x219c000000000ULL, -0x0b40000000LL},
-        {0x1bfc000000000ULL, -0x0aa0000000LL},
-        {0x16ae000000000ULL, -0x0a0c000000LL},
-        {0x11a8000000000ULL, -0x0984000000LL},
-        {0x0ce6000000000ULL, -0x090c000000LL},
-        {0x0862000000000ULL, -0x0898000000LL},
-        {0x0416000000000ULL, -0x082c000000LL},
-        {0xffe8000000000ULL, -0x1e90000000LL},
-        {0xf0a4000000000ULL, -0x1c00000000LL},
-        {0xe2a8000000000ULL, -0x19c0000000LL},
-        {0xd5c8000000000ULL, -0x17c8000000LL},
-        {0xc9e4000000000ULL, -0x1610000000LL},
-        {0xbedc000000000ULL, -0x1490000000LL},
-        {0xb498000000000ULL, -0x1330000000LL},
-        {0xab00000000000ULL, -0x11f8000000LL},
-        {0xa204000000000ULL, -0x10e8000000LL},
-        {0x9994000000000ULL, -0x0fe8000000LL},
-        {0x91a0000000000ULL, -0x0f08000000LL},
-        {0x8a1c000000000ULL, -0x0e38000000LL},
-        {0x8304000000000ULL, -0x0d78000000LL},
-        {0x7c48000000000ULL, -0x0cc8000000LL},
-        {0x75e4000000000ULL, -0x0c28000000LL},
-        {0x6fd0000000000ULL, -0x0b98000000LL},
-    };
+static const PPCFrsqrteEntry ppc_frsqrte_table[32] = {
+    {0x69fa000, 0x15a0},
+    {0x5f2e000, 0x13cc},
+    {0x554a000, 0x1234},
+    {0x4c30000, 0x10d4},
+    {0x43c8000, 0x0f9c},
+    {0x3bfc000, 0x0e88},
+    {0x34b8000, 0x0d94},
+    {0x2df0000, 0x0cb8},
+    {0x2794000, 0x0bf0},
+    {0x219c000, 0x0b40},
+    {0x1bfc000, 0x0aa0},
+    {0x16ae000, 0x0a0c},
+    {0x11a8000, 0x0984},
+    {0x0ce6000, 0x090c},
+    {0x0862000, 0x0898},
+    {0x0416000, 0x082c},
+    {0xffe8000, 0x1e90},
+    {0xf0a4000, 0x1c00},
+    {0xe2a8000, 0x19c0},
+    {0xd5c8000, 0x17c8},
+    {0xc9e4000, 0x1610},
+    {0xbedc000, 0x1490},
+    {0xb498000, 0x1330},
+    {0xab00000, 0x11f8},
+    {0xa204000, 0x10e8},
+    {0x9994000, 0x0fe8},
+    {0x91a0000, 0x0f08},
+    {0x8a1c000, 0x0e38},
+    {0x8304000, 0x0d78},
+    {0x7c48000, 0x0cc8},
+    {0x75e4000, 0x0c28},
+    {0x6fd0000, 0x0b98},
+};
 
+#if defined(_MSC_VER)
+__declspec(noinline)
+#else
+__attribute__((noinline, unused))
+#endif
+static double ppc_frsqrte_slow(double val) {
     union {
         double f;
         u64 u;
@@ -125,12 +125,39 @@ static inline double ppc_frsqrte(double val) {
         & 0x7ff0000000000000ULL;
 
     const PPCFrsqrteEntry* e =
-        &table[0x1f & (key >> 11)];
+        &ppc_frsqrte_table[0x1f & (key >> 11)];
 
     u64 new_mantissa =
-        (u64)(e->base + e->dec * (s64)(key & 0x7FF));
+        (u64)(e->base - e->dec * (key & 0x7FF)) << 24;
 
     bits.u = new_exp | new_mantissa;
+
+    return bits.f;
+}
+
+/**
+ * @brief Bit-exact PowerPC 750CL `frsqrte` estimate.
+ *
+ * Reference: achurch.org/cpu-tests/ppc750cl.s
+ */
+static inline double ppc_frsqrte(double val) {
+    union {
+        double f;
+        u64 u;
+    } bits;
+
+    bits.f = val;
+
+    u32 hi = (u32)(bits.u >> 32);
+
+    if (hi - 0x00100000u >= 0x7fe00000u)
+        return ppc_frsqrte_slow(val);
+
+    const PPCFrsqrteEntry* e = &ppc_frsqrte_table[(hi >> 16) & 0x1f];
+    u32 m = e->base - e->dec * ((hi >> 5) & 0x7ff);
+    u32 new_hi = (((0xbfc00000u - (hi & 0x7ff00000u)) >> 1) & 0x7ff00000u) | (m >> 8);
+
+    bits.u = ((u64)new_hi << 32) | (u64)(m << 24);
 
     return bits.f;
 }
@@ -154,6 +181,17 @@ static inline unsigned int ppc_divu(unsigned int num, unsigned int den) {
     return num / den;
 }
 
+#if defined(__3DS__)
+static inline float ppc_sqrtf(float val) {
+    if (val <= 0.0f) return 0.0f;
+    return __builtin_sqrtf(val);
+}
+
+static inline double ppc_sqrt(double val) {
+    if (val <= 0.0) return 0.0;
+    return __builtin_sqrt(val);
+}
+#else
 static inline float ppc_sqrtf(float val) {
     if (val <= 0.0f) return 0.0f;
     double r = ppc_frsqrte((double)val);
@@ -167,6 +205,7 @@ static inline double ppc_sqrt(double val) {
     r = 0.5 * r * (3.0 - val * r * r);
     return r * val;
 }
+#endif
 
 #ifdef __cplusplus
 namespace std {
