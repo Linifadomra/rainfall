@@ -48,6 +48,19 @@ set(RAINFALL_DOLPHIN_SOURCES
         # mcc / fio
         ${DOLPHIN_FOLDER}/mcc/MCC.cpp
         ${DOLPHIN_FOLDER}/mcc/FIO.cpp
+        # ax
+        ${DOLPHIN_FOLDER}/ax/AX.cpp
+        ${DOLPHIN_FOLDER}/ax/AXAlloc.cpp
+        ${DOLPHIN_FOLDER}/ax/AXAux.cpp
+        ${DOLPHIN_FOLDER}/ax/AXProf.cpp
+        ${DOLPHIN_FOLDER}/ax/AXVPB.cpp
+        ${DOLPHIN_FOLDER}/ax/AXOut.cpp
+        # axfx
+        ${DOLPHIN_FOLDER}/ax/fx/AXFX.cpp
+        ${DOLPHIN_FOLDER}/ax/fx/chorus.cpp
+        ${DOLPHIN_FOLDER}/ax/fx/delay.cpp
+        ${DOLPHIN_FOLDER}/ax/fx/reverb_hi.cpp
+        ${DOLPHIN_FOLDER}/ax/fx/reverb_std.cpp
 )
 
 if(RAINFALL_INCLUDE_GX_API)

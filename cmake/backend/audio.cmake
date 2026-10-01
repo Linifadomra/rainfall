@@ -10,21 +10,21 @@ endif()
 if(RAINFALL_INCLUDE_AUDIO)
     if(RAINFALL_SWITCH_BUILD)
         set(RAINFALL_AUDIO_SOURCES
-            ${CMAKE_CURRENT_SOURCE_DIR}/src/rainfall/audio/audio.cpp
-            ${CMAKE_CURRENT_SOURCE_DIR}/src/rainfall/audio/audio_nx.cpp
+            ${CMAKE_CURRENT_SOURCE_DIR}/src/rainfall/audio/ai/audio_nx.cpp
         )
     else()
         set(RAINFALL_AUDIO_SOURCES
-            ${CMAKE_CURRENT_SOURCE_DIR}/src/rainfall/audio/audio.cpp
-            ${CMAKE_CURRENT_SOURCE_DIR}/src/rainfall/audio/audio_sdl_device.cpp
-            ${CMAKE_CURRENT_SOURCE_DIR}/src/rainfall/audio/audio_pc.cpp
+            ${CMAKE_CURRENT_SOURCE_DIR}/src/rainfall/audio/ai/audio_sdl_device.cpp
+            ${CMAKE_CURRENT_SOURCE_DIR}/src/rainfall/audio/ai/audio_pc.cpp
             ${CMAKE_CURRENT_SOURCE_DIR}/src/rainfall/audio/jaudio_seq.cpp
         )
     endif()
 
     list(APPEND RAINFALL_AUDIO_SOURCES
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/rainfall/audio/ai/audio.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/dolphin/dsp/dsp.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/dolphin/ax/AX.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/rainfall/audio/ax/ax_system.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/rainfall/audio/ax/ax_frame_driver.cpp
     )
 
     target_sources(rainfall PRIVATE ${RAINFALL_AUDIO_SOURCES})
