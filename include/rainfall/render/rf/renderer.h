@@ -103,6 +103,8 @@ void rfRendererSetGameAspectRatio(float aspect);
 void rfRendererSetClipDepthRemapEnabled(int enabled);
 int rfRendererClipDepthRemapEnabled(void);
 
+int rfRendererReversedDepthActive(void);
+
 void rfRendererSetWindowMode(int mode);
 int rfRendererGetWindowMode(void);
 

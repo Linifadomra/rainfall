@@ -351,7 +351,7 @@ std::string rfShaderGenVertexHLSL(const RFShaderConfig& config) {
 #endif
     if (config.preTransformedPos) {
         vs << "    float4 viewPos = float4(position, 1.0);\n";
-        vs << "    output.position = float4(position, 1.0);\n\n";
+        vs << "    output.position = float4(position.xy, 1.0 - position.z, 1.0);\n\n";
     } else {
         vs << "    float4 viewPos;\n";
 #if RF_GPU_MOTION_VECTORS
@@ -723,7 +723,7 @@ std::string rfShaderGenFragmentHLSL(const RFShaderConfig& config, int* outNumSam
     } else {
         fs << "float4 main(PSInput input) : SV_Target0 {\n";
     }
-    fs << "    float fragZ = input.position.z;\n";
+    fs << "    float fragZ = 1.0 - input.position.z;\n";
     if (zTexDepth) {
         fs << "    rfZTexDepth = fragZ;\n";
     }
@@ -1056,7 +1056,7 @@ std::string rfShaderGenFragmentHLSL(const RFShaderConfig& config, int* outNumSam
 
     fs << "    // INJECT_BEFORE_FOG\n";
     if (config.fogType != GX_FOG_NONE) {
-        fs << "    float fogF = clamp((u_fogParams.x / (u_fogParams.y - input.position.z)) - u_fogParams.z, 0.0, 1.0);\n";
+        fs << "    float fogF = clamp((u_fogParams.x / (u_fogParams.y - fragZ)) - u_fogParams.z, 0.0, 1.0);\n";
         switch (config.fogType) {
             case GX_FOG_PERSP_LIN: case GX_FOG_ORTHO_LIN:
                 fs << "    float fogZ = fogF;\n"; break;
@@ -1086,7 +1086,7 @@ std::string rfShaderGenFragmentHLSL(const RFShaderConfig& config, int* outNumSam
             fs << "    o.velocity = float4(input.motionVec, 0.0, 0.0);\n";
         }
         if (zTexDepth) {
-            fs << "    o.depth = rfZTexDepth;\n";
+            fs << "    o.depth = 1.0 - rfZTexDepth;\n";
         }
         fs << "    return o;\n";
     } else {
