@@ -45,6 +45,8 @@ private:
     std::ifstream mFile;
     u64 mNextOff = 0;
     u32 mCurSize = 0;
+    u32 mPrevSize = 0;
+    u32 mBadFrames = 0;
 
     int mW = 0;
     int mH = 0;
