@@ -88,7 +88,7 @@ static u32 rfC3DPackClearColor(const float rgba[4]) {
 static u32   s_diagEnabled          = 0;
 static u32   s_diagPresentMode      = RF_C3D_PRESENT_BLOCKING;
 static u32   s_diagRingDoubleBuffer = 0;
-static u32   s_diagVertexFog        = 0;
+static u32   s_diagVertexFog        = 1;
 static u32   s_diagTextureEvict     = 0;
 static u32   s_diagPageReclaim      = 0;
 static u32   s_diagFrameSkipMode    = RF_C3D_FRAMESKIP_OFF;

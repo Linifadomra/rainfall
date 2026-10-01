@@ -669,7 +669,7 @@ extern "C" void rfC3DFogForceDisable(void) {
 }
 
 static const bool s_depthMapIsZ = true;
-static bool s_fogEnable = false;
+static bool s_fogEnable = true;
 
 extern "C" void rfC3DSetVertexFogEnabled(int on) {
     s_fogEnable = on != 0;
