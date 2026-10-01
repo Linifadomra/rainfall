@@ -1243,6 +1243,15 @@ void RFBackendDeko3d::endFrame() {
     rfDeko3dSetInstancingAllowed(true);
 }
 
+void RFBackendDeko3d::discardFrame() {
+    if (!s_initialized) {
+        return;
+    }
+    reset(&s_frameData);
+    snapshotFrameClearColor(&s_frameData);
+    rfDeko3dSetInstancingAllowed(true);
+}
+
 bool RFBackendDeko3d::processEvents() {
     if (!s_initialized) {
         return false;

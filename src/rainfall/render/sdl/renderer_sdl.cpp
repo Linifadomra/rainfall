@@ -2382,6 +2382,20 @@ extern "C" void sdlgpu_rendererEndFrame() {
     rfSetGPUFrameData(frameData);
 }
 
+extern "C" void sdlgpu_rendererDiscardFrame() {
+    if (!s_initialized) return;
+    if (s_threadedState.currentWriteFrame == 0xFFFFFFFFu) return;
+
+#if RAINFALL_DEV_MODE
+    rfDevOverlayFreeDrawData(rfDevOverlayEndFrameUI());
+#endif
+
+    RFGPUFrameData* frameData = &s_frameQueue.frames[s_threadedState.currentWriteFrame];
+    reset(frameData);
+    g_rfRenderState.frameData = frameData;
+    rfSetGPUFrameData(frameData);
+}
+
 static void sdl_onWindowEvent(void* event, void* userdata) {
     (void)userdata;
     if (static_cast<SDL_Event*>(event)->type == SDL_EVENT_LOW_MEMORY) {

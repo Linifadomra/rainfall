@@ -2479,6 +2479,16 @@ void RFBackendGL::endFrame() {
     rfGLSetInstancingAllowed(true);
 }
 
+void RFBackendGL::discardFrame() {
+    if (!s_initialized) return;
+    if (s_threadedState.currentWriteFrame == 0xFFFFFFFFu) return;
+    RFGPUFrameData* frameData = &s_frameQueue.frames[s_threadedState.currentWriteFrame];
+    reset(frameData);
+    g_rfRenderState.frameData = frameData;
+    rfSetGPUFrameData(frameData);
+    rfGLSetInstancingAllowed(true);
+}
+
 static void gl_onWindowEvent(void* event, void* userdata) {
     (void)userdata;
 #if RAINFALL_DEV_MODE

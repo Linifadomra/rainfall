@@ -54,6 +54,7 @@ bool rfRendererInit(const RFRendererConfig* config);
 void rfRendererShutdown(void);
 bool rfRendererBeginFrame(void);
 void rfRendererEndFrame(void);
+bool rfRendererDiscardFrame(void);
 bool rfRendererProcessEvents(void);
 bool rfRendererSetVSync(bool enabled);
 bool rfRendererSetRenderScale(float scale);

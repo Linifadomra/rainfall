@@ -23,6 +23,7 @@ public:
     void shutdown() override { sdlgpu_rendererShutdown(); }
     bool beginFrame() override { return sdlgpu_rendererBeginFrame(); }
     void endFrame() override { sdlgpu_rendererEndFrame(); }
+    void discardFrame() override { sdlgpu_rendererDiscardFrame(); }
     bool processEvents() override { return sdlgpu_rendererProcessEvents(); }
 
     RFGPUHandle textureCreate(u16 w, u16 h, const u8* rgbaData, int numLevels) override {

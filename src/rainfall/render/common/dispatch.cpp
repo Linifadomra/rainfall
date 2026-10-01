@@ -305,6 +305,19 @@ extern "C" void rfRendererEndFrame(void) {
     g_rfBackend->endFrame();
 }
 
+extern "C" bool rfRendererDiscardFrame(void) {
+    RF_ZONE_NAMED("rfRendererDiscardFrame");
+    if (!g_rfBackend) return false;
+    RFGPUFrameData* frameData = rfRendererGetFrameData();
+    if (frameData && frameData->efbCopyCount > 0) {
+        rfRendererEndFrame();
+        return false;
+    }
+    s_frameRecording.store(false, std::memory_order_release);
+    g_rfBackend->discardFrame();
+    return true;
+}
+
 extern "C" bool rfRendererProcessEvents(void) {
     if (!g_rfBackend) return false;
     return g_rfBackend->processEvents();

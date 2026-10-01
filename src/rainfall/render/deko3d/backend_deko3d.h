@@ -10,6 +10,7 @@ public:
     void shutdown() override;
     bool beginFrame() override;
     void endFrame() override;
+    void discardFrame() override;
     bool processEvents() override;
 
     RFGPUHandle textureCreate(u16 width, u16 height,

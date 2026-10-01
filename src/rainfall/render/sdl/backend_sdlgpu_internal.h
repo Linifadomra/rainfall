@@ -16,6 +16,7 @@ void sdlgpu_rendererShutdown();
 void rfSDLGPURendererQuiesce(void);
 bool sdlgpu_rendererBeginFrame();
 void sdlgpu_rendererEndFrame();
+void sdlgpu_rendererDiscardFrame();
 bool sdlgpu_rendererProcessEvents();
 void sdlgpu_setGameAspectRatio(float aspect);
 

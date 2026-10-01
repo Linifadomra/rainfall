@@ -348,6 +348,15 @@ void RFBackendC3D::endFrame() {
     rfSetGPUFrameData(&s_frame);
 }
 
+void RFBackendC3D::discardFrame() {
+    if (!s_initialized) return;
+
+    rainfall::frame::reset(&s_frame);
+    rfC3DSnapshotFrameClearColor(&s_frame);
+    g_rfRenderState.frameData = &s_frame;
+    rfSetGPUFrameData(&s_frame);
+}
+
 bool RFBackendC3D::processEvents() {
     if (!s_initialized) return false;
     return aptMainLoop();
