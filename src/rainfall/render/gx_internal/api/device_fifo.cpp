@@ -3,11 +3,15 @@
 
 namespace rainfall::gx {
 
+static GXDrawSyncCallback s_drawSyncCallback = NULL;
+
 void Device::GXSetMisc(GXMiscToken token, u32 val) { (void)token; (void)val; }  // stub
 void Device::GXFlush(void) {}  // stub
 void Device::GXResetWriteGatherPipe(void) {}  // stub
 void Device::GXAbortFrame(void) {}  // stub
-void Device::GXSetDrawSync(u16 token) { (void)token; }  // stub
+void Device::GXSetDrawSync(u16 token) {
+    if (s_drawSyncCallback) s_drawSyncCallback(token);
+}
 u16  Device::GXReadDrawSync(void) { return 0; }  // stub
 void Device::GXSetDrawDone(void) {}  // stub
 void Device::GXWaitDrawDone(void) {}  // stub
@@ -17,7 +21,11 @@ void Device::GXTexModeSync(void) {}  // stub
 
 void Device::__GXAbortWaitPECopyDone(void) {}  // stub
 
-GXDrawSyncCallback Device::GXSetDrawSyncCallback(GXDrawSyncCallback cb) { (void)cb; return NULL; }  // stub
+GXDrawSyncCallback Device::GXSetDrawSyncCallback(GXDrawSyncCallback cb) {
+    GXDrawSyncCallback old = s_drawSyncCallback;
+    s_drawSyncCallback = cb;
+    return old;
+}
 GXDrawDoneCallback Device::GXSetDrawDoneCallback(GXDrawDoneCallback cb) { (void)cb; return NULL; }  // stub
 
 void Device::GXInitFifoBase(GXFifoObj* fifo, void* base, u32 size) { (void)fifo; (void)base; (void)size; }  // stub
