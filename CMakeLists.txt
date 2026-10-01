@@ -230,6 +230,14 @@ if(RAINFALL_USE_TRACY)
     target_compile_definitions(rainfall PUBLIC RAINFALL_USE_TRACY=1)
 endif()
 
+add_subdirectory(../siphon siphon)
+target_link_libraries(rainfall PUBLIC siphon)
+target_include_directories(rainfall PUBLIC ${siphon_SOURCE_DIR}/include)
+
+add_subdirectory(../gcesfa gcesfa)
+target_link_libraries(rainfall PUBLIC gcesfa)
+target_include_directories(rainfall PUBLIC ${gcesfa_SOURCE_DIR}/include)
+
 if(HAS_SHADERCROSS AND RAINFALL_USE_SDL3_GPU)
     function(RAINFALL_COPY_TOOLS TARGET_EXE)
 
