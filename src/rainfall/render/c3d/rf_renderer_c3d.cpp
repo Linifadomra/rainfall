@@ -5,6 +5,8 @@
 #include "rainfall/render/gx_internal/internal.h"
 #include "rainfall/render/texture/texture_cache.h"
 #include "rainfall/window.h"
+#include "rainfall/render/c3d_diag.h"
+#include "rainfall/render/gpu/rf_overflow_log.h"
 #include "backend_c3d_internal.h"
 #include "backend_c3d.h"
 
@@ -83,12 +85,163 @@ static u32 rfC3DPackClearColor(const float rgba[4]) {
     return packed;
 }
 
-#ifndef RF_C3D_TEX_EVICT_FLOOR
-#define RF_C3D_TEX_EVICT_FLOOR (1536u * 1024u)
-#endif
-#ifndef RF_C3D_TEX_EVICT_CEIL
-#define RF_C3D_TEX_EVICT_CEIL (2560u * 1024u)
-#endif
+static u32   s_diagEnabled          = 0;
+static u32   s_diagPresentMode      = RF_C3D_PRESENT_BLOCKING;
+static u32   s_diagRingDoubleBuffer = 0;
+static u32   s_diagVertexFog        = 0;
+static u32   s_diagTextureEvict     = 0;
+static u32   s_diagPageReclaim      = 0;
+static u32   s_diagFrameSkipMode    = RF_C3D_FRAMESKIP_OFF;
+static u64   s_diagBeginWaitTicks   = 0;
+static u64   s_diagFrameEndTicks    = 0;
+static float s_diagGpuMs            = 0.0f;
+static float s_diagCpuMs            = 0.0f;
+static u32   s_diagPresentSkipped   = 0;
+static u32   s_diagRingIndex        = 0;
+static u32   s_diagRingSplit        = 0;
+static u32   s_diagRingGrowths      = 0;
+static u32   s_diagRingHighWater    = 0;
+static u8*   s_ringBase             = nullptr;
+static u32   s_ringBaseCapacity     = 0;
+static u8*   s_ringOrphan           = nullptr;
+
+static void rfC3DAdoptVertexRing(RFGPUFrameData* frameData) {
+    s_ringBase         = frameData->cpuBuffer;
+    s_ringBaseCapacity = frameData->cpuBufferCapacity;
+    s_diagRingSplit    = 0;
+    s_diagRingIndex    = 0;
+}
+
+static void rfC3DUpdateVertexRing(RFGPUFrameData* frameData) {
+    if (!s_ringBase) rfC3DAdoptVertexRing(frameData);
+    const u32  half   = s_ringBaseCapacity / 2u;
+    const bool whole  = frameData->cpuBuffer == s_ringBase &&
+                        frameData->cpuBufferCapacity == s_ringBaseCapacity;
+    const bool inHalf = s_diagRingSplit && frameData->cpuBufferCapacity == half &&
+                        frameData->cpuBuffer == s_ringBase + s_diagRingIndex * half;
+    if (!whole && !inHalf) {
+        s_diagRingGrowths++;
+        if (s_diagRingSplit && s_diagRingIndex == 1u && !s_ringOrphan) s_ringOrphan = s_ringBase;
+        rfC3DAdoptVertexRing(frameData);
+    }
+    if (s_diagRingDoubleBuffer && s_ringBaseCapacity >= 2u * RF_GPU_FIXED_VERTEX_STRIDE) {
+        const u32 next = s_diagRingSplit ? (s_diagRingIndex ^ 1u) : 1u;
+        frameData->cpuBuffer         = s_ringBase + next * (s_ringBaseCapacity / 2u);
+        frameData->cpuBufferCapacity = s_ringBaseCapacity / 2u;
+        s_diagRingIndex = next;
+        s_diagRingSplit = 1;
+    } else if (s_diagRingSplit) {
+        frameData->cpuBuffer         = s_ringBase;
+        frameData->cpuBufferCapacity = s_ringBaseCapacity;
+        s_diagRingIndex = 0;
+        s_diagRingSplit = 0;
+    }
+}
+
+static void rfC3DRestoreVertexRing(RFGPUFrameData* frameData) {
+    if (s_ringBase && s_diagRingSplit) {
+        frameData->cpuBuffer         = s_ringBase;
+        frameData->cpuBufferCapacity = s_ringBaseCapacity;
+    }
+    if (s_ringOrphan) {
+        linearFree(s_ringOrphan);
+        s_ringOrphan = nullptr;
+    }
+    s_ringBase         = nullptr;
+    s_ringBaseCapacity = 0;
+    s_diagRingSplit    = 0;
+    s_diagRingIndex    = 0;
+}
+
+extern "C" void rfC3DDiagSetEnabled(uint32_t enabled) {
+    s_diagEnabled = enabled ? 1u : 0u;
+}
+
+extern "C" void rfC3DDiagSetPresentMode(uint32_t mode) {
+    s_diagPresentMode = mode < RF_C3D_PRESENT_MODE_COUNT ? mode : RF_C3D_PRESENT_BLOCKING;
+}
+
+extern "C" uint32_t rfC3DDiagPresentMode(void) {
+    return s_diagPresentMode;
+}
+
+extern "C" void rfC3DDiagSetRingDoubleBuffer(uint32_t enabled) {
+    s_diagRingDoubleBuffer = enabled ? 1u : 0u;
+}
+
+extern "C" uint32_t rfC3DDiagRingDoubleBuffer(void) {
+    return s_diagRingDoubleBuffer;
+}
+
+extern "C" void rfC3DDiagSetVertexFog(uint32_t enabled) {
+    s_diagVertexFog = enabled ? 1u : 0u;
+    rfC3DSetVertexFogEnabled((int)s_diagVertexFog);
+}
+
+extern "C" uint32_t rfC3DDiagVertexFog(void) {
+    return s_diagVertexFog;
+}
+
+extern "C" void rfC3DDiagSetTextureEvict(uint32_t enabled) {
+    s_diagTextureEvict = enabled ? 1u : 0u;
+}
+
+extern "C" uint32_t rfC3DDiagTextureEvict(void) {
+    return s_diagTextureEvict;
+}
+
+extern "C" void rfC3DDiagSetPageReclaim(uint32_t enabled) {
+    s_diagPageReclaim = enabled ? 1u : 0u;
+}
+
+extern "C" uint32_t rfC3DDiagPageReclaim(void) {
+    return s_diagPageReclaim;
+}
+
+extern "C" void rfC3DDiagSetFrameSkipMode(uint32_t mode) {
+    s_diagFrameSkipMode = mode < RF_C3D_FRAMESKIP_MODE_COUNT ? mode : RF_C3D_FRAMESKIP_OFF;
+}
+
+extern "C" uint32_t rfC3DDiagFrameSkipMode(void) {
+    return s_diagFrameSkipMode;
+}
+
+extern "C" void rfC3DDiagGetStats(RFC3DDiagStats* out) {
+    if (!out) return;
+    memset(out, 0, sizeof(*out));
+    out->beginWaitTicks   = s_diagBeginWaitTicks;
+    out->frameEndTicks    = s_diagFrameEndTicks;
+    out->gpuMs            = s_diagGpuMs;
+    out->cpuMs            = s_diagCpuMs;
+    out->presentSkipped   = s_diagPresentSkipped;
+    out->ringDoubleBuffer = s_diagRingDoubleBuffer;
+    out->ringSplit        = s_diagRingSplit;
+    out->ringIndex        = s_diagRingIndex;
+    out->ringCapacity     = s_frame.cpuBufferCapacity;
+    out->ringHighWater    = s_diagRingHighWater;
+    out->ringGrowths      = s_diagRingGrowths;
+    out->drawCount        = g_rfRenderState.lastDrawCount;
+    out->preMergeCount    = g_rfRenderState.lastPreMergeCount;
+    out->vertexBytes      = g_rfRenderState.lastVertexBytes;
+    rfC3DGetTextureFrameStats(&out->texTev, &out->texRequested, &out->texResolved,
+                              &out->texFallback, &out->texGraySkipped, &out->texDirect,
+                              &out->texInvalid, &out->texCacheMiss, nullptr);
+    rfC3DGetTextureMemoryStats(&out->texLiveCount, &out->texLiveBytes, &out->texRetiredCount,
+                               &out->texRetiredBytes, &out->texCreateFailCount,
+                               &out->texCreateFailBytes, &out->linearFree, &out->vramFree);
+    out->ovfDrawCommandArrayFull     = g_rfOverflowStats.drawCommandArrayFull;
+    out->ovfVertexRingExhausted      = g_rfOverflowStats.vertexRingExhausted;
+    out->ovfVertexRingGrowFail       = g_rfOverflowStats.vertexRingGrowFail;
+    out->ovfUniformAllocFail         = g_rfOverflowStats.uniformAllocFail;
+    out->ovfTexBindingsAllocFail     = g_rfOverflowStats.texBindingsAllocFail;
+    out->ovfRenderCommandGrowFail    = g_rfOverflowStats.renderCommandGrowFail;
+    out->ovfVertexUploadClamped      = g_rfOverflowStats.vertexUploadClamped;
+    out->ovfEfbCopyArrayFull         = g_rfOverflowStats.efbCopyArrayFull;
+    out->ovfTextureDecodeOrCreateFail = g_rfOverflowStats.textureDecodeOrCreateFail;
+    out->ovfGpuTextureCreateFail     = g_rfOverflowStats.gpuTextureCreateFail;
+    out->ovfGpuTransferMapFail       = g_rfOverflowStats.gpuTransferMapFail;
+    out->ovfN3dsIndexPackFail        = g_rfOverflowStats.n3dsIndexPackFail;
+}
 
 static void rfC3DProcessFrame(RFGPUFrameData* frameData) {
     rfC3DResetTextureFrameStats();
@@ -112,7 +265,32 @@ static void rfC3DProcessFrame(RFGPUFrameData* frameData) {
 
     const u32 clearColor = rfC3DPackClearColor(frameData->clearColor);
 
-    C3D_FrameBegin(0);
+    u8 beginFlags = 0;
+    if (s_diagPresentMode == RF_C3D_PRESENT_NONBLOCK) {
+        beginFlags = C3D_FRAME_NONBLOCK;
+    } else if (s_diagPresentMode == RF_C3D_PRESENT_VSYNC) {
+        beginFlags = C3D_FRAME_SYNCDRAW;
+    }
+    const u64 beginStart = s_diagEnabled ? svcGetSystemTick() : 0;
+    const bool began = C3D_FrameBegin(beginFlags);
+    if (s_diagEnabled) {
+        s_diagBeginWaitTicks = svcGetSystemTick() - beginStart;
+        s_diagGpuMs          = C3D_GetDrawingTime();
+        s_diagCpuMs          = C3D_GetProcessingTime();
+    }
+    if (!began) {
+        s_diagPresentSkipped++;
+        return;
+    }
+    if (s_ringOrphan) {
+        linearFree(s_ringOrphan);
+        s_ringOrphan = nullptr;
+    }
+    if (frameData->cpuWriteOffset > s_diagRingHighWater) {
+        s_diagRingHighWater = frameData->cpuWriteOffset;
+    }
+    rfC3DTextureFreeRetired();
+    rfC3DTextureBeginFrame();
     const bool indicesReady = rfC3DPrepareIndices(frameData);
     rfC3DApplyPersistentVertexResetIfPending();
     C3D_RenderTargetClear(s_topTarget, C3D_CLEAR_ALL, clearColor, 0);
@@ -189,13 +367,18 @@ static void rfC3DProcessFrame(RFGPUFrameData* frameData) {
         C3D_FrameDrawOn(s_topTarget);
     }
 
-
+    if (s_diagTextureEvict) rfC3DTextureEvictOverBudget();
+    if (s_diagPageReclaim) rfC3DReclaimDeadPersistentPages();
 
     g_rfC3DSubmitCommands = frameData->commandCount;
     g_rfC3DSubmitBytes    = frameData->cpuWriteOffset;
     g_rfC3DSubmitsIssued++;
+    const u64 endStart = s_diagEnabled ? svcGetSystemTick() : 0;
     C3D_FrameEnd(GX_CMDLIST_FLUSH);
+    if (s_diagEnabled) s_diagFrameEndTicks = svcGetSystemTick() - endStart;
     g_rfC3DSubmitsDone++;
+
+    rfC3DUpdateVertexRing(frameData);
 
     rfC3DEFBReclaimStale();
 
@@ -298,8 +481,10 @@ void RFBackendC3D::shutdown() {
     rfC3DDestroyPersistentVertexPages();
     rfC3DEFBShutdown();
     rfC3DTexturesShutdown();
+    rfC3DFogRampShutdown();
     rfC3DShaderProgramsShutdown();
 
+    rfC3DRestoreVertexRing(&s_frame);
     if (s_frame.cpuBuffer) {
         rainfall::frame::shutdown(&s_frame);
     }
@@ -346,6 +531,14 @@ void RFBackendC3D::endFrame() {
     rfC3DSnapshotFrameClearColor(&s_frame);
     g_rfRenderState.frameData = &s_frame;
     rfSetGPUFrameData(&s_frame);
+}
+
+bool RFBackendC3D::frameIsDiscardable(const RFGPUFrameData* frame) const {
+    switch (s_diagFrameSkipMode) {
+        case RF_C3D_FRAMESKIP_SAFE: return frame == nullptr || frame->efbCopyCount == 0;
+        case RF_C3D_FRAMESKIP_ON:   return rfC3DEFBFrameIsDiscardable(frame) != 0;
+        default:                    return false;
+    }
 }
 
 void RFBackendC3D::discardFrame() {
