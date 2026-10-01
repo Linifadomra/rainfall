@@ -1964,6 +1964,10 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                 state->alphaCompare.comp1 = (GXCompare)((bpData >> 19) & 0x7);
                 state->alphaCompare.op = (GXAlphaOp)((bpData >> 22) & 0x3);
                 setDirty(state, RF_DIRTY_ALPHA);
+            } else if (bpReg == 0x42) {
+                state->dstAlphaEnabled = ((bpData >> 8) & 0x1) ? GX_TRUE : GX_FALSE;
+                state->dstAlpha = bpData & 0xFF;
+                setDirty(state, RF_DIRTY_TEV | RF_DIRTY_BLEND);
             } else if (bpReg == 0x40) {
                 bool compareEnable = (bpData >> 0) & 0x1;
                 u8 func = (bpData >> 1) & 0x7;

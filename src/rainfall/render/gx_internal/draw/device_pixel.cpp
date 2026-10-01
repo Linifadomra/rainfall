@@ -32,8 +32,10 @@ void Device::GetRenderState(RFGPURenderState* out) {
     out->cullMode = cullMode;
 
     out->colorWrite = m_submitState.colorUpdate ? 1 : 0;
-    out->alphaWrite = m_submitState.alphaUpdate ? 1 : 0;
-    out->dstAlphaEnabled = m_submitState.dstAlphaEnabled ? 1 : 0;
+    const bool dstAlphaOverride = state::dstAlphaOverrideActive(&m_submitState);
+    const bool keepTevAlpha = m_submitState.dstAlphaEnabled && !dstAlphaOverride;
+    out->alphaWrite = (m_submitState.alphaUpdate && !keepTevAlpha) ? 1 : 0;
+    out->dstAlphaEnabled = dstAlphaOverride ? 1 : 0;
     out->depthClip = (m_submitState.clipMode == GX_CLIP_ENABLE) ? 1 : 0;
 }
 
