@@ -1419,7 +1419,16 @@ layout(location = 2) in vec4 a_color0;
 layout(location = 3) in vec4 a_color1;
 layout(location = 4) in vec2 a_tex0;
 layout(location = 5) in vec2 a_tex1;
-layout(binding = 0) uniform DrawUniforms { mat4 u_modelView[128]; };
+struct DrawXform {
+    mat4 modelView;
+)"
+#if RF_GPU_MOTION_VECTORS
+R"(    mat4 prevModelView;
+)"
+#endif
+R"(    vec4 normalMtx[3];
+};
+layout(std140, binding = 0) uniform DrawUniforms { DrawXform u_draw[)" RF_GPU_STRINGIFY(RF_DEKO3D_MAX_DRAW_INSTANCES) R"(]; };
 layout(binding = 1) uniform StateUniforms { mat4 u_projection; };
 layout(binding = 2) uniform BoneUniforms {
     mat4 u_boneMtx[20];
@@ -1429,7 +1438,7 @@ layout(binding = 2) uniform BoneUniforms {
 layout(location = 6) in uint a_boneIdx;
 layout(location = 0) out vec4 v_color0;
 void main() {
-    mat4 mv = u_modelView[gl_InstanceID];
+    mat4 mv = u_draw[gl_InstanceID].modelView;
     vec4 worldPos;
     if (u_hasBones != 0u) {
         worldPos = u_boneMtx[a_boneIdx] * vec4(a_position, 1.0);

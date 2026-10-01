@@ -129,8 +129,17 @@ VSOutput main(VSInput input) {
 )";
 #else
 static const char s_bootstrapVSSource[] = R"(
+struct DrawXform {
+    row_major float4x4 modelView;
+)"
+#if RF_GPU_MOTION_VECTORS
+R"(    row_major float4x4 prevModelView;
+)"
+#endif
+R"(    float4 normalMtx[3];
+};
 cbuffer DrawUniforms : register(b0, space1) {
-    row_major float4x4 u_modelView[128];
+    DrawXform u_draw[)" RF_GPU_STRINGIFY(RF_SDL_MAX_DRAW_INSTANCES) R"(];
 };
 cbuffer BoneUniforms : register(b2, space1) {
     row_major float4x4 u_boneMtx[20];
@@ -163,7 +172,7 @@ VSOutput main(VSInput input) {
     if (u_hasBones != 0u) {
         worldPos = mul(u_boneMtx[input.boneIdx], float4(input.position, 1.0));
     } else {
-        worldPos = mul(u_modelView[input.instanceID], float4(input.position, 1.0));
+        worldPos = mul(u_draw[input.instanceID].modelView, float4(input.position, 1.0));
     }
     output.position = mul(u_projection, worldPos);
     output.color0 = input.color0;
@@ -561,21 +570,21 @@ static SDL_GPUCompareOp gxToSDLCompareOp(u8 gxFunc) {
     case RF_GPU_COMPARE_NEVER:
         return SDL_GPU_COMPAREOP_NEVER;
     case RF_GPU_COMPARE_LESS:
-        return SDL_GPU_COMPAREOP_LESS;
+        return SDL_GPU_COMPAREOP_GREATER;
     case RF_GPU_COMPARE_EQUAL:
         return SDL_GPU_COMPAREOP_EQUAL;
     case RF_GPU_COMPARE_LEQUAL:
-        return SDL_GPU_COMPAREOP_LESS_OR_EQUAL;
+        return SDL_GPU_COMPAREOP_GREATER_OR_EQUAL;
     case RF_GPU_COMPARE_GREATER:
-        return SDL_GPU_COMPAREOP_GREATER;
+        return SDL_GPU_COMPAREOP_LESS;
     case RF_GPU_COMPARE_NEQUAL:
         return SDL_GPU_COMPAREOP_NOT_EQUAL;
     case RF_GPU_COMPARE_GEQUAL:
-        return SDL_GPU_COMPAREOP_GREATER_OR_EQUAL;
+        return SDL_GPU_COMPAREOP_LESS_OR_EQUAL;
     case RF_GPU_COMPARE_ALWAYS:
         return SDL_GPU_COMPAREOP_ALWAYS;
     default:
-        return SDL_GPU_COMPAREOP_LESS_OR_EQUAL;
+        return SDL_GPU_COMPAREOP_GREATER_OR_EQUAL;
     }
 }
 
@@ -3447,8 +3456,8 @@ static void rfGPUFlushDrawCommandRangeInternal(SDL_GPUCommandBuffer* cmdBuf,
                 vp.y = s_winVpY + cmd.viewport.y * scaleY;
                 vp.w = cmd.viewport.w * scaleX;
                 vp.h = cmd.viewport.h * scaleY;
-                vp.min_depth = cmd.viewport.minDepth;
-                vp.max_depth = cmd.viewport.maxDepth;
+                vp.min_depth = 1.0f - cmd.viewport.maxDepth;
+                vp.max_depth = 1.0f - cmd.viewport.minDepth;
                 SDL_SetGPUViewport(renderPass, &vp);
             } else {
                 SDL_GPUViewport vp = {};

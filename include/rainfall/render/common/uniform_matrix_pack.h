@@ -23,6 +23,7 @@ static inline void rfPackDrawVtxUniformsColumnMajor(RFGPUDrawVtxUniforms* dst,
 #if RF_GPU_MOTION_VECTORS
     rfTransposeMat4(dst->prevModelView, src->prevModelView);
 #endif
+    memcpy(dst->normalMtx, src->normalMtx, sizeof(dst->normalMtx));
 }
 
 static inline void rfPackStateVtxUniformsColumnMajor(RFGPUStateVtxUniforms* dst,
@@ -51,6 +52,7 @@ static inline void rfPackBoneVtxUniformsColumnMajor(RFGPUBoneVtxUniforms* dst,
     dst->_pad[0] = src->_pad[0];
     dst->_pad[1] = src->_pad[1];
     dst->_pad[2] = src->_pad[2];
+    memcpy(dst->boneNrmMtx, src->boneNrmMtx, sizeof(dst->boneNrmMtx));
 }
 
 #ifdef __cplusplus

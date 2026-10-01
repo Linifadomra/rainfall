@@ -353,7 +353,8 @@ struct DrawXform {
 R"(    mat4 prevModelView;
 )"
 #endif
-R"(};
+R"(    vec4 normalMtx[3];
+};
 
 layout(std140) uniform DrawUniforms {
     DrawXform u_draw[%d];
@@ -552,6 +553,19 @@ static GLenum gxToGLBlendFactor(u8 gxFactor, bool isSrcFactor) {
 }
 
 static GLenum gxToGLCompareOp(u8 gxFunc) {
+    if (rfGLReversedDepthActive()) {
+        switch (rfGxResolveCompareOp(gxFunc)) {
+            case RF_GPU_COMPARE_NEVER: return GL_NEVER;
+            case RF_GPU_COMPARE_LESS: return GL_GREATER;
+            case RF_GPU_COMPARE_EQUAL: return GL_EQUAL;
+            case RF_GPU_COMPARE_LEQUAL: return GL_GEQUAL;
+            case RF_GPU_COMPARE_GREATER: return GL_LESS;
+            case RF_GPU_COMPARE_NEQUAL: return GL_NOTEQUAL;
+            case RF_GPU_COMPARE_GEQUAL: return GL_LEQUAL;
+            case RF_GPU_COMPARE_ALWAYS: return GL_ALWAYS;
+            default: return GL_GEQUAL;
+        }
+    }
     switch (rfGxResolveCompareOp(gxFunc)) {
         case RF_GPU_COMPARE_NEVER: return GL_NEVER;
         case RF_GPU_COMPARE_LESS: return GL_LESS;
@@ -1833,6 +1847,7 @@ extern "C" void rfGLFlushDrawCommandRangeInternal(unsigned int vertexBuffer,
     if (!frame || startCmd >= endCmd) return;
 
     rfGLSetInstancingAllowed(true);
+    const bool reversedDepth = rfGLReversedDepthActive();
 
     const RFGLPipeline* lastPipeline       = nullptr;
     u64                 lastVertexBufferHandle = 0xFFFFFFFFFFFFFFFFULL;
@@ -1948,7 +1963,12 @@ extern "C" void rfGLFlushDrawCommandRangeInternal(unsigned int vertexBuffer,
                 GLsizei vw = (GLsizei)(scaledW + 0.5f);
                 GLsizei vh = (GLsizei)(scaledH + 0.5f);
                 glViewport(vx, vy, vw, vh);
-                glDepthRange((GLdouble)cmd.viewport.minDepth, (GLdouble)cmd.viewport.maxDepth);
+                if (reversedDepth) {
+                    glDepthRange(1.0 - (GLdouble)cmd.viewport.maxDepth,
+                                 1.0 - (GLdouble)cmd.viewport.minDepth);
+                } else {
+                    glDepthRange((GLdouble)cmd.viewport.minDepth, (GLdouble)cmd.viewport.maxDepth);
+                }
             } else {
                 glViewport(winVpX, winVpY, winVpW, winVpH);
                 glDepthRange(0.0, 1.0);

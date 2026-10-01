@@ -393,6 +393,10 @@ extern "C" int rfRendererClipDepthRemapEnabled(void) {
     return s_clipDepthRemapEnabled.load(std::memory_order_relaxed);
 }
 
+extern "C" int rfRendererReversedDepthActive(void) {
+    return (g_rfBackend != nullptr && g_rfBackend->reversedDepth) ? 1 : 0;
+}
+
 extern "C" void rfRendererSetWindowMode(int mode) {
     if (mode < RF_WINDOW_MODE_WINDOWED || mode > RF_WINDOW_MODE_FULLSCREEN) {
         mode = RF_WINDOW_MODE_WINDOWED;

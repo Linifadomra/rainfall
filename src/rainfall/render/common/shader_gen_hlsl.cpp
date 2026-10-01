@@ -19,7 +19,7 @@ static std::string stTo3x4Src(std::string src, u8 tgSrc) {
 #if PLATFORM_ANDROID || PLATFORM_IOS
 #define RF_HLSL_MAX_DRAW_INSTANCES 1
 #else
-#define RF_HLSL_MAX_DRAW_INSTANCES 128
+#define RF_HLSL_MAX_DRAW_INSTANCES RF_GPU_MAX_DRAW_INSTANCES
 #endif
 
 namespace {
@@ -256,12 +256,14 @@ std::string rfShaderGenVertexHLSL(const RFShaderConfig& config) {
 #if RF_GPU_MOTION_VECTORS
     vs << "        row_major float4x4 prevModelView;\n";
 #endif
+    vs << "        float4 normalMtx[3];\n";
     vs << "    } u_draw[" << RF_HLSL_MAX_DRAW_INSTANCES << "];\n";
 #else
     vs << "    row_major float4x4 u_modelView;\n";
 #if RF_GPU_MOTION_VECTORS
     vs << "    row_major float4x4 u_prevModelView;\n";
 #endif
+    vs << "    float4 u_normalMtx[3];\n";
 #endif
     vs << "};\n\n";
 
@@ -274,6 +276,7 @@ std::string rfShaderGenVertexHLSL(const RFShaderConfig& config) {
 #endif
         vs << "    uint u_hasBones;\n";
         vs << "    uint _bonePad0, _bonePad1, _bonePad2;\n";
+        vs << "    float4 u_boneNrmMtx[" << RF_GPU_MAX_BONE_MATRICES * 3 << "];\n";
         vs << "};\n\n";
     }
 
@@ -343,15 +346,21 @@ std::string rfShaderGenVertexHLSL(const RFShaderConfig& config) {
 #if RF_GPU_MOTION_VECTORS
     vs << "    float4x4 prevModelView = u_draw[input.instanceID].prevModelView;\n";
 #endif
+    vs << "    float4 nrmRow0 = u_draw[input.instanceID].normalMtx[0];\n";
+    vs << "    float4 nrmRow1 = u_draw[input.instanceID].normalMtx[1];\n";
+    vs << "    float4 nrmRow2 = u_draw[input.instanceID].normalMtx[2];\n";
 #else
     vs << "    float4x4 modelView = u_modelView;\n";
 #if RF_GPU_MOTION_VECTORS
     vs << "    float4x4 prevModelView = u_prevModelView;\n";
 #endif
+    vs << "    float4 nrmRow0 = u_normalMtx[0];\n";
+    vs << "    float4 nrmRow1 = u_normalMtx[1];\n";
+    vs << "    float4 nrmRow2 = u_normalMtx[2];\n";
 #endif
     if (config.preTransformedPos) {
         vs << "    float4 viewPos = float4(position, 1.0);\n";
-        vs << "    output.position = float4(position, 1.0);\n\n";
+        vs << "    output.position = float4(position.xy, 1.0 - position.z, 1.0);\n\n";
     } else {
         vs << "    float4 viewPos;\n";
 #if RF_GPU_MOTION_VECTORS
@@ -383,12 +392,13 @@ std::string rfShaderGenVertexHLSL(const RFShaderConfig& config) {
         vs << "    float3 mvNrm;\n";
         if (config.useBones) {
             vs << "    if (u_hasBones != 0u) {\n";
-            vs << "        mvNrm = normalize(mul((float3x3)u_boneMtx[input.boneIdx], normal));\n";
+            vs << "        uint nrmBase = input.boneIdx * 3u;\n";
+            vs << "        mvNrm = normalize(float3(dot(u_boneNrmMtx[nrmBase].xyz, normal), dot(u_boneNrmMtx[nrmBase + 1u].xyz, normal), dot(u_boneNrmMtx[nrmBase + 2u].xyz, normal)));\n";
             vs << "    } else {\n";
-            vs << "        mvNrm = normalize(mul((float3x3)modelView, normal));\n";
+            vs << "        mvNrm = normalize(float3(dot(nrmRow0.xyz, normal), dot(nrmRow1.xyz, normal), dot(nrmRow2.xyz, normal)));\n";
             vs << "    }\n\n";
         } else {
-            vs << "    mvNrm = normalize(mul((float3x3)modelView, normal));\n\n";
+            vs << "    mvNrm = normalize(float3(dot(nrmRow0.xyz, normal), dot(nrmRow1.xyz, normal), dot(nrmRow2.xyz, normal)));\n\n";
         }
 
         for (int ch = 0; ch < 2; ch++) {
@@ -723,7 +733,7 @@ std::string rfShaderGenFragmentHLSL(const RFShaderConfig& config, int* outNumSam
     } else {
         fs << "float4 main(PSInput input) : SV_Target0 {\n";
     }
-    fs << "    float fragZ = input.position.z;\n";
+    fs << "    float fragZ = 1.0 - input.position.z;\n";
     if (zTexDepth) {
         fs << "    rfZTexDepth = fragZ;\n";
     }
@@ -1056,7 +1066,7 @@ std::string rfShaderGenFragmentHLSL(const RFShaderConfig& config, int* outNumSam
 
     fs << "    // INJECT_BEFORE_FOG\n";
     if (config.fogType != GX_FOG_NONE) {
-        fs << "    float fogF = clamp((u_fogParams.x / (u_fogParams.y - input.position.z)) - u_fogParams.z, 0.0, 1.0);\n";
+        fs << "    float fogF = clamp((u_fogParams.x / (u_fogParams.y - fragZ)) - u_fogParams.z, 0.0, 1.0);\n";
         switch (config.fogType) {
             case GX_FOG_PERSP_LIN: case GX_FOG_ORTHO_LIN:
                 fs << "    float fogZ = fogF;\n"; break;
@@ -1086,7 +1096,7 @@ std::string rfShaderGenFragmentHLSL(const RFShaderConfig& config, int* outNumSam
             fs << "    o.velocity = float4(input.motionVec, 0.0, 0.0);\n";
         }
         if (zTexDepth) {
-            fs << "    o.depth = rfZTexDepth;\n";
+            fs << "    o.depth = 1.0 - rfZTexDepth;\n";
         }
         fs << "    return o;\n";
     } else {
