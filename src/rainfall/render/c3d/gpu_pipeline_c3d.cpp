@@ -20,61 +20,161 @@
 #include <string.h>
 
 #define RF_C3D_PERSISTENT_VERTEX_PAGE_SIZE (1u * 1024u * 1024u)
-#define RF_C3D_MAX_PERSISTENT_VERTEX_PAGES 32u
-
-struct RFC3DPersistentVertexPage {
-    u8* base;
-    u32 capacity;
-    u32 writeOffset;
-};
-
-static RFC3DPersistentVertexPage s_persistentVertexPages[RF_C3D_MAX_PERSISTENT_VERTEX_PAGES];
-static std::mutex s_persistentVertexMutex;
-static std::atomic<u32> s_persistentVertexPageCount = 0;
-
 #define RF_C3D_PERSISTENT_INDEX_PAGE_SIZE (256u * 1024u)
-#define RF_C3D_MAX_PERSISTENT_INDEX_PAGES 32u
-#define RF_C3D_MAX_RETIRED_INDEX_PAGES (2u * RF_C3D_MAX_PERSISTENT_INDEX_PAGES)
+#define RF_C3D_MAX_PERSISTENT_PAGES 32u
+#define RF_C3D_MAX_RETIRED_PAGES (2u * RF_C3D_MAX_PERSISTENT_PAGES)
+#define RF_C3D_PERSISTENT_SLOT_NONE 0xFFFFFFFFu
 
-struct RFC3DPersistentIndexPage {
+struct RFC3DPersistentPage {
     u8* base;
     u32 capacity;
     u32 writeOffset;
+    u32 liveBytes;
+    u8  dead;
 };
 
-static RFC3DPersistentIndexPage s_persistentIndexPages[RF_C3D_MAX_PERSISTENT_INDEX_PAGES];
-static std::atomic<u32> s_persistentIndexPageCount = 0;
-static u8* s_retiredIndexPages[RF_C3D_MAX_RETIRED_INDEX_PAGES];
-static u32 s_retiredIndexPageCount = 0;
+struct RFC3DPersistentPool {
+    RFC3DPersistentPage pages[RF_C3D_MAX_PERSISTENT_PAGES];
+    std::atomic<u32> slotCount;
+    u32 current;
+    u32 pageSize;
+    u32 budget;
+    u32 deadBytes;
+};
 
-static u32 rfC3DGetPersistentIndexPageCapacity(u32 size) {
-    u32 capacity = RF_C3D_PERSISTENT_INDEX_PAGE_SIZE;
-    while (capacity < size) capacity <<= 1;
-    return capacity;
+static std::mutex s_persistentVertexMutex;
+static RFC3DPersistentPool s_persistentVertexPool = {
+    {}, 0, RF_C3D_PERSISTENT_SLOT_NONE, RF_C3D_PERSISTENT_VERTEX_PAGE_SIZE,
+    RF_C3D_PERSISTENT_VERTEX_BUDGET, 0};
+static RFC3DPersistentPool s_persistentIndexPool = {
+    {}, 0, RF_C3D_PERSISTENT_SLOT_NONE, RF_C3D_PERSISTENT_INDEX_PAGE_SIZE,
+    RF_C3D_PERSISTENT_INDEX_BUDGET, 0};
+static u8* s_retiredPages[RF_C3D_MAX_RETIRED_PAGES];
+static u32 s_retiredPageCount = 0;
+static u32 s_retiredPageBytes = 0;
+
+static void rfC3DRetirePageLocked(u8* base, u32 capacity) {
+    if (!base) return;
+    if (s_retiredPageCount < RF_C3D_MAX_RETIRED_PAGES) {
+        s_retiredPages[s_retiredPageCount++] = base;
+        s_retiredPageBytes += capacity;
+    } else {
+        linearFree(base);
+    }
 }
 
-static void rfC3DRetirePersistentIndexPagesLocked(void) {
-    const u32 pageCount = s_persistentIndexPageCount.load(std::memory_order_relaxed);
-    for (u32 i = 0; i < pageCount; i++) {
-        RFC3DPersistentIndexPage& page = s_persistentIndexPages[i];
-        if (page.base) {
-            if (s_retiredIndexPageCount < RF_C3D_MAX_RETIRED_INDEX_PAGES) {
-                s_retiredIndexPages[s_retiredIndexPageCount++] = page.base;
-            } else {
-                linearFree(page.base);
-            }
+static void rfC3DFreeRetiredPagesLocked(void) {
+    for (u32 i = 0; i < s_retiredPageCount; i++) {
+        linearFree(s_retiredPages[i]);
+        s_retiredPages[i] = nullptr;
+    }
+    s_retiredPageCount = 0;
+    s_retiredPageBytes = 0;
+}
+
+static u32 rfC3DPoolBytesLocked(const RFC3DPersistentPool& pool) {
+    const u32 slotCount = pool.slotCount.load(std::memory_order_relaxed);
+    u32 total = 0;
+    for (u32 i = 0; i < slotCount; i++) {
+        if (pool.pages[i].base) total += pool.pages[i].capacity;
+    }
+    return total;
+}
+
+static u32 rfC3DPoolLiveBytesLocked(const RFC3DPersistentPool& pool) {
+    const u32 slotCount = pool.slotCount.load(std::memory_order_relaxed);
+    u32 total = 0;
+    for (u32 i = 0; i < slotCount; i++) {
+        if (pool.pages[i].base) total += pool.pages[i].liveBytes;
+    }
+    return total;
+}
+
+static RFC3DPersistentPage* rfC3DPoolAllocLocked(RFC3DPersistentPool& pool, u32 size,
+                                                 u32* outSlot, u32* outOffset) {
+    u32 slot = pool.current;
+    if (slot != RF_C3D_PERSISTENT_SLOT_NONE) {
+        RFC3DPersistentPage& page = pool.pages[slot];
+        if (!page.base || page.dead || page.writeOffset + size > page.capacity)
+            slot = RF_C3D_PERSISTENT_SLOT_NONE;
+    }
+
+    if (slot == RF_C3D_PERSISTENT_SLOT_NONE) {
+        u32 slotCount = pool.slotCount.load(std::memory_order_relaxed);
+        for (u32 i = 0; i < slotCount; i++) {
+            if (!pool.pages[i].base) { slot = i; break; }
         }
+        if (slot == RF_C3D_PERSISTENT_SLOT_NONE) {
+            if (slotCount >= RF_C3D_MAX_PERSISTENT_PAGES) return nullptr;
+            slot = slotCount;
+        }
+        u32 capacity = pool.pageSize;
+        while (capacity < size) capacity <<= 1;
+        if (rfC3DPoolBytesLocked(pool) + capacity > pool.budget) return nullptr;
+        u8* base = (u8*)linearAlloc(capacity);
+        if (!base) return nullptr;
+        RFC3DPersistentPage& page = pool.pages[slot];
+        page = {};
+        page.base = base;
+        page.capacity = capacity;
+        if (slot >= slotCount) pool.slotCount.store(slot + 1u, std::memory_order_release);
+        pool.current = slot;
+    }
+
+    RFC3DPersistentPage& page = pool.pages[slot];
+    *outSlot = slot;
+    *outOffset = page.writeOffset;
+    page.writeOffset += size;
+    page.liveBytes += size;
+    return &page;
+}
+
+static void rfC3DPoolReleaseLocked(RFC3DPersistentPool& pool, u32 slot, u32 size) {
+    if (slot >= pool.slotCount.load(std::memory_order_relaxed)) return;
+    RFC3DPersistentPage& page = pool.pages[slot];
+    if (!page.base) return;
+    page.liveBytes -= size < page.liveBytes ? size : page.liveBytes;
+    if (page.liveBytes == 0 && !page.dead) {
+        page.dead = 1;
+        pool.deadBytes += page.capacity;
+        if (pool.current == slot) pool.current = RF_C3D_PERSISTENT_SLOT_NONE;
+    }
+}
+
+static void rfC3DPoolTrimSlotsLocked(RFC3DPersistentPool& pool) {
+    u32 slotCount = pool.slotCount.load(std::memory_order_relaxed);
+    while (slotCount > 0 && !pool.pages[slotCount - 1u].base) slotCount--;
+    pool.slotCount.store(slotCount, std::memory_order_release);
+}
+
+static void rfC3DPoolSweepDeadLocked(RFC3DPersistentPool& pool) {
+    const u32 slotCount = pool.slotCount.load(std::memory_order_relaxed);
+    for (u32 i = 0; i < slotCount; i++) {
+        RFC3DPersistentPage& page = pool.pages[i];
+        if (!page.base || !page.dead) continue;
+        rfC3DRetirePageLocked(page.base, page.capacity);
+        page = {};
+        if (pool.current == i) pool.current = RF_C3D_PERSISTENT_SLOT_NONE;
+    }
+    pool.deadBytes = 0;
+    rfC3DPoolTrimSlotsLocked(pool);
+}
+
+static void rfC3DPoolRetireAllLocked(RFC3DPersistentPool& pool) {
+    const u32 slotCount = pool.slotCount.load(std::memory_order_relaxed);
+    for (u32 i = 0; i < slotCount; i++) {
+        RFC3DPersistentPage& page = pool.pages[i];
+        rfC3DRetirePageLocked(page.base, page.capacity);
         page = {};
     }
-    s_persistentIndexPageCount.store(0, std::memory_order_release);
+    pool.deadBytes = 0;
+    pool.current = RF_C3D_PERSISTENT_SLOT_NONE;
+    pool.slotCount.store(0, std::memory_order_release);
 }
 
-static void rfC3DFreeRetiredIndexPagesLocked(void) {
-    for (u32 i = 0; i < s_retiredIndexPageCount; i++) {
-        linearFree(s_retiredIndexPages[i]);
-        s_retiredIndexPages[i] = nullptr;
-    }
-    s_retiredIndexPageCount = 0;
+static u32 rfC3DIndexReservedBytes(u32 count) {
+    const u32 size = count * (u32)sizeof(u16);
+    return (size + 3u) & ~3u;
 }
 
 bool rfC3DAllocPersistentIndices(const u32* relativeIndices, u32 count,
@@ -82,37 +182,17 @@ bool rfC3DAllocPersistentIndices(const u32* relativeIndices, u32 count,
     if (!relativeIndices || count == 0 || !outBufferHandle || !outOffset) return false;
     if (count > 0xFFFFFFFFu / (u32)sizeof(u16)) return false;
     const u32 size = count * (u32)sizeof(u16);
-    const u32 reserved = (size + 3u) & ~3u;
+    const u32 reserved = rfC3DIndexReservedBytes(count);
     if (reserved < size) return false;
 
-    RFC3DPersistentIndexPage* targetPage = nullptr;
+    RFC3DPersistentPage* targetPage = nullptr;
+    u32 slot = 0;
     u32 offset = 0;
     {
         std::lock_guard<std::mutex> lock(s_persistentVertexMutex);
-
-        u32 pageIndex = s_persistentIndexPageCount.load(std::memory_order_relaxed);
-        if (pageIndex > 0) {
-            RFC3DPersistentIndexPage& page = s_persistentIndexPages[pageIndex - 1];
-            if (page.writeOffset + reserved <= page.capacity)
-                pageIndex--;
-        }
-
-        if (pageIndex == s_persistentIndexPageCount.load(std::memory_order_relaxed)) {
-            if (pageIndex >= RF_C3D_MAX_PERSISTENT_INDEX_PAGES) return false;
-            RFC3DPersistentIndexPage& page = s_persistentIndexPages[pageIndex];
-            page = {};
-            page.capacity = rfC3DGetPersistentIndexPageCapacity(reserved);
-            page.base = (u8*)linearAlloc(page.capacity);
-            if (!page.base) return false;
-            s_persistentIndexPageCount.store(pageIndex + 1, std::memory_order_release);
-        }
-
-        RFC3DPersistentIndexPage& page = s_persistentIndexPages[pageIndex];
-        offset = page.writeOffset;
-        page.writeOffset += reserved;
-        targetPage = &page;
-
-        *outBufferHandle = pageIndex + 1u;
+        targetPage = rfC3DPoolAllocLocked(s_persistentIndexPool, reserved, &slot, &offset);
+        if (!targetPage) return false;
+        *outBufferHandle = slot + 1u;
         *outOffset = offset;
     }
     u16* destination = reinterpret_cast<u16*>(targetPage->base + offset);
@@ -123,13 +203,20 @@ bool rfC3DAllocPersistentIndices(const u32* relativeIndices, u32 count,
     return true;
 }
 
+void rfC3DReleasePersistentIndices(u32 indexBufferHandle, u32 count) {
+    if (indexBufferHandle == 0 || count == 0) return;
+    std::lock_guard<std::mutex> lock(s_persistentVertexMutex);
+    rfC3DPoolReleaseLocked(s_persistentIndexPool, indexBufferHandle - 1u,
+                           rfC3DIndexReservedBytes(count));
+}
+
 static const u16* rfC3DResolvePersistentIndices(u32 indexBufferHandle, u32 byteOffset,
                                                 u32 count) {
     if (indexBufferHandle == 0) return nullptr;
     const u32 pageIndex = indexBufferHandle - 1u;
-    const u32 pageCount = s_persistentIndexPageCount.load(std::memory_order_acquire);
+    const u32 pageCount = s_persistentIndexPool.slotCount.load(std::memory_order_acquire);
     if (pageIndex >= pageCount) return nullptr;
-    const RFC3DPersistentIndexPage& page = s_persistentIndexPages[pageIndex];
+    const RFC3DPersistentPage& page = s_persistentIndexPool.pages[pageIndex];
     if (!page.base || count > 0xFFFFFFFFu / (u32)sizeof(u16)) return nullptr;
     const u32 bytes = count * (u32)sizeof(u16);
     if (byteOffset > page.capacity || bytes > page.capacity - byteOffset) return nullptr;
@@ -249,8 +336,9 @@ bool rfC3DPrepareIndices(RFGPUFrameData* frame) {
 void rfC3DShutdownIndices(void) {
     {
         std::lock_guard<std::mutex> lock(s_persistentVertexMutex);
-        rfC3DRetirePersistentIndexPagesLocked();
-        rfC3DFreeRetiredIndexPagesLocked();
+        rfC3DPoolRetireAllLocked(s_persistentIndexPool);
+        rfC3DPoolRetireAllLocked(s_persistentVertexPool);
+        rfC3DFreeRetiredPagesLocked();
     }
     if (s_nativeIndexArena) linearFree(s_nativeIndexArena);
     s_nativeIndexArena = nullptr;
@@ -321,6 +409,12 @@ struct RFC3DDrawStateCache {
     u8 boundUnitWrapT[3];
     u8 boundUnitMin[3];
     u8 boundUnitMag[3];
+    u8 fogStage;
+    u8 fogVsOn;
+    u32 fogColor;
+    float fogK1;
+    float fogK2;
+    float fogC;
 };
 
 static RFC3DDrawStateCache s_drawState = {};
@@ -350,51 +444,26 @@ void rfC3DInvalidateCachedDrawState(void) {
     s_drawState.matCfgHash       = 0xFFFFFFFFFFFFFFFFull;
     s_drawState.tevProgram      = nullptr;
     s_drawState.tevFragOffset   = 0xFFFFFFFFu;
+    s_drawState.fogStage        = 0xFF;
+    s_drawState.fogVsOn         = 0xFF;
 }
 
 u32 rfC3DGetSkippedPrimCount(void) {
     return s_skippedNonTriangleDraws;
 }
 
-static u32 rfC3DGetPersistentVertexPageCapacity(u32 size) {
-    u32 capacity = RF_C3D_PERSISTENT_VERTEX_PAGE_SIZE;
-    while (capacity < size) capacity <<= 1;
-    return capacity;
-}
-
 bool RFBackendC3D::allocPersistentVertices(const void* data, u32 size,
                                            u64* outBufferHandle, u32* outOffset) {
     if (!data || size == 0 || !outBufferHandle || !outOffset) return false;
 
-    RFC3DPersistentVertexPage* targetPage = nullptr;
+    RFC3DPersistentPage* targetPage = nullptr;
+    u32 slot = 0;
     u32 offset = 0;
-    u32 pageIndex = 0;
     {
         std::lock_guard<std::mutex> lock(s_persistentVertexMutex);
-
-        pageIndex = s_persistentVertexPageCount.load(std::memory_order_relaxed);
-        if (pageIndex > 0) {
-            RFC3DPersistentVertexPage& page = s_persistentVertexPages[pageIndex - 1];
-            if (page.writeOffset + size <= page.capacity)
-                pageIndex--;
-        }
-
-        if (pageIndex == s_persistentVertexPageCount.load(std::memory_order_relaxed)) {
-            if (pageIndex >= RF_C3D_MAX_PERSISTENT_VERTEX_PAGES) return false;
-            RFC3DPersistentVertexPage& page = s_persistentVertexPages[pageIndex];
-            page = {};
-            page.capacity = rfC3DGetPersistentVertexPageCapacity(size);
-            page.base = (u8*)linearAlloc(page.capacity);
-            if (!page.base) return false;
-            s_persistentVertexPageCount.store(pageIndex + 1, std::memory_order_release);
-        }
-
-        RFC3DPersistentVertexPage& page = s_persistentVertexPages[pageIndex];
-        offset = page.writeOffset;
-        page.writeOffset += size;
-        targetPage = &page;
-
-        *outBufferHandle = (u64)pageIndex + 1u;
+        targetPage = rfC3DPoolAllocLocked(s_persistentVertexPool, size, &slot, &offset);
+        if (!targetPage) return false;
+        *outBufferHandle = (u64)slot + 1u;
         *outOffset = offset;
     }
     memcpy(targetPage->base + offset, data, size);
@@ -402,24 +471,40 @@ bool RFBackendC3D::allocPersistentVertices(const void* data, u32 size,
     return true;
 }
 
-void rfC3DDestroyPersistentVertexPages(void) {
+void rfC3DReleasePersistentVertices(u64 vertexBufferHandle, u32 size) {
+    if (vertexBufferHandle == 0 || size == 0) return;
     std::lock_guard<std::mutex> lock(s_persistentVertexMutex);
-
-    const u32 pageCount = s_persistentVertexPageCount.load(std::memory_order_relaxed);
-    for (u32 i = 0; i < pageCount; i++) {
-        RFC3DPersistentVertexPage& page = s_persistentVertexPages[i];
-        if (page.base) {
-            linearFree(page.base);
-        }
-        page = {};
-    }
-    s_persistentVertexPageCount.store(0, std::memory_order_release);
-    rfC3DRetirePersistentIndexPagesLocked();
+    rfC3DPoolReleaseLocked(s_persistentVertexPool, (u32)(vertexBufferHandle - 1u), size);
 }
 
-static void rfC3DFreeRetiredPersistentIndexPages(void) {
+void rfC3DDestroyPersistentVertexPages(void) {
     std::lock_guard<std::mutex> lock(s_persistentVertexMutex);
-    rfC3DFreeRetiredIndexPagesLocked();
+    rfC3DPoolRetireAllLocked(s_persistentVertexPool);
+    rfC3DPoolRetireAllLocked(s_persistentIndexPool);
+}
+
+void rfC3DReclaimDeadPersistentPages(void) {
+    std::lock_guard<std::mutex> lock(s_persistentVertexMutex);
+    rfC3DPoolSweepDeadLocked(s_persistentVertexPool);
+    rfC3DPoolSweepDeadLocked(s_persistentIndexPool);
+}
+
+void rfC3DGetPersistentPageStats(u32* vertexBytes, u32* vertexLiveBytes, u32* vertexDeadBytes,
+                                 u32* indexBytes, u32* indexLiveBytes, u32* indexDeadBytes,
+                                 u32* retiredBytes) {
+    std::lock_guard<std::mutex> lock(s_persistentVertexMutex);
+    if (vertexBytes) *vertexBytes = rfC3DPoolBytesLocked(s_persistentVertexPool);
+    if (vertexLiveBytes) *vertexLiveBytes = rfC3DPoolLiveBytesLocked(s_persistentVertexPool);
+    if (vertexDeadBytes) *vertexDeadBytes = s_persistentVertexPool.deadBytes;
+    if (indexBytes) *indexBytes = rfC3DPoolBytesLocked(s_persistentIndexPool);
+    if (indexLiveBytes) *indexLiveBytes = rfC3DPoolLiveBytesLocked(s_persistentIndexPool);
+    if (indexDeadBytes) *indexDeadBytes = s_persistentIndexPool.deadBytes;
+    if (retiredBytes) *retiredBytes = s_retiredPageBytes;
+}
+
+static void rfC3DFreeRetiredPersistentPages(void) {
+    std::lock_guard<std::mutex> lock(s_persistentVertexMutex);
+    rfC3DFreeRetiredPagesLocked();
 }
 
 static std::atomic<bool> s_persistentVertexResetPending = false;
@@ -431,7 +516,7 @@ void rfC3DRequestPersistentVertexReset(void) {
 }
 
 void rfC3DApplyPersistentVertexResetIfPending(void) {
-    rfC3DFreeRetiredPersistentIndexPages();
+    rfC3DFreeRetiredPersistentPages();
     if (!s_persistentVertexResetPending.exchange(false, std::memory_order_acq_rel)) {
         return;
     }
@@ -442,9 +527,9 @@ void rfC3DApplyPersistentVertexResetIfPending(void) {
 u8* rfC3DResolvePersistentVertexBase(u64 vertexBufferHandle) {
     if (vertexBufferHandle == 0) return nullptr;
     const u32 pageIndex = (u32)(vertexBufferHandle - 1u);
-    const u32 pageCount = s_persistentVertexPageCount.load(std::memory_order_acquire);
+    const u32 pageCount = s_persistentVertexPool.slotCount.load(std::memory_order_acquire);
     if (pageIndex >= pageCount) return nullptr;
-    return s_persistentVertexPages[pageIndex].base;
+    return s_persistentVertexPool.pages[pageIndex].base;
 }
 
 u64 RFBackendC3D::hashPipelineKey(u64 shaderHash, u8 primType,
@@ -583,10 +668,15 @@ extern "C" void rfC3DFogForceDisable(void) {
     s_fogApplied.known   = true;
 }
 
-static bool s_fogEnable = true;
+static const bool s_depthMapIsZ = true;
+static bool s_fogEnable = false;
+
+extern "C" void rfC3DSetVertexFogEnabled(int on) {
+    s_fogEnable = on != 0;
+}
 
 static void rfC3DApplyFogState(u8 fogType, const RFGPUFragUniforms* frag) {
-    if (!s_fogEnable || !s_projPersp) fogType = GX_FOG_NONE;
+    if (!s_fogEnable || !s_projPersp || s_depthMapIsZ) fogType = GX_FOG_NONE;
     if (fogType == GX_FOG_NONE || !frag || frag->fogParams[0] == 0.0f) {
         if (!s_fogApplied.known || s_fogApplied.enabled) {
             C3D_FogGasMode(GPU_NO_FOG, GPU_PLAIN_DENSITY, false);
@@ -657,6 +747,139 @@ static void rfC3DApplyFogState(u8 fogType, const RFGPUFragUniforms* frag) {
     s_fogApplied.color   = col;
     s_fogApplied.enabled = true;
     s_fogApplied.known   = true;
+}
+
+#define RF_C3D_FOG_TC_LIMIT 64.0f
+#define RF_C3D_FOG_RAMP_W 256u
+#define RF_C3D_FOG_RAMP_H 8u
+#define RF_C3D_FOG_CURVES 5
+
+struct RFC3DVertexFog {
+    bool on;
+    u8 curve;
+    float k1;
+    float k2;
+    float c;
+    u32 color;
+    RFC3DTexture* ramp;
+};
+
+static RFC3DTexture s_fogRamp[RF_C3D_FOG_CURVES];
+static bool s_fogRampReady[RF_C3D_FOG_CURVES];
+static const u8 s_fogCurveType[RF_C3D_FOG_CURVES] = {
+    GX_FOG_PERSP_LIN, GX_FOG_PERSP_EXP, GX_FOG_PERSP_EXP2,
+    GX_FOG_PERSP_REVEXP, GX_FOG_PERSP_REVEXP2
+};
+
+static u8 rfC3DFogCurveIndex(u8 fogType) {
+    switch (fogType) {
+        case GX_FOG_PERSP_EXP:
+        case GX_FOG_ORTHO_EXP:     return 1;
+        case GX_FOG_PERSP_EXP2:
+        case GX_FOG_ORTHO_EXP2:    return 2;
+        case GX_FOG_PERSP_REVEXP:
+        case GX_FOG_ORTHO_REVEXP:  return 3;
+        case GX_FOG_PERSP_REVEXP2:
+        case GX_FOG_ORTHO_REVEXP2: return 4;
+        default:                   return 0;
+    }
+}
+
+static inline u32 rfC3DFogRampMorton(u32 x, u32 y) {
+    return (x & 1) | ((y & 1) << 1) | ((x & 2) << 1) | ((y & 2) << 2) |
+           ((x & 4) << 2) | ((y & 4) << 3);
+}
+
+static RFC3DTexture* rfC3DFogRamp(u8 curve) {
+    if (curve >= RF_C3D_FOG_CURVES) curve = 0;
+    RFC3DTexture* ramp = &s_fogRamp[curve];
+    if (s_fogRampReady[curve]) return ramp;
+    if (!C3D_TexInit(&ramp->tex, RF_C3D_FOG_RAMP_W, RF_C3D_FOG_RAMP_H, GPU_L8)) {
+        return nullptr;
+    }
+    u8* data = (u8*)ramp->tex.data;
+    for (u32 x = 0; x < RF_C3D_FOG_RAMP_W; x++) {
+        float v = rfC3DFogCurve(s_fogCurveType[curve],
+                                ((float)x + 0.5f) / (float)RF_C3D_FOG_RAMP_W);
+        if (v < 0.0f) v = 0.0f;
+        if (v > 1.0f) v = 1.0f;
+        const u8 b = (u8)(v * 255.0f + 0.5f);
+        u8* tile = data + (x >> 3) * 64u;
+        for (u32 y = 0; y < RF_C3D_FOG_RAMP_H; y++) {
+            tile[rfC3DFogRampMorton(x & 7u, y)] = b;
+        }
+    }
+    GSPGPU_FlushDataCache(ramp->tex.data, ramp->tex.size);
+    C3D_TexSetFilter(&ramp->tex, GPU_LINEAR, GPU_LINEAR);
+    C3D_TexSetWrap(&ramp->tex, GPU_CLAMP_TO_EDGE, GPU_CLAMP_TO_EDGE);
+    ramp->origW  = (u16)RF_C3D_FOG_RAMP_W;
+    ramp->origH  = (u16)RF_C3D_FOG_RAMP_H;
+    ramp->uScale = 1.0f;
+    ramp->vScale = 1.0f;
+    s_fogRampReady[curve] = true;
+    return ramp;
+}
+
+void rfC3DFogRampShutdown(void) {
+    for (int i = 0; i < RF_C3D_FOG_CURVES; i++) {
+        if (!s_fogRampReady[i]) continue;
+        C3D_TexDelete(&s_fogRamp[i].tex);
+        s_fogRampReady[i] = false;
+    }
+}
+
+static void rfC3DComputeVertexFog(u8 fogType, const RFGPUFragUniforms* frag,
+                                  const RFC3DTevPlan* tev, bool hasProjection,
+                                  RFC3DVertexFog* out) {
+    out->on    = false;
+    out->curve = 0;
+    out->k1    = 0.0f;
+    out->k2    = 0.0f;
+    out->c     = 0.0f;
+    out->color = 0;
+    out->ramp  = nullptr;
+    if (!s_fogEnable || !hasProjection || !s_projPersp || !tev || !frag) return;
+    if (fogType == GX_FOG_NONE || frag->fogParams[0] == 0.0f) return;
+    if (tev->texMapForUnit[2] != 0xFF) return;
+    if (tev->numStages == 0 || tev->numStages >= RF_C3D_TEV_MAX_STAGES) return;
+
+    const float range = s_projFar - s_projNear;
+    if (!(range > 0.0f)) return;
+    const float alpha = s_projFar / range;
+    const float q     = s_projNear * alpha;
+    if (!(q > 0.0f)) return;
+
+    RFC3DTexture* ramp = rfC3DFogRamp(rfC3DFogCurveIndex(fogType));
+    if (!ramp) return;
+
+    u32 cr = (u32)(frag->fogColor[0] * 255.0f + 0.5f);
+    u32 cg = (u32)(frag->fogColor[1] * 255.0f + 0.5f);
+    u32 cb = (u32)(frag->fogColor[2] * 255.0f + 0.5f);
+    if (cr > 255u) cr = 255u;
+    if (cg > 255u) cg = 255u;
+    if (cb > 255u) cb = 255u;
+
+    out->on    = true;
+    out->curve = rfC3DFogCurveIndex(fogType);
+    out->k1    = frag->fogParams[0] / q;
+    out->k2    = (frag->fogParams[1] - alpha) / q;
+    out->c     = frag->fogParams[2];
+    out->color = cr | (cg << 8) | (cb << 16) | 0xFF000000u;
+    out->ramp  = ramp;
+}
+
+static void rfC3DApplyFogTexEnv(u8 stage, u32 color) {
+    C3D_TexEnv* env = C3D_GetTexEnv(stage);
+    C3D_TexEnvInit(env);
+    C3D_TexEnvSrc(env, C3D_RGB, GPU_CONSTANT, GPU_PREVIOUS, GPU_TEXTURE2);
+    C3D_TexEnvOpRgb(env, GPU_TEVOP_RGB_SRC_COLOR, GPU_TEVOP_RGB_SRC_COLOR,
+                    GPU_TEVOP_RGB_SRC_COLOR);
+    C3D_TexEnvSrc(env, C3D_Alpha, GPU_PREVIOUS, GPU_PREVIOUS, GPU_PREVIOUS);
+    C3D_TexEnvOpAlpha(env, GPU_TEVOP_A_SRC_ALPHA, GPU_TEVOP_A_SRC_ALPHA,
+                      GPU_TEVOP_A_SRC_ALPHA);
+    C3D_TexEnvFunc(env, C3D_RGB, GPU_INTERPOLATE);
+    C3D_TexEnvFunc(env, C3D_Alpha, GPU_REPLACE);
+    C3D_TexEnvColor(env, color);
 }
 
 static void rfC3DApplyDepthState(const RFGPURenderState& state) {
@@ -847,6 +1070,7 @@ struct RFC3DTexResolveMemoEntry {
     u8  format;
     u8  tlutIdx;
     u8  maxLOD;
+    u8  failed;
     u16 palSnap;
 };
 
@@ -978,7 +1202,8 @@ void rfC3DResolveMemoBeginFrame(void) {
 
 static RFC3DTexture* rfC3DResolveTextureBinding(const RFGPUFrameData* frame,
                                                const RFGPUTexBinding& binding) {
-    if (binding.texture && binding.texture != binding.sourceData) {
+    if (binding.texture && binding.texture != binding.sourceData &&
+        g_rfTextureCache.isValid(binding.texture)) {
         s_texDirect++;
         return (RFC3DTexture*)binding.texture;
     }
@@ -993,11 +1218,12 @@ static RFC3DTexture* rfC3DResolveTextureBinding(const RFGPUFrameData* frame,
     const u32 idx = (u32)(((uintptr_t)binding.sourceData >> 5) & 255u);
     RFC3DTexResolveMemoEntry& e = s_texResolveMemo[idx];
     if (e.src == binding.sourceData && e.gen == curGen &&
-        e.epoch == s_texResolveEpoch && e.tex &&
+        e.epoch == s_texResolveEpoch && (e.tex || e.failed) &&
         e.w == (u16)binding.width && e.h == (u16)binding.height &&
         e.format == (u8)binding.format && e.tlutIdx == (u8)binding.tlutIdx &&
         e.maxLOD == (u8)binding.maxLOD &&
         e.palSnap == binding.paletteSnapshotIdx) {
+        if (e.failed) s_texCacheMiss++;
         return e.tex;
     }
 
@@ -1023,18 +1249,18 @@ static RFC3DTexture* rfC3DResolveTextureBinding(const RFGPUFrameData* frame,
                                               binding.minFilter, binding.magFilter,
                                               binding.tlutIdx, binding.maxLOD, &isEFB);
     }
-    if (gpuTex) {
-        e.src     = binding.sourceData;
-        e.tex     = (RFC3DTexture*)gpuTex;
-        e.gen     = curGen;
-        e.epoch   = s_texResolveEpoch;
-        e.w       = (u16)binding.width;
-        e.h       = (u16)binding.height;
-        e.format  = (u8)binding.format;
-        e.tlutIdx = (u8)binding.tlutIdx;
-        e.maxLOD  = (u8)binding.maxLOD;
-        e.palSnap = binding.paletteSnapshotIdx;
-    } else {
+    e.src     = binding.sourceData;
+    e.tex     = (RFC3DTexture*)gpuTex;
+    e.failed  = gpuTex ? 0 : 1;
+    e.gen     = curGen;
+    e.epoch   = s_texResolveEpoch;
+    e.w       = (u16)binding.width;
+    e.h       = (u16)binding.height;
+    e.format  = (u8)binding.format;
+    e.tlutIdx = (u8)binding.tlutIdx;
+    e.maxLOD  = (u8)binding.maxLOD;
+    e.palSnap = binding.paletteSnapshotIdx;
+    if (!gpuTex) {
         s_texCacheMiss++;
         s_texCacheMissFormat[binding.format & 15u]++;
     }
@@ -1088,7 +1314,7 @@ void rfC3DUpdateDepthMap(const float projGX[16]) {
             s_projPersp = false;
         }
     }
-    C3D_DepthMap(false, s_projPersp ? (-1.0f / s_projNear) : -1.0f, 0.0f);
+    C3D_DepthMap(s_depthMapIsZ, s_depthMapIsZ ? -1.0f : (s_projPersp ? (-1.0f / s_projNear) : -1.0f), 0.0f);
 }
 
 void rfC3DBuildProjection(C3D_Mtx* out, const float projGX[16]) {
@@ -1161,7 +1387,8 @@ static void rfC3DComputeLightCfg(const RFShaderConfig* tevCfg, RFC3DLightCfg* ou
     out->needsLights = (c0.lightingEnabled || c1.lightingEnabled);
 }
 
-static void rfC3DUploadLightCfg(RFC3DShaderProgram* prog, const RFC3DLightCfg& lc) {
+static void rfC3DUploadLightCfg(RFC3DShaderProgram* prog, const RFC3DLightCfg& lc,
+                                const RFC3DVertexFog& vf) {
     if (prog->locCfgA >= 0)
         C3D_FVUnifSet(GPU_VERTEX_SHADER, prog->locCfgA,
                       lc.colorLightEn, lc.alphaLightEn, lc.colorMatVtx, lc.alphaMatVtx);
@@ -1170,7 +1397,7 @@ static void rfC3DUploadLightCfg(RFC3DShaderProgram* prog, const RFC3DLightCfg& l
                       lc.colorAmbVtx, lc.alphaAmbVtx, lc.attnNone, lc.diffNone);
     if (prog->locCfgC >= 0)
         C3D_FVUnifSet(GPU_VERTEX_SHADER, prog->locCfgC,
-                      lc.diffClamp, 0.0f, 0.0f, 0.0f);
+                      lc.diffClamp, -vf.k1, vf.k2, -vf.c);
 }
 
 static void rfC3DUploadLightState(RFC3DShaderProgram* prog,
@@ -1501,6 +1728,7 @@ void rfC3DFlushDrawCommandRangeInternal(RFGPUFrameData* frame,
         }
 
         const RFC3DTevPlan* tev = nullptr;
+        bool tevReapplied = false;
         if (tevCfg) {
             tev = rfC3DTevPlanCacheGet(cmd.shaderHash, tevCfg);
             if (!tev) s_dbgDrawTevNull++;
@@ -1518,6 +1746,7 @@ void rfC3DFlushDrawCommandRangeInternal(RFGPUFrameData* frame,
                 rfC3DTevApply(tev, frag);
                 st.tevProgram    = tev;
                 st.tevFragOffset = cmd.fragUniformOffset;
+                tevReapplied     = true;
             }
         } else if (st.tevProgram != nullptr) {
             rfC3DResetTexEnvStages();
@@ -1525,6 +1754,7 @@ void rfC3DFlushDrawCommandRangeInternal(RFGPUFrameData* frame,
             C3D_AlphaTest(false, GPU_ALWAYS, 0);
             st.tevProgram    = nullptr;
             st.tevFragOffset = 0xFFFFFFFFu;
+            tevReapplied     = true;
         }
 
         RFC3DTexture* firstTex = nullptr;
@@ -1561,6 +1791,7 @@ void rfC3DFlushDrawCommandRangeInternal(RFGPUFrameData* frame,
                     else s_texFallback++;
                 }
                 if (!t) continue;
+                rfC3DTextureMarkUsed(t);
 
                 u8 wrapS = bindings[map].wrapS;
                 u8 wrapT = bindings[map].wrapT;
@@ -1640,13 +1871,33 @@ void rfC3DFlushDrawCommandRangeInternal(RFGPUFrameData* frame,
             st.stateVtxOffset = cmd.stateVtxUniformOffset;
         }
 
-        {
-            const RFGPUFragUniforms* fogFrag =
-                (cmd.fragUniformOffset != 0xFFFFFFFFu)
-                    ? (const RFGPUFragUniforms*)(frame->uniformBuffer +
-                                                 cmd.fragUniformOffset)
-                    : nullptr;
-            rfC3DApplyFogState(tevCfg ? tevCfg->fogType : (u8)GX_FOG_NONE, fogFrag);
+        const RFGPUFragUniforms* fogFrag =
+            (cmd.fragUniformOffset != 0xFFFFFFFFu)
+                ? (const RFGPUFragUniforms*)(frame->uniformBuffer +
+                                             cmd.fragUniformOffset)
+                : nullptr;
+        const u8 fogType = tevCfg ? tevCfg->fogType : (u8)GX_FOG_NONE;
+        rfC3DApplyFogState(fogType, fogFrag);
+
+        RFC3DVertexFog vf;
+        rfC3DComputeVertexFog(fogType, fogFrag, tev,
+                              cmd.stateVtxUniformOffset != 0xFFFFFFFFu, &vf);
+        const u8 fogStage = vf.on ? tev->numStages : (u8)0xFF;
+        if (tevReapplied || fogStage != st.fogStage || vf.color != st.fogColor) {
+            if (!tevReapplied && st.fogStage != 0xFF && st.fogStage != fogStage) {
+                C3D_TexEnvInit(C3D_GetTexEnv(st.fogStage));
+            }
+            if (vf.on) rfC3DApplyFogTexEnv(fogStage, vf.color);
+            st.fogStage = fogStage;
+            st.fogColor = vf.color;
+        }
+        if (vf.on && st.boundUnitTex[2] != vf.ramp) {
+            C3D_TexBind(2, &vf.ramp->tex);
+            st.boundUnitTex[2] = vf.ramp;
+        }
+        if (prog->locFogOn >= 0 && (programChanged || (u8)vf.on != st.fogVsOn)) {
+            C3D_BoolUnifSet(GPU_VERTEX_SHADER, prog->locFogOn, vf.on);
+            st.fogVsOn = (u8)vf.on;
         }
 
         if (cmd.drawVtxUniformOffset != st.drawVtxOffset) {
@@ -1680,10 +1931,19 @@ void rfC3DFlushDrawCommandRangeInternal(RFGPUFrameData* frame,
                 st.lightStateNeeded = lc.needsLights;
             }
 
-            if (programChanged ||
-                cmd.shaderHash != st.matCfgHash ||
-                cmd.stateVtxUniformOffset != st.matCfgOffset) {
-                rfC3DUploadLightCfg(prog, lc);
+            const bool matCfgChanged = programChanged ||
+                                       cmd.shaderHash != st.matCfgHash ||
+                                       cmd.stateVtxUniformOffset != st.matCfgOffset;
+            const bool fogCoefChanged = vf.k1 != st.fogK1 ||
+                                        vf.k2 != st.fogK2 ||
+                                        vf.c != st.fogC;
+            if (matCfgChanged || fogCoefChanged) {
+                rfC3DUploadLightCfg(prog, lc, vf);
+                st.fogK1 = vf.k1;
+                st.fogK2 = vf.k2;
+                st.fogC  = vf.c;
+            }
+            if (matCfgChanged) {
                 rfC3DUploadTexGen(tev, prog, suState, tevCfg);
                 st.matCfgHash    = cmd.shaderHash;
                 st.matCfgOffset  = cmd.stateVtxUniformOffset;
@@ -1703,7 +1963,7 @@ void rfC3DFlushDrawCommandRangeInternal(RFGPUFrameData* frame,
                 C3D_FVUnifSet(GPU_VERTEX_SHADER, prog->locUvScale, u0, v0, u1, v1);
                 if (prog->locUvScale1 >= 0) {
                     C3D_FVUnifSet(GPU_VERTEX_SHADER, prog->locUvScale1,
-                                  u2, v2, 0.0f, 0.0f);
+                                  u2, v2, RF_C3D_FOG_TC_LIMIT, -RF_C3D_FOG_TC_LIMIT);
                 }
                 st.uvScaleU2  = u2;
                 st.uvScaleV2  = v2;

@@ -53,6 +53,7 @@ static bool rfC3DLoadProgram(RFC3DShaderProgram* prog,
     prog->locLights     = shaderInstanceGetUniformLocation(prog->program.vertexShader, "light");
     prog->locTexGen     = shaderInstanceGetUniformLocation(prog->program.vertexShader, "texgen");
     prog->locTgCfg      = shaderInstanceGetUniformLocation(prog->program.vertexShader, "tgCfg");
+    prog->locFogOn      = shaderInstanceGetUniformLocation(prog->program.vertexShader, "fogOn");
     prog->maxLights     = maxLights;
     prog->valid = true;
     return true;
