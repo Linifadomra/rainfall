@@ -16,7 +16,9 @@ public:
     void SetMotor(u32 command) override;
     void Tick() override; 
 
-    void SetBindings(RF_InputBinding* bindings, int actionCount);
+    bool IsActionHeld(int action) const;
+
+    void SetBindings(RF_InputBinding* bindings, int actionCount, int slotCount = RF_GC_BINDING_SLOTS);
     void SetActionPadTable(const RF_ActionBinding* table, int count);
     void SetDeadzones(float left, float right);
     void SetMouseSensitivity(float sensitivity);

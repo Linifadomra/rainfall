@@ -57,38 +57,11 @@ s16 rawAcc(float value) {
 	return static_cast<s16>(std::lround(std::clamp(value * 256.f, -32768.f, 32767.f)));
 }
 
-u16 remoteButtons(const PADStatus& pad, bool nunchuk) {
-	u16 result = pad.button & (PAD_BUTTON_LEFT | PAD_BUTTON_RIGHT | PAD_BUTTON_DOWN | PAD_BUTTON_UP);
-	const std::pair<u32, u16> mapping[] = {{PAD_BUTTON_A, WPAD_BUTTON_A},
-										   {PAD_BUTTON_B, WPAD_BUTTON_B},
-										   {PAD_BUTTON_X, WPAD_BUTTON_1},
-										   {PAD_BUTTON_Y, WPAD_BUTTON_2},
-										   {PAD_BUTTON_START, WPAD_BUTTON_PLUS},
-										   {PAD_TRIGGER_R, WPAD_BUTTON_MINUS}};
+u16 remoteButtons(const rainfall::wpad::HostState& host, bool nunchuk) {
+	u16 result = host.buttons;
 
-	for (auto [from, to] : mapping) {
-		if (pad.button & from) {
-			result |= to;
-		}
-	}
-
-    /*
-	if (pad.extButton & PAD_BUTTON_BACK) {
-		result |= WPAD_BUTTON_MINUS;
-	}
-
-	if (pad.extButton & PAD_BUTTON_GUIDE) {
-		result |= WPAD_BUTTON_HOME;
-	}*/
-
-	if (nunchuk) {
-		if (pad.button & PAD_TRIGGER_Z) {
-			result |= WPAD_BUTTON_Z;
-		}
-
-		if (pad.button & PAD_TRIGGER_L) {
-			result |= WPAD_BUTTON_C;
-		}
+	if (!nunchuk) {
+		result &= ~(WPAD_BUTTON_Z | WPAD_BUTTON_C);
 	}
 
 	return result;
@@ -149,7 +122,7 @@ void makeSampleImpl(rainfall::wpad::Channel& channel, const rainfall::wpad::Host
 		Vec accel{0, -1, 0};
 
 		if (!host.blocked) {
-			core.button = remoteButtons(host.pad, nunchuk);
+			core.button = remoteButtons(host, nunchuk);
 			accel = channel.coreAcc.value_or(host.coreAcc);
 		}
 

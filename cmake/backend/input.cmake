@@ -6,6 +6,7 @@ set(RAINFALL_INPUT_SOURCES
         ${CMAKE_CURRENT_SOURCE_DIR}/src/rainfall/input/backend/mouse/input_mouse.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/rainfall/input/backend/gyro/gyro_aim.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/rainfall/input/backend/input_backend.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/rainfall/input/action.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/rainfall/input/hooks.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/rainfall/input/binding.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/rainfall/input/input.cpp

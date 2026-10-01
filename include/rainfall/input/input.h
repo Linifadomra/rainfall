@@ -15,6 +15,15 @@ enum RF_InputSourceType {
     RF_SRC_WIIMOTE_MOTION   = 9,
     RF_SRC_NUNCHUK_STICK    = 10,
     RF_SRC_NUNCHUK_MOTION   = 11,
+    RF_SRC_MOUSE_BUTTON     = 12,
+};
+
+#define RF_GC_BINDING_SLOTS  2
+#define RF_WII_BINDING_SLOTS 4
+
+enum RF_Profile {
+    RF_PROFILE_GAMECUBE = 0,
+    RF_PROFILE_WII      = 1,
 };
 
 struct RF_InputBinding {

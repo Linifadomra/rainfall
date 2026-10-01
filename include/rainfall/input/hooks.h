@@ -4,6 +4,7 @@
 
 #include "dolphin/os/OSTime.h"
 #include "dolphin/pad.h"
+#include <rainfall/input/action.h>
 #include <rainfall/input/input.h>
 
 #ifdef __cplusplus
@@ -47,6 +48,7 @@ typedef struct RF_ActionBinding {
 typedef struct RFInputLocalState {
     RF_InputBinding* bindings;
     int              actionCount;
+    int              slotCount;
 
     const RF_ActionBinding* actionPadTable;
     int                      actionPadTableCount;
@@ -76,6 +78,8 @@ void rfInputHooks_InitState(RFInputLocalState* state);
 
 void rfInputHooks_ResetState(RFInputLocalState* state);
 
+void rfInputHooks_SetBindingSlots(RFInputLocalState* state, int slotCount);
+RF_Profile rfInput_ActiveProfile(void);
 void rfInputHooks_SetBindings(RFInputLocalState* state, RF_InputBinding* bindings, int actionCount);
 void rfInputHooks_SetActionPadTable(RFInputLocalState* state, const RF_ActionBinding* table, int count);
 void rfInputHooks_SetDeadzones(RFInputLocalState* state, float left, float right);
@@ -122,6 +126,8 @@ float rfInput_GetGyroMouseSensitivity(void);
 
 extern const RF_ActionBinding kRfDefaultActionPadTable[];
 extern const int              kRfDefaultActionPadTableCount;
+extern const RF_ActionBinding kRfWiiActionPadTable[];
+extern const int              kRfWiiActionPadTableCount;
 
 #ifdef __cplusplus
 }

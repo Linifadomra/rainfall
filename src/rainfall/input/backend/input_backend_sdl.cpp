@@ -163,6 +163,29 @@ void keyUp(SDL_Keycode key) {
 
 extern "C" void rfInput_SetGyroUseMouse(bool enabled) { gyroUseMouse = enabled; }
 
+extern "C" bool rfInputGetPointerOnScreen(float* outX, float* outY) {
+    SDL_Window* window = SDL_GetMouseFocus();
+    if (window == nullptr) return false;
+
+    float mouseX, mouseY;
+    SDL_GetMouseState(&mouseX, &mouseY);
+
+    int windowW, windowH, pixelW, pixelH;
+    SDL_GetWindowSize(window, &windowW, &windowH);
+    SDL_GetWindowSizeInPixels(window, &pixelW, &pixelH);
+    if (windowW <= 0 || windowH <= 0) return false;
+
+    int vx, vy, vw, vh;
+    rfRendererGetViewport(&vx, &vy, &vw, &vh);
+    if (vw <= 0 || vh <= 0) return false;
+
+    const float px = mouseX * (float)pixelW / (float)windowW;
+    const float py = mouseY * (float)pixelH / (float)windowH;
+    *outX = (px - (float)vx) / (float)vw * 2.0f - 1.0f;
+    *outY = (py - (float)vy) / (float)vh * 2.0f - 1.0f;
+    return true;
+}
+
 extern "C" bool rfInputMouseIsGyroSource(void) {
     return gyroUseMouse && GyroAim_IsEnabled();
 }

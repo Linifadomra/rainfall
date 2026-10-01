@@ -13,11 +13,14 @@
 namespace rainfall::wpad {
 struct HostState {
 	PADStatus pad{};
+	u16 buttons = 0;
 	Vec coreAcc{0, -1, 0};
 	Vec nunchukAcc{0, -1, 0};
 	RainfallWpadPointer pointer{};
 	bool blocked = false;
 };
+
+void setHostPointer(s32 chan, float x, float y);
 
 std::array<HostState, WPAD_MAX_CONTROLLERS> readHost();
 void installHooks(void (*update)(), void (*shutdown)());
