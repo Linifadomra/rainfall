@@ -80,10 +80,10 @@
 #define FALSE 0
 #endif
 
-#define ROUND_UP(x, align) (((x) + (align) - 1) & (-(align)))
-#define ROUND_UP_PTR(x, align) ((void*)((((u32)(x)) + (align) - 1) & (~((align) - 1))))
+#define ROUND_UP(x, align) (((x) + (align) - 1) & (-(uintptr_t)(align)))
+#define ROUND_UP_PTR(x, align) ((void*)((((uintptr_t)(x)) + (align) - 1) & (~((uintptr_t)(align) - 1))))
 
-#define ALIGN_PREV(X, N) ((X) & ~((N) - 1))
+#define ALIGN_PREV(X, N) ((X) & ~((uintptr_t)(N) - 1))
 #define ALIGN_NEXT(X, N) ALIGN_PREV(((X) + (N) - 1), N)
 
 #define ARRAY_SIZE(o) (s32)(sizeof(o) / sizeof(o[0]))
