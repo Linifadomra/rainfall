@@ -206,7 +206,6 @@ struct RFGPUTextureDeferredReleaseEntry {
 };
 static std::vector<RFGPUTextureDeferredReleaseEntry, RFHostAllocator<RFGPUTextureDeferredReleaseEntry> > s_textureDeferredRelease;
 static std::mutex s_textureDeferredReleaseMutex;
-static void rfGPUTextureDeferRelease(SDL_GPUTexture* tex);
 static void releaseSamplerCallback(void* userdata);
 static void releaseTextureCallback(void* userdata);
 static void releaseTransferBufferCallback(void* userdata);
@@ -3017,7 +3016,7 @@ extern "C" bool rfIsGPUTextureActive(void* tex) {
     return !rfGPUTextureIsDeferredDestroyed(tex);
 }
 
-static void rfGPUTextureDeferRelease(SDL_GPUTexture* tex) {
+void rfGPUTextureDeferRelease(SDL_GPUTexture* tex) {
     if (!tex || !s_device) return;
     std::lock_guard<std::mutex> lock(s_textureDeferredReleaseMutex);
     s_textureDeferredRelease.push_back({tex, s_efbCurrentFrame.load(std::memory_order_relaxed)});

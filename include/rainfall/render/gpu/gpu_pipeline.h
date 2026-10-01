@@ -99,6 +99,7 @@ SDL_GPUTexture* rfGPUTextureCreate(u16 width, u16 height, const u8* rgbaData, in
 SDL_GPUTexture* rfGPUTextureCreateExplicit(u16 width, u16 height, int numLevels,
                                             const u8* const* mipData);
 void rfGPUTextureDestroy(SDL_GPUTexture* tex);
+void rfGPUTextureDeferRelease(SDL_GPUTexture* tex);
 void rfGPUTextureFlushUploads(void);
 
 void rfGPUPrepareDrawCommands(RFGPUFrameData* frame, u32 startCmd, u32 endCmd);
