@@ -436,16 +436,23 @@ static void foldChannel(ChanFold& f, const RArg& a, const RArg& b,
             f.func = RF_C3D_FUNC_SUBTRACT;
             slotFrom(f, 0, d);
             slotFrom(f, 1, b);
-        } else if (za) {
+        } else if (za && b.isOne) {
             f.func = RF_C3D_FUNC_SUBTRACT;
             slotFrom(f, 0, d);
-            slotFrom(f, 1, b);
-            if (flags) *flags |= RF_C3D_TEV_RPT_COMBINE_APPROX;
-        } else if (zb) {
+            slotFrom(f, 1, c);
+        } else if (zb && a.isOne) {
+            RArg cm = c; cm.op = oneMinus(c.op);
             f.func = RF_C3D_FUNC_SUBTRACT;
             slotFrom(f, 0, d);
-            slotFrom(f, 1, a);
-            if (flags) *flags |= RF_C3D_TEV_RPT_COMBINE_APPROX;
+            slotFrom(f, 1, cm);
+        } else if (za || zb) {
+            f.func = RF_C3D_FUNC_SUBTRACT;
+            slotFrom(f, 0, d);
+            slotFrom(f, 1, za ? b : a);
+            f.dSplit = true;
+            f.dsFunc = RF_C3D_FUNC_SUBTRACT;
+            f.dsBiasApprox = (gxBias != GX_TB_ZERO) ? 1 : 0;
+            f.dsA = a; f.dsB = b; f.dsC = c; f.dsD = d;
         } else {
             f.func = RF_C3D_FUNC_SUBTRACT;
             slotFrom(f, 0, d);
@@ -770,12 +777,56 @@ static bool buildSplitFolds(const ChanFold& f, bool alpha,
 
 static void buildLerpFold(ChanFold& f, const ChanFold& src, bool alpha) {
     memset(&f, 0, sizeof(f));
-    f.func = RF_C3D_FUNC_INTERPOLATE;
     f.scale = RF_C3D_SCALE_1;
+    if (src.dsA.isZero || src.dsB.isZero) {
+        f.func = RF_C3D_FUNC_MODULATE;
+        if (src.dsA.isZero) {
+            slotFrom(f, 0, src.dsB);
+            slotFrom(f, 1, src.dsC);
+        } else {
+            RArg cm = src.dsC; cm.op = oneMinus(src.dsC.op);
+            slotFrom(f, 0, src.dsA);
+            slotFrom(f, 1, cm);
+        }
+        if (alpha) slotUnusedAlpha(f, 2);
+        else slotUnusedColor(f, 2);
+        return;
+    }
+    f.func = RF_C3D_FUNC_INTERPOLATE;
     slotFrom(f, 0, src.dsB);
     slotFrom(f, 1, src.dsA);
     slotFrom(f, 2, src.dsC);
-    (void)alpha;
+}
+
+static bool buildLerpAccumFolds(const ChanFold& f, bool alpha,
+                                ChanFold& outA, ChanFold& outB, bool& needsPrevBuf) {
+    memset(&outA, 0, sizeof(outA));
+    memset(&outB, 0, sizeof(outB));
+    needsPrevBuf = false;
+    if (!f.dSplit || f.dsFunc != RF_C3D_FUNC_ADD || f.dsBiasApprox) return false;
+    if (f.dsD.src == RF_C3D_SRC_CONSTANT) return false;
+
+    outA.func = RF_C3D_FUNC_MULTIPLY_ADD;
+    outA.scale = RF_C3D_SCALE_1;
+    slotFrom(outA, 0, f.dsB);
+    slotFrom(outA, 1, f.dsC);
+    slotFrom(outA, 2, f.dsD);
+
+    RArg cm = f.dsC;
+    cm.op = oneMinus(f.dsC.op);
+    if (cm.src == RF_C3D_SRC_PREVIOUS) {
+        cm.src = RF_C3D_SRC_PREVIOUS_BUFFER;
+        needsPrevBuf = true;
+    }
+    outB.func = RF_C3D_FUNC_MULTIPLY_ADD;
+    outB.scale = f.scale;
+    slotFrom(outB, 0, f.dsA);
+    slotFrom(outB, 1, cm);
+    outB.src[2] = RF_C3D_SRC_PREVIOUS;
+    outB.op[2] = alpha ? (u8)RF_C3D_OPD_SRC_ALPHA : (u8)RF_C3D_OPD_SRC_COLOR;
+    outB.cd[2].kind = RF_C3D_CONST_NONE;
+    outB.cd[2].sel = 0;
+    return true;
 }
 
 static void buildDCombineFold(ChanFold& f, const ChanFold& src, bool alpha,
@@ -843,6 +894,9 @@ static int planChannel(const ChanFold& f, bool alpha,
             outA = lerp;
             buildDCombineFold(outB, f, alpha, needsBuf);
             return 2;
+        }
+        if (buildLerpAccumFolds(f, alpha, outA, outB, needsBuf)) {
+            return 3;
         }
     }
     if (foldNeedsSplit(f)) {
@@ -1534,8 +1588,8 @@ bool rfC3DTevTranslate(const RFShaderConfig* cfg, RFC3DTevPlan* out) {
                     out->stages[emit++] = spB;
                     didSplit = true;
 
-                    bool cApprox = cf.dSplit && (cKind != 2 || cf.dsBiasApprox);
-                    bool aApprox = af.dSplit && (aKind != 2 || af.dsBiasApprox);
+                    bool cApprox = cf.dSplit && (cKind < 2 || cf.dsBiasApprox);
+                    bool aApprox = af.dSplit && (aKind < 2 || af.dsBiasApprox);
                     if (cApprox || aApprox) {
                         ctx.flags |= RF_C3D_TEV_RPT_COMBINE_APPROX;
                     }
