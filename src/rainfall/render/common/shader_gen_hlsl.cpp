@@ -907,19 +907,19 @@ std::string rfShaderGenFragmentHLSL(const RFShaderConfig& config, int* outNumSam
                 case GX_TEV_COMP_R8_GT:
                     fs << "        float3 colorResult = cD + ((floor(cA.r * 255.0 + 0.5) > floor(cB.r * 255.0 + 0.5)) ? cC : float3(0,0,0));\n"; break;
                 case GX_TEV_COMP_R8_EQ:
-                    fs << "        float3 colorResult = cD + ((abs(cA.r - cB.r) < 0.004) ? cC : float3(0,0,0));\n"; break;
+                    fs << "        float3 colorResult = cD + ((floor(cA.r * 255.0 + 0.5) == floor(cB.r * 255.0 + 0.5)) ? cC : float3(0,0,0));\n"; break;
                 case GX_TEV_COMP_GR16_GT:
                     fs << "        float3 colorResult = cD + ((cA.r * 255.0 + cA.g > cB.r * 255.0 + cB.g) ? cC : float3(0,0,0));\n"; break;
                 case GX_TEV_COMP_GR16_EQ:
-                    fs << "        float3 colorResult = cD + ((abs(cA.r - cB.r) < 0.004 && abs(cA.g - cB.g) < 0.004) ? cC : float3(0,0,0));\n"; break;
+                    fs << "        float3 colorResult = cD + ((floor(cA.r * 255.0 + 0.5) == floor(cB.r * 255.0 + 0.5) && floor(cA.g * 255.0 + 0.5) == floor(cB.g * 255.0 + 0.5)) ? cC : float3(0,0,0));\n"; break;
                 case GX_TEV_COMP_BGR24_GT:
                     fs << "        float3 colorResult = cD + ((cA.r * 65536.0 + cA.g * 256.0 + cA.b > cB.r * 65536.0 + cB.g * 256.0 + cB.b) ? cC : float3(0,0,0));\n"; break;
                 case GX_TEV_COMP_BGR24_EQ:
-                    fs << "        float3 colorResult = cD + ((abs(cA.r - cB.r) < 0.004 && abs(cA.g - cB.g) < 0.004 && abs(cA.b - cB.b) < 0.004) ? cC : float3(0,0,0));\n"; break;
+                    fs << "        float3 colorResult = cD + ((floor(cA.r * 255.0 + 0.5) == floor(cB.r * 255.0 + 0.5) && floor(cA.g * 255.0 + 0.5) == floor(cB.g * 255.0 + 0.5) && floor(cA.b * 255.0 + 0.5) == floor(cB.b * 255.0 + 0.5)) ? cC : float3(0,0,0));\n"; break;
                 case GX_TEV_COMP_RGB8_GT:
                     fs << "        float3 colorResult = cD + float3((cA.r > cB.r) ? cC.r : 0.0, (cA.g > cB.g) ? cC.g : 0.0, (cA.b > cB.b) ? cC.b : 0.0);\n"; break;
                 case GX_TEV_COMP_RGB8_EQ:
-                    fs << "        float3 colorResult = cD + float3((abs(cA.r - cB.r) < 0.004) ? cC.r : 0.0, (abs(cA.g - cB.g) < 0.004) ? cC.g : 0.0, (abs(cA.b - cB.b) < 0.004) ? cC.b : 0.0);\n"; break;
+                    fs << "        float3 colorResult = cD + float3((floor(cA.r * 255.0 + 0.5) == floor(cB.r * 255.0 + 0.5)) ? cC.r : 0.0, (floor(cA.g * 255.0 + 0.5) == floor(cB.g * 255.0 + 0.5)) ? cC.g : 0.0, (floor(cA.b * 255.0 + 0.5) == floor(cB.b * 255.0 + 0.5)) ? cC.b : 0.0);\n"; break;
                 default:
                     fs << "        float3 colorResult = cD;\n"; break;
             }
@@ -965,7 +965,7 @@ std::string rfShaderGenFragmentHLSL(const RFShaderConfig& config, int* outNumSam
                     fs << "        float alphaResult = aD + ((floor(aA * 255.0 + 0.5) > floor(aB * 255.0 + 0.5)) ? aC : 0.0);\n"; break;
                 case GX_TEV_COMP_R8_EQ: case GX_TEV_COMP_GR16_EQ:
                 case GX_TEV_COMP_BGR24_EQ: case GX_TEV_COMP_RGB8_EQ:
-                    fs << "        float alphaResult = aD + ((abs(aA - aB) < 0.004) ? aC : 0.0);\n"; break;
+                    fs << "        float alphaResult = aD + ((floor(aA * 255.0 + 0.5) == floor(aB * 255.0 + 0.5)) ? aC : 0.0);\n"; break;
                 default:
                     fs << "        float alphaResult = aD;\n"; break;
             }
