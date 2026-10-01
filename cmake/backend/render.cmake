@@ -25,6 +25,7 @@ if(RAINFALL_INCLUDE_GX_API)
         src/rainfall/render/common/gx_globals.cpp
         src/rainfall/render/common/gx_display_list.cpp
         src/rainfall/render/common/draw_submit.cpp
+        src/rainfall/render/common/gx_state_memo.cpp
         src/rainfall/render/common/gf.cpp
         src/rainfall/render/gx_internal/device.cpp
         src/rainfall/render/gx_internal/api/device_pixel.cpp
