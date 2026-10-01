@@ -13,6 +13,9 @@
 #define RF_GX_CTF_RA4   0x02
 #define RF_GX_CTF_RA8   0x03
 #define RF_GX_CTF_R8    0x08
+#define RF_GX_TF_C4     0x08
+#define RF_GX_TF_C8     0x09
+#define RF_GX_TF_C14X2  0x0A
 #define RF_GX_TF_Z8     0x11
 #define RF_GX_TF_Z16    0x13
 #define RF_GX_TF_Z24X8  0x16
@@ -262,6 +265,9 @@ struct RFC3DEFBEntry {
     u8  inVram;
     u32 lastUsedFrame;
     u32 copyCount;
+    const u8* indexPalette;
+    u16 indexEntries;
+    u8  indexShift;
 };
 
 struct RFC3DEFBRetired {
@@ -407,6 +413,29 @@ extern "C" void rfC3DEFBInvalidateScratch(void) {
     s_efbDepthScratch.valid = false;
 }
 
+static void rfC3DEFBNoteIndexedBinding(const RFGPUFrameData* frame, RFC3DEFBEntry* entry,
+                                       const RFGPUTexBinding& binding) {
+    if (binding.format != RF_GX_TF_C4 && binding.format != RF_GX_TF_C8 &&
+        binding.format != RF_GX_TF_C14X2) {
+        return;
+    }
+    if (binding.paletteSnapshotIdx == RF_GPU_PALETTE_SNAPSHOT_NONE) return;
+    u16 entries = 0;
+    const u8* rgba = rainfall::frame::getPaletteSnapshot(frame, binding.paletteSnapshotIdx,
+                                                         nullptr, &entries, nullptr);
+    if (!rgba || entries == 0) return;
+    entry->indexPalette = rgba;
+    entry->indexEntries = entries;
+    entry->indexShift   = (binding.format == RF_GX_TF_C4) ? 4 : 0;
+}
+
+static inline u32 rfC3DEFBPaletteLookup(const RFC3DEFBEntry* entry, u32 value) {
+    const u32 index = ((value >> 24) & 0xFFu) >> entry->indexShift;
+    if (index >= entry->indexEntries) return 0;
+    const u8* c = entry->indexPalette + index * 4u;
+    return ((u32)c[0] << 24) | ((u32)c[1] << 16) | ((u32)c[2] << 8) | (u32)c[3];
+}
+
 void rfC3DEFBBeginFrame(const RFGPUFrameData* frame) {
     rfC3DEFBFreeRetired();
     s_efbSplitValid         = false;
@@ -417,6 +446,8 @@ void rfC3DEFBBeginFrame(const RFGPUFrameData* frame) {
     memset(&s_efbStats, 0, sizeof(s_efbStats));
     for (int i = 0; i < s_efbEntryCount; i++) {
         s_efbEntries[i].sampledThisFrame = 0;
+        s_efbEntries[i].indexPalette     = nullptr;
+        s_efbEntries[i].indexEntries     = 0;
     }
     if (!frame) {
         return;
@@ -439,6 +470,7 @@ void rfC3DEFBBeginFrame(const RFGPUFrameData* frame) {
                     (tx && (RFC3DTexture*)tx == s_efbEntries[e].tex)) {
                     s_efbEntries[e].sampledThisFrame = 1;
                     s_efbEntries[e].lastUsedFrame = s_efbFrameCounter;
+                    rfC3DEFBNoteIndexedBinding(frame, &s_efbEntries[e], bindings[m]);
                 }
             }
         }
@@ -949,6 +981,8 @@ static void rfC3DEFBCaptureColorCPU(RFC3DEFBEntry* entry, const RFGPUEFBCopyCmd*
     const u32 srcTilesPerRow = (u32)fbW >> 3;
     const int fbWi = (int)fbW;
     const int fbHi = (int)fbH;
+    const bool indexed = entry->indexPalette != nullptr;
+    if (indexed) rect.boxFilter = 0;
 
     for (u32 dy = 0; dy < rect.dstH; dy++) {
         for (u32 dx = 0; dx < rect.dstW; dx++) {
@@ -960,6 +994,9 @@ static void rfC3DEFBCaptureColorCPU(RFC3DEFBEntry* entry, const RFGPUEFBCopyCmd*
                 : rfC3DEFBFetchTexel(csrc, fx, fy, fbWi, fbHi, srcTilesPerRow);
             if (rect.isIntensity) {
                 value = rfC3DEfbChannelEncode(value, rect.isIntensity, rect.hasAlpha);
+            }
+            if (indexed) {
+                value = rfC3DEFBPaletteLookup(entry, value);
             }
             texData[rfC3DEfbTileIndex(potW, dx, dy)] = value;
         }
@@ -989,7 +1026,7 @@ void rfC3DEFBCaptureColorRT(const RFGPUEFBCopyCmd* cmd, void* srcRenderTarget) {
     }
     s_efbStats.captured++;
 
-    if (s_efbColorUseGPU && entry->rt && s_blitReady) {
+    if (s_efbColorUseGPU && entry->rt && s_blitReady && !entry->indexPalette) {
         rfC3DEFBSplitOnce(cmd);
         if (rfC3DEFBEnsureScratch(&s_efbColorScratch, cmd, colorBuf, fbW, fbH)) {
             const int mode = rfC3DEfbIntensityMode(cmd);
