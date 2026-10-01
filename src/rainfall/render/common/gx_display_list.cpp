@@ -82,6 +82,38 @@ struct RFDLCachedList {
     u32                         lastUsedEpoch           = 0;
 };
 
+#ifdef __3DS__
+#include "rainfall/render/c3d_diag.h"
+void rfC3DRequestPersistentVertexReset(void);
+bool rfC3DAllocPersistentIndices(const u32* relativeIndices, u32 count,
+                                 u32* outBufferHandle, u32* outOffset);
+void rfC3DReleasePersistentVertices(u64 vertexBufferHandle, u32 size);
+void rfC3DReleasePersistentIndices(u32 indexBufferHandle, u32 count);
+
+static inline void DL_ReleasePersistent(RFDLCachedList& entry) {
+    const bool current = rfC3DDiagPageReclaim() != 0 &&
+                         entry.uploadGeneration != 0 &&
+                         entry.uploadGeneration == rfRendererGetResourceGeneration();
+    if (current && entry.persistentVertexHandle != 0) {
+        rfC3DReleasePersistentVertices(entry.persistentVertexHandle, entry.vertexDataSize);
+    }
+    if (current && entry.persistentIndexHandle != 0) {
+        rfC3DReleasePersistentIndices(entry.persistentIndexHandle, (u32)entry.indexData.size());
+    }
+    entry.persistentVertexHandle = 0;
+    entry.persistentIndexHandle = 0;
+}
+#else
+static inline void DL_ReleasePersistent(RFDLCachedList& entry) {
+    entry.persistentVertexHandle = 0;
+    entry.persistentIndexHandle = 0;
+}
+#endif
+
+static u32 s_dlReplayPersistentCount = 0;
+static u32 s_dlReplayFallbackCount = 0;
+static u32 s_dlPersistentUploadFailures = 0;
+
 struct RFDLCacheKey {
     const void* list            = nullptr;
     u32         nbytes          = 0;
@@ -160,6 +192,7 @@ struct RFDLCache {
 
     void clear() {
         for (auto& [key, entry] : entries) {
+            DL_ReleasePersistent(entry);
             free(entry.vertexData);
             entry.vertexData = nullptr;
         }
@@ -171,6 +204,7 @@ struct RFDLCache {
         for (auto it = entries.begin(); it != entries.end();) {
             uintptr_t p = (uintptr_t)it->first.list;
             if (p >= start && p < end) {
+                DL_ReleasePersistent(it->second);
                 free(it->second.vertexData);
                 it = entries.erase(it);
                 removed++;
@@ -231,11 +265,13 @@ const u8* g_rfDLReplayCpuBase = nullptr;
 u64 g_rfDLReplayCpuHandle = 0;
 u32 g_rfDLReplayCpuBaseOffset = 0;
 
-#ifdef __3DS__
-void rfC3DRequestPersistentVertexReset(void);
-bool rfC3DAllocPersistentIndices(const u32* relativeIndices, u32 count,
-                                 u32* outBufferHandle, u32* outOffset);
-#endif
+extern "C" void rfDLCacheGetStats(u32* entries, u32* replayPersistent, u32* replayFallback,
+                                  u32* uploadFailures) {
+    if (entries) *entries = (u32)s_dlCache.entries.size();
+    if (replayPersistent) *replayPersistent = s_dlReplayPersistentCount;
+    if (replayFallback) *replayFallback = s_dlReplayFallbackCount;
+    if (uploadFailures) *uploadFailures = s_dlPersistentUploadFailures;
+}
 
 extern "C" void rfDLCacheClear(void) {
     DL_MruInvalidate();
@@ -319,6 +355,7 @@ static bool DL_EnsurePersistentVertices(RFDLCachedList& entry) {
         entry.persistentIndexHandle = 0;
         entry.persistentIndexOffset = 0;
         entry.uploadGeneration = 0;
+        s_dlPersistentUploadFailures++;
         return false;
     }
 
@@ -2520,6 +2557,7 @@ static void DL_EvictLeastRecentlyUsed(void) {
         if (age >= RF_DL_CACHE_AGE_BUCKETS)
             age = RF_DL_CACHE_AGE_BUCKETS - 1;
         if (age >= cutoff) {
+            DL_ReleasePersistent(it->second);
             free(it->second.vertexData);
             it = s_dlCache.entries.erase(it);
             removed++;
@@ -2539,7 +2577,12 @@ static void DL_EvictLeastRecentlyUsed(void) {
         it = (it->second != curEpoch) ? s_dlCaptureFailures.erase(it) : std::next(it);
     }
 
-    if (g_rfBackend) {
+#ifdef __3DS__
+    const bool resetPersistent = rfC3DDiagPageReclaim() == 0;
+#else
+    const bool resetPersistent = true;
+#endif
+    if (resetPersistent && g_rfBackend) {
         g_rfBackend->resetPersistentVertices();
         rfRendererBumpResourceGeneration();
     }
@@ -2612,9 +2655,11 @@ void GXCallDisplayList(const void* list, u32 nbytes) {
         const bool usePersistent = DL_EnsurePersistentVertices(entry);
 
         if (usePersistent) {
+            s_dlReplayPersistentCount++;
             baseHandle = entry.persistentVertexHandle;
             baseOffset = entry.persistentVertexOffset;
         } else {
+            s_dlReplayFallbackCount++;
             if (!entry.vertexData || entry.vertexDataSize == 0) {
                 rfGXParseDisplayListInternal(list, nbytes, false);
                 return;
@@ -2837,9 +2882,11 @@ void GXCallDisplayListFast(const void* list, u32 nbytes, void** cachePtr, u32* c
         const bool usePersistent = DL_EnsurePersistentVertices(*cachedList);
 
         if (usePersistent) {
+            s_dlReplayPersistentCount++;
             baseHandle = cachedList->persistentVertexHandle;
             baseOffset = cachedList->persistentVertexOffset;
         } else {
+            s_dlReplayFallbackCount++;
             if (!cachedList->vertexData || cachedList->vertexDataSize == 0) {
                 rfGXParseDisplayListInternal(list, nbytes, false);
                 return;
