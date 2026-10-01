@@ -86,7 +86,7 @@ static const char* s_depthToIA8FSSource =
     "SamplerState depthSamp : register(s0, space2);\n"
     "float4 PSMain(float4 pos : SV_Position, float2 uv : TEXCOORD0) : SV_Target0 {\n"
     "    float2 srcUV = srcRect.xy + uv * srcRect.zw;\n"
-    "    float depth = depthTex.Sample(depthSamp, srcUV);\n"
+    "    float depth = 1.0 - depthTex.Sample(depthSamp, srcUV);\n"
     "    float z16 = depth * 65535.0;\n"
     "    float intensity = floor(z16 / 256.0) / 255.0;\n"
     "    float alpha = fmod(z16, 256.0) / 255.0;\n"
@@ -827,9 +827,13 @@ static void rfSDLGPUResolvePendingDepthDownload(void) {
     SDL_ReleaseGPUFence(s_gpuDevice, fence);
     void* mapped = SDL_MapGPUTransferBuffer(s_gpuDevice, dlBuf, false);
     if (mapped) {
-        rfRendererPublishDepthSamples(sparseCount, px, py,
-                                      static_cast<const float*>(mapped));
-        memcpy(cpuBuf, mapped, sparseCount * sizeof(float));
+        const float* reversed = static_cast<const float*>(mapped);
+        float depth[64];
+        for (u32 i = 0; i < sparseCount; i++) {
+            depth[i] = 1.0f - reversed[i];
+        }
+        rfRendererPublishDepthSamples(sparseCount, px, py, depth);
+        memcpy(cpuBuf, depth, sparseCount * sizeof(float));
         SDL_UnmapGPUTransferBuffer(s_gpuDevice, dlBuf);
     }
     {
@@ -1315,7 +1319,7 @@ static void rfSDLGPUProcessFrame(RFGPUFrameData* frameData) {
 
                 SDL_GPUDepthStencilTargetInfo dt = {};
                 dt.texture = s_depthTextureSlots[s_curSlot];
-                dt.clear_depth = 1.0f;
+                dt.clear_depth = 0.0f;
                 dt.load_op = needsClear ? SDL_GPU_LOADOP_CLEAR : SDL_GPU_LOADOP_LOAD;
                 dt.store_op = SDL_GPU_STOREOP_STORE;
                 if (s_hasStencil) {
@@ -1422,7 +1426,7 @@ static void rfSDLGPUProcessFrame(RFGPUFrameData* frameData) {
 
             SDL_GPUDepthStencilTargetInfo dt = {};
             dt.texture = s_depthTextureSlots[s_curSlot];
-            dt.clear_depth = 1.0f;
+            dt.clear_depth = 0.0f;
             dt.load_op = needsClear ? SDL_GPU_LOADOP_CLEAR : SDL_GPU_LOADOP_LOAD;
             const bool tailKeepDepth = s_upscaleEnabled ||
                 (s_depthDownloadBuffer && frameData->peekZRequestCount > 0) || rfPostProcessNeedsDepth();
@@ -1458,7 +1462,7 @@ static void rfSDLGPUProcessFrame(RFGPUFrameData* frameData) {
 
         SDL_GPUDepthStencilTargetInfo depthTarget = {};
         depthTarget.texture = s_depthTextureSlots[s_curSlot];
-        depthTarget.clear_depth = 1.0f;
+        depthTarget.clear_depth = 0.0f;
         depthTarget.load_op = SDL_GPU_LOADOP_CLEAR;
         const bool keepDepth = s_upscaleEnabled ||
             (s_depthDownloadBuffer && frameData->peekZRequestCount > 0) || rfPostProcessNeedsDepth();

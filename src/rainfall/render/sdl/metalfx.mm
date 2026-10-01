@@ -332,7 +332,7 @@ static bool RFMFXEnsureMotionPipeline(RFMetalFXState* state) {
         "    sampler depthSamp [[sampler(0)]],\n"
         "    constant Uniforms& u [[buffer(0)]]) {\n"
         "  float2 uv = in.uv;\n"
-        "  float depth = depthTex.sample(depthSamp, uv);\n"
+        "  float depth = 1.0 - depthTex.sample(depthSamp, uv);\n"
         "  if (depth >= 0.9999) return float4(0.0);\n"
         "  float2 ndc = float2(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);\n"
         "  float4 clip = float4(ndc, depth, 1.0);\n"
@@ -517,7 +517,7 @@ static bool RFMFXRebuildTemporal(RFMetalFXState* state,
 
     state.temporal.motionVectorScaleX = 1.0f;
     state.temporal.motionVectorScaleY = 1.0f;
-    state.temporal.depthReversed = NO;
+    state.temporal.depthReversed = YES;
     state.temporal.jitterOffsetX = 0.0f;
     state.temporal.jitterOffsetY = 0.0f;
 

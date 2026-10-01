@@ -70,6 +70,7 @@ class IRFBackend {
 public:
     RFBackendKind kind;
     const char*   name;
+    bool          reversedDepth = false;
 
     virtual ~IRFBackend() = default;
 

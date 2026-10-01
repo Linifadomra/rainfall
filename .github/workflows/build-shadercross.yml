@@ -1,0 +1,60 @@
+name: Shadercross
+
+on:
+  push:
+    tags: ["shadercross-v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.target }}
+    runs-on: [self-hosted, sprintrunner]
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [linux-x64, windows-x64, windows-x86, macos-arm64]
+    steps:
+      - name: Select build cache
+        run: command -v sprint-state >/dev/null && sprint-state select "shadercross-$TARGET" || true
+        env:
+          TARGET: ${{ matrix.target }}
+
+      - name: Reclaim workspace ownership
+        run: docker run --rm -v "$GITHUB_WORKSPACE":/ws alpine chown -R "$(id -u):$(id -g)" /ws || true
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - run: |
+          git submodule update --init --depth 1 external/SDL_shadercross
+          git -C external/SDL_shadercross submodule update --init --depth 1 external/SPIRV-Cross
+
+      - name: Build ${{ matrix.target }}
+        working-directory: docker
+        run: |
+          docker compose -f compose.shadercross.yaml build ${{ matrix.target }}
+          docker compose -f compose.shadercross.yaml run --rm ${{ matrix.target }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shadercross-${{ matrix.target }}
+          path: docker/out/SDL3_shadercross-${{ matrix.target }}.tar.gz
+
+  release:
+    needs: build
+    runs-on: [self-hosted, sprintrunner]
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: "*.tar.gz"

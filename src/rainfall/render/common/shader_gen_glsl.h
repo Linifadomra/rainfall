@@ -18,6 +18,7 @@ struct RFShaderGenOptions {
     const char* glslVersionPrefix;
     bool explicitBindings;
     int maxDrawInstances;
+    bool reversedDepth;
 };
 
 std::string rfShaderGenGetTargetHookTag(const std::string& source, const std::string& defaultTag);

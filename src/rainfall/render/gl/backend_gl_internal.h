@@ -22,6 +22,7 @@ void gl_resetPersistentVertices(void* state);
 void rfGLPipelineSetShaderCacheDir(const char* dir);
 void rfGLPipelineSetGameBase(float w, float h);
 void rfGLBackendBootstrapInit(void);
+bool rfGLReversedDepthActive(void);
 void rfGLBackendBootstrapShutdown(void);
 bool rfGLAcquireContext(void);
 bool rfGLTryAcquireContext(void);

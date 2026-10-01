@@ -74,6 +74,7 @@ static const RFShaderGenOptions kDekoShaderGenOptions = {
     "#version 460\n",
     true,
     RF_SHADER_GEN_MAX_DRAW_INSTANCES,
+    false,
 };
 
 /* UAM-NX / nv50_ir uses deep STL recursion; compile on a large-stack thread. */

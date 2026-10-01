@@ -101,7 +101,8 @@ static void rfBuildProjectionForMotion(float out[16]) {
     memcpy(out, g_gxState.projection, 64);
     if (rfRendererClipDepthRemapEnabled()) {
         const bool glClipDepth = (g_rfBackend != nullptr &&
-                                  g_rfBackend->kind == RF_BACKEND_KIND_OPENGL);
+                                  g_rfBackend->kind == RF_BACKEND_KIND_OPENGL &&
+                                  !g_rfBackend->reversedDepth);
         if (glClipDepth) {
             for (int i = 0; i < 4; i++) {
                 out[8 + i] = 2.0f * out[8 + i] + out[12 + i];
