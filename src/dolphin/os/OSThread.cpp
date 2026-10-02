@@ -34,6 +34,11 @@ static OSThread g_mainThread;
 static int g_mainThreadInit = 0;
 static thread_local OSThread* t_currentThread = NULL;
 
+#ifndef _WIN32
+static pthread_mutex_t g_suspendMutex = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t g_suspendCond = PTHREAD_COND_INITIALIZER;
+#endif
+
 static OSThread IdleThread;
 
 OSThread* OSSetIdleFunction(OSIdleFunction idleFunction, void* param, void* stack, u32 stackSize) {
@@ -202,11 +207,16 @@ void OSDetachThread(OSThread* thread) {
 s32 OSResumeThread(OSThread* thread) {
     if (!thread)
         return 0;
-    thread->state = OS_THREAD_STATE_RUNNING;
 #ifdef _WIN32
+    thread->state = OS_THREAD_STATE_RUNNING;
     if (thread->pcHandle) {
         ResumeThread((HANDLE)thread->pcHandle);
     }
+#else
+    pthread_mutex_lock(&g_suspendMutex);
+    thread->state = OS_THREAD_STATE_RUNNING;
+    pthread_cond_broadcast(&g_suspendCond);
+    pthread_mutex_unlock(&g_suspendMutex);
 #endif
     return 1;
 }
@@ -214,11 +224,20 @@ s32 OSResumeThread(OSThread* thread) {
 s32 OSSuspendThread(OSThread* thread) {
     if (!thread)
         return 0;
-    thread->state = OS_THREAD_STATE_WAITING;
 #ifdef _WIN32
+    thread->state = OS_THREAD_STATE_WAITING;
     if (thread->pcHandle) {
         SuspendThread((HANDLE)thread->pcHandle);
     }
+#else
+    pthread_mutex_lock(&g_suspendMutex);
+    thread->state = OS_THREAD_STATE_WAITING;
+    if (thread == t_currentThread) {
+        while (thread->state == OS_THREAD_STATE_WAITING) {
+            pthread_cond_wait(&g_suspendCond, &g_suspendMutex);
+        }
+    }
+    pthread_mutex_unlock(&g_suspendMutex);
 #endif
     return 1;
 }
