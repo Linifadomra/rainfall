@@ -3,6 +3,8 @@
 #include "revolution/os.h"
 #include <cstring>
 
+u32 rfGXRegisterDisplayListTexture(const void* data);
+
 extern "C" {
 
 void GDSetTexCoordGen(GXTexCoordID dst_coord, GXTexGenType func, GXTexGenSrc src_param, GXBool normalize, u32 postmtx) {
@@ -341,7 +343,7 @@ void GDSetTexImgAttr(GXTexMapID id, u16 width, u16 height, GXTexFmt format) {
 }
 
 void GDSetTexImgPtr(GXTexMapID id, void* image_ptr) {
-    GDWriteBPCmd(TX_SETIMAGE3(OSCachedToPhysical(image_ptr) >> 5, GDTexImage3Ids[id]));
+    GDWriteBPCmd(TX_SETIMAGE3(rfGXRegisterDisplayListTexture(image_ptr), GDTexImage3Ids[id]));
 }
 
 void GDSetCurrentMtx(u32 pn, u32 t0, u32 t1, u32 t2, u32 t3, u32 t4, u32 t5, u32 t6, u32 t7) {
