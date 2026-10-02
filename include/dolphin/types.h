@@ -100,6 +100,14 @@ static_assert(sizeof(GCOffset) == 4, "GCOffset must stay 4 bytes, structs are ov
 #endif
 #endif
 
+#ifndef ATTRIBUTE_TLS
+#if defined(__GNUC__) || defined(__clang__) || defined(_MSC_VER)
+    #define ATTRIBUTE_TLS __thread
+#else
+    #define ATTRIBUTE_TLS
+#endif
+#endif
+
 #ifndef NULL
     #ifdef __cplusplus
         #define NULL nullptr

@@ -24,7 +24,7 @@ typedef struct _GDLObj {
 	u8* top;
 } GDLObj;
 
-extern GDLObj* __GDCurrentDL;
+extern ATTRIBUTE_TLS GDLObj* __GDCurrentDL;
 
 void GDInitGDLObj(GDLObj* dl, void* start, u32 length);
 void GDFlushCurrToMem(void);

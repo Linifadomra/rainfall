@@ -279,7 +279,7 @@ BOOL EXIProbe(s32 chan) { return FALSE; }
 
 extern "C" {
 
-GDLObj* __GDCurrentDL = nullptr;
+ATTRIBUTE_TLS GDLObj* __GDCurrentDL = nullptr;
 
 static GDOverflowCb s_gdOverflowCallback = nullptr;
 
