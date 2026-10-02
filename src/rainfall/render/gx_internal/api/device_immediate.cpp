@@ -381,12 +381,12 @@ void Device::GXPosition1x8(u8 idx) {
     GXCompCnt cnt = m_submitState.vtxFmts[m_imm.vtxFmt].attrs[GX_VA_POS].cnt;
     f32 x = 0, y = 0, z = 0;
     if (ct == GX_F32) {
-        x = rfReadF32(p, m_nativeEndianArrays); y = rfReadF32(p+4, m_nativeEndianArrays);
-        if (cnt == GX_POS_XYZ) z = rfReadF32(p+8, m_nativeEndianArrays);
+        x = rfReadF32(p, m_submitState.vtxArrays[GX_VA_POS].nativeEndian); y = rfReadF32(p+4, m_submitState.vtxArrays[GX_VA_POS].nativeEndian);
+        if (cnt == GX_POS_XYZ) z = rfReadF32(p+8, m_submitState.vtxArrays[GX_VA_POS].nativeEndian);
     } else if (ct == GX_S16) {
         f32 scale = (f32)(1 << frac);
-        x = (f32)rfReadS16(p, m_nativeEndianArrays) / scale; y = (f32)rfReadS16(p+2, m_nativeEndianArrays) / scale;
-        if (cnt == GX_POS_XYZ) z = (f32)rfReadS16(p+4, m_nativeEndianArrays) / scale;
+        x = (f32)rfReadS16(p, m_submitState.vtxArrays[GX_VA_POS].nativeEndian) / scale; y = (f32)rfReadS16(p+2, m_submitState.vtxArrays[GX_VA_POS].nativeEndian) / scale;
+        if (cnt == GX_POS_XYZ) z = (f32)rfReadS16(p+4, m_submitState.vtxArrays[GX_VA_POS].nativeEndian) / scale;
     } else if (ct == GX_S8) {
         f32 scale = (frac > 0) ? (f32)(1 << frac) : 1.0f;
         x = (f32)(s8)p[0] / scale; y = (f32)(s8)p[1] / scale;
@@ -405,12 +405,12 @@ void Device::GXPosition1x16(u16 idx) {
     GXCompCnt cnt = m_submitState.vtxFmts[m_imm.vtxFmt].attrs[GX_VA_POS].cnt;
     f32 x = 0, y = 0, z = 0;
     if (ct == GX_F32) {
-        x = rfReadF32(p, m_nativeEndianArrays); y = rfReadF32(p+4, m_nativeEndianArrays);
-        if (cnt == GX_POS_XYZ) z = rfReadF32(p+8, m_nativeEndianArrays);
+        x = rfReadF32(p, m_submitState.vtxArrays[GX_VA_POS].nativeEndian); y = rfReadF32(p+4, m_submitState.vtxArrays[GX_VA_POS].nativeEndian);
+        if (cnt == GX_POS_XYZ) z = rfReadF32(p+8, m_submitState.vtxArrays[GX_VA_POS].nativeEndian);
     } else if (ct == GX_S16) {
         f32 scale = (f32)(1 << frac);
-        x = (f32)rfReadS16(p, m_nativeEndianArrays) / scale; y = (f32)rfReadS16(p+2, m_nativeEndianArrays) / scale;
-        if (cnt == GX_POS_XYZ) z = (f32)rfReadS16(p+4, m_nativeEndianArrays) / scale;
+        x = (f32)rfReadS16(p, m_submitState.vtxArrays[GX_VA_POS].nativeEndian) / scale; y = (f32)rfReadS16(p+2, m_submitState.vtxArrays[GX_VA_POS].nativeEndian) / scale;
+        if (cnt == GX_POS_XYZ) z = (f32)rfReadS16(p+4, m_submitState.vtxArrays[GX_VA_POS].nativeEndian) / scale;
     } else if (ct == GX_S8) {
         f32 scale = (frac > 0) ? (f32)(1 << frac) : 1.0f;
         x = (f32)(s8)p[0] / scale; y = (f32)(s8)p[1] / scale;
@@ -458,7 +458,7 @@ void Device::GXNormal1x8(u8 idx) {
     GXCompType ct = m_submitState.vtxFmts[m_imm.vtxFmt].attrs[GX_VA_NRM].type;
     u8 nf = m_submitState.vtxFmts[m_imm.vtxFmt].attrs[GX_VA_NRM].frac;
     f32 x = 0, y = 0, z = 0;
-    ImmReadNrmFromPtr(p, ct, nf, m_nativeEndianArrays, &x, &y, &z);
+    ImmReadNrmFromPtr(p, ct, nf, m_submitState.vtxArrays[GX_VA_NRM].nativeEndian, &x, &y, &z);
     u8* v = ImmCurVtx();
     if (v) {
         float* nfp = (float*)(v + 12);
@@ -475,7 +475,7 @@ void Device::GXNormal1x16(u16 idx) {
     GXCompType ct = m_submitState.vtxFmts[m_imm.vtxFmt].attrs[GX_VA_NRM].type;
     u8 nf = m_submitState.vtxFmts[m_imm.vtxFmt].attrs[GX_VA_NRM].frac;
     f32 x = 0, y = 0, z = 0;
-    ImmReadNrmFromPtr(p, ct, nf, m_nativeEndianArrays, &x, &y, &z);
+    ImmReadNrmFromPtr(p, ct, nf, m_submitState.vtxArrays[GX_VA_NRM].nativeEndian, &x, &y, &z);
     u8* v = ImmCurVtx();
     if (v) {
         float* nfp = (float*)(v + 12);
@@ -578,11 +578,11 @@ void Device::GXTexCoord1x8(u8 idx) {
     f32 scale = (frac > 0) ? (f32)(1 << frac) : 1.0f;
     f32 u = 0, v = 0;
     if (ct == GX_F32) {
-        u = rfReadF32(p, m_nativeEndianArrays);
-        if (cnt == GX_TEX_ST) v = rfReadF32(p+4, m_nativeEndianArrays);
+        u = rfReadF32(p, m_submitState.vtxArrays[GX_VA_TEX0 + ch].nativeEndian);
+        if (cnt == GX_TEX_ST) v = rfReadF32(p+4, m_submitState.vtxArrays[GX_VA_TEX0 + ch].nativeEndian);
     } else if (ct == GX_S16 || ct == GX_U16) {
-        u = (f32)rfReadS16(p, m_nativeEndianArrays) / scale;
-        if (cnt == GX_TEX_ST) v = (f32)rfReadS16(p+2, m_nativeEndianArrays) / scale;
+        u = (f32)rfReadS16(p, m_submitState.vtxArrays[GX_VA_TEX0 + ch].nativeEndian) / scale;
+        if (cnt == GX_TEX_ST) v = (f32)rfReadS16(p+2, m_submitState.vtxArrays[GX_VA_TEX0 + ch].nativeEndian) / scale;
     } else {
         u = (f32)(s8)p[0] / scale;
         if (cnt == GX_TEX_ST) v = (f32)(s8)p[1] / scale;
@@ -603,11 +603,11 @@ void Device::GXTexCoord1x16(u16 idx) {
     f32 scale = (frac > 0) ? (f32)(1 << frac) : 1.0f;
     f32 u = 0, v = 0;
     if (ct == GX_F32) {
-        u = rfReadF32(p, m_nativeEndianArrays);
-        if (cnt == GX_TEX_ST) v = rfReadF32(p+4, m_nativeEndianArrays);
+        u = rfReadF32(p, m_submitState.vtxArrays[GX_VA_TEX0 + ch].nativeEndian);
+        if (cnt == GX_TEX_ST) v = rfReadF32(p+4, m_submitState.vtxArrays[GX_VA_TEX0 + ch].nativeEndian);
     } else if (ct == GX_S16 || ct == GX_U16) {
-        u = (f32)rfReadS16(p, m_nativeEndianArrays) / scale;
-        if (cnt == GX_TEX_ST) v = (f32)rfReadS16(p+2, m_nativeEndianArrays) / scale;
+        u = (f32)rfReadS16(p, m_submitState.vtxArrays[GX_VA_TEX0 + ch].nativeEndian) / scale;
+        if (cnt == GX_TEX_ST) v = (f32)rfReadS16(p+2, m_submitState.vtxArrays[GX_VA_TEX0 + ch].nativeEndian) / scale;
     } else {
         u = (f32)(s8)p[0] / scale;
         if (cnt == GX_TEX_ST) v = (f32)(s8)p[1] / scale;
