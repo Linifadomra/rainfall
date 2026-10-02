@@ -1,5 +1,6 @@
 #include "rainfall/log.h"
 #include <rainfall/render/texture/texture_pack.h>
+#include <rainfall/render/texture/texture_pack_backend.h>
 #include <rainfall/render/texture/texture_cache.h>
 #include <rainfall/render/gx_internal/texture.h>
 #include <dolphin/gx/GXEnum.h>
@@ -33,9 +34,6 @@ extern "C" u64 rfTexPackHashImage(const void* imagePtr, u16 width, u16 height, u
     return (u64)XXH64(imagePtr, (size_t)dataSize, 0);
 }
 
-#if HAS_SDL3_GPU
-
-#include <rainfall/render/gpu/gpu_pipeline.h>
 #include <rainfall/render/rf_host_alloc.h>
 
 #include <SDL3/SDL.h>
@@ -97,7 +95,7 @@ struct TexturePack {
 };
 
 struct GPUEntry {
-    SDL_GPUTexture* texture;
+    void* texture;
     u32 mipLevels;
 };
 
@@ -114,11 +112,13 @@ struct DDSImage {
     u16 levelWidth[16];
     u16 levelHeight[16];
     u32 levelCount;
-    SDL_GPUTextureFormat gpuFormat;
+    RFPackTexFormat gpuFormat;
     bool valid;
 };
 
 std::recursive_mutex s_mutex;
+
+IRFTexturePackBackend* s_backend = nullptr;
 
 std::vector<TexturePack, RFHostAllocator<TexturePack> > s_packs;
 std::unordered_map<PackKey, GPUEntry, PackKeyHash, std::equal_to<PackKey>,
@@ -144,21 +144,20 @@ u64 s_tlutRawHash[RF_MAX_PALETTES] = { 0 };
 thread_local u32 t_currentTlutIdx = 0;
 thread_local u8  t_currentFormat  = 0xFF;
 
-u32 blockBytesFor(SDL_GPUTextureFormat fmt)
+u32 blockBytesFor(RFPackTexFormat fmt)
 {
     switch (fmt) {
-    case SDL_GPU_TEXTUREFORMAT_BC1_RGBA_UNORM:
-    case SDL_GPU_TEXTUREFORMAT_BC1_RGBA_UNORM_SRGB:
-    case SDL_GPU_TEXTUREFORMAT_BC4_R_UNORM:
+    case RF_PACKTEX_BC1:
+    case RF_PACKTEX_BC1_SRGB:
         return 8;
-    case SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM:
+    case RF_PACKTEX_RGBA8:
         return 0;
     default:
         return 16;
     }
 }
 
-u32 levelByteSize(SDL_GPUTextureFormat fmt, u32 w, u32 h)
+u32 levelByteSize(RFPackTexFormat fmt, u32 w, u32 h)
 {
     const u32 bb = blockBytesFor(fmt);
     if (bb == 0) {
@@ -219,7 +218,7 @@ DDSImage parseDDS(u8* fileData, u32 fileSize)
         if (!bgra && !rgba) {
             return r;
         }
-        r.gpuFormat = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+        r.gpuFormat = RF_PACKTEX_RGBA8;
 
         u32 total = 0;
         u32 mw = width, mh = height;
@@ -240,26 +239,26 @@ DDSImage parseDDS(u8* fileData, u32 fileSize)
             }
         }
     } else if (fourCC == 0x31545844u) {
-        r.gpuFormat = SDL_GPU_TEXTUREFORMAT_BC1_RGBA_UNORM;
+        r.gpuFormat = RF_PACKTEX_BC1;
     } else if (fourCC == 0x33545844u) {
-        r.gpuFormat = SDL_GPU_TEXTUREFORMAT_BC2_RGBA_UNORM;
+        r.gpuFormat = RF_PACKTEX_BC2;
     } else if (fourCC == 0x35545844u) {
-        r.gpuFormat = SDL_GPU_TEXTUREFORMAT_BC3_RGBA_UNORM;
+        r.gpuFormat = RF_PACKTEX_BC3;
     } else if (fourCC == 0x30315844u) {
         if (fileSize < 148) {
             return r;
         }
         dataOffset = 148;
         switch (readLE32(fileData + 128)) {
-        case 71: r.gpuFormat = SDL_GPU_TEXTUREFORMAT_BC1_RGBA_UNORM; break;
-        case 72: r.gpuFormat = SDL_GPU_TEXTUREFORMAT_BC1_RGBA_UNORM_SRGB; break;
-        case 74: r.gpuFormat = SDL_GPU_TEXTUREFORMAT_BC2_RGBA_UNORM; break;
-        case 75: r.gpuFormat = SDL_GPU_TEXTUREFORMAT_BC2_RGBA_UNORM_SRGB; break;
-        case 77: r.gpuFormat = SDL_GPU_TEXTUREFORMAT_BC3_RGBA_UNORM; break;
-        case 78: r.gpuFormat = SDL_GPU_TEXTUREFORMAT_BC3_RGBA_UNORM_SRGB; break;
-        case 98: r.gpuFormat = SDL_GPU_TEXTUREFORMAT_BC7_RGBA_UNORM; break;
-        case 99: r.gpuFormat = SDL_GPU_TEXTUREFORMAT_BC7_RGBA_UNORM_SRGB; break;
-        case 87: r.gpuFormat = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM; break;
+        case 71: r.gpuFormat = RF_PACKTEX_BC1; break;
+        case 72: r.gpuFormat = RF_PACKTEX_BC1_SRGB; break;
+        case 74: r.gpuFormat = RF_PACKTEX_BC2; break;
+        case 75: r.gpuFormat = RF_PACKTEX_BC2_SRGB; break;
+        case 77: r.gpuFormat = RF_PACKTEX_BC3; break;
+        case 78: r.gpuFormat = RF_PACKTEX_BC3_SRGB; break;
+        case 98: r.gpuFormat = RF_PACKTEX_BC7; break;
+        case 99: r.gpuFormat = RF_PACKTEX_BC7_SRGB; break;
+        case 87: r.gpuFormat = RF_PACKTEX_RGBA8; break;
         default: return r;
         }
     } else {
@@ -291,38 +290,20 @@ DDSImage parseDDS(u8* fileData, u32 fileSize)
     return r;
 }
 
-void releaseTextureCallback(void* userdata)
+void* uploadLevels(RFPackTexFormat fmt, u32 levelCount,
+                   const u8* const* data, const u32* sizes,
+                   const u16* widths, const u16* heights,
+                   bool wantGeneratedMips, u32* outMipLevels)
 {
-    SDL_GPUDevice* dev = rfGPUGetDevice();
-    if (dev && userdata) {
-        SDL_ReleaseGPUTexture(dev, (SDL_GPUTexture*)userdata);
-    }
-}
-
-void releaseTransferCallback(void* userdata)
-{
-    SDL_GPUDevice* dev = rfGPUGetDevice();
-    if (dev && userdata) {
-        SDL_ReleaseGPUTransferBuffer(dev, (SDL_GPUTransferBuffer*)userdata);
-    }
-}
-
-SDL_GPUTexture* uploadLevels(SDL_GPUTextureFormat fmt, u32 levelCount,
-                             const u8* const* data, const u32* sizes,
-                             const u16* widths, const u16* heights,
-                             bool wantGeneratedMips, u32* outMipLevels)
-{
-    RFGPUDeviceScopeLock lock;
-    SDL_GPUDevice* dev = rfGPUGetDevice();
-    if (!dev || levelCount == 0 || widths[0] == 0 || heights[0] == 0) {
+    IRFTexturePackBackend* backend = s_backend;
+    if (!backend || levelCount == 0 || widths[0] == 0 || heights[0] == 0) {
         return nullptr;
     }
     if (widths[0] > 16384 || heights[0] > 16384) {
         return nullptr;
     }
 
-    if (!SDL_GPUTextureSupportsFormat(dev, fmt, SDL_GPU_TEXTURETYPE_2D,
-                                      SDL_GPU_TEXTUREUSAGE_SAMPLER)) {
+    if (!backend->supportsFormat(fmt)) {
         if (s_unsupportedWarned < 4) {
             s_unsupportedWarned++;
             RF_WARN("texpack", "GPU does not support texture format %d, skipping override",
@@ -380,77 +361,22 @@ SDL_GPUTexture* uploadLevels(SDL_GPUTextureFormat fmt, u32 levelCount,
         }
     }
 
-    const bool canGenerate =
-        wantGeneratedMips && levelCount == 1 && genLevels > 1 &&
-        SDL_GPUTextureSupportsFormat(dev, fmt, SDL_GPU_TEXTURETYPE_2D,
-                                     SDL_GPU_TEXTUREUSAGE_SAMPLER |
-                                         SDL_GPU_TEXTUREUSAGE_COLOR_TARGET);
+    const bool canGenerate = wantGeneratedMips && levelCount == 1 && genLevels > 1 &&
+                             backend->canGenerateMips(fmt);
 
-    SDL_GPUTextureCreateInfo tci = {};
-    tci.type                  = SDL_GPU_TEXTURETYPE_2D;
-    tci.format                = fmt;
-    tci.width                 = widths[0];
-    tci.height                = heights[0];
-    tci.layer_count_or_depth  = 1;
-    tci.num_levels            = canGenerate ? genLevels : levelCount;
-    tci.usage                 = SDL_GPU_TEXTUREUSAGE_SAMPLER;
-    if (canGenerate) {
-        tci.usage |= SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;
-    }
+    RFPackTexUpload upload = {};
+    upload.format      = fmt;
+    upload.levelCount  = levelCount;
+    upload.levelData   = data;
+    upload.levelSize   = sizes;
+    upload.levelWidth  = widths;
+    upload.levelHeight = heights;
+    upload.generateMips = canGenerate;
+    upload.totalLevels = canGenerate ? genLevels : levelCount;
 
-    SDL_GPUTexture* tex = SDL_CreateGPUTexture(dev, &tci);
-    if (!tex) {
-        return nullptr;
-    }
-
-    SDL_GPUCommandBuffer* cmd = SDL_AcquireGPUCommandBuffer(dev);
-    if (!cmd) {
-        rfDeferRelease(releaseTextureCallback, tex);
-        return nullptr;
-    }
-
-    std::vector<SDL_GPUTransferBuffer*, RFHostAllocator<SDL_GPUTransferBuffer*> > xfers;
-    SDL_GPUCopyPass* cp = SDL_BeginGPUCopyPass(cmd);
-    for (u32 i = 0; i < levelCount; i++) {
-        SDL_GPUTransferBufferCreateInfo tbci = {};
-        tbci.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
-        tbci.size  = sizes[i];
-        SDL_GPUTransferBuffer* xfer = SDL_CreateGPUTransferBuffer(dev, &tbci);
-        if (!xfer) {
-            continue;
-        }
-        void* mapped = SDL_MapGPUTransferBuffer(dev, xfer, false);
-        if (!mapped) {
-            SDL_ReleaseGPUTransferBuffer(dev, xfer);
-            continue;
-        }
-        memcpy(mapped, data[i], sizes[i]);
-        SDL_UnmapGPUTransferBuffer(dev, xfer);
-
-        SDL_GPUTextureTransferInfo src = {};
-        src.transfer_buffer            = xfer;
-        SDL_GPUTextureRegion dst       = {};
-        dst.texture                    = tex;
-        dst.mip_level                  = i;
-        dst.w                          = widths[i] > 0 ? widths[i] : 1;
-        dst.h                          = heights[i] > 0 ? heights[i] : 1;
-        dst.d                          = 1;
-        SDL_UploadToGPUTexture(cp, &src, &dst, false);
-        xfers.push_back(xfer);
-    }
-    SDL_EndGPUCopyPass(cp);
-
-    if (canGenerate) {
-        SDL_GenerateMipmapsForGPUTexture(cmd, tex);
-    }
-
-    SDL_SubmitGPUCommandBuffer(cmd);
-    for (SDL_GPUTransferBuffer* xfer : xfers) {
-        rfDeferRelease(releaseTransferCallback, xfer);
-    }
-
-    if (outMipLevels) {
-        *outMipLevels = tci.num_levels;
+    void* tex = backend->createTexture(upload);
+    if (tex && outMipLevels) {
+        *outMipLevels = upload.totalLevels;
     }
     return tex;
 }
@@ -591,14 +517,14 @@ bool loadPackFromDir(TexturePack& pack, const fs::path& dirPath)
 void releaseGpuCacheLocked(void)
 {
     for (auto& kv : s_gpuCache) {
-        if (kv.second.texture) {
-            rfDeferRelease(releaseTextureCallback, kv.second.texture);
+        if (kv.second.texture && s_backend) {
+            s_backend->releaseTexture(kv.second.texture);
         }
     }
     s_gpuCache.clear();
 }
 
-SDL_GPUTexture* loadImageFile(const char* path, u32* outMipLevels, u16* outW, u16* outH)
+void* loadImageFile(const char* path, u32* outMipLevels, u16* outW, u16* outH)
 {
     size_t fileSize = 0;
     void*  fileData = SDL_LoadFile(path, &fileSize);
@@ -612,7 +538,7 @@ SDL_GPUTexture* loadImageFile(const char* path, u32* outMipLevels, u16* outW, u1
         isDDS = (SDL_strncasecmp(path + len - 4, ".dds", 4) == 0);
     }
 
-    SDL_GPUTexture* tex = nullptr;
+    void* tex = nullptr;
 
     if (isDDS) {
         DDSImage dds = parseDDS((u8*)fileData, (u32)fileSize);
@@ -634,7 +560,7 @@ SDL_GPUTexture* loadImageFile(const char* path, u32* outMipLevels, u16* outW, u1
             const u32 size   = (u32)w * (u32)h * 4u;
             const u16 width  = (u16)w;
             const u16 height = (u16)h;
-            tex = uploadLevels(SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM, 1, &data, &size, &width,
+            tex = uploadLevels(RF_PACKTEX_RGBA8, 1, &data, &size, &width,
                                &height, true, outMipLevels);
             if (tex) {
                 if (outW) *outW = width;
@@ -650,7 +576,7 @@ SDL_GPUTexture* loadImageFile(const char* path, u32* outMipLevels, u16* outW, u1
     return tex;
 }
 
-SDL_GPUTexture* buildOverrideTexture(const PackEntry& entry, u32* outMipLevels, u16* outW,
+void* buildOverrideTexture(const PackEntry& entry, u32* outMipLevels, u16* outW,
                                      u16* outH)
 {
     if (entry.filePath.empty()) {
@@ -666,7 +592,7 @@ SDL_GPUTexture* buildOverrideTexture(const PackEntry& entry, u32* outMipLevels, 
     std::vector<u16, RFHostAllocator<u16> > widths;
     std::vector<u16, RFHostAllocator<u16> > heights;
 
-    SDL_GPUTextureFormat fmt = SDL_GPU_TEXTUREFORMAT_INVALID;
+    RFPackTexFormat fmt = RF_PACKTEX_INVALID;
     bool ok                  = true;
 
     auto appendFile = [&](const char* path) -> bool {
@@ -680,7 +606,7 @@ SDL_GPUTexture* buildOverrideTexture(const PackEntry& entry, u32* outMipLevels, 
         if (!dds.valid) {
             return false;
         }
-        if (fmt == SDL_GPU_TEXTUREFORMAT_INVALID) {
+        if (fmt == RF_PACKTEX_INVALID) {
             fmt = dds.gpuFormat;
         } else if (fmt != dds.gpuFormat) {
             return false;
@@ -704,7 +630,7 @@ SDL_GPUTexture* buildOverrideTexture(const PackEntry& entry, u32* outMipLevels, 
         }
     }
 
-    SDL_GPUTexture* tex = nullptr;
+    void* tex = nullptr;
     if (ok && !data.empty()) {
         tex = uploadLevels(fmt, (u32)data.size(), data.data(), sizes.data(), widths.data(),
                            heights.data(), false, outMipLevels);
@@ -724,7 +650,7 @@ SDL_GPUTexture* buildOverrideTexture(const PackEntry& entry, u32* outMipLevels, 
     return tex;
 }
 
-SDL_GPUTexture* overrideCallback(const void* imagePtr, u16 width, u16 height, u8 format,
+void* overrideCallback(const void* imagePtr, u16 width, u16 height, u8 format,
                                  u16* outWidth, u16* outHeight, u32* outMipLevels)
 {
     if (!s_hasPacks) {
@@ -733,7 +659,7 @@ SDL_GPUTexture* overrideCallback(const void* imagePtr, u16 width, u16 height, u8
 
     std::lock_guard<std::recursive_mutex> lock(s_mutex);
 
-    if (!s_initialized || !s_enabled || !imagePtr || s_packs.empty()) {
+    if (!s_initialized || !s_enabled || !imagePtr || s_packs.empty() || !s_backend) {
         return nullptr;
     }
 
@@ -784,7 +710,7 @@ SDL_GPUTexture* overrideCallback(const void* imagePtr, u16 width, u16 height, u8
 
         u32 mipLevels = 1;
         u16 newW = width, newH = height;
-        SDL_GPUTexture* tex = buildOverrideTexture(entryIt->second, &mipLevels, &newW, &newH);
+        void* tex = buildOverrideTexture(entryIt->second, &mipLevels, &newW, &newH);
         if (!tex) {
             continue;
         }
@@ -813,6 +739,19 @@ SDL_GPUTexture* overrideCallback(const void* imagePtr, u16 width, u16 height, u8
     return nullptr;
 }
 
+}
+
+void rfTexPackSetBackend(IRFTexturePackBackend* backend)
+{
+    std::lock_guard<std::recursive_mutex> lock(s_mutex);
+    if (s_backend == backend) {
+        return;
+    }
+    if (s_backend) {
+        g_rfTextureCache.invalidateRange(0, UINTPTR_MAX);
+        releaseGpuCacheLocked();
+    }
+    s_backend = backend;
 }
 
 extern "C" void rfTexPackNoteTlutData(u32 tlutIdx, const void* data, u32 byteSize)
@@ -909,20 +848,12 @@ extern "C" void rfTexPackInit(const char* baseDir)
 
     s_dumpDir = base;
     s_dumpDir += RF_TEXPACK_DUMP_DIR;
+    s_dumpDir += "/textures";
 
     std::error_code ec;
     fs::create_directories(fs::path(s_rootDir.c_str()), ec);
 
-    s_dumpEnabled = fs::exists(fs::path(s_dumpDir.c_str()), ec) &&
-                    fs::is_directory(fs::path(s_dumpDir.c_str()), ec);
-    if (s_dumpEnabled) {
-        RFPackString texDir = s_dumpDir;
-        texDir += "/textures";
-        fs::create_directories(fs::path(texDir.c_str()), ec);
-        s_dumpDir = texDir;
-        RF_INFO("texpack", "texture dumping ENABLED, writing to %s", s_dumpDir.c_str());
-    }
-
+    s_dumpEnabled = false;
     s_initialized = true;
     s_enabled     = true;
 
@@ -940,23 +871,16 @@ extern "C" void rfTexPackInitCustom(const char* packDir, const char* dumpDir)
 
     s_rootDir = packDir ? packDir : "";
     s_dumpDir = dumpDir ? dumpDir : "";
+    if (!s_dumpDir.empty()) {
+        s_dumpDir += "/textures";
+    }
 
     std::error_code ec;
     if (!s_rootDir.empty()) {
         fs::create_directories(fs::path(s_rootDir.c_str()), ec);
     }
 
-    s_dumpEnabled = !s_dumpDir.empty() &&
-                    fs::exists(fs::path(s_dumpDir.c_str()), ec) &&
-                    fs::is_directory(fs::path(s_dumpDir.c_str()), ec);
-    if (s_dumpEnabled) {
-        RFPackString texDir = s_dumpDir;
-        texDir += "/textures";
-        fs::create_directories(fs::path(texDir.c_str()), ec);
-        s_dumpDir = texDir;
-        RF_INFO("texpack", "texture dumping ENABLED, writing to %s", s_dumpDir.c_str());
-    }
-
+    s_dumpEnabled = false;
     s_initialized = true;
     s_enabled     = true;
 
@@ -1025,6 +949,15 @@ extern "C" int rfTexPackIsEnabled(void)
 extern "C" void rfTexPackSetDumpEnabled(int enabled)
 {
     std::lock_guard<std::recursive_mutex> lock(s_mutex);
+    if (enabled && s_dumpDir.empty()) {
+        RF_WARN("texpack", "no dump directory configured, cannot enable dumping");
+        return;
+    }
+    if (enabled) {
+        std::error_code ec;
+        fs::create_directories(fs::path(s_dumpDir.c_str()), ec);
+        RF_INFO("texpack", "texture dumping enabled, writing to %s", s_dumpDir.c_str());
+    }
     s_dumpEnabled = (enabled != 0);
 }
 
@@ -1114,28 +1047,3 @@ extern "C" void rfTexPackDumpTexture(const void* imagePtr, u16 width, u16 height
     free(rgba);
 }
 
-#else
-
-extern "C" void rfTexPackInit(const char* baseDir) { (void)baseDir; }
-extern "C" void rfTexPackInitCustom(const char* packDir, const char* dumpDir) { (void)packDir; (void)dumpDir; }
-extern "C" void rfTexPackShutdown(void) { }
-extern "C" void rfTexPackRescan(void) { }
-extern "C" u32 rfTexPackGetPackCount(void) { return 0; }
-extern "C" u32 rfTexPackGetTextureCount(void) { return 0; }
-extern "C" const char* rfTexPackGetPackName(u32 index) { (void)index; return nullptr; }
-extern "C" const char* rfTexPackGetRootDir(void) { return ""; }
-extern "C" void rfTexPackSetEnabled(int enabled) { (void)enabled; }
-extern "C" int rfTexPackIsEnabled(void) { return 0; }
-extern "C" void rfTexPackSetDumpEnabled(int enabled) { (void)enabled; }
-extern "C" int rfTexPackIsDumpEnabled(void) { return 0; }
-extern "C" const char* rfTexPackGetDumpDir(void) { return ""; }
-extern "C" void rfTexPackNoteTlutData(u32 a, const void* b, u32 c) { (void)a; (void)b; (void)c; }
-extern "C" void rfTexPackNoteTlutIndex(u32 a, u8 b) { (void)a; (void)b; }
-extern "C" void rfTexPackInvalidateRange(uintptr_t a, uintptr_t b) { (void)a; (void)b; }
-extern "C" void rfTexPackDumpTexture(const void* a, u16 b, u16 c, u8 d, u32 e, int f,
-                                     const u8* g, u8 h, u16 i)
-{
-    (void)a; (void)b; (void)c; (void)d; (void)e; (void)f; (void)g; (void)h; (void)i;
-}
-
-#endif

@@ -1,3 +1,4 @@
+#include "rainfall/render/texture/texture_pack_backend.h"
 #include "rainfall/render/backend.h"
 #include "rainfall/render/rf_host_alloc.h"
 #include "rainfall/render/rf/renderer.h"
@@ -239,6 +240,8 @@ extern "C" bool rfRendererInit(const RFRendererConfig* config) {
         return false;
     }
 
+    rfTexPackSetBackend(g_rfBackend->texturePackBackend());
+
     rfRendererSetMirrorMode(config->mirrorMode);
     rfPostProcessInit();
 
@@ -253,6 +256,7 @@ extern "C" bool rfRendererInit(const RFRendererConfig* config) {
 
 extern "C" void rfRendererShutdown(void) {
     rfPostProcessShutdown();
+    rfTexPackSetBackend(nullptr);
     if (g_rfBackend) {
         g_rfBackend->shutdown();
         g_rfBackend = nullptr;

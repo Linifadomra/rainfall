@@ -14,6 +14,7 @@ struct RFGPUScissor;
 struct RFGPUTexBinding;
 struct RFShaderConfig;
 class RFWindow;
+class IRFTexturePackBackend;
 
 typedef u64 RFGPUHandle;
 
@@ -127,6 +128,8 @@ public:
                           u32* vertexBytes) = 0;
 
     virtual RFGPUHandle getNativeDevice() = 0;
+
+    virtual IRFTexturePackBackend* texturePackBackend() { return nullptr; }
 
     virtual void setCustomHLSLSource(const char* source) = 0;
     virtual void precompileCustomHLSL(const char* source) = 0;

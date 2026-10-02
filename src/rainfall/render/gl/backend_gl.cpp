@@ -16,6 +16,12 @@ void RFBackendGL::resetPersistentVertices() {
     gl_resetPersistentVertices(nullptr);
 }
 
+IRFTexturePackBackend* rfTexturePackBackendCreate_GL();
+
+IRFTexturePackBackend* RFBackendGL::texturePackBackend() {
+    return rfTexturePackBackendCreate_GL();
+}
+
 IRFBackend* rfBackendCreate_GL() {
     return &s_glBackend;
 }
