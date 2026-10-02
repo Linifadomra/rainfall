@@ -86,7 +86,7 @@ static_assert(sizeof(GCOffset) == 4, "GCOffset must stay 4 bytes, structs are ov
 #if defined(__MWERKS__) || defined(__GNUC__) || defined(__clang__)
 #define ATTRIBUTE_WEAK __attribute__((weak))
 #elif defined(_MSC_VER)
-#define ATTRIBUTE_WEAK __declspec(selectany)
+#define ATTRIBUTE_WEAK
 #else
 #define ATTRIBUTE_WEAK
 #endif
