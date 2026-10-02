@@ -50,6 +50,7 @@ set(RAINFALL_SDLGPU_RENDER_SOURCES
     src/rainfall/render/sdl/renderer_sdl.cpp
     src/rainfall/render/sdl/splash_sdl.cpp
     src/rainfall/render/sdl/post_process_sdl3.cpp
+    src/rainfall/render/sdl/texture_pack_sdl.cpp
 )
 
 if(APPLE)
@@ -62,6 +63,7 @@ set(RAINFALL_GL_RENDER_SOURCES
     src/rainfall/render/gl/gpu_shader_gl.cpp
     src/rainfall/render/gl/renderer_gl.cpp
     src/rainfall/render/gl/post_process_gl.cpp
+    src/rainfall/render/gl/texture_pack_gl.cpp
 )
 
 set(RAINFALL_DEKO3D_RENDER_SOURCES

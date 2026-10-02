@@ -13,6 +13,8 @@ extern "C" void rfGPUSetCustomHLSLSourcesSDL(const char* vsSource, const char* f
 extern "C" void rfGPUShaderPrecompileCustomHLSLSDL(const char* customVS, const char* customFS);
 extern "C" void rfGPUShaderPrecompile(void);
 
+IRFTexturePackBackend* rfTexturePackBackendCreate_SDL3();
+
 class RFBackendSDL final : public IRFBackend {
 public:
     RFBackendSDL() { kind = RF_BACKEND_KIND_SDL3GPU; name = "sdl3gpu"; reversedDepth = true; }
@@ -105,6 +107,10 @@ public:
 
     RFGPUHandle getNativeDevice() override {
         return (RFGPUHandle)(uintptr_t)rfGPUGetDevice();
+    }
+
+    IRFTexturePackBackend* texturePackBackend() override {
+        return rfTexturePackBackendCreate_SDL3();
     }
 
     void setCustomHLSLSource(const char* source) override {

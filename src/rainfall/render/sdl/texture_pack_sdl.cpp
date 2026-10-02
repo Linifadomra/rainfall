@@ -1,0 +1,163 @@
+#include "rainfall/log.h"
+#include "rainfall/render/gpu/gpu_pipeline.h"
+#include "rainfall/render/rf_host_alloc.h"
+#include "rainfall/render/texture/texture_pack_backend.h"
+
+#include <SDL3/SDL.h>
+
+#include <cstring>
+#include <vector>
+
+IRFTexturePackBackend* rfTexturePackBackendCreate_SDL3();
+
+namespace {
+
+SDL_GPUTextureFormat toSDLFormat(RFPackTexFormat fmt)
+{
+    switch (fmt) {
+    case RF_PACKTEX_RGBA8:     return SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+    case RF_PACKTEX_BC1:       return SDL_GPU_TEXTUREFORMAT_BC1_RGBA_UNORM;
+    case RF_PACKTEX_BC1_SRGB:  return SDL_GPU_TEXTUREFORMAT_BC1_RGBA_UNORM_SRGB;
+    case RF_PACKTEX_BC2:       return SDL_GPU_TEXTUREFORMAT_BC2_RGBA_UNORM;
+    case RF_PACKTEX_BC2_SRGB:  return SDL_GPU_TEXTUREFORMAT_BC2_RGBA_UNORM_SRGB;
+    case RF_PACKTEX_BC3:       return SDL_GPU_TEXTUREFORMAT_BC3_RGBA_UNORM;
+    case RF_PACKTEX_BC3_SRGB:  return SDL_GPU_TEXTUREFORMAT_BC3_RGBA_UNORM_SRGB;
+    case RF_PACKTEX_BC7:       return SDL_GPU_TEXTUREFORMAT_BC7_RGBA_UNORM;
+    case RF_PACKTEX_BC7_SRGB:  return SDL_GPU_TEXTUREFORMAT_BC7_RGBA_UNORM_SRGB;
+    default:                   return SDL_GPU_TEXTUREFORMAT_INVALID;
+    }
+}
+
+void releaseTextureCallback(void* userdata)
+{
+    SDL_GPUDevice* dev = rfGPUGetDevice();
+    if (dev && userdata) {
+        SDL_ReleaseGPUTexture(dev, (SDL_GPUTexture*)userdata);
+    }
+}
+
+void releaseTransferCallback(void* userdata)
+{
+    SDL_GPUDevice* dev = rfGPUGetDevice();
+    if (dev && userdata) {
+        SDL_ReleaseGPUTransferBuffer(dev, (SDL_GPUTransferBuffer*)userdata);
+    }
+}
+
+class RFTexturePackBackendSDL final : public IRFTexturePackBackend {
+public:
+    bool supportsFormat(RFPackTexFormat format) override
+    {
+        const SDL_GPUTextureFormat fmt = toSDLFormat(format);
+        if (fmt == SDL_GPU_TEXTUREFORMAT_INVALID) {
+            return false;
+        }
+        RFGPUDeviceScopeLock lock;
+        SDL_GPUDevice* dev = rfGPUGetDevice();
+        return dev && SDL_GPUTextureSupportsFormat(dev, fmt, SDL_GPU_TEXTURETYPE_2D,
+                                                   SDL_GPU_TEXTUREUSAGE_SAMPLER);
+    }
+
+    bool canGenerateMips(RFPackTexFormat format) override
+    {
+        const SDL_GPUTextureFormat fmt = toSDLFormat(format);
+        if (fmt == SDL_GPU_TEXTUREFORMAT_INVALID) {
+            return false;
+        }
+        RFGPUDeviceScopeLock lock;
+        SDL_GPUDevice* dev = rfGPUGetDevice();
+        return dev && SDL_GPUTextureSupportsFormat(dev, fmt, SDL_GPU_TEXTURETYPE_2D,
+                                                   SDL_GPU_TEXTUREUSAGE_SAMPLER |
+                                                       SDL_GPU_TEXTUREUSAGE_COLOR_TARGET);
+    }
+
+    void* createTexture(const RFPackTexUpload& upload) override
+    {
+        RFGPUDeviceScopeLock lock;
+        SDL_GPUDevice* dev = rfGPUGetDevice();
+        if (!dev) {
+            return nullptr;
+        }
+
+        SDL_GPUTextureCreateInfo tci = {};
+        tci.type                 = SDL_GPU_TEXTURETYPE_2D;
+        tci.format               = toSDLFormat(upload.format);
+        tci.width                = upload.levelWidth[0];
+        tci.height               = upload.levelHeight[0];
+        tci.layer_count_or_depth = 1;
+        tci.num_levels           = upload.totalLevels;
+        tci.usage                = SDL_GPU_TEXTUREUSAGE_SAMPLER;
+        if (upload.generateMips) {
+            tci.usage |= SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;
+        }
+
+        SDL_GPUTexture* tex = SDL_CreateGPUTexture(dev, &tci);
+        if (!tex) {
+            return nullptr;
+        }
+
+        SDL_GPUCommandBuffer* cmd = SDL_AcquireGPUCommandBuffer(dev);
+        if (!cmd) {
+            rfDeferRelease(releaseTextureCallback, tex);
+            return nullptr;
+        }
+
+        std::vector<SDL_GPUTransferBuffer*, RFHostAllocator<SDL_GPUTransferBuffer*> > xfers;
+        SDL_GPUCopyPass* cp = SDL_BeginGPUCopyPass(cmd);
+        for (u32 i = 0; i < upload.levelCount; i++) {
+            SDL_GPUTransferBufferCreateInfo tbci = {};
+            tbci.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
+            tbci.size  = upload.levelSize[i];
+            SDL_GPUTransferBuffer* xfer = SDL_CreateGPUTransferBuffer(dev, &tbci);
+            if (!xfer) {
+                continue;
+            }
+            void* mapped = SDL_MapGPUTransferBuffer(dev, xfer, false);
+            if (!mapped) {
+                SDL_ReleaseGPUTransferBuffer(dev, xfer);
+                continue;
+            }
+            memcpy(mapped, upload.levelData[i], upload.levelSize[i]);
+            SDL_UnmapGPUTransferBuffer(dev, xfer);
+
+            SDL_GPUTextureTransferInfo src = {};
+            src.transfer_buffer            = xfer;
+            SDL_GPUTextureRegion dst       = {};
+            dst.texture                    = tex;
+            dst.mip_level                  = i;
+            dst.w                          = upload.levelWidth[i] > 0 ? upload.levelWidth[i] : 1;
+            dst.h                          = upload.levelHeight[i] > 0 ? upload.levelHeight[i] : 1;
+            dst.d                          = 1;
+            SDL_UploadToGPUTexture(cp, &src, &dst, false);
+            xfers.push_back(xfer);
+        }
+        SDL_EndGPUCopyPass(cp);
+
+        if (upload.generateMips) {
+            SDL_GenerateMipmapsForGPUTexture(cmd, tex);
+        }
+
+        SDL_SubmitGPUCommandBuffer(cmd);
+        for (SDL_GPUTransferBuffer* xfer : xfers) {
+            rfDeferRelease(releaseTransferCallback, xfer);
+        }
+
+        return tex;
+    }
+
+    void releaseTexture(void* texture) override
+    {
+        if (texture) {
+            rfDeferRelease(releaseTextureCallback, texture);
+        }
+    }
+};
+
+RFTexturePackBackendSDL s_backend;
+
+}
+
+IRFTexturePackBackend* rfTexturePackBackendCreate_SDL3()
+{
+    return &s_backend;
+}

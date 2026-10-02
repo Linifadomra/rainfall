@@ -67,8 +67,8 @@ typedef struct RFTextureCacheCallbacks {
     SDL_GPUTexture* (*textureCreateExplicit)(u16 width, u16 height, int numLevels,
                                              const u8* const* mipData);
     void (*textureDestroy)(SDL_GPUTexture* tex);
-    SDL_GPUTexture* (*textureOverride)(const void* imagePtr, u16 w, u16 h,
-                                        u8 format, u16* outW, u16* outH, u32* outMipLevels);
+    void* (*textureOverride)(const void* imagePtr, u16 w, u16 h,
+                             u8 format, u16* outW, u16* outH, u32* outMipLevels);
     int (*textureCreateDeferralExpected)(void);
 } RFTextureCacheCallbacks;
 
@@ -92,7 +92,7 @@ public:
     ~RFTextureCache();
 
     void init(RFTextureCacheCallbacks callbacks, RFPaletteEntry* palettes);
-    void setOverride(SDL_GPUTexture* (*fn)(const void*, u16, u16, u8, u16*, u16*, u32*));
+    void setOverride(void* (*fn)(const void*, u16, u16, u8, u16*, u16*, u32*));
 
     void* getOrDecode(const void* imagePtr, u16 width, u16 height,
                       u8 format, u8 wrapS, u8 wrapT,

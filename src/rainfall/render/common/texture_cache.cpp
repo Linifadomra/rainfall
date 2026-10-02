@@ -771,7 +771,7 @@ RFTexture RFTextureCache::decodeEntryOutsideLock(const void* imagePtr, u16 width
         u16 ovW = width, ovH = height;
         u32 ovMipLevels = 1;
         rfTexPackNoteTlutIndex(tlutIdx, format);
-        SDL_GPUTexture* ovTex = callbacks.textureOverride(imagePtr, width, height, format, &ovW, &ovH, &ovMipLevels);
+        void* ovTex = callbacks.textureOverride(imagePtr, width, height, format, &ovW, &ovH, &ovMipLevels);
         if (ovTex) {
             result.gpuTexture = ovTex;
             result.width = width; result.height = height; result.format = format;
@@ -913,7 +913,7 @@ RFTexture RFTextureCache::decodeEntryOutsideLock(const void* imagePtr, u16 width
 }
 
 void RFTextureCache::setOverride(
-    SDL_GPUTexture* (*fn)(const void*, u16, u16, u8, u16*, u16*, u32*)) {
+    void* (*fn)(const void*, u16, u16, u8, u16*, u16*, u32*)) {
     std::unique_lock<std::shared_mutex> lock(m_mutex);
     m_callbacks.textureOverride = fn;
 }

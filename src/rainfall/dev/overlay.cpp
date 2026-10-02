@@ -6,6 +6,7 @@
 #include "rainfall/render/gx_internal/state.h"
 #include "rainfall/render/gpu/gpu_pipeline.h"
 #include "rainfall/render/backend.h"
+#include "rainfall/render/texture/texture_pack.h"
 #include "rainfall/render/rf/renderer.h"
 #include "rainfall/log.h"
 
@@ -41,6 +42,7 @@ static bool s_showTweaker = false;
 static bool s_showLog = false;
 static bool s_showGXState = false;
 static bool s_showShaders = false;
+static bool s_showTexturePacks = false;
 static bool s_showFPSCounter    = false;
 static bool s_fpsCounterDetailed = true;
 
@@ -99,6 +101,7 @@ static void drawTweakerPanel(const RFDevPanel&);
 static void drawLogPanel(const RFDevPanel&);
 static void drawGXStatePanel(const RFDevPanel&);
 static void drawShaderPanel(const RFDevPanel&);
+static void drawTexturePackPanel(const RFDevPanel&);
 static void drawFPSCounter(void);
 
 struct RFDevPanel {
@@ -122,6 +125,7 @@ static RFDevPanel s_panels[] = {
     { "Dev Log",    "Dev Log",            &s_showLog,     ImVec2(10, 450),  ImVec2(650, 250), drawLogPanel },
     { "GX State",   "GX State Inspector", &s_showGXState, ImVec2(670, 30),  ImVec2(400, 600), drawGXStatePanel },
     { "Shaders",    "Shader Cache",       &s_showShaders, ImVec2(670, 300), ImVec2(500, 400), drawShaderPanel },
+    { "Texture Packs", "Texture Packs",   &s_showTexturePacks, ImVec2(340, 540), ImVec2(320, 220), drawTexturePackPanel },
 };
 
 static void applyTheme(void) {
@@ -822,6 +826,35 @@ static void drawGXStatePanel(const RFDevPanel& panel) {
             ImGui::SameLine(); ImGui::TextColored(d & RF_DIRTY_VIEWPORT ? ImVec4(1,1,0,1) : ImVec4(0.3f,0.3f,0.3f,1), "VP");
             ImGui::SameLine(); ImGui::TextColored(d & RF_DIRTY_LIGHTING ? ImVec4(1,1,0,1) : ImVec4(0.3f,0.3f,0.3f,1), "LIT");
         }
+    }
+    ImGui::End();
+}
+
+static void drawTexturePackPanel(const RFDevPanel& panel) {
+    if (BeginPanel(panel)) {
+        bool enabled = rfTexPackIsEnabled() != 0;
+        if (ImGui::Checkbox("Enable texture packs", &enabled))
+            rfTexPackSetEnabled(enabled);
+
+        bool dump = rfTexPackIsDumpEnabled() != 0;
+        if (ImGui::Checkbox("Dump textures", &dump))
+            rfTexPackSetDumpEnabled(dump);
+
+        if (ImGui::Button("Rescan"))
+            rfTexPackRescan();
+        ImGui::SameLine();
+        ImGui::Text("%u pack(s), %u texture(s)", rfTexPackGetPackCount(), rfTexPackGetTextureCount());
+
+        ImGui::Separator();
+        const u32 packCount = rfTexPackGetPackCount();
+        for (u32 i = 0; i < packCount; i++) {
+            const char* name = rfTexPackGetPackName(i);
+            ImGui::BulletText("%s", name ? name : "?");
+        }
+
+        const char* root = rfTexPackGetRootDir();
+        if (root && root[0])
+            ImGui::TextDisabled("%s", root);
     }
     ImGui::End();
 }
