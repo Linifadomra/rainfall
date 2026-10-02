@@ -21,7 +21,7 @@
 #define RF_GPU_TEXTURE_DESTROY_DELAY (2 * RF_GPU_FRAME_QUEUE_DEPTH + 2)
 #define RF_GPU_PEEKZ_MAX           64
 
-#define RF_PIPELINE_CACHE_VERSION 9
+#define RF_PIPELINE_CACHE_VERSION 14
 
 #define RF_GPU_FIXED_VERTEX_STRIDE 60
 #define RF_GPU_MAX_BONE_MATRICES   20
@@ -31,6 +31,16 @@
 #define RF_GPU_MOTION_VECTORS 1
 #else
 #define RF_GPU_MOTION_VECTORS 0
+#endif
+
+#define RF_GPU_STRINGIFY_INNER(x) #x
+#define RF_GPU_STRINGIFY(x) RF_GPU_STRINGIFY_INNER(x)
+
+#define RF_GPU_DRAW_UNIFORM_BLOCK_LIMIT 16384
+#if RF_GPU_MOTION_VECTORS
+#define RF_GPU_MAX_DRAW_INSTANCES 64
+#else
+#define RF_GPU_MAX_DRAW_INSTANCES 128
 #endif
 
 #define RF_GPU_ATTR_POSITION  0
@@ -71,6 +81,7 @@ typedef struct RFGPUDrawVtxUniforms {
 #if RF_GPU_MOTION_VECTORS
     float prevModelView[16];
 #endif
+    float normalMtx[3][4];
 } RFGPUDrawVtxUniforms;
 
 typedef struct RFGPUBoneVtxUniforms {
@@ -81,6 +92,7 @@ typedef struct RFGPUBoneVtxUniforms {
 #endif
     u32   hasBones;
     u32   _pad[3];
+    float boneNrmMtx[RF_GPU_MAX_BONE_MATRICES][3][4];
 } RFGPUBoneVtxUniforms;
 
 typedef struct RFGPUStateVtxUniforms {

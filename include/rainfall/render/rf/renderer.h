@@ -62,7 +62,7 @@ void rfRendererSetMirrorMode(bool enabled);
 
 bool rfRendererIsMirrorModeEnabled(void);
 
-float rfRendererReadDepth(u16 x, u16 y);
+float rfRendererReadDepth(u16 x, u16 y, bool* hit);
 
 void* rfRendererGetDevice(void);
 void* rfRendererGetCommandBuffer(void);
@@ -102,6 +102,8 @@ void rfRendererSetGameAspectRatio(float aspect);
 
 void rfRendererSetClipDepthRemapEnabled(int enabled);
 int rfRendererClipDepthRemapEnabled(void);
+
+int rfRendererReversedDepthActive(void);
 
 void rfRendererSetWindowMode(int mode);
 int rfRendererGetWindowMode(void);

@@ -129,8 +129,17 @@ VSOutput main(VSInput input) {
 )";
 #else
 static const char s_bootstrapVSSource[] = R"(
+struct DrawXform {
+    row_major float4x4 modelView;
+)"
+#if RF_GPU_MOTION_VECTORS
+R"(    row_major float4x4 prevModelView;
+)"
+#endif
+R"(    float4 normalMtx[3];
+};
 cbuffer DrawUniforms : register(b0, space1) {
-    row_major float4x4 u_modelView[128];
+    DrawXform u_draw[)" RF_GPU_STRINGIFY(RF_SDL_MAX_DRAW_INSTANCES) R"(];
 };
 cbuffer BoneUniforms : register(b2, space1) {
     row_major float4x4 u_boneMtx[20];
@@ -163,7 +172,7 @@ VSOutput main(VSInput input) {
     if (u_hasBones != 0u) {
         worldPos = mul(u_boneMtx[input.boneIdx], float4(input.position, 1.0));
     } else {
-        worldPos = mul(u_modelView[input.instanceID], float4(input.position, 1.0));
+        worldPos = mul(u_draw[input.instanceID].modelView, float4(input.position, 1.0));
     }
     output.position = mul(u_projection, worldPos);
     output.color0 = input.color0;
@@ -253,12 +262,22 @@ static void* rfCompileSPIRVFromHLSLVKD3D(const char* source, const char* entrypo
     iface.binding_count = (unsigned)bi;
 
 #if PLATFORM_ANDROID
-    struct vkd3d_shader_combined_resource_sampler combined[8];
-    for (int r = 0; r < 8; r++)
+    struct vkd3d_shader_combined_resource_sampler combined[16];
+    for (int r = 0; r < 8; r++) {
         combined[r] = { 2, (unsigned)r, 2, (unsigned)r, VKD3D_SHADER_VISIBILITY_ALL,
                         VKD3D_SHADER_BINDING_FLAG_IMAGE, { 2, (unsigned)r, 1 } };
+        combined[8 + r] = { 2, (unsigned)r, 0, VKD3D_SHADER_DUMMY_SAMPLER_INDEX,
+                            VKD3D_SHADER_VISIBILITY_ALL, VKD3D_SHADER_BINDING_FLAG_IMAGE,
+                            { 2, (unsigned)r, 1 } };
+    }
     iface.combined_samplers = combined;
-    iface.combined_sampler_count = 8;
+    iface.combined_sampler_count = 16;
+
+    struct vkd3d_shader_spirv_target_info spirvTarget = {};
+    spirvTarget.type = VKD3D_SHADER_STRUCTURE_TYPE_SPIRV_TARGET_INFO;
+    spirvTarget.entry_point = entrypoint;
+    spirvTarget.environment = VKD3D_SHADER_SPIRV_ENVIRONMENT_VULKAN_1_0;
+    iface.next = &spirvTarget;
 #endif
 
     struct vkd3d_shader_hlsl_source_info hsrc = {};
@@ -551,21 +570,21 @@ static SDL_GPUCompareOp gxToSDLCompareOp(u8 gxFunc) {
     case RF_GPU_COMPARE_NEVER:
         return SDL_GPU_COMPAREOP_NEVER;
     case RF_GPU_COMPARE_LESS:
-        return SDL_GPU_COMPAREOP_LESS;
+        return SDL_GPU_COMPAREOP_GREATER;
     case RF_GPU_COMPARE_EQUAL:
         return SDL_GPU_COMPAREOP_EQUAL;
     case RF_GPU_COMPARE_LEQUAL:
-        return SDL_GPU_COMPAREOP_LESS_OR_EQUAL;
+        return SDL_GPU_COMPAREOP_GREATER_OR_EQUAL;
     case RF_GPU_COMPARE_GREATER:
-        return SDL_GPU_COMPAREOP_GREATER;
+        return SDL_GPU_COMPAREOP_LESS;
     case RF_GPU_COMPARE_NEQUAL:
         return SDL_GPU_COMPAREOP_NOT_EQUAL;
     case RF_GPU_COMPARE_GEQUAL:
-        return SDL_GPU_COMPAREOP_GREATER_OR_EQUAL;
+        return SDL_GPU_COMPAREOP_LESS_OR_EQUAL;
     case RF_GPU_COMPARE_ALWAYS:
         return SDL_GPU_COMPAREOP_ALWAYS;
     default:
-        return SDL_GPU_COMPAREOP_LESS_OR_EQUAL;
+        return SDL_GPU_COMPAREOP_GREATER_OR_EQUAL;
     }
 }
 
@@ -3168,7 +3187,7 @@ static void rfGPUEFBComputeCap(u8 isDepth, u16 w, u16 h, u16* uw, u16* uh) {
         rh = s_config.callbacks.getRenderHeight();
     int gw = rfRendererGetGameWidth();
     int gh = rfRendererGetGameHeight();
-    rfEfbCopyComputeExtentFullRender(isDepth, w, h, rw, rh, gw, gh, RF_EFB_COPY_MAX_DIM, uw, uh);
+    rfEfbCopyComputeExtentScaled(isDepth, w, h, rw, rh, gw, gh, RF_EFB_COPY_MAX_DIM, uw, uh);
 }
 
 void rfGPUEFBGetCopyExtent(u16 w, u16 h, u16* outW, u16* outH) {
@@ -3437,8 +3456,8 @@ static void rfGPUFlushDrawCommandRangeInternal(SDL_GPUCommandBuffer* cmdBuf,
                 vp.y = s_winVpY + cmd.viewport.y * scaleY;
                 vp.w = cmd.viewport.w * scaleX;
                 vp.h = cmd.viewport.h * scaleY;
-                vp.min_depth = cmd.viewport.minDepth;
-                vp.max_depth = cmd.viewport.maxDepth;
+                vp.min_depth = 1.0f - cmd.viewport.maxDepth;
+                vp.max_depth = 1.0f - cmd.viewport.minDepth;
                 SDL_SetGPUViewport(renderPass, &vp);
             } else {
                 SDL_GPUViewport vp = {};

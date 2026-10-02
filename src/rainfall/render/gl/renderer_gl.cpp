@@ -25,6 +25,7 @@
 #include <mutex>
 #include <atomic>
 #include <condition_variable>
+#include <new>
 
 using namespace rainfall::gx::state;
 using namespace rainfall::frame;
@@ -85,6 +86,36 @@ static bool rfGLParseVersionString(const char* version, int* outMajor, int* outM
     if (outMajor) *outMajor = major;
     if (outMinor) *outMinor = minor;
     return true;
+}
+
+static bool rfGLHasExtension(const char* name) {
+    GLint count = 0;
+    glGetIntegerv(GL_NUM_EXTENSIONS, &count);
+    for (GLint i = 0; i < count; i++) {
+        const char* ext = (const char*)glGetStringi(GL_EXTENSIONS, (GLuint)i);
+        if (ext && strcmp(ext, name) == 0) return true;
+    }
+    return false;
+}
+
+static bool rfGLEnableClipControl(int major, int minor, bool isGles) {
+    typedef void (GLAD_API_PTR* RFGLClipControlProc)(GLenum origin, GLenum depth);
+    static constexpr GLenum kGLZeroToOne = 0x935F;
+
+    RFGLClipControlProc clipControl = nullptr;
+    if (isGles) {
+        if (rfGLHasExtension("GL_EXT_clip_control")) {
+            clipControl = (RFGLClipControlProc)rfGLProcAddressLoader("glClipControlEXT");
+        }
+    } else if (major > 4 || (major == 4 && minor >= 5) || rfGLHasExtension("GL_ARB_clip_control")) {
+        clipControl = (RFGLClipControlProc)rfGLProcAddressLoader("glClipControl");
+    }
+    if (!clipControl) return false;
+
+    while (glGetError() != GL_NO_ERROR) {
+    }
+    clipControl(GL_LOWER_LEFT, kGLZeroToOne);
+    return glGetError() == GL_NO_ERROR;
 }
 
 static int   s_renderWidth   = 640;
@@ -149,7 +180,13 @@ struct RFGLPersistentVertexPage {
     std::vector<u8> shadow;
 };
 
+struct RFGLRetiredVertexPage {
+    GLuint buffer = 0;
+    GLuint vao = 0;
+};
+
 static RFGLPersistentVertexPage s_persistentVertexPages[RF_GL_MAX_PERSISTENT_VERTEX_PAGES];
+static std::vector<RFGLRetiredVertexPage> s_retiredVertexPages;
 static std::mutex s_persistentVertexMutex;
 alignas(64) static std::atomic<u32> s_persistentVertexPageCount = 0;
 
@@ -243,7 +280,10 @@ static void snapshotFrameClearColor(RFGPUFrameData* frameData) {
 
 static u32 rfGLGetPersistentVertexPageCapacity(u32 size) {
     u32 capacity = RF_GL_PERSISTENT_VERTEX_PAGE_SIZE;
-    while (capacity < size) capacity <<= 1;
+    while (capacity < size) {
+        if (capacity > 0x80000000u) return 0;
+        capacity <<= 1;
+    }
     return capacity;
 }
 
@@ -266,10 +306,17 @@ bool RFBackendGL::allocPersistentVertices(const void* data, u32 size,
 
         if (pageIndex == s_persistentVertexPageCount.load(std::memory_order_relaxed)) {
             if (pageIndex >= RF_GL_MAX_PERSISTENT_VERTEX_PAGES) return false;
+            const u32 capacity = rfGLGetPersistentVertexPageCapacity(size);
+            if (capacity < size) return false;
             RFGLPersistentVertexPage& page = s_persistentVertexPages[pageIndex];
             page = {};
-            page.capacity = rfGLGetPersistentVertexPageCapacity(size);
-            page.shadow.resize(page.capacity);
+            try {
+                page.shadow.resize(capacity);
+            } catch (const std::bad_alloc&) {
+                page = {};
+                return false;
+            }
+            page.capacity = capacity;
             s_persistentVertexPageCount.store(pageIndex + 1, std::memory_order_release);
         }
 
@@ -280,13 +327,23 @@ bool RFBackendGL::allocPersistentVertices(const void* data, u32 size,
 
         *outBufferHandle = (u64)pageIndex + 1u;
         *outOffset = offset;
+        memcpy(targetPage->shadow.data() + offset, data, size);
     }
-    memcpy(targetPage->shadow.data() + offset, data, size);
     return true;
+}
+
+static void rfGLDeleteRetiredVertexPagesLocked(void) {
+    for (RFGLRetiredVertexPage& retired : s_retiredVertexPages) {
+        if (retired.buffer) glDeleteBuffers(1, &retired.buffer);
+        if (retired.vao) glDeleteVertexArrays(1, &retired.vao);
+    }
+    s_retiredVertexPages.clear();
 }
 
 static void rfGLFlushPersistentVertexUploads(void) {
     std::lock_guard<std::mutex> lock(s_persistentVertexMutex);
+
+    rfGLDeleteRetiredVertexPagesLocked();
 
     const u32 pageCount = s_persistentVertexPageCount.load(std::memory_order_relaxed);
     for (u32 i = 0; i < pageCount; i++) {
@@ -319,6 +376,8 @@ static void rfGLFlushPersistentVertexUploads(void) {
 static void rfGLDiscardPersistentVertexPages(void) {
     std::lock_guard<std::mutex> lock(s_persistentVertexMutex);
 
+    s_retiredVertexPages.clear();
+
     const u32 pageCount = s_persistentVertexPageCount.load(std::memory_order_relaxed);
     for (u32 i = 0; i < pageCount; i++) {
         s_persistentVertexPages[i] = {};
@@ -328,6 +387,8 @@ static void rfGLDiscardPersistentVertexPages(void) {
 
 static void rfGLDestroyPersistentVertexPages(void) {
     std::lock_guard<std::mutex> lock(s_persistentVertexMutex);
+
+    rfGLDeleteRetiredVertexPagesLocked();
 
     const u32 pageCount = s_persistentVertexPageCount.load(std::memory_order_relaxed);
     for (u32 i = 0; i < pageCount; i++) {
@@ -344,7 +405,20 @@ static void rfGLDestroyPersistentVertexPages(void) {
 }
 
 extern "C" void gl_resetPersistentVertices(void*) {
-    rfGLDestroyPersistentVertexPages();
+    std::lock_guard<std::mutex> lock(s_persistentVertexMutex);
+
+    const u32 pageCount = s_persistentVertexPageCount.load(std::memory_order_relaxed);
+    for (u32 i = 0; i < pageCount; i++) {
+        RFGLPersistentVertexPage& page = s_persistentVertexPages[i];
+        if (page.buffer || page.vao) {
+            try {
+                s_retiredVertexPages.push_back({page.buffer, page.vao});
+            } catch (const std::bad_alloc&) {
+            }
+        }
+        page = {};
+    }
+    s_persistentVertexPageCount.store(0, std::memory_order_release);
 }
 
 extern "C" unsigned int rfGLResolveVertexArrayHandle(u64 vertexBufferHandle) {
@@ -456,15 +530,18 @@ static void createDepthToIA8Pipeline(void) {
         "void main() {\n"
         "    vec2 dstUV = gl_FragCoord.xy / uDstSize;\n"
         "    vec2 srcUV = uSrcRect.xy + dstUV * uSrcRect.zw;\n"
-        "    float depth = texture(uDepthTex, srcUV).r;\n"
+        "    float depth = %stexture(uDepthTex, srcUV).r;\n"
         "    float z16 = depth * 65535.0;\n"
         "    float intensity = floor(z16 / 256.0) / 255.0;\n"
         "    float alpha = mod(z16, 256.0) / 255.0;\n"
         "    fragColor = vec4(intensity, intensity, intensity, alpha);\n"
         "}\n";
 
+    char fsBuf[1024];
+    snprintf(fsBuf, sizeof(fsBuf), fsSrc, rfGLReversedDepthActive() ? "1.0 - " : "");
+
     GLuint vs = compileStage(GL_VERTEX_SHADER,   vsSrc);
-    GLuint fs = compileStage(GL_FRAGMENT_SHADER, fsSrc);
+    GLuint fs = compileStage(GL_FRAGMENT_SHADER, fsBuf);
     if (!vs || !fs) { glDeleteShader(vs); glDeleteShader(fs); return; }
 
     s_depthToIA8Program = linkSimple(vs, fs);
@@ -1603,8 +1680,11 @@ static void readBackDepthToCPU(const RFGPUFrameData* frameData) {
 
     glBindFramebuffer(GL_READ_FRAMEBUFFER, s_resolveFbo);
 
-    float scX = (float)s_renderWidth / 640.0f;
-    float scY = (float)s_renderHeight / 480.0f;
+    float gameW = s_initParams.gameWidth  > 0 ? (float)s_initParams.gameWidth  : 640.0f;
+    float gameH = s_initParams.gameHeight > 0 ? (float)s_initParams.gameHeight : 480.0f;
+    float scX = (float)s_renderWidth / gameW;
+    float scY = (float)s_renderHeight / gameH;
+    const bool reversedDepth = rfGLReversedDepthActive();
 
     for (u32 i = 0; i < sparseCount; i++) {
         u32 px = (u32)(frameData->peekZRequestX[i] * scX);
@@ -1614,8 +1694,11 @@ static void readBackDepthToCPU(const RFGPUFrameData* frameData) {
 
         u32 glY = s_renderHeight - 1 - py;
 
-        float depthVal = 1.0f;
+        float depthVal = reversedDepth ? 0.0f : 1.0f;
         glReadPixels(px, glY, 1, 1, GL_DEPTH_COMPONENT, GL_FLOAT, &depthVal);
+        if (reversedDepth) {
+            depthVal = 1.0f - depthVal;
+        }
         depthSamples[i] = depthVal;
         s_cpuDepthBuffer[i] = depthVal;
     }
@@ -1631,15 +1714,17 @@ static void clearOffscreenWithColor(float r, float g, float b, float a) {
     glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
     glDepthMask(GL_TRUE);
     glClearColor(r, g, b, a);
-    glClearDepth(1.0);
+    glClearDepth(rfGLReversedDepthActive() ? 0.0 : 1.0);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     rfGLInvalidateCachedDrawState();
 }
 
 static void clearOffscreenEFBRegion(u16 srcX, u16 srcY, u16 srcW, u16 srcH,
                                     float r, float g, float b, float a) {
-    const float scaleX = (float)s_renderWidth / 640.0f;
-    const float scaleY = (float)s_renderHeight / 480.0f;
+    const float gameW = s_initParams.gameWidth  > 0 ? (float)s_initParams.gameWidth  : 640.0f;
+    const float gameH = s_initParams.gameHeight > 0 ? (float)s_initParams.gameHeight : 480.0f;
+    const float scaleX = (float)s_renderWidth / gameW;
+    const float scaleY = (float)s_renderHeight / gameH;
 
     GLint scX = (GLint)(srcX * scaleX);
     GLint scYTop = (GLint)(srcY * scaleY);
@@ -1655,7 +1740,7 @@ static void clearOffscreenEFBRegion(u16 srcX, u16 srcY, u16 srcW, u16 srcH,
     glViewport(0, 0, s_renderWidth, s_renderHeight);
     glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
     glDepthMask(GL_TRUE);
-    glClearDepth(1.0);
+    glClearDepth(rfGLReversedDepthActive() ? 0.0 : 1.0);
     glDisable(GL_SCISSOR_TEST);
     glClear(GL_DEPTH_BUFFER_BIT);
     glEnable(GL_SCISSOR_TEST);
@@ -1681,7 +1766,7 @@ static void rfGLFlushDrawRangeToOffscreen(RFGPUFrameData* frameData,
         glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
         glDepthMask(GL_TRUE);
         glClearColor(clearR, clearG, clearB, clearA);
-        glClearDepth(1.0);
+        glClearDepth(rfGLReversedDepthActive() ? 0.0 : 1.0);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
         rfGLInvalidateCachedDrawState();
     }
@@ -1769,7 +1854,6 @@ static bool gl_setVSync(bool enabled) {
 
 static void gl_applyRenderScale(float scale) {
     if (scale < 1.0f) scale = 1.0f;
-    if (scale > 4.0f) scale = 4.0f;
     int newW = (int)(s_gameW * scale);
     int newH = (int)(s_gameH * scale);
     if (newW == s_renderWidth && newH == s_renderHeight) return;
@@ -2067,6 +2151,7 @@ bool RFBackendGL::init(const RFBackendInitParams* params) {
     if (!params) return false;
     s_initParams    = *params;
     rfGLPipelineSetShaderCacheDir(params->shaderCacheDir);
+    rfGLPipelineSetGameBase((float)params->gameWidth, (float)params->gameHeight);
     s_onEvent       = params->onEvent;
     s_getClearColor = params->getClearColor;
     s_onGLPresentOverlay = params->onGLPresentOverlay;
@@ -2102,7 +2187,6 @@ bool RFBackendGL::init(const RFBackendInitParams* params) {
 
     float scale = params->renderScale;
     if (scale < 1.0f) scale = 1.0f;
-    if (scale > 4.0f) scale = 4.0f;
     s_renderWidth  = (int)(renderW * scale);
     s_renderHeight = (int)(renderH * scale);
 
@@ -2205,7 +2289,6 @@ bool RFBackendGL::init(const RFBackendInitParams* params) {
     rfGLParseVersionString(glVersionStr, &glMajor, &glMinor, &glIsGles);
     RF_INFO("gl", "GL version: %s", glVersionStr ? glVersionStr : "(unknown)");
     RF_INFO("gl", "GL renderer: %s", glGetString(GL_RENDERER));
-    (void)glIsGles;
     if (glMajor < 3 || (glMajor == 3 && glMinor < 3)) {
         RF_ERROR("gl", "OpenGL 3.3 core required (got %s)",
                  glVersionStr ? glVersionStr : "unknown");
@@ -2215,6 +2298,9 @@ bool RFBackendGL::init(const RFBackendInitParams* params) {
         rfGLReleaseWindow();
         return false;
     }
+
+    reversedDepth = rfGLEnableClipControl(glMajor, glMinor, glIsGles);
+    RF_INFO("gl", "reversed depth: %s", reversedDepth ? "on" : "off");
 
     s_peekZWidth  = (u32)s_renderWidth;
     s_peekZHeight = (u32)s_renderHeight;
@@ -2383,6 +2469,7 @@ void RFBackendGL::shutdown() {
 
     s_pipelinesReady = false;
     s_initialized    = false;
+    reversedDepth    = false;
 }
 
 bool RFBackendGL::beginFrame() {

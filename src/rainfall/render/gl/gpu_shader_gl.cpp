@@ -35,7 +35,19 @@ static const RFShaderGenOptions kGLShaderGenOptions = {
     RF_GL_GLSL_VERSION,
     false,
     RF_SHADER_GEN_MAX_DRAW_INSTANCES,
+    false,
 };
+
+static const RFShaderGenOptions kGLReversedDepthShaderGenOptions = {
+    RF_GL_GLSL_VERSION,
+    false,
+    RF_SHADER_GEN_MAX_DRAW_INSTANCES,
+    true,
+};
+
+static u64 rfGLShaderCacheKey(u64 hash, bool reversedDepth) {
+    return reversedDepth ? (hash ^ 0x9e3779b97f4a7c15ULL) : hash;
+}
 
 extern "C" void rfGPUSwitchShaderCacheGL(u64 newSourceHash) {
     s_shaderCacheEnvelope.switchCache(newSourceHash);
@@ -60,7 +72,9 @@ extern "C" void gl_shaderPrecompile() {
 extern "C" bool rfGLShaderGetOrCreate(u64 hash, const RFShaderConfig* config,
                                         GLuint* outVS, GLuint* outFS,
                                         u32* outNumSamplers) {
-    auto it = s_shaderCache.find(hash);
+    const bool reversedDepth = rfGLReversedDepthActive();
+    const u64 cacheKey = rfGLShaderCacheKey(hash, reversedDepth);
+    auto it = s_shaderCache.find(cacheKey);
     if (it != s_shaderCache.end()) {
         if (outVS) *outVS = it->second.vs;
         if (outFS) *outFS = it->second.fs;
@@ -71,8 +85,10 @@ extern "C" bool rfGLShaderGetOrCreate(u64 hash, const RFShaderConfig* config,
     if (!config) return false;
 
     int numSamplersInt = 0;
-    std::string vsSource = rfShaderGenVertexGLSL(*config, kGLShaderGenOptions);
-    std::string fsSource = rfShaderGenFragmentGLSL(*config, kGLShaderGenOptions, &numSamplersInt);
+    const RFShaderGenOptions& genOptions =
+        reversedDepth ? kGLReversedDepthShaderGenOptions : kGLShaderGenOptions;
+    std::string vsSource = rfShaderGenVertexGLSL(*config, genOptions);
+    std::string fsSource = rfShaderGenFragmentGLSL(*config, genOptions, &numSamplersInt);
 
     if (!s_customVSSource.empty()) {
         size_t pos = vsSource.find("// INJECT_BEFORE_TRANSFORM");
@@ -99,7 +115,7 @@ extern "C" bool rfGLShaderGetOrCreate(u64 hash, const RFShaderConfig* config,
     }
 
     GPUCachedShaderEntry entry = { vs, fs, (u32)numSamplersInt };
-    s_shaderCache[hash] = entry;
+    s_shaderCache[cacheKey] = entry;
 #if RAINFALL_DEV_MODE
     rfDevStatsRecordShaderCompile();
 #endif
@@ -108,6 +124,31 @@ extern "C" bool rfGLShaderGetOrCreate(u64 hash, const RFShaderConfig* config,
     if (outNumSamplers) *outNumSamplers = (u32)numSamplersInt;
     return true;
 }
+
+// Stubs so dev mode doesn't fail linking
+#if RAINFALL_DEV_MODE && !HAS_SHADERCROSS
+extern "C" int rfDevShaderGetCacheSize(void) {
+    return 0;
+}
+
+extern "C" int rfDevShaderGetCacheEntries(u64* outHashes, int maxEntries) {
+    int count = 0;
+    return count;
+}
+
+extern "C" const char* rfDevShaderGetVertexSource(u64 hash) {
+    return nullptr;
+}
+
+extern "C" const char* rfDevShaderGetFragmentSource(u64 hash) {
+    return nullptr;
+}
+
+extern "C" void rfDevShaderGetCacheStats(u32* hits, u32* misses) {
+    if (hits) *hits = 0;
+    if (misses) *misses = 0;
+}
+#endif
 
 void RFBackendGL::shaderInit() { gl_shaderInit(); }
 void RFBackendGL::shaderPrecompile() { gl_shaderPrecompile(); }

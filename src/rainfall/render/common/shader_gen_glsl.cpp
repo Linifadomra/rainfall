@@ -8,6 +8,14 @@
 #include <sstream>
 #include <string>
 
+static std::string stTo3x4Src(std::string src, u8 tgSrc) {
+    if (tgSrc >= GX_TG_TEX0 && tgSrc <= GX_TG_TEX7) {
+        size_t p = src.rfind(", 0.0, 1.0)");
+        if (p != std::string::npos) src.replace(p, 11, ", 1.0, 1.0)");
+    }
+    return src;
+}
+
 namespace {
 
 /* ── TEV helpers ─────────────────────────────────────────────────────── */
@@ -244,6 +252,7 @@ std::string rfShaderGenVertexGLSL(const RFShaderConfig& config, const RFShaderGe
 #if RF_GPU_MOTION_VECTORS
         vs << "    mat4 prevModelView;\n";
 #endif
+        vs << "    vec4 normalMtx[3];\n";
         vs << "};\n\n";
 
         rfShaderGenBeginUniformBlock(vs, options.explicitBindings, 0, "DrawUniforms");
@@ -259,6 +268,7 @@ std::string rfShaderGenVertexGLSL(const RFShaderConfig& config, const RFShaderGe
 #endif
         vs << "    uint u_hasBones;\n";
         vs << "    uint _bonePad0, _bonePad1, _bonePad2;\n";
+        vs << "    vec4 u_boneNrmMtx[" << RF_GPU_MAX_BONE_MATRICES * 3 << "];\n";
         vs << "};\n\n";
     };
     auto emitStateUniforms = [&]() {
@@ -327,7 +337,11 @@ std::string rfShaderGenVertexGLSL(const RFShaderConfig& config, const RFShaderGe
     vs << "    mat4 mv = u_draw[gl_InstanceID].modelView;\n";
     if (config.preTransformedPos) {
         vs << "    vec4 viewPos = vec4(position, 1.0);\n";
-        vs << "    gl_Position = vec4(position, 1.0);\n\n";
+        if (options.reversedDepth) {
+            vs << "    gl_Position = vec4(position.xy, 1.0 - position.z, 1.0);\n\n";
+        } else {
+            vs << "    gl_Position = vec4(position, 1.0);\n\n";
+        }
     } else {
         vs << "    vec4 viewPos;\n";
         vs << "    if (u_hasBones != 0u) {\n";
@@ -342,9 +356,13 @@ std::string rfShaderGenVertexGLSL(const RFShaderConfig& config, const RFShaderGe
         vs << "    vec3 mvPos = viewPos.xyz;\n";
         vs << "    vec3 mvNrm;\n";
         vs << "    if (u_hasBones != 0u) {\n";
-        vs << "        mvNrm = normalize(mat3(u_boneMtx[a_boneIdx]) * normal);\n";
+        vs << "        uint nrmBase = a_boneIdx * 3u;\n";
+        vs << "        mvNrm = normalize(vec3(dot(u_boneNrmMtx[nrmBase].xyz, normal), dot(u_boneNrmMtx[nrmBase + 1u].xyz, normal), dot(u_boneNrmMtx[nrmBase + 2u].xyz, normal)));\n";
         vs << "    } else {\n";
-        vs << "        mvNrm = normalize(mat3(mv) * normal);\n";
+        vs << "        vec4 nrmRow0 = u_draw[gl_InstanceID].normalMtx[0];\n";
+        vs << "        vec4 nrmRow1 = u_draw[gl_InstanceID].normalMtx[1];\n";
+        vs << "        vec4 nrmRow2 = u_draw[gl_InstanceID].normalMtx[2];\n";
+        vs << "        mvNrm = normalize(vec3(dot(nrmRow0.xyz, normal), dot(nrmRow1.xyz, normal), dot(nrmRow2.xyz, normal)));\n";
         vs << "    }\n\n";
 
         for (int ch = 0; ch < 2; ch++) {
@@ -511,7 +529,7 @@ std::string rfShaderGenVertexGLSL(const RFShaderConfig& config, const RFShaderGe
             int mtxIdx = (tcg.mtx - GX_TEXMTX0) / 3;
             if (mtxIdx >= 0 && mtxIdx < 10) {
                 if (tcg.type == GX_TG_MTX3x4) {
-                    coordExpr = "(u_texMtx[" + std::to_string(mtxIdx) + "] * " + src + ").xyz";
+                    coordExpr = "(u_texMtx[" + std::to_string(mtxIdx) + "] * " + stTo3x4Src(src, tcg.src) + ").xyz";
                     coordDim = 3;
                 } else {
                     coordExpr = "(u_texMtx[" + std::to_string(mtxIdx) + "] * " + src + ").xy";
@@ -681,7 +699,11 @@ std::string rfShaderGenFragmentGLSL(const RFShaderConfig& config, const RFShader
         fs << "}\n\n";
     }
     fs << "void main() {\n";
-    fs << "    float fragZ = gl_FragCoord.z;\n";
+    if (options.reversedDepth) {
+        fs << "    float fragZ = 1.0 - gl_FragCoord.z;\n";
+    } else {
+        fs << "    float fragZ = gl_FragCoord.z;\n";
+    }
     if (config.zTexOp != GX_ZT_DISABLE) {
         fs << "    rfZTexDepth = fragZ;\n";
     }
@@ -880,19 +902,19 @@ std::string rfShaderGenFragmentGLSL(const RFShaderConfig& config, const RFShader
                 case GX_TEV_COMP_R8_GT:
                     fs << "        vec3 colorResult = cD + ((floor(cA.r * 255.0 + 0.5) > floor(cB.r * 255.0 + 0.5)) ? cC : vec3(0,0,0));\n"; break;
                 case GX_TEV_COMP_R8_EQ:
-                    fs << "        vec3 colorResult = cD + ((abs(cA.r - cB.r) < 0.004) ? cC : vec3(0,0,0));\n"; break;
+                    fs << "        vec3 colorResult = cD + ((floor(cA.r * 255.0 + 0.5) == floor(cB.r * 255.0 + 0.5)) ? cC : vec3(0,0,0));\n"; break;
                 case GX_TEV_COMP_GR16_GT:
                     fs << "        vec3 colorResult = cD + ((cA.r * 255.0 + cA.g > cB.r * 255.0 + cB.g) ? cC : vec3(0,0,0));\n"; break;
                 case GX_TEV_COMP_GR16_EQ:
-                    fs << "        vec3 colorResult = cD + ((abs(cA.r - cB.r) < 0.004 && abs(cA.g - cB.g) < 0.004) ? cC : vec3(0,0,0));\n"; break;
+                    fs << "        vec3 colorResult = cD + ((floor(cA.r * 255.0 + 0.5) == floor(cB.r * 255.0 + 0.5) && floor(cA.g * 255.0 + 0.5) == floor(cB.g * 255.0 + 0.5)) ? cC : vec3(0,0,0));\n"; break;
                 case GX_TEV_COMP_BGR24_GT:
                     fs << "        vec3 colorResult = cD + ((cA.r * 65536.0 + cA.g * 256.0 + cA.b > cB.r * 65536.0 + cB.g * 256.0 + cB.b) ? cC : vec3(0,0,0));\n"; break;
                 case GX_TEV_COMP_BGR24_EQ:
-                    fs << "        vec3 colorResult = cD + ((abs(cA.r - cB.r) < 0.004 && abs(cA.g - cB.g) < 0.004 && abs(cA.b - cB.b) < 0.004) ? cC : vec3(0,0,0));\n"; break;
+                    fs << "        vec3 colorResult = cD + ((floor(cA.r * 255.0 + 0.5) == floor(cB.r * 255.0 + 0.5) && floor(cA.g * 255.0 + 0.5) == floor(cB.g * 255.0 + 0.5) && floor(cA.b * 255.0 + 0.5) == floor(cB.b * 255.0 + 0.5)) ? cC : vec3(0,0,0));\n"; break;
                 case GX_TEV_COMP_RGB8_GT:
                     fs << "        vec3 colorResult = cD + vec3((cA.r > cB.r) ? cC.r : 0.0, (cA.g > cB.g) ? cC.g : 0.0, (cA.b > cB.b) ? cC.b : 0.0);\n"; break;
                 case GX_TEV_COMP_RGB8_EQ:
-                    fs << "        vec3 colorResult = cD + vec3((abs(cA.r - cB.r) < 0.004) ? cC.r : 0.0, (abs(cA.g - cB.g) < 0.004) ? cC.g : 0.0, (abs(cA.b - cB.b) < 0.004) ? cC.b : 0.0);\n"; break;
+                    fs << "        vec3 colorResult = cD + vec3((floor(cA.r * 255.0 + 0.5) == floor(cB.r * 255.0 + 0.5)) ? cC.r : 0.0, (floor(cA.g * 255.0 + 0.5) == floor(cB.g * 255.0 + 0.5)) ? cC.g : 0.0, (floor(cA.b * 255.0 + 0.5) == floor(cB.b * 255.0 + 0.5)) ? cC.b : 0.0);\n"; break;
                 default:
                     fs << "        vec3 colorResult = cD;\n"; break;
             }
@@ -938,7 +960,7 @@ std::string rfShaderGenFragmentGLSL(const RFShaderConfig& config, const RFShader
                     fs << "        float alphaResult = aD + ((aA > aB) ? aC : 0.0);\n"; break;
                 case GX_TEV_COMP_R8_EQ: case GX_TEV_COMP_GR16_EQ:
                 case GX_TEV_COMP_BGR24_EQ: case GX_TEV_COMP_RGB8_EQ:
-                    fs << "        float alphaResult = aD + ((abs(aA - aB) < 0.004) ? aC : 0.0);\n"; break;
+                    fs << "        float alphaResult = aD + ((floor(aA * 255.0 + 0.5) == floor(aB * 255.0 + 0.5)) ? aC : 0.0);\n"; break;
                 default:
                     fs << "        float alphaResult = aD;\n"; break;
             }
@@ -1016,7 +1038,11 @@ std::string rfShaderGenFragmentGLSL(const RFShaderConfig& config, const RFShader
 
     fs << "    // INJECT_BEFORE_FOG\n";
     if (config.fogType != GX_FOG_NONE) {
-        fs << "    float z_gx = 2.0 * gl_FragCoord.z - 1.0;\n";
+        if (options.reversedDepth) {
+            fs << "    float z_gx = fragZ;\n";
+        } else {
+            fs << "    float z_gx = 2.0 * gl_FragCoord.z - 1.0;\n";
+        }
         fs << "    float fogF = clamp((u_fogParams.x / (u_fogParams.y - z_gx)) - u_fogParams.z, 0.0, 1.0);\n";
         switch (config.fogType) {
             case GX_FOG_PERSP_LIN: case GX_FOG_ORTHO_LIN:
@@ -1042,7 +1068,11 @@ std::string rfShaderGenFragmentGLSL(const RFShaderConfig& config, const RFShader
     fs << "    // INJECT_BEFORE_RETURN\n";
     fs << "    fragColor = prev;\n";
     if (config.zTexOp != GX_ZT_DISABLE) {
-        fs << "    gl_FragDepth = rfZTexDepth;\n";
+        if (options.reversedDepth) {
+            fs << "    gl_FragDepth = 1.0 - rfZTexDepth;\n";
+        } else {
+            fs << "    gl_FragDepth = rfZTexDepth;\n";
+        }
     }
     fs << "}\n";
     return fs.str();

@@ -5,6 +5,8 @@
 #include "rainfall/dev/console.h"
 #include "rainfall/render/gx_internal/state.h"
 #include "rainfall/render/gpu/gpu_pipeline.h"
+#include "rainfall/render/backend.h"
+#include "rainfall/render/rf/renderer.h"
 #include "rainfall/log.h"
 
 #if RAINFALL_DEV_MODE
@@ -17,6 +19,7 @@
 #ifdef RAINFALL_HAS_IMGUI
 #include "imgui.h"
 #include "imgui_internal.h"
+#include "rainfall/dev/fonts/roboto_medium_font.h"
 #include "imgui_impl_sdl3.h"
 #include "imgui_impl_sdlgpu3.h"
 #if HAS_OPENGL_BACKEND
@@ -226,12 +229,22 @@ extern "C" u32 rfTextureCacheGetSize(void);
 #endif
 
 #ifdef RAINFALL_HAS_IMGUI
+static void rfDevOverlayLoadFont(ImGuiIO& io) {
+    ImFontConfig fontCfg;
+    fontCfg.FontDataOwnedByAtlas = false;
+    ImFont* font = io.Fonts->AddFontFromMemoryCompressedBase85TTF(
+        RobotoMedium_compressed_data_base85, 16.0f, &fontCfg);
+    if (font)
+        io.FontDefault = font;
+}
+
 static void rfDevOverlayInitCommon(void) {
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
     ImGuiIO& io = ImGui::GetIO();
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
 
+    rfDevOverlayLoadFont(io);
     applyTheme();
 }
 
@@ -467,6 +480,21 @@ static void drawMenuBar(void) {
         if (s_hostMenuCallback && ImGui::BeginMenu("Game")) {
             s_hostMenuCallback();
             ImGui::EndMenu();
+        }
+
+        if (g_rfBackend && g_rfBackend->name) {
+            const char* driver = rfRendererGetBackend();
+            char backendBuf[64];
+            if (driver && driver[0])
+                snprintf(backendBuf, sizeof(backendBuf), "  |  %s: %s", g_rfBackend->name, driver);
+            else
+                snprintf(backendBuf, sizeof(backendBuf), "  |  %s", g_rfBackend->name);
+            ImGui::TextUnformatted(backendBuf);
+
+            char resBuf[32];
+            snprintf(resBuf, sizeof(resBuf), "  |  %dx%d",
+                     rfRendererGetRenderWidth(), rfRendererGetRenderHeight());
+            ImGui::TextUnformatted(resBuf);
         }
 
         const RFDevStats* st = rfDevStatsGet();

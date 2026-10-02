@@ -34,6 +34,7 @@ extern "C" bool rfGPUTextureHasDeferredMacOSWork(void);
 #include <atomic>
 #include <chrono>
 #include <vector>
+#include <new>
 #if defined(__APPLE__)
 #include <pthread/qos.h>
 #endif
@@ -85,7 +86,7 @@ static const char* s_depthToIA8FSSource =
     "SamplerState depthSamp : register(s0, space2);\n"
     "float4 PSMain(float4 pos : SV_Position, float2 uv : TEXCOORD0) : SV_Target0 {\n"
     "    float2 srcUV = srcRect.xy + uv * srcRect.zw;\n"
-    "    float depth = depthTex.Sample(depthSamp, srcUV);\n"
+    "    float depth = 1.0 - depthTex.Sample(depthSamp, srcUV);\n"
     "    float z16 = depth * 65535.0;\n"
     "    float intensity = floor(z16 / 256.0) / 255.0;\n"
     "    float alpha = fmod(z16, 256.0) / 255.0;\n"
@@ -201,11 +202,13 @@ static void rfSDLGPUDepthEFBCopy(SDL_GPUCommandBuffer* cmdBuf,
     if (ia8rp) {
         SDL_BindGPUGraphicsPipeline(ia8rp, s_depthToIA8Pipeline);
 
+        float gameW = s_initParams.gameWidth > 0 ? (float)s_initParams.gameWidth : 640.0f;
+        float gameH = s_initParams.gameHeight > 0 ? (float)s_initParams.gameHeight : 480.0f;
         float srcRect[4];
-        srcRect[0] = (float)srcX / 640.0f;
-        srcRect[1] = (float)srcY / 480.0f;
-        srcRect[2] = (float)srcW / 640.0f;
-        srcRect[3] = (float)srcH / 480.0f;
+        srcRect[0] = (float)srcX / gameW;
+        srcRect[1] = (float)srcY / gameH;
+        srcRect[2] = (float)srcW / gameW;
+        srcRect[3] = (float)srcH / gameH;
         SDL_PushGPUFragmentUniformData(cmdBuf, 0, srcRect, sizeof(srcRect));
 
         SDL_GPUTextureSamplerBinding tsb = {};
@@ -225,8 +228,10 @@ static void rfSDLGPUEFBClearRect(SDL_GPUCommandBuffer* cmdBuf, SDL_GPURenderPass
     SDL_GPUGraphicsPipeline* pipeline = numColorTargets > 1 ? s_clearPipelineMRT : s_clearPipeline;
     if (!pipeline || !s_fullscreenVtxBuffer || srcW == 0 || srcH == 0) return;
 
-    float scaleX = (float)s_renderWidth / 640.0f;
-    float scaleY = (float)s_renderHeight / 480.0f;
+    float gameW = s_initParams.gameWidth > 0 ? (float)s_initParams.gameWidth : 640.0f;
+    float gameH = s_initParams.gameHeight > 0 ? (float)s_initParams.gameHeight : 480.0f;
+    float scaleX = (float)s_renderWidth / gameW;
+    float scaleY = (float)s_renderHeight / gameH;
 
     SDL_GPUViewport vp = {};
     vp.x = 0.0f;
@@ -561,7 +566,6 @@ static void sdlgpu_applyRenderScaleNow(float scale) {
 #else
     if (scale < 1.0f) scale = 1.0f;
 #endif
-    if (scale > 6.0f) scale = 6.0f;
     if (scale == s_renderScale) return;
 
     s_renderScale  = scale;
@@ -823,9 +827,13 @@ static void rfSDLGPUResolvePendingDepthDownload(void) {
     SDL_ReleaseGPUFence(s_gpuDevice, fence);
     void* mapped = SDL_MapGPUTransferBuffer(s_gpuDevice, dlBuf, false);
     if (mapped) {
-        rfRendererPublishDepthSamples(sparseCount, px, py,
-                                      static_cast<const float*>(mapped));
-        memcpy(cpuBuf, mapped, sparseCount * sizeof(float));
+        const float* reversed = static_cast<const float*>(mapped);
+        float depth[64];
+        for (u32 i = 0; i < sparseCount; i++) {
+            depth[i] = 1.0f - reversed[i];
+        }
+        rfRendererPublishDepthSamples(sparseCount, px, py, depth);
+        memcpy(cpuBuf, depth, sparseCount * sizeof(float));
         SDL_UnmapGPUTransferBuffer(s_gpuDevice, dlBuf);
     }
     {
@@ -924,7 +932,10 @@ static void rfSDLGPUClearSwapchainToBlack(void) {
 
 static u32 rfSDLGPUGetPersistentVertexPageCapacity(u32 size) {
     u32 capacity = RF_SDL_PERSISTENT_VERTEX_PAGE_SIZE;
-    while (capacity < size) capacity <<= 1;
+    while (capacity < size) {
+        if (capacity > 0x80000000u) return 0;
+        capacity <<= 1;
+    }
     return capacity;
 }
 
@@ -994,8 +1005,11 @@ static void rfSDLGPUShutdownPersistentVertices(void) {
     s_persistentVertexPageCount.store(0, std::memory_order_release);
 }
 
+static void rfSDLGPUReclaimPersistentVertexPagesLocked(void);
+
 extern "C" void sdlgpu_resetPersistentVertices(void*) {
-    rfSDLGPUShutdownPersistentVertices();
+    std::lock_guard<std::mutex> lock(s_persistentVertexMutex);
+    rfSDLGPUReclaimPersistentVertexPagesLocked();
 }
 
 extern "C" SDL_GPUBuffer* rfSDLGPUResolveVertexBufferHandle(u64 vertexBufferHandle,
@@ -1305,7 +1319,7 @@ static void rfSDLGPUProcessFrame(RFGPUFrameData* frameData) {
 
                 SDL_GPUDepthStencilTargetInfo dt = {};
                 dt.texture = s_depthTextureSlots[s_curSlot];
-                dt.clear_depth = 1.0f;
+                dt.clear_depth = 0.0f;
                 dt.load_op = needsClear ? SDL_GPU_LOADOP_CLEAR : SDL_GPU_LOADOP_LOAD;
                 dt.store_op = SDL_GPU_STOREOP_STORE;
                 if (s_hasStencil) {
@@ -1412,7 +1426,7 @@ static void rfSDLGPUProcessFrame(RFGPUFrameData* frameData) {
 
             SDL_GPUDepthStencilTargetInfo dt = {};
             dt.texture = s_depthTextureSlots[s_curSlot];
-            dt.clear_depth = 1.0f;
+            dt.clear_depth = 0.0f;
             dt.load_op = needsClear ? SDL_GPU_LOADOP_CLEAR : SDL_GPU_LOADOP_LOAD;
             const bool tailKeepDepth = s_upscaleEnabled ||
                 (s_depthDownloadBuffer && frameData->peekZRequestCount > 0) || rfPostProcessNeedsDepth();
@@ -1448,7 +1462,7 @@ static void rfSDLGPUProcessFrame(RFGPUFrameData* frameData) {
 
         SDL_GPUDepthStencilTargetInfo depthTarget = {};
         depthTarget.texture = s_depthTextureSlots[s_curSlot];
-        depthTarget.clear_depth = 1.0f;
+        depthTarget.clear_depth = 0.0f;
         depthTarget.load_op = SDL_GPU_LOADOP_CLEAR;
         const bool keepDepth = s_upscaleEnabled ||
             (s_depthDownloadBuffer && frameData->peekZRequestCount > 0) || rfPostProcessNeedsDepth();
@@ -1505,8 +1519,10 @@ static void rfSDLGPUProcessFrame(RFGPUFrameData* frameData) {
             RF_ZONE_NAMED("DepthDownload");
             SDL_GPUCopyPass* depthCopy = SDL_BeginGPUCopyPass(s_cmdBuf);
             if (depthCopy) {
-                float scX = (float)s_peekZWidth / 640.0f;
-                float scY = (float)s_peekZHeight / 480.0f;
+                float gameW = s_initParams.gameWidth > 0 ? (float)s_initParams.gameWidth : 640.0f;
+                float gameH = s_initParams.gameHeight > 0 ? (float)s_initParams.gameHeight : 480.0f;
+                float scX = (float)s_peekZWidth / gameW;
+                float scY = (float)s_peekZHeight / gameH;
                 for (u32 i = 0; i < sparseCount; i++) {
                     u32 px = (u32)(frameData->peekZRequestX[i] * scX);
                     u32 py = (u32)(frameData->peekZRequestY[i] * scY);
@@ -1622,7 +1638,7 @@ extern "C" bool sdlgpu_allocPersistentVertices(const void* data, u32 size,
     RFSDLGPUVertexPage* targetPage = nullptr;
     u32 offset = 0;
     u32 pageIndex = 0;
-    {
+    try {
         std::lock_guard<std::mutex> lock(s_persistentVertexMutex);
 
         pageIndex = s_persistentVertexPageCount.load(std::memory_order_relaxed);
@@ -1637,10 +1653,17 @@ extern "C" bool sdlgpu_allocPersistentVertices(const void* data, u32 size,
                 rfSDLGPUReclaimPersistentVertexPagesLocked();
                 pageIndex = 0;
             }
+            const u32 capacity = rfSDLGPUGetPersistentVertexPageCapacity(size);
+            if (capacity < size) return false;
             RFSDLGPUVertexPage& page = s_persistentVertexPages[pageIndex];
             page = {};
-            page.capacity = rfSDLGPUGetPersistentVertexPageCapacity(size);
-            page.shadow.resize(page.capacity);
+            try {
+                page.shadow.resize(capacity);
+            } catch (const std::bad_alloc&) {
+                page = {};
+                return false;
+            }
+            page.capacity = capacity;
             s_persistentVertexPageCount.store(pageIndex + 1, std::memory_order_release);
         }
 
@@ -1651,8 +1674,10 @@ extern "C" bool sdlgpu_allocPersistentVertices(const void* data, u32 size,
 
         *outBufferHandle = (u64)pageIndex + 1u;
         *outOffset = offset;
+        memcpy(targetPage->shadow.data() + offset, data, size);
+    } catch (...) {
+        return false;
     }
-    memcpy(targetPage->shadow.data() + offset, data, size);
     return true;
 }
 
@@ -1805,7 +1830,6 @@ extern "C" bool sdlgpu_rendererInit(const RFBackendInitParams* params) {
 #else
     if (scale < 1.0f) scale = 1.0f;
 #endif
-    if (scale > 6.0f) scale = 6.0f;
     s_renderScale  = scale;
     s_renderWidth  = (int)(renderW * scale);
     s_renderHeight = (int)(renderH * scale);

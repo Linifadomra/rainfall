@@ -311,20 +311,35 @@ extern "C" float* rfRendererGetCPUDepthBuffer(void) { return g_rfRenderState.cpu
 extern "C" u32 rfRendererGetDepthBufferWidth(void)  { return g_rfRenderState.peekZWidth;     }
 extern "C" u32 rfRendererGetDepthBufferHeight(void) { return g_rfRenderState.peekZHeight;    }
 
-extern "C" float rfRendererReadDepth(u16 x, u16 y) {
+static const int s_peekZSlotMatchDistSq = 32 * 32;
+
+extern "C" float rfRendererReadDepth(u16 x, u16 y, bool* hit) {
     float result = 1.0f;
     int bestDistSq = 999999;
     int bestIdx = -1;
 
+    RFGPUFrameData* frameData = rfRendererGetFrameData();
+    u32 slot = frameData ? frameData->peekZRequestCount : RF_GPU_PEEKZ_MAX;
+
     {
         std::lock_guard<std::mutex> lock(s_depthCacheMutex);
-        for (u32 i = 0; i < g_rfRenderState.peekZSparseCount; i++) {
-            int dx = (int)g_rfRenderState.peekZSparsePx[i] - (int)x;
-            int dy = (int)g_rfRenderState.peekZSparsePyTop[i] - (int)y;
-            int distSq = dx * dx + dy * dy;
-            if (distSq <= 25 && distSq < bestDistSq) {
-                bestDistSq = distSq;
-                bestIdx = (int)i;
+        if (slot < g_rfRenderState.peekZSparseCount) {
+            int dx = (int)g_rfRenderState.peekZSparsePx[slot] - (int)x;
+            int dy = (int)g_rfRenderState.peekZSparsePyTop[slot] - (int)y;
+            if (dx * dx + dy * dy <= s_peekZSlotMatchDistSq) {
+                bestIdx = (int)slot;
+            }
+        }
+
+        if (bestIdx == -1) {
+            for (u32 i = 0; i < g_rfRenderState.peekZSparseCount; i++) {
+                int dx = (int)g_rfRenderState.peekZSparsePx[i] - (int)x;
+                int dy = (int)g_rfRenderState.peekZSparsePyTop[i] - (int)y;
+                int distSq = dx * dx + dy * dy;
+                if (distSq <= 25 && distSq < bestDistSq) {
+                    bestDistSq = distSq;
+                    bestIdx = (int)i;
+                }
             }
         }
 
@@ -333,7 +348,8 @@ extern "C" float rfRendererReadDepth(u16 x, u16 y) {
         }
     }
 
-    RFGPUFrameData* frameData = rfRendererGetFrameData();
+    if (hit) *hit = (bestIdx != -1);
+
     if (frameData && frameData->peekZRequestCount < RF_GPU_PEEKZ_MAX) {
         u8 idx = frameData->peekZRequestCount++;
         frameData->peekZRequestX[idx] = (s16)x;
@@ -375,6 +391,10 @@ extern "C" void rfRendererSetClipDepthRemapEnabled(int enabled) {
 
 extern "C" int rfRendererClipDepthRemapEnabled(void) {
     return s_clipDepthRemapEnabled.load(std::memory_order_relaxed);
+}
+
+extern "C" int rfRendererReversedDepthActive(void) {
+    return (g_rfBackend != nullptr && g_rfBackend->reversedDepth) ? 1 : 0;
 }
 
 extern "C" void rfRendererSetWindowMode(int mode) {
@@ -428,7 +448,12 @@ extern "C" void rfDeferRelease(void (*callback)(void*), void* userdata) {
     if (!callback) return;
     {
         std::lock_guard<std::mutex> lock(s_deferredReleasesMutex);
-        s_deferredReleases.push_back({callback, userdata});
+        try {
+            s_deferredReleases.push_back({callback, userdata});
+        } catch (const std::bad_alloc&) {
+            callback(userdata);
+            return;
+        }
     }
     s_deferredReleasesCount.fetch_add(1, std::memory_order_release);
 }

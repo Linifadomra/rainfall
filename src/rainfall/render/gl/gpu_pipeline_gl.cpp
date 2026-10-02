@@ -353,7 +353,8 @@ struct DrawXform {
 R"(    mat4 prevModelView;
 )"
 #endif
-R"(};
+R"(    vec4 normalMtx[3];
+};
 
 layout(std140) uniform DrawUniforms {
     DrawXform u_draw[%d];
@@ -552,6 +553,19 @@ static GLenum gxToGLBlendFactor(u8 gxFactor, bool isSrcFactor) {
 }
 
 static GLenum gxToGLCompareOp(u8 gxFunc) {
+    if (rfGLReversedDepthActive()) {
+        switch (rfGxResolveCompareOp(gxFunc)) {
+            case RF_GPU_COMPARE_NEVER: return GL_NEVER;
+            case RF_GPU_COMPARE_LESS: return GL_GREATER;
+            case RF_GPU_COMPARE_EQUAL: return GL_EQUAL;
+            case RF_GPU_COMPARE_LEQUAL: return GL_GEQUAL;
+            case RF_GPU_COMPARE_GREATER: return GL_LESS;
+            case RF_GPU_COMPARE_NEQUAL: return GL_NOTEQUAL;
+            case RF_GPU_COMPARE_GEQUAL: return GL_LEQUAL;
+            case RF_GPU_COMPARE_ALWAYS: return GL_ALWAYS;
+            default: return GL_GEQUAL;
+        }
+    }
     switch (rfGxResolveCompareOp(gxFunc)) {
         case RF_GPU_COMPARE_NEVER: return GL_NEVER;
         case RF_GPU_COMPARE_LESS: return GL_LESS;
@@ -800,6 +814,14 @@ struct RFGLPipelineCacheEntry {
 static char s_shaderCacheDir[512] = {};
 static std::unordered_set<u64, std::hash<u64>, std::equal_to<u64>, RFHostAllocator<u64> >
     s_savedPipelineKeys;
+
+static float s_gameBaseW = 640.0f;
+static float s_gameBaseH = 480.0f;
+
+void rfGLPipelineSetGameBase(float w, float h) {
+    s_gameBaseW = w > 0 ? w : 640.0f;
+    s_gameBaseH = h > 0 ? h : 480.0f;
+}
 
 void rfGLPipelineSetShaderCacheDir(const char* dir) {
     if (!dir || !dir[0]) {
@@ -1825,6 +1847,7 @@ extern "C" void rfGLFlushDrawCommandRangeInternal(unsigned int vertexBuffer,
     if (!frame || startCmd >= endCmd) return;
 
     rfGLSetInstancingAllowed(true);
+    const bool reversedDepth = rfGLReversedDepthActive();
 
     const RFGLPipeline* lastPipeline       = nullptr;
     u64                 lastVertexBufferHandle = 0xFFFFFFFFFFFFFFFFULL;
@@ -1847,8 +1870,8 @@ extern "C" void rfGLFlushDrawCommandRangeInternal(unsigned int vertexBuffer,
     u32                 lastBoundFragRangeOff = 0xFFFFFFFFu;
     u32                 lastBoundFragPaletteRangeOff = 0xFFFFFFFFu;
 
-    float scaleX = (float)winVpW / 640.0f;
-    float scaleY = (float)winVpH / 480.0f;
+    float scaleX = (float)winVpW / s_gameBaseW;
+    float scaleY = (float)winVpH / s_gameBaseH;
 
     if (!s_uniformStreamsPrepared) {
         rfGLPrepareUniformStreams(frame, startCmd, endCmd);
@@ -1940,7 +1963,12 @@ extern "C" void rfGLFlushDrawCommandRangeInternal(unsigned int vertexBuffer,
                 GLsizei vw = (GLsizei)(scaledW + 0.5f);
                 GLsizei vh = (GLsizei)(scaledH + 0.5f);
                 glViewport(vx, vy, vw, vh);
-                glDepthRange((GLdouble)cmd.viewport.minDepth, (GLdouble)cmd.viewport.maxDepth);
+                if (reversedDepth) {
+                    glDepthRange(1.0 - (GLdouble)cmd.viewport.maxDepth,
+                                 1.0 - (GLdouble)cmd.viewport.minDepth);
+                } else {
+                    glDepthRange((GLdouble)cmd.viewport.minDepth, (GLdouble)cmd.viewport.maxDepth);
+                }
             } else {
                 glViewport(winVpX, winVpY, winVpW, winVpH);
                 glDepthRange(0.0, 1.0);
