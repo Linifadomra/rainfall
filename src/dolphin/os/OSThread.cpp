@@ -330,13 +330,50 @@ void OSSignalCond(OSCond* cond) {
         pthread_cond_broadcast(pc);
 }
 #else
+#include <unordered_map>
+#include <mutex>
+
+namespace {
+    struct WinCond {
+        CRITICAL_SECTION cs;
+        CONDITION_VARIABLE cv;
+        unsigned long long gen = 0;
+        WinCond() { InitializeCriticalSection(&cs); InitializeConditionVariable(&cv); }
+    };
+
+    std::unordered_map<OSCond*, WinCond*> g_winConds;
+    std::mutex g_winCondsMutex;
+
+    WinCond* getWinCond(OSCond* cond) {
+        std::lock_guard<std::mutex> lock(g_winCondsMutex);
+        auto it = g_winConds.find(cond);
+        if (it != g_winConds.end()) return it->second;
+        WinCond* wc = new WinCond();   // lazily create if OSInitCond wasn't called
+        g_winConds[cond] = wc;
+        return wc;
+    }
+}
+
 void OSWaitCond(OSCond* cond, OSMutex* mutex) {
-    (void)cond;
-    (void)mutex;
+    if (!cond || !mutex) return;
+    WinCond* wc = getWinCond(cond);
+
+    EnterCriticalSection(&wc->cs);
+    const unsigned long long gen = wc->gen;
+    OSUnlockMutex(mutex);                     // release only after capturing gen
+    while (wc->gen == gen)
+        SleepConditionVariableCS(&wc->cv, &wc->cs, INFINITE);
+    LeaveCriticalSection(&wc->cs);
+    OSLockMutex(mutex);                       // reacquire before returning
 }
 
 void OSSignalCond(OSCond* cond) {
-    (void)cond;
+    if (!cond) return;
+    WinCond* wc = getWinCond(cond);
+    EnterCriticalSection(&wc->cs);
+    wc->gen++;
+    WakeAllConditionVariable(&wc->cv);
+    LeaveCriticalSection(&wc->cs);
 }
 #endif
 

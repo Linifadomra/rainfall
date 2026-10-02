@@ -46,7 +46,8 @@ void DVDInit() {
 static std::unordered_map<std::string, std::string> s_normalizedPathCache;
 static std::mutex s_pathCacheMutex;
 
-std::string rainfall::utils::normalizePathCasing(const std::string& path) {
+namespace rainfall::utils {
+std::string normalizePathCasing(const std::string& path) {
     if (path.empty()) return path;
 
     {
@@ -71,7 +72,7 @@ std::string rainfall::utils::normalizePathCasing(const std::string& path) {
                     break;
                 }
             }
-        }
+            }
 
         result /= match;
         parent /= match;
@@ -84,7 +85,7 @@ std::string rainfall::utils::normalizePathCasing(const std::string& path) {
     return normalized;
 }
 
-static std::string BuildFullPath(const char* gamePath) {
+std::string getFullPath(const std::string& gamePath) {
     std::string_view gp(gamePath);
 
     bool hasFilesPrefix =
@@ -103,12 +104,14 @@ static std::string BuildFullPath(const char* gamePath) {
     std::replace(full.begin(), full.end(), '/', '\\');
     return full;
 #else
-    return rainfall::utils::normalizePathCasing(full);
+    return normalizePathCasing(full);
 #endif
 }
 
+}
+
 BOOL DVDOpen(const char* fileName, DVDFileInfo* fileInfo) {
-    std::string fullPath = BuildFullPath(fileName);
+    std::string fullPath = rainfall::utils::getFullPath(fileName);
 
     FILE* fp = pc_fopen(fullPath.c_str(), "rb");
     if (!fp) return FALSE;
@@ -173,7 +176,7 @@ s32 DVDConvertPathToEntrynum(const char* path) {
         }
     }
 
-    std::string fullPath = BuildFullPath(path);
+    std::string fullPath = rainfall::utils::getFullPath(path);
     FILE* fp = pc_fopen(fullPath.c_str(), "rb");
     if (!fp) {
         return -1;
@@ -242,7 +245,7 @@ BOOL DVDOpenDir(const char* dirName, DVDDir* dir) {
     dir->next = 0;
 
     std::error_code ec;
-    const std::filesystem::path fullPath = BuildFullPath(dirName);
+    const std::filesystem::path fullPath = rainfall::utils::getFullPath(dirName);
     if (!std::filesystem::is_directory(fullPath, ec) || ec) {
         return FALSE;
     }
