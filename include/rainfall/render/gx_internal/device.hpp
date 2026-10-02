@@ -66,6 +66,7 @@ public:
     void GXSetVtxAttrFmt(GXVtxFmt vtxfmt, GXAttr attr, GXCompCnt cnt, GXCompType type, u8 frac);
     void GXSetVtxAttrFmtv(GXVtxFmt vtxfmt, const GXVtxAttrFmtList* list);
     void GXSetArray(GXAttr attr, const void* data, u8 stride);
+    void GXSetArrayBase(GXAttr attr, const void* data);
     void GXSetArrayNativeEndian_PC(GXBool native);
     void GXSetArrayImmutable_PC(GXBool immutable);
     void GXInvalidateVtxCache(void);

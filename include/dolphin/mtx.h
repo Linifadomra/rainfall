@@ -11,6 +11,7 @@
 
 #include <math.h>
 #include <float.h>
+#include <string.h>
 
 #define MTXDegToRad(d) ((d) * 0.01745329252f)
 #define MTXRadToDeg(r) ((r) * 57.29577951f)
@@ -49,10 +50,19 @@ typedef f32 QuaternionP[4];
 
 typedef struct Quaternion {
     f32 x, y, z, w;
-} Quaternion, *QuaternionPtr, Qtrn, *QtrnPtr;
+} Quaternion, *QuaternionPtr, Qtrn, *QtrnPtr, PSQuaternion, *PSQuaternionPtr;
+
+static inline void MTXSetPosition(Mtx m, const Vec* pos) {
+    m[0][3] = pos->x;
+    m[1][3] = pos->y;
+    m[2][3] = pos->z;
+}
 
 void PSMTXIdentity(Mtx m);
 void PSMTXCopy(const Mtx src, Mtx dst);
+static inline void PSMTX44Copy(const Mtx44 src, Mtx44 dst) {
+    memcpy(dst, src, sizeof(Mtx44));
+}
 void PSMTXConcat(const Mtx a, const Mtx b, Mtx ab);
 void PSMTXTranspose(const Mtx src, Mtx xPose);
 u32 PSMTXInverse(const Mtx src, Mtx inv);

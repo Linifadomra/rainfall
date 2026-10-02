@@ -233,6 +233,7 @@ void GXReadBoundingBox(u16* left, u16* top, u16* right, u16* bottom);
 u16  GXReadDrawSync(void);
 void GXResetWriteGatherPipe(void);
 void GXSetAlphaReadMode(GXAlphaReadMode mode);
+void GXSetArrayBase(GXAttr attr, const void* base_ptr);
 void GXSetArrayImmutable_PC(GXBool immutable);
 void GXSetArrayNativeEndian_PC(GXBool native);
 void GXSetTevClampMode(void);
@@ -242,6 +243,7 @@ void GXSetTevIndRepeat(GXTevStageID tev_stage);
 void GXSetTexCoordBias(GXTexCoordID coord, u8 s_enable, u8 t_enable);
 void GXSetTexCoordCylWrap(GXTexCoordID coord, u8 s_enable, u8 t_enable);
 void GXSetZScaleOffset(f32 scale, f32 offset);
+void __GXSetIndirectMask(u32 mask);
 
 #ifdef __cplusplus
 }

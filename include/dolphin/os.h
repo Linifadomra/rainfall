@@ -55,7 +55,10 @@ typedef struct OSFontHeader {
     u32 sheetFullSize;
 } OSFontHeader;
 
-void* OSGetFontEncode(void);
+u32 OSGetFontEncode(void);
+BOOL OSInitFont(OSFontHeader* font);
+char* OSGetFontTexture(const char* string, void** image, s32* x, s32* y, s32* width);
+char* OSGetFontWidth(const char* string, s32* width);
 
 // =============================================================================
 // INITIALIZATION

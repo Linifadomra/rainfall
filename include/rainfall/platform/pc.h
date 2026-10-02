@@ -3,8 +3,15 @@
 #ifndef RAINFALL_PLATFORM_PC_H
 #define RAINFALL_PLATFORM_PC_H
 
+#include "dolphin/types.h"
+#include "dolphin/vi.h"
+
 #define _USE_MATH_DEFINES
 #ifdef __cplusplus
+#include <new>
+#include <utility>
+#include <iterator>
+#include <algorithm>
 #include <cmath>
 #else
 #include <math.h>
@@ -15,11 +22,72 @@
 #define M_PI 3.14159265358979323846
 #endif
 
+#ifndef PI
+#define PI 3.1415927f
+#endif
+
+#ifndef TAU
+#define TAU 6.2831855f
+#endif
+
+#ifndef LONG_TAU
+#define LONG_TAU 6.2831854820251465
+#endif
+
+#ifndef HALF_PI
+#define HALF_PI 1.5707964f
+#endif
+
+#ifndef THIRD_PI
+#define THIRD_PI 1.0471976f
+#endif
+
+#ifndef QUARTER_PI
+#define QUARTER_PI 0.7853982f
+#endif
+
 #ifndef DEG_TO_RAD
 #define DEG_TO_RAD(deg) ((deg) * (M_PI / 180.0f))
 #endif
 #ifndef RAD_TO_DEG
 #define RAD_TO_DEG(rad) ((rad) * (180.0f / M_PI))
+#endif
+
+#ifndef SQUARE
+#define SQUARE(v) ((v) * (v))
+#endif
+#ifndef IS_WITHIN_CIRCLE
+#define IS_WITHIN_CIRCLE(x, z, radius) ((SQUARE(x) + SQUARE(z)) < SQUARE(radius))
+#endif
+#ifndef IS_OUTSIDE_CIRCLE
+#define IS_OUTSIDE_CIRCLE(x, z, radius) ((SQUARE(x) + SQUARE(z)) > SQUARE(radius))
+#endif
+#ifndef IS_WITHIN_SPHERE
+#define IS_WITHIN_SPHERE(x, y, z, r) ((SQUARE(x) + SQUARE(y) + SQUARE(z)) < SQUARE(r))
+#endif
+#ifndef VECTOR_SQUARE_MAG
+#define VECTOR_SQUARE_MAG(v) (SQUARE(v.x) + SQUARE(v.y) + SQUARE(v.z))
+#endif
+#ifndef IS_POSITIVE
+#define IS_POSITIVE(v) ((v) >= 0.0f)
+#endif
+#ifndef IS_NEGATIVE
+#define IS_NEGATIVE(v) ((v) < 0.0f)
+#endif
+#ifndef FABS
+#define FABS(v) ((v) < 0.0f ? -(v) : (v))
+#endif
+#ifndef DEG2RAD
+#define DEG2RAD 0.01745329251f
+#endif
+#ifndef RAD2DEG
+#define RAD2DEG 57.2957795131f
+#endif
+
+#ifdef __cplusplus
+static inline float randEbisawaFloat(void) {
+    return (float)rand() / (float)32767;
+}
 #endif
 
 #include "dolphin/types.h"
@@ -135,6 +203,37 @@ static inline double ppc_frsqrte(double val) {
     return bits.f;
 }
 
+#ifndef __frsqrte_defined
+#define __frsqrte_defined
+static inline double __frsqrte(double val) {
+    return ppc_frsqrte(val);
+}
+#endif
+
+#ifndef __fabsf_defined
+#define __fabsf_defined
+static inline float ppc_fabsf(float val) {
+    return fabsf(val);
+}
+#define __fabsf(val) fabsf(val)
+#endif
+
+#ifndef _abs_defined
+#define _abs_defined
+#ifdef __cplusplus
+template <typename T>
+static inline T _abs(T val) {
+    return (val < 0) ? -val : val;
+}
+#else
+#define _abs(val) abs(val)
+#endif
+#endif
+
+#ifndef HALF_PI_F64
+#define HALF_PI_F64 (1.5707963267948966)
+#endif
+
 #ifndef TP_NO_MATH_OVERRIDE
 // Global math overrides for bit-identical physics (Displacement Clipping)
 static inline int ppc_div(int num, int den) {
@@ -186,6 +285,16 @@ namespace std {
 #define sqrt ppc_sqrt
 #endif
 
+static inline float cosf_kludge(float x) { return cosf(x); }
+static inline float sinf_kludge(float x) { return sinf(x); }
+static inline float tanf_kludge(float x) { return tanf(x); }
+static inline float dolsqrtfull(float mag) { return sqrtf(mag); }
+static inline float dolsqrtf(float x) { return sqrtf(x); }
+static inline float dolsinf(float val) { return sinf(val); }
+static inline float dolcosf(float val) { return cosf(val); }
+static inline float doltanf(float val) { return tanf(val); }
+static inline float dolatan2f(float y, float x) { return atan2f(y, x); }
+
 #endif // !__MWERKS__
 
 #ifndef __MWERKS__
@@ -196,6 +305,7 @@ namespace std {
 
 // CodeWarrior allows 'n_all' (5+ chars) as a constant, MSVC caps at 4.
 #if HOST_USES_JSYSTEM
+#ifdef __cplusplus
 constexpr u64 J2D_PANE_ID(const char* s) {
     u64 result = 0;
     for (int i = 0; s[i] && i < 8; ++i) {
@@ -203,6 +313,7 @@ constexpr u64 J2D_PANE_ID(const char* s) {
     }
     return result;
 }
+#endif
 #define PANE_ID(str) J2D_PANE_ID(str)
 #endif
 
@@ -242,6 +353,34 @@ constexpr u64 J2D_PANE_ID(const char* s) {
 #ifndef JUT_WARN
 #define JUT_WARN(...) (void)0
 #endif
+
+#ifndef JUT_ASSERTLINE
+#define JUT_ASSERTLINE(...) (void)0
+#endif
+#endif
+
+#ifndef OS_FONT_ENCODE_ANSI
+#define OS_FONT_ENCODE_ANSI 0
+#endif
+#ifndef OS_FONT_ENCODE_SJIS
+#define OS_FONT_ENCODE_SJIS 1
+#endif
+
+#ifndef OSErrorLine
+#define OSErrorLine(line, ...) (void)0
+#endif
+
+#ifndef __GDCheckOverflowed
+#define __GDCheckOverflowed(...) (void)0
+#endif
+
+#ifndef GX_CP_LOAD_REG
+#define GX_CP_LOAD_REG(cmd, val) (void)0
+#endif
+
+typedef struct _GDLObj GDCurrentDL;
+#ifndef __GDSetCurrent
+#define __GDSetCurrent GDSetCurrent
 #endif
 
 #ifndef __MWERKS__
@@ -306,6 +445,7 @@ inline u16 J3D_READ_BE16(const void* ptr) {
 // 32-bit builds only. On 64-bit the `void*` struct member is 8 bytes while the
 // file offset is 4, so reading it through the struct yields garbage. Use
 // J3D_PTR_AT with an explicit byte offset there.
+#ifdef __cplusplus
 template <typename T>
 inline T* J3D_PTR_FROM_OFFSET(const void* base, const void* be_offset_ptr) {
     uintptr_t offset = BSWAP32((uintptr_t)be_offset_ptr);
@@ -327,6 +467,7 @@ inline T* J3D_PTR_AT(const void* base, size_t byte_offset) {
     return (T*)((uintptr_t)base + offset);
 }
 #endif
+#endif
 #else
 #define BSWAP16(x) (x)
 #define BSWAP32(x) (x)
@@ -344,6 +485,7 @@ inline f32 BSWAP_F32(f32 val) { return val; }
 // J2DPane::search() takes u64 tags that CodeWarrior spells as 6-char constants.
 #ifndef __MWERKS__
 #if HOST_USES_JSYSTEM
+#ifdef __cplusplus
 constexpr u64 J2D_TAG(const char* s) {
     u64 result = 0;
     for (int i = 0; s[i] != '\0' && i < 8; ++i) {
@@ -351,6 +493,7 @@ constexpr u64 J2D_TAG(const char* s) {
     }
     return result;
 }
+#endif
 #endif
 
 #else
@@ -379,8 +522,21 @@ static inline int __rlwimi(int a, int b, int c, int d, int e) { return 0; }
 static inline void __dcbf(void* a, int b) {}
 static inline void __dcbz(void* a, int b) {}
 static inline void __sync() {}
-static inline int __abs(int x) { return x < 0 ? -x : x; }
 static inline void* __memcpy(void* dst, const void* src, int n) { return memcpy(dst, src, n); }
+#define GX_BP_LOAD_REG(val) ((void)(val))
+#define GX_BL_SRCCOL    GX_BL_SRCCLR
+#define GX_BL_INVSRCCOL GX_BL_INVSRCCLR
+#define GX_BL_DSTCOL    GX_BL_DSTCLR
+#define GX_BL_INVDSTCOL GX_BL_INVDSTCLR
+
+#ifdef __cplusplus
+static inline void PSMTXMultVecArraySR(const Mtx m, const void* srcBase, void* dstBase, const void* count) {
+    PSMTXMultVecArraySR(m, (const Vec*)srcBase, (Vec*)dstBase, (u32)(uintptr_t)count);
+}
+static inline void PSMTXMultVecArraySR(const Mtx m, const void* srcBase, void* dstBase, int count) {
+    PSMTXMultVecArraySR(m, (const Vec*)srcBase, (Vec*)dstBase, (u32)(uintptr_t)count);
+}
+#endif
 #endif
 
 

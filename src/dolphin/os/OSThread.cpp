@@ -7,6 +7,7 @@
 #include <pthread.h>
 #endif
 
+#include <stdlib.h>
 #include <string.h>
 
 #if defined(_M_IX86) || defined(_M_X64) || defined(__i386__) || defined(__x86_64__)
@@ -282,7 +283,7 @@ void OSInitCond(OSCond* cond) {
     cond->queue.head = NULL;
     cond->queue.tail = NULL;
 #ifndef _WIN32
-    pthread_cond_t* pc = new pthread_cond_t;
+    pthread_cond_t* pc = (pthread_cond_t*)malloc(sizeof(pthread_cond_t));
     pthread_cond_init(pc, NULL);
     getCondTable_PC()[cond] = pc;
 #endif

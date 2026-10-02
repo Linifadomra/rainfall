@@ -85,6 +85,30 @@ DSPTaskInfo* DSP_prior_task = NULL;
 DSPTaskInfo* __DSP_first_task = NULL;
 DSPTaskInfo* __DSP_curr_task = NULL;
 
+void DSPAddPriorTask(DSPTaskInfo* task) {
+    if (DSP_prior_task != NULL) {
+        return;
+    }
+    DSP_prior_task = task;
+    task->state    = DSP_TASK_STATE_INIT;
+    task->flags    = DSP_TASK_FLAG_ATTACHED;
+    __DSP_boot_task(task);
+}
+
+static bool g_dspPriorRunning = true;
+
+BOOL Dsp_Running_Check(void) {
+    return g_dspPriorRunning ? TRUE : FALSE;
+}
+
+void Dsp_Running_Start(void) {
+    g_dspPriorRunning = true;
+}
+
+void DsyncFrame2(u32 p1, u32 p2, u32 p3) {
+    (void)p1; (void)p2; (void)p3;
+}
+
 void __DSP_insert_task(DSPTaskInfo* task) {
     task->next = __DSP_first_task;
     task->prev = NULL;

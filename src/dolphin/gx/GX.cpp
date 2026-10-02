@@ -144,6 +144,10 @@ void GXSetArray(GXAttr attr, const void* data, u8 stride) {
     GetDevice().GXSetArray(attr, data, stride);
 }
 
+void GXSetArrayBase(GXAttr attr, const void* data) {
+    GetDevice().GXSetArrayBase(attr, data);
+}
+
 void GXSetArrayNativeEndian_PC(GXBool native) {
     GetDevice().GXSetArrayNativeEndian_PC(native);
 }

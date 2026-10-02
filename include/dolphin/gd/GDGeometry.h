@@ -522,6 +522,10 @@ void GDSetCoPlanar(u8 enable);
 
 #ifdef __cplusplus
 }
+
+static inline void GDSetArrayRaw(GXAttr attr, void* base_ptr, u8 stride) {
+    GDSetArrayRaw(attr, (u32)(uintptr_t)base_ptr, stride);
+}
 #endif
 
 #endif

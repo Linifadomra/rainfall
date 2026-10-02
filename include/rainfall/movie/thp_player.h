@@ -29,6 +29,7 @@ public:
 
     int  width() const           { return mW; }
     int  height() const          { return mH; }
+    u32  numFrames() const       { return mNumFrames; }
     int  audioSampleRate() const { return (int)mSampleRate; }
     f32  frameRate() const       { return mFps; }
     bool hasAudio() const        { return mHasAudio; }

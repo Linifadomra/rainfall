@@ -574,7 +574,7 @@ std::string rfShaderGenVertexHLSL(const RFShaderConfig& config) {
             } else {
                 int clampedI = i > 2 ? 2 : i;
                 if (tcg.type == GX_TG_MTX3x4) {
-                    coordExpr = "float3(input.tex" + std::to_string(clampedI) + ", 0.0)";
+                    coordExpr = "float3(input.tex" + std::to_string(clampedI) + ", 1.0)";
                     coordDim = 3;
                 } else {
                     coordExpr = "input.tex" + std::to_string(clampedI);
