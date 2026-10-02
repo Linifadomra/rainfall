@@ -1,3 +1,6 @@
+#ifdef __REVOLUTION_SDK__
+#include <revolution/gd/GDTransform.h>
+#else
 #ifndef _DOLPHIN_GD_TRANSFORM_H_
 #define _DOLPHIN_GD_TRANSFORM_H_
 
@@ -56,5 +59,6 @@ void GDSetProjection(const Mtx44 mtx, GXProjectionType type);
 }
 #endif
 
+#endif
 #endif
 #endif

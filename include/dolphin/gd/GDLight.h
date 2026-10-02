@@ -1,3 +1,6 @@
+#ifdef __REVOLUTION_SDK__
+#include <revolution/gd/GDLight.h>
+#else
 #ifndef _DOLPHIN_GD_LIGHT_H_
 #define _DOLPHIN_GD_LIGHT_H_
 
@@ -75,5 +78,6 @@ inline static u16 __GDLightID2Offset(GXLightID id) {
 }
 #endif
 
+#endif
 #endif
 #endif

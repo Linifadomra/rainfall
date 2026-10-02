@@ -308,6 +308,14 @@ GXColorF32 colorS10ToF32(const GXColorS10* color);
 
 namespace state {
 
+inline bool dstAlphaOverrideActive(const RFGXState* state) {
+    if (!state->dstAlphaEnabled) return false;
+    if (state->blend.mode != GX_BM_BLEND) return true;
+    const bool srcUsesAlpha = state->blend.srcFactor == GX_BL_SRCALPHA || state->blend.srcFactor == GX_BL_INVSRCALPHA;
+    const bool dstUsesAlpha = state->blend.dstFactor == GX_BL_SRCALPHA || state->blend.dstFactor == GX_BL_INVSRCALPHA;
+    return !(srcUsesAlpha || dstUsesAlpha);
+}
+
 void init(RFGXState* state);
 void setDirty(RFGXState* state, u32 flags);
 u32  isDirty(const RFGXState* state, u32 flags);

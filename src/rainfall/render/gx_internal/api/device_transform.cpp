@@ -91,8 +91,9 @@ void Device::GXLoadPosMtxImm(const f32 mtx[3][4], u32 id) {
 }
 
 void Device::GXLoadPosMtxIndx(u16 mtx_indx, u32 id) {
-    if (mtx_indx == 0) return;
-    const f32(*mtx)[4] = (const f32(*)[4])(uintptr_t)mtx_indx;
+    const RFVtxArray& array = m_submitState.vtxArrays[GX_POS_MTX_ARRAY];
+    if (array.data == nullptr) return;
+    const f32(*mtx)[4] = (const f32(*)[4])((const u8*)array.data + (size_t)mtx_indx * array.stride);
     GXLoadPosMtxImm(mtx, id);
 }
 
@@ -127,8 +128,9 @@ void Device::GXLoadNrmMtxImm3x3(const f32 mtx[3][3], u32 id) {
 }
 
 void Device::GXLoadNrmMtxIndx3x3(u16 mtx_indx, u32 id) {
-    if (mtx_indx == 0) return;
-    const f32(*mtx)[3] = (const f32(*)[3])(uintptr_t)mtx_indx;
+    const RFVtxArray& array = m_submitState.vtxArrays[GX_NRM_MTX_ARRAY];
+    if (array.data == nullptr) return;
+    const f32(*mtx)[3] = (const f32(*)[3])((const u8*)array.data + (size_t)mtx_indx * array.stride);
     GXLoadNrmMtxImm3x3(mtx, id);
 }
 
@@ -183,8 +185,9 @@ void Device::GXLoadTexMtxImm(const f32 mtx[][4], u32 id, GXTexMtxType type) {
 }
 
 void Device::GXLoadTexMtxIndx(u16 mtx_indx, u32 id, GXTexMtxType type) {
-    if (mtx_indx == 0) return;
-    const f32(*mtx)[4] = (const f32(*)[4])(uintptr_t)mtx_indx;
+    const RFVtxArray& array = m_submitState.vtxArrays[GX_TEX_MTX_ARRAY];
+    if (array.data == nullptr) return;
+    const f32(*mtx)[4] = (const f32(*)[4])((const u8*)array.data + (size_t)mtx_indx * array.stride);
     GXLoadTexMtxImm(mtx, id, type);
 }
 

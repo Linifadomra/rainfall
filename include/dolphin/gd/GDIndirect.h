@@ -1,3 +1,6 @@
+#ifdef __REVOLUTION_SDK__
+#include <revolution/gd/GDIndirect.h>
+#else
 #ifndef _DOLPHIN_GD_INDIRECT_H_
 #define _DOLPHIN_GD_INDIRECT_H_
 
@@ -91,5 +94,6 @@ void __GDSetIndTexMask(u32 mask);
 }
 #endif
 
+#endif
 #endif
 #endif

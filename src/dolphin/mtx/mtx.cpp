@@ -1,5 +1,6 @@
 #include "dolphin/dvd.h"
 #include "rainfall/platform/pc.h"
+#include "rainfall/render/rf/renderer.h"
 #include <string.h>
 #include <math.h>
 #include <dolphin/mtx.h>
@@ -140,7 +141,7 @@ void PSMTXTransApply(const Mtx src, Mtx dst, f32 xT, f32 yT, f32 zT) {
     dst[2][3] += zT;
 }
 
-void PSMTXRotRad(Mtx m, char axis, f32 rad) {
+ATTRIBUTE_WEAK void PSMTXRotRad(Mtx m, char axis, f32 rad) {
     float s = sinf(rad);
     float c = cosf(rad);
     PSMTXIdentity(m);
@@ -219,7 +220,7 @@ void C_MTXPerspective(Mtx44 m, f32 fovY, f32 aspect, f32 n, f32 f) {
     memset(m, 0, sizeof(Mtx44));
     m[0][0] = cot / aspect;
     m[1][1] = cot;
-    m[2][2] = -f / (f - n);
+    m[2][2] = -n / (f - n);
     m[2][3] = -(f * n) / (f - n);
     m[3][2] = -1.0f;
 }
@@ -231,7 +232,7 @@ void C_MTXOrtho(Mtx44 m, f32 t, f32 b, f32 l, f32 r, f32 n, f32 f) {
     m[1][1] = 2.0f / (t - b);
     m[1][3] = -(t + b) / (t - b);
     m[2][2] = -1.0f / (f - n);
-    m[2][3] = -n / (f - n);
+    m[2][3] = (rfRendererClipDepthRemapEnabled() ? -f : -n) / (f - n);
     m[3][3] = 1.0f;
 }
 

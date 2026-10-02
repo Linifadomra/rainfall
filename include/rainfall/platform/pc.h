@@ -195,7 +195,7 @@ namespace std {
 #endif
 
 // CodeWarrior allows 'n_all' (5+ chars) as a constant, MSVC caps at 4.
-#if HOST_USES_JSYSTEM
+#if HOST_USES_JSYSTEM && defined(__cplusplus)
 constexpr u64 J2D_PANE_ID(const char* s) {
     u64 result = 0;
     for (int i = 0; s[i] && i < 8; ++i) {
@@ -306,12 +306,14 @@ inline u16 J3D_READ_BE16(const void* ptr) {
 // 32-bit builds only. On 64-bit the `void*` struct member is 8 bytes while the
 // file offset is 4, so reading it through the struct yields garbage. Use
 // J3D_PTR_AT with an explicit byte offset there.
+#ifdef __cplusplus
 template <typename T>
 inline T* J3D_PTR_FROM_OFFSET(const void* base, const void* be_offset_ptr) {
     uintptr_t offset = BSWAP32((uintptr_t)be_offset_ptr);
     if (offset == 0) return nullptr;
     return (T*)((uintptr_t)base + offset);
 }
+#endif
 
 
 // byte_offset is a position in the ORIGINAL file layout, not in the host struct.
@@ -320,12 +322,14 @@ inline u32 J3D_READ_OFFSET_AT(const void* base, size_t byte_offset) {
     return J3D_READ_BE32(data);
 }
 
+#ifdef __cplusplus
 template <typename T>
 inline T* J3D_PTR_AT(const void* base, size_t byte_offset) {
     u32 offset = J3D_READ_OFFSET_AT(base, byte_offset);
     if (offset == 0) return nullptr;
     return (T*)((uintptr_t)base + offset);
 }
+#endif
 #endif
 #else
 #define BSWAP16(x) (x)
@@ -343,7 +347,7 @@ inline f32 BSWAP_F32(f32 val) { return val; }
 
 // J2DPane::search() takes u64 tags that CodeWarrior spells as 6-char constants.
 #ifndef __MWERKS__
-#if HOST_USES_JSYSTEM
+#if HOST_USES_JSYSTEM && defined(__cplusplus)
 constexpr u64 J2D_TAG(const char* s) {
     u64 result = 0;
     for (int i = 0; s[i] != '\0' && i < 8; ++i) {
@@ -380,7 +384,11 @@ static inline void __dcbf(void* a, int b) {}
 static inline void __dcbz(void* a, int b) {}
 static inline void __sync() {}
 static inline int __abs(int x) { return x < 0 ? -x : x; }
+static inline double __fabs(double x) { return x < 0.0 ? -x : x; }
+#ifndef __memcpy_defined
+#define __memcpy_defined
 static inline void* __memcpy(void* dst, const void* src, int n) { return memcpy(dst, src, n); }
+#endif
 #endif
 
 

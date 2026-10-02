@@ -24,6 +24,10 @@ void GyroAim_SetMaxAngle(float maxAngleRad) {
     g_sensitivity = maxAngleRad;
 }
 
+float GyroAim_GetSensitivity(void) {
+    return g_sensitivity;
+}
+
 void GyroAim_SetInvert(bool invertX, bool invertY) {
     g_invertX = invertX;
     g_invertY = invertY;

@@ -82,6 +82,7 @@ typedef int (*RFGXDisplayListTextureResolver)(
     RFGXDisplayListTextureBinding* outBinding);
 void rfGXSetDisplayListTextureResolver(RFGXDisplayListTextureResolver resolver,
                                        void* userData);
+u32 rfGXRegisterDisplayListTexture(const void* data);
 void rfGXSetSkipDisplayListTevColorReg1(GXBool skip);
 void rfGXSetItem3DDrawMode(GXBool enabled);
 GXBool rfGXIsItem3DDrawMode(void);

@@ -82,6 +82,16 @@ static_assert(sizeof(GCOffset) == 4, "GCOffset must stay 4 bytes, structs are ov
     #define DECL_WEAK
 #endif
 
+#ifndef ATTRIBUTE_WEAK
+#if defined(__MWERKS__) || defined(__GNUC__) || defined(__clang__)
+#define ATTRIBUTE_WEAK __attribute__((weak))
+#elif defined(_MSC_VER)
+#define ATTRIBUTE_WEAK __declspec(selectany)
+#else
+#define ATTRIBUTE_WEAK
+#endif
+#endif
+
 #ifndef ATTRIBUTE_ALIGN
 #if defined(__GNUC__) || defined(__clang__)
     #define ATTRIBUTE_ALIGN(num) __attribute__((aligned(num)))
@@ -99,6 +109,27 @@ static_assert(sizeof(GCOffset) == 4, "GCOffset must stay 4 bytes, structs are ov
 #endif
 
 #define __REGISTER
+
+#include <string.h>
+
+#ifndef __memcpy_defined
+#define __memcpy_defined
+static inline void* __memcpy(void* dst, const void* src, int n) {
+    return memcpy(dst, src, n);
+}
+#endif
+
+#ifndef M_PI
+#define M_PI 3.14159265358979323846
+#endif
+
+#ifndef DEG_TO_RAD
+#define DEG_TO_RAD(deg) ((deg) * (M_PI / 180.0f))
+#endif
+
+#ifndef RAD_TO_DEG
+#define RAD_TO_DEG(rad) ((rad) * (180.0f / M_PI))
+#endif
 
 #include <ctype.h>
 

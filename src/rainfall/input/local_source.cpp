@@ -35,7 +35,12 @@ void LocalSource::Reset() {
     rfInputHooks_ResetState(&m_state); // config/bindings untouched
 }
 
-void LocalSource::SetBindings(RF_InputBinding* bindings, int actionCount) {
+bool LocalSource::IsActionHeld(int action) const {
+    return rfInputHooks_IsActionHeld(&m_state, action);
+}
+
+void LocalSource::SetBindings(RF_InputBinding* bindings, int actionCount, int slotCount) {
+    rfInputHooks_SetBindingSlots(&m_state, slotCount);
     rfInputHooks_SetBindings(&m_state, bindings, actionCount);
 }
 void LocalSource::SetActionPadTable(const RF_ActionBinding* table, int count) {

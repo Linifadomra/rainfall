@@ -17,6 +17,9 @@ void RF_FormatBinding(RF_InputBinding b, char* buf, int bufSize) {
         case RF_SRC_GAMEPAD_AXIS_NEG:
             snprintf(buf, bufSize, "ax-:%d", b.code);
             break;
+        case RF_SRC_MOUSE_BUTTON:
+            snprintf(buf, bufSize, "mouse:%d", b.code);
+            break;
         default:
             snprintf(buf, bufSize, "none");
             break;
@@ -39,6 +42,10 @@ bool RF_ParseBinding(const char* str, RF_InputBinding* out) {
     } else if (strncmp(str, "ax-:", 4) == 0) {
         out->type = RF_SRC_GAMEPAD_AXIS_NEG;
         out->code = atoi(str + 4);
+        return true;
+    } else if (strncmp(str, "mouse:", 6) == 0) {
+        out->type = RF_SRC_MOUSE_BUTTON;
+        out->code = atoi(str + 6);
         return true;
     } else if (strcmp(str, "none") == 0) {
         out->type = RF_SRC_NONE;

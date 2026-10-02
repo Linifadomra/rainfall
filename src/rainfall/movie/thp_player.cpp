@@ -84,9 +84,16 @@ static std::vector<u8> reinflateJpeg(const u8* src, u32 size) {
     }
 
     u32 entropyEnd = size;
-    if (size >= 2 && src[size - 2] == 0xFF && src[size - 1] == 0xD9) {
-        entropyEnd = size - 2;
+    for (u32 back = 2; back <= 8 && back <= size - entropyStart; ++back) {
+        if (src[size - back] != 0xFF || src[size - back + 1] != 0xD9) continue;
+        bool onlyZeros = true;
+        for (u32 j = size - back + 2; j < size; ++j) onlyZeros &= (src[j] == 0);
+        if (onlyZeros) entropyEnd = size - back;
+        break;
     }
+    while (entropyEnd == size && entropyEnd > entropyStart + 1 && src[entropyEnd - 1] == 0 &&
+           size - entropyEnd < 8)
+        --entropyEnd;
 
     out.reserve(size + (entropyEnd - entropyStart) + 2);
     out.insert(out.end(), src, src + entropyStart);
@@ -249,6 +256,8 @@ void RFThpPlayer::close() {
     mAudioRead.store(0, std::memory_order_relaxed);
 
     mNextOff = 0;
+    mPrevSize = 0;
+    mBadFrames = 0;
     mCurSize = 0;
     mW = mH = 0;
     mFps = 29.97f;
@@ -289,6 +298,19 @@ bool RFThpPlayer::decodeVideo(const u8* src, u32 size) {
     return true;
 }
 
+static bool audioHeaderValid(const u8* src, u32 size, bool stereo) {
+    if (size < THP_AUDIO_REC_BYTES) return false;
+    u32 stride  = readBe32(src + THP_AUDIO_STRIDE);
+    u32 samples = readBe32(src + THP_AUDIO_SAMPLES);
+    if (samples == 0 || samples > AUDIO_RING_FRAMES) return false;
+    u64 chanBytes = (u64)((samples + ADPCM_SAMPLES_PER_BLOCK - 1) / ADPCM_SAMPLES_PER_BLOCK) *
+                    ADPCM_BLOCK_BYTES;
+    u64 avail = size - THP_AUDIO_REC_BYTES;
+    if (chanBytes > avail) return false;
+    if (stereo && (stride != chanBytes || 2 * chanBytes > avail)) return false;
+    return true;
+}
+
 bool RFThpPlayer::decodeAudio(const u8* src, u32 size) {
     if (!mHasAudio || size == 0) return true;
     if (size < THP_AUDIO_REC_BYTES) {
@@ -299,6 +321,12 @@ bool RFThpPlayer::decodeAudio(const u8* src, u32 size) {
     u32 stride  = readBe32(src + THP_AUDIO_STRIDE);
     u32 samples = readBe32(src + THP_AUDIO_SAMPLES);
     if (samples == 0) return true;
+
+    if (!audioHeaderValid(src, size, mChannels >= 2)) {
+        RF_ERROR("movie", "bad audio block (samples=%u stride=%u size=%u), skipping", samples,
+                 stride, size);
+        return false;
+    }
 
     primeAdpcm(&mLeft,  src + THP_AUDIO_LCOEF,
                readBeS16(src + THP_AUDIO_LYN1), readBeS16(src + THP_AUDIO_LYN2));
@@ -352,7 +380,27 @@ bool RFThpPlayer::decodeNextFrame() {
     if (!mOpen || mFailed || mEof) return false;
     if (mFrame >= mNumFrames) { mEof = true; return false; }
 
-    mFile.seekg(mNextOff);
+    u64 frameOff = mNextOff;
+    if (mFrame > 0 && mPrevSize != 0) {
+        constexpr int kWin = 16;
+        u8 probe[kWin * 2 + 16] = {};
+        const u64 base = (mNextOff > (u64)kWin) ? mNextOff - kWin : 0;
+        const int centre = (int)(mNextOff - base);
+        mFile.seekg(base);
+        mFile.read((char*)probe, sizeof(probe));
+        mFile.clear();
+        auto matches = [&](int at) {
+            return at >= 0 && at + 16 <= (int)sizeof(probe) && readBe32(probe + at + 4) == mPrevSize;
+        };
+        if (!matches(centre)) {
+            for (int d = 1; d <= kWin; ++d) {
+                if (matches(centre + d)) { frameOff = mNextOff + d; break; }
+                if (matches(centre - d)) { frameOff = mNextOff - d; break; }
+            }
+        }
+    }
+
+    mFile.seekg(frameOff);
     u8 hdr[16] = {};
     mFile.read((char*)hdr, mFrameHdrBytes);
     if (!mFile) {
@@ -377,9 +425,15 @@ bool RFThpPlayer::decodeNextFrame() {
         mFailed = true;
         return false;
     }
-    if (payload > mPayload.size()) mPayload.resize(payload);
+    constexpr u32 kPadSlack = 16;
+    if (payload + kPadSlack > mPayload.size()) mPayload.resize(payload + kPadSlack);
 
-    mFile.read((char*)mPayload.data(), payload);
+    mFile.read((char*)mPayload.data(), payload + kPadSlack);
+    if (mFile.gcount() < (std::streamsize)payload) {
+        mFile.setstate(std::ios::failbit);
+    } else {
+        mFile.clear();
+    }
     if (!mFile) {
         RF_ERROR("movie", "frame payload read failed at %u", mFrame);
         mFailed = true;
@@ -387,10 +441,27 @@ bool RFThpPlayer::decodeNextFrame() {
     }
 
     if (!decodeVideo(mPayload.data(), imageSize)) {
-        mFailed = true;
-        return false;
+        ++mBadFrames;
+        if (mBadFrames > 64 && mBadFrames * 4 > mFrame) {
+            RF_ERROR("movie", "too many undecodable frames (%u of %u), giving up", mBadFrames,
+                     mFrame);
+            mFailed = true;
+            return false;
+        }
     }
-    if (audioSize > 0) decodeAudio(mPayload.data() + imageSize, audioSize);
+    if (audioSize > 0) {
+        const bool stereo = (mChannels >= 2);
+        int pad = -4;
+        while (pad <= (int)kPadSlack &&
+               !audioHeaderValid(mPayload.data() + imageSize + pad, audioSize, stereo))
+            ++pad;
+        if (pad <= (int)kPadSlack)
+            decodeAudio(mPayload.data() + imageSize + pad, audioSize);
+        else
+            RF_ERROR("movie", "frame %u: no valid audio block, skipping", mFrame);
+    }
+
+    mPrevSize = mCurSize;
 
     mNextOff += mCurSize;
     mCurSize = nextSize;

@@ -43,17 +43,7 @@ typedef struct _GXTexObj {
 } GXTexObj;
 
 typedef struct _GXLightObj {
-    f32 posX, posY, posZ;
-    f32 dirX, dirY, dirZ;
-    GXColor color;
-    f32 a0, a1, a2;
-    f32 k0, k1, k2;
-    f32 cutoff;
-    u8 spotFn;
-    f32 refDist;
-    f32 refBr;
-    u8 distFn;
-    u8 pad[3];
+    u32 dummy[16];
 } GXLightObj;
 
 typedef struct _GXTexRegion {

@@ -79,6 +79,8 @@ void GXSetAlphaUpdate(GXBool update);
 void GXSetZMode(GXBool enable, GXCompare func, GXBool update);
 void GXPeekZ(u16 x, u16 y, u32* z);
 void GXPokeZ(u16 x, u16 y, u32 z);
+// TODO: stub, no GXPeekARGB implementation yet
+void GXPeekARGB(u16 x, u16 y, u32* color);
 void GXSetDither(GXBool enable);
 void GXSetDstAlpha(GXBool enable, u8 alpha);
 void GXSetPixelFmt(GXPixelFmt fmt, GXZFmt16 z16);
@@ -87,6 +89,7 @@ void GXSetFieldMode(GXBool field, GXBool halfAspect);
 void GXSetCopyClear(GXColor color, u32 z);
 
 void GXSetCullMode(GXCullMode mode);
+void GXGetCullMode(GXCullMode* mode);
 void GXSetCoPlanar(GXBool enable);
 
 void GXSetMisc(GXMiscToken token, u32 val);
@@ -118,6 +121,9 @@ GXTexWrapMode GXGetTexObjWrapS(const GXTexObj* obj);
 GXTexWrapMode GXGetTexObjWrapT(const GXTexObj* obj);
 u32 GXGetTexObjTlut(const GXTexObj* obj);
 GXTexFmt GXGetTexObjFmt(const GXTexObj* obj);
+GXBool GXGetTexObjMipMap(const GXTexObj* obj);
+void GXGetTexObjAll(const GXTexObj* obj, void** image_ptr, u16* width, u16* height, GXTexFmt* format, GXTexWrapMode* wrap_s, GXTexWrapMode* wrap_t, GXBool* mipmap);
+void GXGetTexObjLODAll(const GXTexObj* obj, GXTexFilter* min_filt, GXTexFilter* mag_filt, f32* min_lod, f32* max_lod, f32* lod_bias, GXBool* bias_clamp, GXBool* do_edge_lod, GXAnisotropy* max_aniso);
 void GXSetTexCoordScaleManually(GXTexCoordID texCoordID, GXBool enable, u16 s, u16 t);
 void GXSetTexCopySrc(u16 left, u16 top, u16 width, u16 height);
 void GXSetTexCopyDst(u16 width, u16 height, GXTexFmt fmt, GXBool mipmap);

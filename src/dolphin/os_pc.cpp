@@ -10,6 +10,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <chrono>
+#include <thread>
 #include "dolphin/os.h"
 #include "dolphin/os/OSMessage.h"
 #include "dolphin/os/OSThread.h"
@@ -322,6 +324,19 @@ void OSReport_FatalError(const char* msg, ...) {
 
 void OSRestart(int val) {
     OSReport_FatalError("OSRestart CALLED (val %d)\n", val);
+}
+
+// TODO: stub
+void OSReturnToMenu(void) {}
+void OSRebootSystem(void) {}
+void OSShutdownSystem(void) {}
+
+void OSSleepTicks(OSTime ticks) {
+    if (ticks <= 0) {
+        return;
+    }
+
+    std::this_thread::sleep_for(std::chrono::nanoseconds(OSTicksToNanoseconds(ticks)));
 }
 
 // =============================================================================

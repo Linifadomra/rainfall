@@ -35,6 +35,7 @@ public:
     bool isOpen() const          { return mOpen; }
     bool eof() const             { return mEof; }
     bool failed() const          { return mFailed; }
+    u32  numFrames() const       { return mNumFrames; }
 
 private:
     bool readContainer();
@@ -44,6 +45,8 @@ private:
     std::ifstream mFile;
     u64 mNextOff = 0;
     u32 mCurSize = 0;
+    u32 mPrevSize = 0;
+    u32 mBadFrames = 0;
 
     int mW = 0;
     int mH = 0;

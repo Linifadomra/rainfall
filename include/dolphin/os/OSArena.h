@@ -14,4 +14,9 @@ void OSSetMEM1ArenaHi(void* addr);
 void* OSAllocFromArenaLo(u32 size, u32 align);
 void* OSAllocFromMEM1ArenaLo(u32 size, u32 align);
 
+void* OSGetMEM2ArenaLo(void);
+void* OSGetMEM2ArenaHi(void);
+void OSSetMEM2ArenaLo(void* addr);
+void OSSetMEM2ArenaHi(void* addr);
+
 #endif // _DOLPHIN_OSARENA

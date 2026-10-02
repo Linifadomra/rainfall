@@ -25,15 +25,15 @@ OSTime __OSGetSystemTime();
 
 #define OS_TIME_SPEED (OS_BUS_CLOCK / 4)
 
-#define OS_TICKS_TO_SEC(x) ((x) / (OS_TIME_SPEED))
-#define OS_TICKS_TO_MSEC(x) ((x) / (OS_TIME_SPEED / 1000))
-#define OS_TICKS_TO_USEC(x) (((x)*8) / (OS_TIME_SPEED / 125000))
-#define OS_TICKS_TO_NSEC(x) (((x)*8000) / (OS_TIME_SPEED / 125000))
+#define OS_TICKS_TO_SEC(x) (((OSTime)(x)) / (OS_TIME_SPEED))
+#define OS_TICKS_TO_MSEC(x) (((OSTime)(x)) / (OS_TIME_SPEED / 1000))
+#define OS_TICKS_TO_USEC(x) ((((OSTime)(x)) * 8) / (OS_TIME_SPEED / 125000))
+#define OS_TICKS_TO_NSEC(x) ((((OSTime)(x)) * 8000) / (OS_TIME_SPEED / 125000))
 
-#define OS_SEC_TO_TICKS(x) ((x) * (OS_TIME_SPEED))
-#define OS_MSEC_TO_TICKS(x) ((x) * (OS_TIME_SPEED / 1000))
-#define OS_USEC_TO_TICKS(x) ((x) * (OS_TIME_SPEED / 125000) / 8)
-#define OS_NSEC_TO_TICKS(x) ((x) * (OS_TIME_SPEED / 125000) / 8000)
+#define OS_SEC_TO_TICKS(x) ((OSTime)(x) * (OS_TIME_SPEED))
+#define OS_MSEC_TO_TICKS(x) ((OSTime)(x) * (OS_TIME_SPEED / 1000))
+#define OS_USEC_TO_TICKS(x) (((OSTime)(x) * (OS_TIME_SPEED / 125000)) / 8)
+#define OS_NSEC_TO_TICKS(x) (((OSTime)(x) * (OS_TIME_SPEED / 125000)) / 8000)
 
 #define USEC_MAX 1000
 #define MSEC_MAX 1000
@@ -51,23 +51,25 @@ OSTime __OSGetSystemTime();
 // Tick conversions.
 
 // Pre-defined (may need adjustments later)
-#define OSTicksToCycles(ticks)       (((ticks) * ((OS_CORE_CLOCK * 2) / OS_TIMER_CLOCK)) / 2)
-#define OSTicksToNanoseconds(ticks)  (((ticks) * 8000) / (OS_TIMER_CLOCK / 125000))
-#define OSNanosecondsToTicks(nsec)   (((nsec) * (OS_TIMER_CLOCK / 125000)) / 8000)
+#define OSTicksToCycles(ticks)       ((((OSTime)(ticks)) * ((OS_CORE_CLOCK * 2) / OS_TIMER_CLOCK)) / 2)
+#define OSTicksToNanoseconds(ticks)  ((((OSTime)(ticks)) * 8000) / (OS_TIMER_CLOCK / 125000))
+#define OSNanosecondsToTicks(nsec)   ((((OSTime)(nsec)) * (OS_TIMER_CLOCK / 125000)) / 8000)
 
 // Custom
 #define OSTicksToSeconds(ticks) ((f64)(ticks) / OS_TIMER_CLOCK)
-#define OSTicksToMilliseconds(ticks) ((ticks) / (OS_TIMER_CLOCK / 1000))
-#define OSTicksToMicroseconds(ticks) ((ticks) / (OS_TIMER_CLOCK / 1000000))
-#define OSSecondsToTicks(sec) ((OSTime)((sec) * OS_TIMER_CLOCK))
-#define OSMillisecondsToTicks(ms) ((OSTime)((ms) * (OS_TIMER_CLOCK / 1000)))
-#define OSMicrosecondsToTicks(us) ((OSTime)((us) * (OS_TIMER_CLOCK / 1000000)))
+#define OSTicksToMilliseconds(ticks) (((OSTime)(ticks)) / (OS_TIMER_CLOCK / 1000))
+#define OSTicksToMicroseconds(ticks) (((OSTime)(ticks)) / (OS_TIMER_CLOCK / 1000000))
+#define OSSecondsToTicks(sec) ((OSTime)(sec) * OS_TIMER_CLOCK)
+#define OSMillisecondsToTicks(ms) ((OSTime)(ms) * (OS_TIMER_CLOCK / 1000))
+#define OSMicrosecondsToTicks(us) ((OSTime)(us) * (OS_TIMER_CLOCK / 1000000))
 
 #define OSDiffTick(tick1, tick0) ((s32)(tick1) - (s32)(tick0))
 
 // Time-related getters.
 OSTick OSGetTick();
 OSTime OSGetTime();
+
+void OSSleepTicks(OSTime ticks);
 
 // Struct for 'calendar time'.
 typedef struct OSCalendarTime {

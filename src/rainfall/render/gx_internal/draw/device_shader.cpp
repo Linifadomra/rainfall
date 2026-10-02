@@ -118,7 +118,7 @@ void Device::GetShaderConfig(RFShaderConfig* config, int uniformMtx) {
 
     config->fogType = (u8)m_submitState.fog.type;
 
-    config->dstAlphaEnabled = m_submitState.dstAlphaEnabled ? 1 : 0;
+    config->dstAlphaEnabled = state::dstAlphaOverrideActive(&m_submitState) ? 1 : 0;
     config->dstAlphaValue = m_submitState.dstAlpha;
 
     config->numColorChans = m_submitState.numChans;

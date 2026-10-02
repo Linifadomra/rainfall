@@ -20,3 +20,14 @@ void OSClearContext(OSContext* context)
 }
 
 void OSLoadContext(OSContext* context) {}
+
+u32 __OSFpscrEnableBits = 0xF8;
+
+void OSFillFPUContext(OSContext* context)
+{
+}
+
+u32 OSGetStackPointer(void)
+{
+    return 0;
+}

@@ -1,3 +1,6 @@
+#ifdef __REVOLUTION_SDK__
+#include <revolution/gd/GDBase.h>
+#else
 #ifndef _DOLPHIN_GD_BASE_H
 #define _DOLPHIN_GD_BASE_H
 
@@ -151,5 +154,6 @@ static inline u32 GDGetGDLObjOffset(const GDLObj* dl) {
 }
 #endif
 
+#endif
 #endif
 #endif

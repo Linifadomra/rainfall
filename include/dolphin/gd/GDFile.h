@@ -1,3 +1,6 @@
+#ifdef __REVOLUTION_SDK__
+#include <revolution/gd/GDFile.h>
+#else
 #ifndef _DOLPHIN_GD_FILE_H
 #define _DOLPHIN_GD_FILE_H
 
@@ -31,5 +34,6 @@ s32 GDReadDLFile(const char* fName, u32* numDLs, u32* numPLs, GDGList** DLDescAr
 }
 #endif
 
+#endif
 #endif
 #endif

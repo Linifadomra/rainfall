@@ -6,6 +6,7 @@
 void GyroAim_SetEnabled(bool enabled);
 bool GyroAim_IsEnabled(void);
 void GyroAim_SetMaxAngle(float maxAngleRad);
+float GyroAim_GetSensitivity(void);
 void GyroAim_SetInvert(bool invertX, bool invertY);
 void GyroAim_SetRollMode(bool rollMode);
 bool GyroAim_IsRollMode(void);

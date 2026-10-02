@@ -3,6 +3,9 @@
 
 namespace rainfall::input {
 
+void init();
+void tick();
+
 bool isBindingHeld(RF_InputBinding binding);
 
 bool  isKeyHeld(int code);

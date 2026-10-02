@@ -20,6 +20,8 @@
 #endif
 
 #include "dolphin/os.h"
+#include "dolphin/base/PPCArch.h"
+#include <rainfall/dbg.h>
 
 #include "dolphin/pad.h"
 #include "dolphin/mtx.h"
@@ -130,6 +132,17 @@ void OSSetMEM1ArenaHi(void* addr) { s_arenaHi = addr; }
 
 void OSSetArenaLo(void* addr) { s_arenaLo = addr; }
 void OSSetArenaHi(void* addr) { s_arenaHi = addr; }
+
+static std::array<std::byte, 64 * 1024 * 1024> s_arena2;
+
+static void* s_arena2Lo = s_arena2.data();
+static void* s_arena2Hi = s_arena2.data() + s_arena2.size();
+
+void* OSGetMEM2ArenaLo() { return s_arena2Lo; }
+void* OSGetMEM2ArenaHi() { return s_arena2Hi; }
+
+void OSSetMEM2ArenaLo(void* addr) { s_arena2Lo = addr; }
+void OSSetMEM2ArenaHi(void* addr) { s_arena2Hi = addr; }
 
 // TODO: move to OSInterrupt.c
 
@@ -305,8 +318,12 @@ GDOverflowCb GDGetOverflowCallback() {
     return s_gdOverflowCallback;
 }
 
+#ifdef __REVOLUTION_SDK__
+void GDSetArray(GXAttr attr, const void* base_ptr, u8 stride) {
+#else
 void GDSetArray(GXAttr attr, void* base_ptr, u8 stride) {
-    GXSetArray(attr, base_ptr, stride);
+#endif
+    GXSetArray(attr, const_cast<void*>(base_ptr), stride);
 
     if (__GDCurrentDL) {
         u8 cpReg = 0xA0 + (attr - GX_VA_POS);
@@ -507,6 +524,16 @@ void OSSetAlarmTag(OSAlarm* alarm, u32 tag) {
 void OSCancelAlarms(u32 tag) {
 }
 
+void OSSetAlarmUserData(OSAlarm* alarm, void* userData) {
+    if (alarm) {
+        alarm->userData = userData;
+    }
+}
+
+void* OSGetAlarmUserData(const OSAlarm* alarm) {
+    return alarm ? alarm->userData : nullptr;
+}
+
 void OSInitStopwatch(OSStopwatch* sw, const char* name) {
     if (sw) {
         memset(sw, 0, sizeof(*sw));
@@ -575,3 +602,8 @@ void C_MTXLightFrustum(Mtx m, f32 t, f32 b, f32 l, f32 r, f32 n, f32 scaleS, f32
 void DEMOInit(struct _GXRenderModeObj *mode) {}
 void DEMOUpdateStats(unsigned char inc) {}
 void DEMOPrintStats(void) {}
+
+void PPCHalt() {
+    DEBUG_TRAP();
+    abort();
+}

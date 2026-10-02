@@ -930,6 +930,40 @@ extern "C" void rfTexPackInit(const char* baseDir)
     g_rfTextureCache.setOverride(overrideCallback);
 }
 
+extern "C" void rfTexPackInitCustom(const char* packDir, const char* dumpDir)
+{
+    std::lock_guard<std::recursive_mutex> lock(s_mutex);
+    if (s_initialized) {
+        RF_WARN("texpack", "already initialized");
+        return;
+    }
+
+    s_rootDir = packDir ? packDir : "";
+    s_dumpDir = dumpDir ? dumpDir : "";
+
+    std::error_code ec;
+    if (!s_rootDir.empty()) {
+        fs::create_directories(fs::path(s_rootDir.c_str()), ec);
+    }
+
+    s_dumpEnabled = !s_dumpDir.empty() &&
+                    fs::exists(fs::path(s_dumpDir.c_str()), ec) &&
+                    fs::is_directory(fs::path(s_dumpDir.c_str()), ec);
+    if (s_dumpEnabled) {
+        RFPackString texDir = s_dumpDir;
+        texDir += "/textures";
+        fs::create_directories(fs::path(texDir.c_str()), ec);
+        s_dumpDir = texDir;
+        RF_INFO("texpack", "texture dumping ENABLED, writing to %s", s_dumpDir.c_str());
+    }
+
+    s_initialized = true;
+    s_enabled     = true;
+
+    rfTexPackRescan();
+    g_rfTextureCache.setOverride(overrideCallback);
+}
+
 extern "C" void rfTexPackShutdown(void)
 {
     std::lock_guard<std::recursive_mutex> lock(s_mutex);
@@ -1083,6 +1117,7 @@ extern "C" void rfTexPackDumpTexture(const void* imagePtr, u16 width, u16 height
 #else
 
 extern "C" void rfTexPackInit(const char* baseDir) { (void)baseDir; }
+extern "C" void rfTexPackInitCustom(const char* packDir, const char* dumpDir) { (void)packDir; (void)dumpDir; }
 extern "C" void rfTexPackShutdown(void) { }
 extern "C" void rfTexPackRescan(void) { }
 extern "C" u32 rfTexPackGetPackCount(void) { return 0; }

@@ -7,6 +7,7 @@
 #include "rainfall/input/backend/input_backend.h"
 #include "rainfall/input/backend/mouse/input_mouse.h"
 #include "rainfall/input/local_source.hpp"
+#include "rainfall/input/wpad/wpad.h"
 
 #include "dolphin/os/OSTime.h"
 
@@ -36,6 +37,47 @@ const RF_ActionBinding kRfDefaultActionPadTable[] = {
 
 const int kRfDefaultActionPadTableCount =
     sizeof(kRfDefaultActionPadTable) / sizeof(kRfDefaultActionPadTable[0]);
+
+const RF_ActionBinding kRfWiiActionPadTable[] = {
+    { WII_A,          PAD_BUTTON_A     },
+    { WII_B,          PAD_BUTTON_B     },
+    { WII_ONE,        PAD_BUTTON_X     },
+    { WII_TWO,        PAD_BUTTON_Y     },
+    { WII_C,          PAD_TRIGGER_L    },
+    { WII_Z,          PAD_TRIGGER_Z    },
+    { WII_PLUS,       PAD_BUTTON_START },
+    { WII_DPAD_UP,    PAD_BUTTON_UP    },
+    { WII_DPAD_DOWN,  PAD_BUTTON_DOWN  },
+    { WII_DPAD_LEFT,  PAD_BUTTON_LEFT  },
+    { WII_DPAD_RIGHT, PAD_BUTTON_RIGHT },
+};
+
+const int kRfWiiActionPadTableCount =
+    sizeof(kRfWiiActionPadTable) / sizeof(kRfWiiActionPadTable[0]);
+
+namespace {
+struct ActionLayout {
+    int stickUp, stickDown, stickLeft, stickRight;
+    int auxUp, auxDown, auxLeft, auxRight;
+    int modSlow, modTurbo;
+};
+
+constexpr ActionLayout kGameCubeLayout = {
+    GC_STICK_UP, GC_STICK_DOWN, GC_STICK_LEFT, GC_STICK_RIGHT,
+    GC_CSTICK_UP, GC_CSTICK_DOWN, GC_CSTICK_LEFT, GC_CSTICK_RIGHT,
+    GC_MOD_SLOW, GC_MOD_TURBO,
+};
+
+constexpr ActionLayout kWiiLayout = {
+    WII_STICK_UP, WII_STICK_DOWN, WII_STICK_LEFT, WII_STICK_RIGHT,
+    WII_POINTER_UP, WII_POINTER_DOWN, WII_POINTER_LEFT, WII_POINTER_RIGHT,
+    WII_MOD_SLOW, WII_MOD_TURBO,
+};
+
+const ActionLayout& activeLayout() {
+    return rfInput_ActiveProfile() == RF_PROFILE_WII ? kWiiLayout : kGameCubeLayout;
+}
+}
 
 static RF_PauseQueryFn    s_pauseQuery    = nullptr;
 static RF_AimQueryFn      s_aimQuery      = nullptr;
@@ -72,6 +114,8 @@ void rfInputHooks_InitState(RFInputLocalState* state) {
     state->gamepadDeviceIndex = RF_NO_GAMEPAD_DEVICE;
     state->keyboardEnabled    = true;
 
+    state->slotCount = RF_GC_BINDING_SLOTS;
+
     state->actionPadTable      = kRfDefaultActionPadTable;
     state->actionPadTableCount = kRfDefaultActionPadTableCount;
 
@@ -85,6 +129,7 @@ void rfInputHooks_InitState(RFInputLocalState* state) {
 
 void rfInputHooks_ResetState(RFInputLocalState* state) {
     if (!state) return;
+    int              slotCount  = state->slotCount;
     RF_InputBinding* bindings   = state->bindings;
     int              actionCnt = state->actionCount;
     int              gamepadIdx = state->gamepadDeviceIndex;
@@ -94,8 +139,18 @@ void rfInputHooks_ResetState(RFInputLocalState* state) {
 
     state->bindings           = bindings;
     state->actionCount        = actionCnt;
+    state->slotCount          = slotCount;
     state->gamepadDeviceIndex = gamepadIdx;
     state->keyboardEnabled    = kbEnabled;
+}
+
+RF_Profile rfInput_ActiveProfile(void) {
+    return rainfall_wpad_is_init() ? RF_PROFILE_WII : RF_PROFILE_GAMECUBE;
+}
+
+void rfInputHooks_SetBindingSlots(RFInputLocalState* state, int slotCount) {
+    if (!state || slotCount <= 0) return;
+    state->slotCount = slotCount;
 }
 
 void rfInputHooks_SetBindings(RFInputLocalState* state, RF_InputBinding* bindings, int actionCount) {
@@ -197,7 +252,7 @@ static void applyDeadzone(float& x, float& y, float dz) {
 
 static RF_InputBinding getBinding(const RFInputLocalState* state, int action, int slot) {
     if (!state || !state->bindings || action < 0 || action >= state->actionCount) return RF_BindingNone();
-    return state->bindings[action * 2 + slot];
+    return state->bindings[action * state->slotCount + slot];
 }
 
 static float getBindingValue(const RFInputLocalState* state, RF_InputBinding binding) {
@@ -220,6 +275,9 @@ static float getBindingValue(const RFInputLocalState* state, RF_InputBinding bin
             float v = rfInputGamepadAxisValue(state->gamepadDeviceIndex, binding.code);
             return v < 0.0f ? -v : 0.0f;
         }
+        case RF_SRC_MOUSE_BUTTON:
+            return rfInputIsMouseButtonDown(binding.code) ? 1.0f : 0.0f;
+
         default:
             return 0.0f;
     }
@@ -231,7 +289,7 @@ static float getActionAxis(const RFInputLocalState* state, int action, int slot)
 
 bool rfInputHooks_IsActionHeld(const RFInputLocalState* state, int action) {
     if (!state) return false;
-    for (int slot = 0; slot < 2; slot++) {
+    for (int slot = 0; slot < state->slotCount; slot++) {
         RF_InputBinding b = getBinding(state, action, slot);
         if (getBindingValue(state, b) > 0.0f)
             return true;
@@ -240,16 +298,19 @@ bool rfInputHooks_IsActionHeld(const RFInputLocalState* state, int action) {
 }
 
 bool rfInput_IsActionHeld(int action) {
-    if (action < 0 || action >= GC_ACTION_COUNT) return false;
     rainfall::pad::LocalSource* src = rainfall::pad::GetLocalSource();
     if (!src) return false;
+    if (action < 0 || action >= RF_ProfileActionCount(rfInput_ActiveProfile())) return false;
     return rfInputHooks_IsActionHeld(&src->m_state, action);
 }
 
 static u16 rfHooks_BuildButtons(const RFInputLocalState* state) {
     u16 buttons = 0;
-    const RF_ActionBinding* table = state->actionPadTable ? state->actionPadTable : kRfDefaultActionPadTable;
-    int count = state->actionPadTable ? state->actionPadTableCount : kRfDefaultActionPadTableCount;
+    const bool wii = rfInput_ActiveProfile() == RF_PROFILE_WII;
+    const RF_ActionBinding* table = wii ? kRfWiiActionPadTable
+                                        : (state->actionPadTable ? state->actionPadTable : kRfDefaultActionPadTable);
+    const int count = wii ? kRfWiiActionPadTableCount
+                          : (state->actionPadTable ? state->actionPadTableCount : kRfDefaultActionPadTableCount);
 
     for (int i = 0; i < count; i++) {
         if (rfInputHooks_IsActionHeld(state, table[i].action))
@@ -259,14 +320,15 @@ static u16 rfHooks_BuildButtons(const RFInputLocalState* state) {
 }
 
 static void rfHooks_UpdateMainStick(PADStatus* pad, RFInputLocalState* state) {
+    const ActionLayout& layout = activeLayout();
     float stickX = 0.0f;
     float stickY = 0.0f;
 
-    for (int slot = 0; slot < 2; slot++) {
-        stickY += getActionAxis(state, GC_STICK_UP,    slot);
-        stickY -= getActionAxis(state, GC_STICK_DOWN,  slot);
-        stickX -= getActionAxis(state, GC_STICK_LEFT,  slot);
-        stickX += getActionAxis(state, GC_STICK_RIGHT, slot);
+    for (int slot = 0; slot < state->slotCount; slot++) {
+        stickY += getActionAxis(state, layout.stickUp,    slot);
+        stickY -= getActionAxis(state, layout.stickDown,  slot);
+        stickX -= getActionAxis(state, layout.stickLeft,  slot);
+        stickX += getActionAxis(state, layout.stickRight, slot);
     }
     applyDeadzone(stickX, stickY, state->deadzoneLeft);
     if (state->virtualNotches) applyVirtualNotches(stickX, stickY);
@@ -274,19 +336,20 @@ static void rfHooks_UpdateMainStick(PADStatus* pad, RFInputLocalState* state) {
     float mag = sqrtf(stickX * stickX + stickY * stickY);
     if (mag > 1.0f) { stickX /= mag; stickY /= mag; mag = 1.0f; }
 
-    if (rfInputHooks_IsActionHeld(state, GC_MOD_SLOW)) {
+    if (rfInputHooks_IsActionHeld(state, layout.modSlow)) {
         stickX *= 0.5f;
         stickY *= 0.5f;
         mag    *= 0.5f;
     }
 
-    s_turboInput = rfInputHooks_IsActionHeld(state, GC_MOD_TURBO);
+    s_turboInput = rfInputHooks_IsActionHeld(state, layout.modTurbo);
 
     pad->stickX = stickX;
     pad->stickY = stickY;
 }
 
 static void rfHooks_UpdateCStick(PADStatus* pad, RFInputLocalState* state) {
+    const ActionLayout& layout = activeLayout();
     float cstickX = 0.0f;
     float cstickY = 0.0f;
     float dz = state->deadzoneRight;
@@ -311,7 +374,7 @@ static void rfHooks_UpdateCStick(PADStatus* pad, RFInputLocalState* state) {
     bool gyroActive = false;
     {
         float gx = 0.0f, gy = 0.0f;
-        if (GyroAim_GetStickOverride(&gx, &gy)) {
+        if (rfInput_ActiveProfile() != RF_PROFILE_WII && GyroAim_GetStickOverride(&gx, &gy)) {
             cstickX += state->gyroMirror ? -gx : gx;
             cstickY += gy;
             dz = 0.0f;
@@ -319,11 +382,11 @@ static void rfHooks_UpdateCStick(PADStatus* pad, RFInputLocalState* state) {
             gyroActive = true;
 
             float lx = 0.0f, ly = 0.0f;
-            for (int slot = 0; slot < 2; slot++) {
-                ly += getActionAxis(state, GC_STICK_UP,    slot);
-                ly -= getActionAxis(state, GC_STICK_DOWN,  slot);
-                lx -= getActionAxis(state, GC_STICK_LEFT,  slot);
-                lx += getActionAxis(state, GC_STICK_RIGHT, slot);
+            for (int slot = 0; slot < state->slotCount; slot++) {
+                ly += getActionAxis(state, layout.stickUp,    slot);
+                ly -= getActionAxis(state, layout.stickDown,  slot);
+                lx -= getActionAxis(state, layout.stickLeft,  slot);
+                lx += getActionAxis(state, layout.stickRight, slot);
             }
             applyDeadzone(lx, ly, state->deadzoneLeft);
             cstickX += lx * 0.3f;
@@ -332,11 +395,11 @@ static void rfHooks_UpdateCStick(PADStatus* pad, RFInputLocalState* state) {
     }
 
     if (!gyroActive) {
-        for (int slot = 0; slot < 2; slot++) {
-            cstickY += getActionAxis(state, GC_CSTICK_UP,    slot);
-            cstickY -= getActionAxis(state, GC_CSTICK_DOWN,  slot);
-            cstickX -= getActionAxis(state, GC_CSTICK_LEFT,  slot);
-            cstickX += getActionAxis(state, GC_CSTICK_RIGHT, slot);
+        for (int slot = 0; slot < state->slotCount; slot++) {
+            cstickY += getActionAxis(state, layout.auxUp,    slot);
+            cstickY -= getActionAxis(state, layout.auxDown,  slot);
+            cstickX -= getActionAxis(state, layout.auxLeft,  slot);
+            cstickX += getActionAxis(state, layout.auxRight, slot);
         }
     }
     applyDeadzone(cstickX, cstickY, dz);

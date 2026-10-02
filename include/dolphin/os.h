@@ -106,11 +106,13 @@ BOOL OSRestoreInterrupts(BOOL enable);
 #define OSReport_Error printf
 #define OSReport_Warning printf
 #define OSReport_System printf
+#define OSVReport vprintf
 #else
 #define OSReport(...)
 #define OSReport_Error(...)
 #define OSReport_Warning(...)
 #define OSReport_System(...)
+#define OSVReport(...)
 #endif
 
 #if DEBUG
@@ -146,6 +148,7 @@ typedef struct OSAlarm {
     struct OSAlarm* next;
     OSTime period;
     OSTime start;
+    void* userData;
 } OSAlarm;
 
 BOOL OSCheckAlarmQueue(void);
@@ -157,6 +160,8 @@ void OSSetPeriodicAlarm(OSAlarm* alarm, OSTime start, OSTime period, OSAlarmHand
 void OSCancelAlarm(OSAlarm* alarm);
 void OSSetAlarmTag(OSAlarm* alarm, u32 tag);
 void OSCancelAlarms(u32 tag);
+void OSSetAlarmUserData(OSAlarm* alarm, void* userData);
+void* OSGetAlarmUserData(const OSAlarm* alarm);
 
 // =============================================================================
 // STOPWATCH (Profiling)
@@ -214,6 +219,9 @@ void OSResetSystem(int reset, u32 resetCode, BOOL forceMenu);
 void OSSetSaveRegion(void* start, void* end);
 void OSAttention(const char* msg);
 void OSRestart(int val);
+void OSReturnToMenu(void);
+void OSRebootSystem(void);
+void OSShutdownSystem(void);
 
 // Progressive mode
 #define OS_PROGRESSIVE_MODE_OFF 0
@@ -346,6 +354,22 @@ static inline s8 __OSf32tos8(f32 inF) {
 
 static inline void OSf32tos8(const f32* in, s8* out) {
     *out = __OSf32tos8(*in);
+}
+
+static inline u16 __OSf32tou16(f32 inF) {
+    u16 result;
+    if (inF >= 65535.0f) {
+        result = 65535;
+    } else if (inF <= 0.0f) {
+        result = 0;
+    } else {
+        result = (u16)inF;
+    }
+    return result;
+}
+
+static inline void OSf32tou16(const f32* f, u16* out) {
+    *out = __OSf32tou16(*f);
 }
 
 // =============================================================================

@@ -34,6 +34,15 @@ RF_EXPORT RFLogLevel rfLogGetMinLevel(void);
 #define RF_ERROR(tag, ...) rfLogWrite(RF_LOG_ERROR, tag, __VA_ARGS__)
 #define RF_FATAL(tag, ...) rfLogWrite(RF_LOG_FATAL, tag, __VA_ARGS__)
 
+#define RF_STUB() \
+    do { \
+        static bool rfStubReported = false; \
+        if (!rfStubReported) { \
+            rfStubReported = true; \
+            rfLogWrite(RF_LOG_WARN, "stub", "%s is a stub PLEASE FIX ME!!!", __func__); \
+        } \
+    } while (0)
+
 #ifdef __cplusplus
 }
 #endif

@@ -4,6 +4,10 @@
 #include "dolphin/gx.h"
 #include "dolphin/os.h"
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 #ifdef DEBUG
 #define ASSERTLINE(line, cond) \
     ((cond) || (OSPanic(__FILE__, line, "Failed assertion " #cond), 0))
@@ -647,5 +651,9 @@ void __GXSetTmemConfig(u32 config);
 /* GXTransform.c */
 
 void __GXSetMatrixIndex(GXAttr matIdxAttr);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif // _DOLPHIN_GXPRIV

@@ -16,6 +16,7 @@ const char* __ARVersion = "<< Dolphin SDK - AR\trelease build: Apr  5 2004 04:15
 #endif
 
 #define ARAM_SIZE 0x1000000
+#define ARAM_USER_BASE 0x4000
 
 static void (*__AR_Callback)();
 static u32 __AR_Size;
@@ -49,7 +50,7 @@ ARCallback ARRegisterDMACallback(ARCallback callback) {
 }
 
 static u8* s_aramBuffer = NULL;
-static u32 s_aramAllocOfs = 0;
+static u32 s_aramAllocOfs = ARAM_USER_BASE;
 
 u32 ARGetDMAStatus(void) { return 0; }
 void ARStartDMA(u32 type, uintptr_t mainmem_addr, uintptr_t aram_addr, u32 length) {
@@ -93,7 +94,7 @@ void ARSetSize(void) {
 #endif
 }
 
-u32 ARGetBaseAddress(void) { return 0; }
+u32 ARGetBaseAddress(void) { return ARAM_USER_BASE; }
 void* ARGetBasePointer(void) { return s_aramBuffer; }
 u32 ARGetSize(void) { return ARAM_SIZE; }
 
@@ -148,7 +149,7 @@ static void __ARReadDMA(uintptr_t mmem_addr, uintptr_t aram_addr, u32 length) {
 u32 ARInit(u32* stack_index_addr, u32 num_entries) {
     s_aramBuffer = (u8*)calloc(1, ARAM_SIZE);
     ASSERTMSGLINE(0, s_aramBuffer != NULL, "Failed to allocate ARAM buffer\n");
-    s_aramAllocOfs = 0;
+    s_aramAllocOfs = ARAM_USER_BASE;
     return 0;
 }
 

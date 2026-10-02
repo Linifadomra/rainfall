@@ -32,6 +32,12 @@ static void pcSetDenormalFlush(void) {
 
 static OSThread g_mainThread;
 static int g_mainThreadInit = 0;
+static thread_local OSThread* t_currentThread = NULL;
+
+#ifndef _WIN32
+static pthread_mutex_t g_suspendMutex = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t g_suspendCond = PTHREAD_COND_INITIALIZER;
+#endif
 
 static OSThread IdleThread;
 
@@ -51,6 +57,9 @@ OSThread* OSSetIdleFunction(OSIdleFunction idleFunction, void* param, void* stac
 }
 
 OSThread* OSGetCurrentThread(void) {
+    if (t_currentThread) {
+        return t_currentThread;
+    }
     if (!g_mainThreadInit) {
         memset(&g_mainThread, 0, sizeof(OSThread));
         strcpy(g_mainThread.name, "MainThread");
@@ -64,6 +73,7 @@ OSThread* OSGetCurrentThread(void) {
 #ifdef _WIN32
 static DWORD WINAPI ThreadEntry(LPVOID param) {
     OSThread* thread = (OSThread*)param;
+    t_currentThread = thread;
     pcSetDenormalFlush();
     OSThreadFunc entry = (OSThreadFunc)thread->pcEntry;
     if (entry)
@@ -73,6 +83,7 @@ static DWORD WINAPI ThreadEntry(LPVOID param) {
 #else
 static void* ThreadEntry(void* param) {
     OSThread* thread = (OSThread*)param;
+    t_currentThread = thread;
     pcSetDenormalFlush();
     while (!thread->state)
         usleep(100);
@@ -196,11 +207,16 @@ void OSDetachThread(OSThread* thread) {
 s32 OSResumeThread(OSThread* thread) {
     if (!thread)
         return 0;
-    thread->state = OS_THREAD_STATE_RUNNING;
 #ifdef _WIN32
+    thread->state = OS_THREAD_STATE_RUNNING;
     if (thread->pcHandle) {
         ResumeThread((HANDLE)thread->pcHandle);
     }
+#else
+    pthread_mutex_lock(&g_suspendMutex);
+    thread->state = OS_THREAD_STATE_RUNNING;
+    pthread_cond_broadcast(&g_suspendCond);
+    pthread_mutex_unlock(&g_suspendMutex);
 #endif
     return 1;
 }
@@ -208,11 +224,20 @@ s32 OSResumeThread(OSThread* thread) {
 s32 OSSuspendThread(OSThread* thread) {
     if (!thread)
         return 0;
-    thread->state = OS_THREAD_STATE_WAITING;
 #ifdef _WIN32
+    thread->state = OS_THREAD_STATE_WAITING;
     if (thread->pcHandle) {
         SuspendThread((HANDLE)thread->pcHandle);
     }
+#else
+    pthread_mutex_lock(&g_suspendMutex);
+    thread->state = OS_THREAD_STATE_WAITING;
+    if (thread == t_currentThread) {
+        while (thread->state == OS_THREAD_STATE_WAITING) {
+            pthread_cond_wait(&g_suspendCond, &g_suspendMutex);
+        }
+    }
+    pthread_mutex_unlock(&g_suspendMutex);
 #endif
     return 1;
 }
@@ -305,13 +330,50 @@ void OSSignalCond(OSCond* cond) {
         pthread_cond_broadcast(pc);
 }
 #else
+#include <unordered_map>
+#include <mutex>
+
+namespace {
+    struct WinCond {
+        CRITICAL_SECTION cs;
+        CONDITION_VARIABLE cv;
+        unsigned long long gen = 0;
+        WinCond() { InitializeCriticalSection(&cs); InitializeConditionVariable(&cv); }
+    };
+
+    std::unordered_map<OSCond*, WinCond*> g_winConds;
+    std::mutex g_winCondsMutex;
+
+    WinCond* getWinCond(OSCond* cond) {
+        std::lock_guard<std::mutex> lock(g_winCondsMutex);
+        auto it = g_winConds.find(cond);
+        if (it != g_winConds.end()) return it->second;
+        WinCond* wc = new WinCond();   // lazily create if OSInitCond wasn't called
+        g_winConds[cond] = wc;
+        return wc;
+    }
+}
+
 void OSWaitCond(OSCond* cond, OSMutex* mutex) {
-    (void)cond;
-    (void)mutex;
+    if (!cond || !mutex) return;
+    WinCond* wc = getWinCond(cond);
+
+    EnterCriticalSection(&wc->cs);
+    const unsigned long long gen = wc->gen;
+    OSUnlockMutex(mutex);                     // release only after capturing gen
+    while (wc->gen == gen)
+        SleepConditionVariableCS(&wc->cv, &wc->cs, INFINITE);
+    LeaveCriticalSection(&wc->cs);
+    OSLockMutex(mutex);                       // reacquire before returning
 }
 
 void OSSignalCond(OSCond* cond) {
-    (void)cond;
+    if (!cond) return;
+    WinCond* wc = getWinCond(cond);
+    EnterCriticalSection(&wc->cs);
+    wc->gen++;
+    WakeAllConditionVariable(&wc->cv);
+    LeaveCriticalSection(&wc->cs);
 }
 #endif
 

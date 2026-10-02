@@ -52,6 +52,12 @@ void GXSetCullMode(GXCullMode mode) {
     GetDevice().GXSetCullMode(mode);
 }
 
+void GXGetCullMode(GXCullMode* mode) {
+    if (mode) {
+        *mode = GetDevice().GXGetCullMode();
+    }
+}
+
 void GXSetCopyFilter(GXBool aa, const u8 sample_pattern[12][2], GXBool vf, const u8 vfilter[7]) {
     GetDevice().GXSetCopyFilter(aa, sample_pattern, vf, vfilter);
 }
@@ -512,6 +518,18 @@ GXTexFmt GXGetTexObjFmt(const GXTexObj* obj) {
     return GetDevice().GXGetTexObjFmt(obj);
 }
 
+GXBool GXGetTexObjMipMap(const GXTexObj* obj) {
+    return GetDevice().GXGetTexObjMipMap(obj);
+}
+
+void GXGetTexObjAll(const GXTexObj* obj, void** image_ptr, u16* width, u16* height, GXTexFmt* format, GXTexWrapMode* wrap_s, GXTexWrapMode* wrap_t, GXBool* mipmap) {
+    GetDevice().GXGetTexObjAll(obj, image_ptr, width, height, format, wrap_s, wrap_t, mipmap);
+}
+
+void GXGetTexObjLODAll(const GXTexObj* obj, GXTexFilter* min_filt, GXTexFilter* mag_filt, f32* min_lod, f32* max_lod, f32* lod_bias, GXBool* bias_clamp, GXBool* do_edge_lod, GXAnisotropy* max_aniso) {
+    GetDevice().GXGetTexObjLODAll(obj, min_filt, mag_filt, min_lod, max_lod, lod_bias, bias_clamp, do_edge_lod, max_aniso);
+}
+
 void GXInitTexObjFilter(GXTexObj* obj, GXTexFilter min_filt, GXTexFilter mag_filt) {
     GetDevice().GXInitTexObjFilter(obj, min_filt, mag_filt);
 }
@@ -902,6 +920,13 @@ void __GXCalculateVLim(void) {
 
 void GXPeekZ(u16 x, u16 y, u32* z) {
     GetDevice().GXPeekZ(x, y, z);
+}
+
+// TODO: stub, no GXPeekARGB implementation yet
+void GXPeekARGB(u16 x, u16 y, u32* color) {
+    if (color != nullptr) {
+        *color = 0;
+    }
 }
 
 void GXPokeZ(u16 x, u16 y, u32 z) {

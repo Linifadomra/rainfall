@@ -1,3 +1,6 @@
+#ifdef __REVOLUTION_SDK__
+#include <revolution/gd/GDGeometry.h>
+#else
 #ifndef _DOLPHIN_GD_GEOMETRY_H_
 #define _DOLPHIN_GD_GEOMETRY_H_
 
@@ -524,5 +527,6 @@ void GDSetCoPlanar(u8 enable);
 }
 #endif
 
+#endif
 #endif
 #endif

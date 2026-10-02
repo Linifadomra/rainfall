@@ -1,3 +1,6 @@
+#ifdef __REVOLUTION_SDK__
+#include <revolution/gd/GDTexture.h>
+#else
 #ifndef _DOLPHIN_GD_TEXTURE_H
 #define _DOLPHIN_GD_TEXTURE_H
 
@@ -127,5 +130,6 @@ void GDLoadTlutRaw(u32 tlut_ptr_raw, u32 tmem_addr, GXTlutSize size);
 }
 #endif
 
+#endif
 #endif
 #endif

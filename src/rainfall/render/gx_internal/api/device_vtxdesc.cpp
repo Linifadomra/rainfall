@@ -1,4 +1,5 @@
 #include "rainfall/render/gx_internal/device.hpp"
+#include "rainfall/log.h"
 #include "rainfall/render/gx_internal/texture.h"
 #include "dolphin/gx.h"
 
@@ -133,7 +134,7 @@ void Device::GXSetArrayImmutable_PC(GXBool immutable) {
     m_immutableArrays = immutable;
 }
 
-void Device::GXInvalidateVtxCache(void) {}  // stub
+void Device::GXInvalidateVtxCache(void) { RF_STUB(); }
 
 void Device::GXSetTexCoordGen2(GXTexCoordID dst_coord, GXTexGenType func, GXTexGenSrc src_param, u32 mtx, GXBool normalize, u32 pt_texmtx) {
     if (dst_coord < GX_TEXCOORD0 || dst_coord > GX_TEXCOORD7) return;

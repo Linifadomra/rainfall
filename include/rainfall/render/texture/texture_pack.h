@@ -16,6 +16,7 @@ extern "C" {
 #define RF_TEXPACK_DUMP_DIR  "dump"
 
 void rfTexPackInit(const char* baseDir);
+void rfTexPackInitCustom(const char* packDir, const char* dumpDir);
 void rfTexPackShutdown(void);
 void rfTexPackRescan(void);
 
