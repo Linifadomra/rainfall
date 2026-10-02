@@ -3,6 +3,8 @@
 #include "dolphin/gx/GXVert.h"
 #include <math.h>
 #include "../../common/cpu_track.h"
+#include "rainfall/render/backend.h"
+#include "rainfall/render/rf/renderer.h"
 
 namespace rainfall::gx {
 
@@ -58,6 +60,12 @@ bool ImmProjectVertex(const RFGXState& state, const u8* srcVtx, float ndc[3]) {
     ImmMul44v3(state.projection, view, clip);
     float w = clip[3];
     if (!(w > 1e-6f)) return false;
+    if (rfRendererClipDepthRemapEnabled()) {
+        const bool glClipDepth = (g_rfBackend != nullptr &&
+                                  g_rfBackend->kind == RF_BACKEND_KIND_OPENGL &&
+                                  !g_rfBackend->reversedDepth);
+        clip[2] = glClipDepth ? 2.0f * clip[2] + clip[3] : clip[2] + clip[3];
+    }
     float inv = 1.0f / w;
     ndc[0] = clip[0] * inv;
     ndc[1] = clip[1] * inv;
