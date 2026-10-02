@@ -5,6 +5,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "rainfall/platform/macros.h"
 #include "revolution/tpl.h"
 #include "revolution/os.h"
 
@@ -33,7 +34,7 @@ void TPLBind(TPLPalettePtr ptr) {
 
     bool swapBE = false;
     if (version != 2142000) {
-        if (__builtin_bswap32(version) == 2142000) {
+        if (BSWAP32(version) == 2142000) {
             swapBE = true;
         } else {
             OSPanic(__FILE__, 0x19, "invalid version number for texture palette");
@@ -49,11 +50,11 @@ void TPLBind(TPLPalettePtr ptr) {
 
     auto readU32 = [base, swapBE](size_t offset) -> u32 {
         u32 val = *reinterpret_cast<const u32*>(base + offset);
-        return swapBE ? __builtin_bswap32(val) : val;
+        return swapBE ? BSWAP32(val) : val;
     };
     auto readU16 = [base, swapBE](size_t offset) -> u16 {
         u16 val = *reinterpret_cast<const u16*>(base + offset);
-        return swapBE ? __builtin_bswap16(val) : val;
+        return swapBE ? BSWAP16(val) : val;
     };
     auto readF32 = [readU32](size_t offset) -> f32 {
         u32 val = readU32(offset);
