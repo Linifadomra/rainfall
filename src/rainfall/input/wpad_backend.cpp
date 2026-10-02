@@ -97,7 +97,14 @@ void mapHost(s32 chan, rainfall::wpad::HostState& host, const rainfall::pad::Loc
 	}
 
 	moveHostPointer(chan, host, source.IsActionHeld(WII_POINTER_CENTER));
-	applyShake(chan, host, source.IsActionHeld(WII_SHAKE));
+
+	const bool shaking = source.IsActionHeld(WII_SHAKE);
+	applyShake(chan, host, shaking);
+
+	float accelX, accelY, accelZ;
+	if (chan == 0 && !shaking && rfInputGetAccelerationG(&accelX, &accelY, &accelZ)) {
+		host.coreAcc = {accelX, -accelY, -accelZ};
+	}
 }
 } // namespace
 

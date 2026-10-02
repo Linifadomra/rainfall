@@ -57,6 +57,7 @@ bool rfInputIsMouseModeEnabled(void);
 bool rfInputUseMouse(void);
 bool rfInputUseGyro(void);
 bool rfInputGetPointerOnScreen(float* outX, float* outY);
+bool rfInputGetAccelerationG(float* outX, float* outY, float* outZ);
 
 void rfInput_SetGyroUseMouse(bool enabled);
 bool rfInputMouseIsGyroSource(void);

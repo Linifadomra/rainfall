@@ -1,4 +1,5 @@
 #include "rainfall/input/backend/gyro/gyro_aim.h"
+#include <chrono>
 #include "rainfall/window.h"
 #include "rainfall/render/rf/renderer.h"
 #include "rainfall/input/backend/input_backend.h"
@@ -270,8 +271,32 @@ extern "C" void rfInputBackend_NoteGyro(float x, float y, float z, u64 timestamp
     }
 }
 
+static std::chrono::steady_clock::time_point s_lastAccelTime;
+static bool s_hasAccel = false;
+
 extern "C" void rfInputBackend_NoteAccel(float x, float y, float z) {
     s_input.accelX = x;
     s_input.accelY = y;
     s_input.accelZ = z;
+    s_lastAccelTime = std::chrono::steady_clock::now();
+    s_hasAccel = true;
+}
+
+bool rfInputGetAccelerationG(float* outX, float* outY, float* outZ) {
+    constexpr float kStandardGravity = 9.80665f;
+    constexpr double kStaleSeconds = 0.5;
+
+    if (!GyroAim_IsEnabled() || !s_hasAccel) {
+        return false;
+    }
+
+    const double age = std::chrono::duration<double>(std::chrono::steady_clock::now() - s_lastAccelTime).count();
+    if (age > kStaleSeconds) {
+        return false;
+    }
+
+    *outX = s_input.accelX / kStandardGravity;
+    *outY = s_input.accelY / kStandardGravity;
+    *outZ = s_input.accelZ / kStandardGravity;
+    return true;
 }

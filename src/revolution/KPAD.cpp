@@ -420,8 +420,6 @@ void read_kpad_acc(KPADInsideStatus* kp, KPADUnifiedWpadStatus* uwp) {
     vec.y -= sp->acc.y;
     vec.z -= sp->acc.z;
     sp->acc_speed = sqrt(vec.x * vec.x + vec.y * vec.y + vec.z * vec.z);
-    calc_acc_horizon(kp);
-    calc_acc_vertical(kp);
     if (uwp->u.fs.err != WPAD_ERR_NONE || uwp->u.fs.dev != WPAD_DEV_FREESTYLE ||
         (uwp->fmt != WPAD_FMT_FREESTYLE_ACC && uwp->fmt != WPAD_FMT_FREESTYLE_ACC_DPD)) {
         return;
