@@ -220,7 +220,7 @@ void C_MTXPerspective(Mtx44 m, f32 fovY, f32 aspect, f32 n, f32 f) {
     memset(m, 0, sizeof(Mtx44));
     m[0][0] = cot / aspect;
     m[1][1] = cot;
-    m[2][2] = -f / (f - n);
+    m[2][2] = -n / (f - n);
     m[2][3] = -(f * n) / (f - n);
     m[3][2] = -1.0f;
 }
