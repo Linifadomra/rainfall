@@ -318,7 +318,11 @@ GDOverflowCb GDGetOverflowCallback() {
     return s_gdOverflowCallback;
 }
 
+#ifdef __REVOLUTION_SDK__
 void GDSetArray(GXAttr attr, const void* base_ptr, u8 stride) {
+#else
+void GDSetArray(GXAttr attr, void* base_ptr, u8 stride) {
+#endif
     GXSetArray(attr, const_cast<void*>(base_ptr), stride);
 
     if (__GDCurrentDL) {
