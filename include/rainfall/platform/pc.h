@@ -212,9 +212,10 @@ static inline double __frsqrte(double val) {
 
 #ifndef __fabsf_defined
 #define __fabsf_defined
-static inline float __fabsf(float val) {
+static inline float ppc_fabsf(float val) {
     return fabsf(val);
 }
+#define __fabsf(val) fabsf(val)
 #endif
 
 #ifndef _abs_defined

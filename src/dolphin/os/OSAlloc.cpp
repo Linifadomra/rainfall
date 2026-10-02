@@ -23,7 +23,9 @@ struct Heap* HeapArray;
 volatile OSHeapHandle __OSCurrHeap = -1;
 
 #define InRange(addr, start, end) ((u8*)(start) <= (u8*)(addr) && (u8*)(addr) < (u8*)(end))
+#ifndef OFFSET
 #define OFFSET(addr, align)       (((uintptr_t)(addr) & ((align) - 1)))
+#endif
 
 #define ALIGNMENT  32
 #define MINOBJSIZE 64
