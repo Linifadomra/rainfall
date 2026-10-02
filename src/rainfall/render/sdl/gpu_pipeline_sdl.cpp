@@ -3167,8 +3167,10 @@ static void releaseTransferBufferCallback(void* userdata) {
 
 #if PLATFORM_IOS
 #define RF_EFB_COPY_MAX_DIM 1280
-#else
+#elif PLATFORM_ANDROID
 #define RF_EFB_COPY_MAX_DIM 2048
+#else
+#define RF_EFB_COPY_MAX_DIM 4096
 #endif
 
 static u32 rfGPUEFBComputeMipLevels(u32 w, u32 h) {
