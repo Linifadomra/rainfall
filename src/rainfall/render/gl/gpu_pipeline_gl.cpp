@@ -1062,6 +1062,8 @@ struct RFPendingTexUpload {
     u16 width;
     u16 height;
     bool generateMips;
+    bool allocateStorage;
+    int numLevels;
 };
 
 struct RFPendingTexCreate {
@@ -1098,6 +1100,11 @@ static void rfGLTextureFlushUploadsInternal(void) {
     }
     for (auto& p : pending) {
         glBindTexture(GL_TEXTURE_2D, p.texture);
+        if (p.allocateStorage) {
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, p.width, p.height, 0,
+                         GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, p.numLevels > 1 ? p.numLevels - 1 : 0);
+        }
         glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, p.width, p.height,
                         GL_RGBA, GL_UNSIGNED_BYTE, p.transfer);
         if (p.generateMips) glGenerateMipmap(GL_TEXTURE_2D);
@@ -1176,7 +1183,59 @@ static GLuint rfGLTextureCreateInternal(u16 width, u16 height,
 
 void RFBackendGL::textureFlushUploads() { gl_textureFlushUploads(); }
 
+namespace {
+constexpr size_t kTexNamePoolTarget = 512;
+std::mutex s_texNamePoolMutex;
+std::vector<GLuint> s_texNamePool;
+}
+
+static void rfGLRefillTextureNamePool(void) {
+    std::lock_guard<std::mutex> lock(s_texNamePoolMutex);
+    if (s_texNamePool.size() >= kTexNamePoolTarget) return;
+    const size_t needed = kTexNamePoolTarget - s_texNamePool.size();
+    const size_t old = s_texNamePool.size();
+    s_texNamePool.resize(kTexNamePoolTarget);
+    glGenTextures((GLsizei)needed, s_texNamePool.data() + old);
+}
+
+static GLuint rfGLTextureCreatePooled(u16 width, u16 height, const u8* rgbaData, int numLevels) {
+    if (!rgbaData || width == 0 || height == 0) return 0;
+    if (numLevels < 1) numLevels = 1;
+
+    GLuint tex = 0;
+    {
+        std::lock_guard<std::mutex> lock(s_texNamePoolMutex);
+        if (s_texNamePool.empty()) return 0;
+        tex = s_texNamePool.back();
+        s_texNamePool.pop_back();
+    }
+
+    const u32 dataSize = (u32)width * (u32)height * 4u;
+    u8* copy = (u8*)malloc(dataSize);
+    if (!copy) {
+        std::lock_guard<std::mutex> lock(s_texNamePoolMutex);
+        s_texNamePool.push_back(tex);
+        return 0;
+    }
+    memcpy(copy, rgbaData, dataSize);
+
+    RFPendingTexUpload pending = {};
+    pending.texture         = tex;
+    pending.width           = width;
+    pending.height          = height;
+    pending.generateMips    = (numLevels > 1);
+    pending.allocateStorage = true;
+    pending.numLevels       = numLevels;
+    pending.transfer        = copy;
+    {
+        std::lock_guard<std::mutex> lock(s_pendingTexUploadsMutex);
+        s_pendingTexUploads.push_back(pending);
+    }
+    return tex;
+}
+
 extern "C" void rfGLFlushDeferredTextureCreates(void) {
+    rfGLRefillTextureNamePool();
     std::vector<RFPendingTexCreate> pending;
     {
         std::lock_guard<std::mutex> lock(s_pendingTexCreateMutex);
@@ -1350,7 +1409,7 @@ static int glTexCacheCreateDeferralExpected(void) {
 
 static SDL_GPUTexture* glTexCacheCreate(u16 w, u16 h, const u8* d, int lvl) {
     if (!rfGLIsContextHeld()) {
-        return nullptr;
+        return (SDL_GPUTexture*)(uintptr_t)rfGLTextureCreatePooled(w, h, d, lvl);
     }
     GLuint id = rfGLTextureCreateInternal(w, h, d, lvl);
     return (SDL_GPUTexture*)(uintptr_t)id;
