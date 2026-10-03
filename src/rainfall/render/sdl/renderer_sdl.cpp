@@ -1777,7 +1777,6 @@ static void sdlgpu_releaseWindow() {
     rfSetActiveWindow(nullptr);
     if (s_window && s_ownsWindow) {
         s_window->destroy();
-        rfWindowQuitSubsystem();
     }
     s_window = nullptr;
     s_ownsWindow = false;
