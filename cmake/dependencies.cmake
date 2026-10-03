@@ -94,18 +94,6 @@ if(RAINFALL_USE_SDL3_GPU)
     else()
         message(STATUS "SDL_shadercross: building from source (${RAINFALL_SHADERCROSS_GIT_TAG})")
 
-        # Fetch SPIRV-Cross (required dependency)
-        FetchContent_Declare(
-            spirv_cross
-            GIT_REPOSITORY https://github.com/KhronosGroup/SPIRV-Cross.git
-            GIT_TAG vulkan-sdk-1.3.290.0
-            GIT_SHALLOW TRUE
-        )
-        set(SPIRV_CROSS_SHARED OFF CACHE BOOL "" FORCE)
-        set(SPIRV_CROSS_CLI OFF CACHE BOOL "" FORCE)
-        set(SPIRV_CROSS_ENABLE_TESTS OFF CACHE BOOL "" FORCE)
-        FetchContent_MakeAvailable(spirv_cross)
-
         # Fetch DirectXShaderCompiler binaries if supported
         set(_enable_dxc ON)
         if(APPLE)
@@ -117,19 +105,29 @@ if(RAINFALL_USE_SDL3_GPU)
             endif()
         endif()
 
-        # Fetch SDL_shadercross
+        # Fetch SDL_shadercross (it will fetch SPIRV-Cross as a nested dependency)
         FetchContent_Declare(
             sdl_shadercross
             GIT_REPOSITORY https://github.com/libsdl-org/SDL_shadercross.git
             GIT_TAG ${RAINFALL_SHADERCROSS_GIT_TAG}
             GIT_SHALLOW TRUE
+            GIT_SUBMODULES external/SPIRV-Cross
+            GIT_SUBMODULES_RECURSE FALSE
         )
+
+        # Configure SPIRV-Cross (will be fetched by SDL_shadercross)
+        set(SPIRV_CROSS_SHARED OFF CACHE BOOL "" FORCE)
+        set(SPIRV_CROSS_CLI OFF CACHE BOOL "" FORCE)
+        set(SPIRV_CROSS_ENABLE_TESTS OFF CACHE BOOL "" FORCE)
+
+        # Configure SDL_shadercross
         set(SDLSHADERCROSS_SHARED OFF CACHE BOOL "" FORCE)
         set(SDLSHADERCROSS_STATIC ON CACHE BOOL "" FORCE)
         set(SDLSHADERCROSS_SPIRVCROSS_SHARED OFF CACHE BOOL "" FORCE)
         set(SDLSHADERCROSS_CLI OFF CACHE BOOL "" FORCE)
         set(SDLSHADERCROSS_INSTALL OFF CACHE BOOL "" FORCE)
         set(SDLSHADERCROSS_DXC ${_enable_dxc} CACHE BOOL "" FORCE)
+
         FetchContent_MakeAvailable(sdl_shadercross)
 
         if(TARGET SDL3_shadercross::SDL3_shadercross-static OR TARGET SDL3_shadercross::SDL3_shadercross)
