@@ -1258,7 +1258,7 @@ static void rfSDLGPUProcessFrame(RFGPUFrameData* frameData) {
         }
 
         RFGPUDeviceScopeLock deviceLock;
-        void* mapped = SDL_MapGPUTransferBuffer(s_gpuDevice, s_indexTransferBuffer, false);
+        void* mapped = SDL_MapGPUTransferBuffer(s_gpuDevice, s_indexTransferBuffer, true);
         if (mapped) {
             memcpy(mapped, frameData->cpuIndexBuffer, uploadSize);
             SDL_UnmapGPUTransferBuffer(s_gpuDevice, s_indexTransferBuffer);
