@@ -83,16 +83,23 @@ typedef int (*RFGXDisplayListTextureResolver)(
 void rfGXSetDisplayListTextureResolver(RFGXDisplayListTextureResolver resolver,
                                        void* userData);
 u32 rfGXRegisterDisplayListTexture(const void* data);
-void rfGXSetSkipDisplayListTevColorReg1(GXBool skip);
-void rfGXSetItem3DDrawMode(GXBool enabled);
-GXBool rfGXIsItem3DDrawMode(void);
-
 void rfGXReplayDisplayListStateOnly(const void* list, u32 nbytes);
 void rfGXReplayDisplayListStateOnlyEx(RFGXState* state, GXBool nativeEndian,
                                       const void* list, u32 nbytes);
 
-void rfSetDrawSubmitCallback(RFDrawSubmitCallback cb);
-void rfSetGPUFrameData(RFGPUFrameData* frame);
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+GXLIB_API void rfGXSetItem3DDrawMode(GXBool enabled);
+GXLIB_API GXBool rfGXIsItem3DDrawMode(void);
+
+GXLIB_API void rfSetDrawSubmitCallback(RFDrawSubmitCallback cb);
+GXLIB_API void rfSetGPUFrameData(RFGPUFrameData* frame);
+
+#ifdef __cplusplus
+}
+#endif
 
 #ifndef RF_GX_RECORD_RENDER_COMMANDS
 #define RF_GX_RECORD_RENDER_COMMANDS 0
