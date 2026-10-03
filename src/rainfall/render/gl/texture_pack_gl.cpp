@@ -120,13 +120,14 @@ public:
         if (internalFormat == 0) {
             return nullptr;
         }
-        if (!rfGLIsContextHeld()) {
+        if (!rfGLAcquireContext()) {
             return nullptr;
         }
 
         GLuint tex = 0;
         glGenTextures(1, &tex);
         if (!tex) {
+            rfGLReleaseContext();
             return nullptr;
         }
 
@@ -151,6 +152,7 @@ public:
         }
 
         glBindTexture(GL_TEXTURE_2D, 0);
+        rfGLReleaseContext();
         return (void*)(uintptr_t)tex;
     }
 
