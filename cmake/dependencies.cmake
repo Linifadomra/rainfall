@@ -59,18 +59,27 @@ if(RAINFALL_USE_SDL3_GPU)
             set(_sc_dir  "${_sc_root}/${RAINFALL_SHADERCROSS_PREBUILT_TAG}-${_sc_asset}")
 
             if(NOT EXISTS "${_sc_dir}/.extracted")
-                set(_sc_url "https://github.com/Linifadomra/rainfall/releases/download/${RAINFALL_SHADERCROSS_PREBUILT_TAG}/SDL3_shadercross-${_sc_asset}.tar.gz")
-                set(_sc_archive "${_sc_root}/SDL3_shadercross-${_sc_asset}.tar.gz")
-                message(STATUS "SDL_shadercross: downloading ${_sc_url}")
-                # TODO: add EXPECTED_HASH SHA256=<hash> once the release is final
-                file(DOWNLOAD "${_sc_url}" "${_sc_archive}" STATUS _sc_status TLS_VERIFY ON)
-                list(GET _sc_status 0 _sc_code)
-                if(_sc_code EQUAL 0)
+                # TODO: Don't use GH once Rainfall is public
+                set(_sc_asset_name "SDL3_shadercross-${_sc_asset}.tar.gz")
+                set(_sc_archive "${_sc_root}/${_sc_asset_name}")
+                message(STATUS "SDL_shadercross: downloading ${_sc_asset_name} from ${RAINFALL_SHADERCROSS_PREBUILT_TAG}")
+                file(MAKE_DIRECTORY "${_sc_root}")
+                execute_process(
+                    COMMAND gh release download "${RAINFALL_SHADERCROSS_PREBUILT_TAG}"
+                            --repo "Linifadomra/rainfall"
+                            --pattern "${_sc_asset_name}"
+                            --dir "${_sc_root}"
+                            --clobber
+                    RESULT_VARIABLE _sc_code
+                    OUTPUT_QUIET
+                    ERROR_VARIABLE _sc_error
+                )
+                if(_sc_code EQUAL 0 AND EXISTS "${_sc_archive}")
                     file(MAKE_DIRECTORY "${_sc_dir}")
                     file(ARCHIVE_EXTRACT INPUT "${_sc_archive}" DESTINATION "${_sc_dir}")
                     file(WRITE "${_sc_dir}/.extracted" "")
                 else()
-                    message(WARNING "SDL_shadercross: prebuilt download failed (${_sc_status}); falling back to source build")
+                    message(WARNING "SDL_shadercross: prebuilt download failed (${_sc_error}); falling back to source build")
                     file(REMOVE "${_sc_archive}")
                     set(_sc_dir "")
                 endif()
