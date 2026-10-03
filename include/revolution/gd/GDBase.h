@@ -22,7 +22,7 @@ typedef struct _GDLObj {
 typedef void (*GDOverflowCallback)(void);
 typedef GDOverflowCallback GDOverflowCb;
 
-extern GDLObj* __GDCurrentDL;
+extern ATTRIBUTE_TLS GDLObj* __GDCurrentDL;
 
 void GDInitGDLObj(GDLObj*, void*, u32);
 

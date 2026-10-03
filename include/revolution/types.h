@@ -52,10 +52,20 @@
 #define NO_INLINE
 #endif
 
-#if __MWERKS__
+#ifndef ATTRIBUTE_ALIGN
+#if defined(__GNUC__) || defined(__clang__) || defined(__MWERKS__)
 #define ATTRIBUTE_ALIGN(num) __attribute__((aligned(num)))
 #else
 #define ATTRIBUTE_ALIGN(num)
+#endif
+#endif
+
+#ifndef ATTRIBUTE_TLS
+#if defined(__GNUC__) || defined(__clang__) || defined(_MSC_VER)
+#define ATTRIBUTE_TLS __thread
+#else
+#define ATTRIBUTE_TLS
+#endif
 #endif
 
 #if __MWERKS__
