@@ -2397,16 +2397,6 @@ void GXCallDisplayList(const void* list, u32 nbytes) {
 
     RFGXState* state = DL_GetState();
 
-    {
-        const u8 posDesc = state->vtxDesc[GX_VA_POS];
-        if (state->vtxArrays[GX_VA_POS].nativeEndian &&
-            !state->vtxArrays[GX_VA_POS].immutable &&
-            (posDesc == GX_INDEX8 || posDesc == GX_INDEX16)) {
-            rfGXParseDisplayListInternal(list, nbytes, true);
-            return;
-        }
-    }
-
     RFDLCacheKey key = { list, nbytes, DL_HashVertexDecodeState(state) };
 
     auto it = s_dlCache.entries.find(key);
@@ -2518,17 +2508,6 @@ void GXCallDisplayListFast(const void* list, u32 nbytes, void** cachePtr, u32* c
 
     if (s_dlCache.entries.size() >= RF_DL_CACHE_MAX_ENTRIES) {
         rfDLCacheClear();
-    }
-
-    {
-        RFGXState* state = DL_GetState();
-        const u8 posDesc = state->vtxDesc[GX_VA_POS];
-        if (state->vtxArrays[GX_VA_POS].nativeEndian &&
-            !state->vtxArrays[GX_VA_POS].immutable &&
-            (posDesc == GX_INDEX8 || posDesc == GX_INDEX16)) {
-            rfGXParseDisplayListInternal(list, nbytes, true);
-            return;
-        }
     }
 
     if (s_dlCache.entries.size() >= RF_DL_CACHE_MAX_ENTRIES) {
