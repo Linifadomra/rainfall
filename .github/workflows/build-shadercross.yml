@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [linux-x64, linux-x86, windows-x64, windows-x86, macos-arm64]
+        target: [linux-x64, windows-x64, windows-x86, macos-arm64]
     steps:
       - name: Select build cache
         run: command -v sprint-state >/dev/null && sprint-state select "shadercross-$TARGET" || true
@@ -30,9 +30,10 @@ jobs:
           fetch-depth: 1
           persist-credentials: false
 
-      - run: |
-          git submodule update --init --depth 1 external/SDL_shadercross
-          git -C external/SDL_shadercross submodule update --init --depth 1 external/SPIRV-Cross
+      - name: Clone SDL_shadercross and dependencies
+        run: |
+          git clone --depth 1 https://github.com/libsdl-org/SDL_shadercross.git external/SDL_shadercross
+          git clone --depth 1 --branch vulkan-sdk-1.3.290.0 https://github.com/KhronosGroup/SPIRV-Cross.git external/SDL_shadercross/external/SPIRV-Cross
 
       - name: Build ${{ matrix.target }}
         working-directory: docker
