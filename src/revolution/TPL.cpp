@@ -141,6 +141,10 @@ TPLDescriptorPtr TPLGet(TPLPalettePtr ptr, u32 id) {
 void TPLBind(TPLPalettePtr ptr) {
     u16 i;
 
+    if (!ptr || (uintptr_t)ptr->descriptorArray >= (uintptr_t)ptr) {
+        return;
+    }
+
     if (ptr->versionNumber != 2142000) {
         OSPanic(__FILE__, 0x19, "invalid version number for texture palette");
     }
