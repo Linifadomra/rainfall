@@ -2,7 +2,8 @@ FROM ubuntu:24.04
 
 ENV DEBIAN_FRONTEND=noninteractive
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
+RUN dpkg --add-architecture i386 \
+    && apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
     clang \
     lld \
@@ -13,6 +14,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     cmake \
     ninja-build \
     pkg-config \
+    gcc-multilib \
+    g++-multilib \
     libgl-dev \
     libglu1-mesa-dev \
     libgles-dev \
@@ -51,7 +54,33 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     patch \
     python3 \
     ccache \
-    ca-certificates
+    ca-certificates \
+    libgl-dev:i386 \
+    libglu1-mesa-dev:i386 \
+    libgles-dev:i386 \
+    libegl1-mesa-dev:i386 \
+    libx11-dev:i386 \
+    libxext-dev:i386 \
+    libxrandr-dev:i386 \
+    libxcursor-dev:i386 \
+    libxi-dev:i386 \
+    libxss-dev:i386 \
+    libxtst-dev:i386 \
+    libxfixes-dev:i386 \
+    libxinerama-dev:i386 \
+    libxxf86vm-dev:i386 \
+    libwayland-dev:i386 \
+    libxkbcommon-dev:i386 \
+    libxkbcommon-x11-dev:i386 \
+    libdecor-0-dev:i386 \
+    libasound2-dev:i386 \
+    libpulse-dev:i386 \
+    libpipewire-0.3-dev:i386 \
+    libdbus-1-dev:i386 \
+    libudev-dev:i386 \
+    libdrm-dev:i386 \
+    libgbm-dev:i386 \
+    libibus-1.0-dev:i386
 
 RUN ARCH=$(uname -m) \
     && case "$ARCH" in \
@@ -74,6 +103,12 @@ RUN git clone --depth 1 --branch "${SDL3_TAG}" https://github.com/libsdl-org/SDL
          -DCMAKE_INSTALL_PREFIX=/opt/sdl3/linux-x64 \
     && cmake --build /opt/SDL-src/b-linux-x64 --parallel \
     && cmake --install /opt/SDL-src/b-linux-x64 \
+    && cmake -S /opt/SDL-src -B /opt/SDL-src/b-linux-x86 -G Ninja \
+         -DCMAKE_TOOLCHAIN_FILE=/opt/toolchains/i686-linux-gnu.cmake \
+         -DCMAKE_BUILD_TYPE=Release \
+         -DCMAKE_INSTALL_PREFIX=/opt/sdl3/linux-x86 \
+    && cmake --build /opt/SDL-src/b-linux-x86 --parallel \
+    && cmake --install /opt/SDL-src/b-linux-x86 \
     && cmake -S /opt/SDL-src -B /opt/SDL-src/b-windows-x86 -G Ninja \
          -DCMAKE_TOOLCHAIN_FILE=/opt/toolchains/i686-w64-mingw32.cmake \
          -DCMAKE_BUILD_TYPE=Release \

@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [linux-x64, windows-x64, windows-x86, macos-arm64]
+        target: [linux-x64, linux-x86, windows-x64, windows-x86, macos-arm64]
     steps:
       - name: Select build cache
         run: command -v sprint-state >/dev/null && sprint-state select "shadercross-$TARGET" || true

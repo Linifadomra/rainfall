@@ -48,6 +48,9 @@ services:
   linux-x64:
     <<: *common
     environment: { T: linux-x64, SDL: /opt/sdl3/linux-x64 }
+  linux-x86:
+    <<: *common
+    environment: { T: linux-x86, SDL: /opt/sdl3/linux-x86, TC: -DCMAKE_TOOLCHAIN_FILE=/opt/toolchains/i686-linux-gnu.cmake }
   windows-x64:
     <<: *common
     environment: { T: windows-x64, SDL: /opt/sdl3/windows-x64, TC: -DCMAKE_TOOLCHAIN_FILE=/opt/toolchains/x86_64-w64-mingw32.cmake }
