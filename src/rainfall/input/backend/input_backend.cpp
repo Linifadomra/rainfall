@@ -262,27 +262,35 @@ extern "C" void rfInputBackend_NoteGyro(float x, float y, float z, u64 timestamp
     static u64 s_lastSensorNs = 0;
     float dt = s_lastSensorNs > 0 ? (float)(timestampNs - s_lastSensorNs) * 1e-9f : 1.0f / 60.0f;
     s_lastSensorNs = timestampNs;
-    if (GyroAim_IsRollMode()) {
-        GyroAim_FeedRotationRate(-s_input.gyroZ, -s_input.gyroX, dt,
-                                      s_input.accelX, s_input.accelY, s_input.accelZ);
-    } else {
-        GyroAim_FeedRotationRate(s_input.gyroY, -s_input.gyroX, dt,
-                                      s_input.accelX, s_input.accelY, s_input.accelZ);
-    }
+    //if (GyroAim_IsRollMode()) {
+    //    GyroAim_FeedRotationRate(-s_input.gyroZ, -s_input.gyroX, dt,
+    //                                  s_input.rightAccelX, s_input.rightAccelY, s_input.rightAccelZ);
+    //} else {
+    //    GyroAim_FeedRotationRate(s_input.gyroY, -s_input.gyroX, dt,
+    //                                  s_input.rightAccelX, s_input.rightAccelY, s_input.rightAccelZ);
+    //}
 }
 
 static std::chrono::steady_clock::time_point s_lastAccelTime;
 static bool s_hasAccel = false;
 
-extern "C" void rfInputBackend_NoteAccel(float x, float y, float z) {
-    s_input.accelX = x;
-    s_input.accelY = y;
-    s_input.accelZ = z;
+extern "C" void rfInputBackend_NoteLeftAccel(float x, float y, float z) {
+    s_input.leftAccelX = x;
+    s_input.leftAccelY = y;
+    s_input.leftAccelZ = z;
     s_lastAccelTime = std::chrono::steady_clock::now();
     s_hasAccel = true;
 }
 
-bool rfInputGetAccelerationG(float* outX, float* outY, float* outZ) {
+extern "C" void rfInputBackend_NoteRightAccel(float x, float y, float z) {
+    s_input.rightAccelX = x;
+    s_input.rightAccelY = y;
+    s_input.rightAccelZ = z;
+    s_lastAccelTime = std::chrono::steady_clock::now();
+    s_hasAccel = true;
+}
+
+bool rfInputGetLeftAccelerationG(float* outX, float* outY, float* outZ) {
     constexpr float kStandardGravity = 9.80665f;
     constexpr double kStaleSeconds = 0.5;
 
@@ -295,8 +303,27 @@ bool rfInputGetAccelerationG(float* outX, float* outY, float* outZ) {
         return false;
     }
 
-    *outX = s_input.accelX / kStandardGravity;
-    *outY = s_input.accelY / kStandardGravity;
-    *outZ = s_input.accelZ / kStandardGravity;
+    *outX = s_input.leftAccelX / kStandardGravity;
+    *outY = s_input.leftAccelY / kStandardGravity;
+    *outZ = s_input.leftAccelZ / kStandardGravity;
+    return true;
+}
+
+bool rfInputGetRightAccelerationG(float* outX, float* outY, float* outZ) {
+    constexpr float kStandardGravity = 9.80665f;
+    constexpr double kStaleSeconds = 0.5;
+
+    if (!GyroAim_IsEnabled() || !s_hasAccel) {
+        return false;
+    }
+
+    const double age = std::chrono::duration<double>(std::chrono::steady_clock::now() - s_lastAccelTime).count();
+    if (age > kStaleSeconds) {
+        return false;
+    }
+
+    *outX = s_input.rightAccelX / kStandardGravity;
+    *outY = s_input.rightAccelY / kStandardGravity;
+    *outZ = s_input.rightAccelZ / kStandardGravity;
     return true;
 }

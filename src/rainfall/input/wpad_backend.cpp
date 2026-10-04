@@ -101,9 +101,14 @@ void mapHost(s32 chan, rainfall::wpad::HostState& host, const rainfall::pad::Loc
 	const bool shaking = source.IsActionHeld(WII_SHAKE);
 	applyShake(chan, host, shaking);
 
-	float accelX, accelY, accelZ;
-	if (chan == 0 && !shaking && rfInputGetAccelerationG(&accelX, &accelY, &accelZ)) {
-		host.coreAcc = {accelX, -accelY, -accelZ};
+	float rightAccelX, rightAccelY, rightAccelZ;
+	if (chan == 0 && !shaking && rfInputGetRightAccelerationG(&rightAccelX, &rightAccelY, &rightAccelZ)) {
+		host.coreAcc = {rightAccelX, -rightAccelY, -rightAccelZ};
+	}
+
+	float leftAccelX, leftAccelY, leftAccelZ;
+	if (chan == 0 && !shaking && rfInputGetLeftAccelerationG(&leftAccelX, &leftAccelY, &leftAccelZ)) {
+		host.nunchukAcc = {leftAccelX, -leftAccelY, -leftAccelZ};
 	}
 }
 } // namespace

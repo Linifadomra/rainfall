@@ -7,6 +7,7 @@
 #include "rainfall/log.h"
 
 #include <SDL3/SDL.h>
+#include <cstring>
 
 extern "C" void rfInputBackend_NoteActiveDevice(RF_InputDevice device);
 extern "C" void rfInputBackend_NoteKeyDown(int scancode);
@@ -17,7 +18,8 @@ extern "C" void rfInputBackend_NoteGamepadAxis(int device, int axis, float value
 extern "C" void rfInputBackend_NoteGamepadBindingButton(int device, int button);
 extern "C" void rfInputBackend_NoteGamepadAxisPoll(int device, int axis, bool positive);
 extern "C" void rfInputBackend_NoteGyro(float x, float y, float z, u64 timestampNs);
-extern "C" void rfInputBackend_NoteAccel(float x, float y, float z);
+extern "C" void rfInputBackend_NoteLeftAccel(float x, float y, float z);
+extern "C" void rfInputBackend_NoteRightAccel(float x, float y, float z);
 
 namespace {
 
@@ -86,12 +88,14 @@ void applyGamepadOverride(SDL_JoystickID which) {
 void openGamepad(SDL_JoystickID which) {
     if (findSlotForJoystick(which) >= 0) return; // already open
 
-    int slot = findFreeSlot();
+    int slot = 0;
     if (slot < 0) return; // all device slots occupied
 
     applyGamepadOverride(which);
 
     SDL_Gamepad* pad = SDL_OpenGamepad(which);
+    RF_DEBUG("input", "gamepad %s opened", SDL_GetGamepadName(pad));
+    SDL_SetGamepadPlayerIndex(pad, 0);
     if (!pad) return;
 
     gamepads[slot] = pad;
@@ -222,6 +226,16 @@ extern "C" void rfGamepadStopRumble(int device) {
     SDL_RumbleGamepad(gamepads[device], 0, 0, 0);
 }
 
+extern "C" void rfGamepadSendStreamData(int device, void * data, int size) {
+    RF_INFO("input_sdl", "rfGamepadSendStreamData 1");
+    if (device < 0 || device >= RF_INPUT_MAX_GAMEPADS || !gamepads[device]) return;
+    RF_INFO("input_sdl", "rfGamepadSendStreamData 2");
+    if(strstr(SDL_GetGamepadName(gamepads[device]), "Nintendo Wii Remote")) {
+    RF_INFO("input_sdl", "rfGamepadSendStreamData 3");
+        SDL_SendGamepadEffect(gamepads[device], data, size);
+    }
+}
+
 extern "C" void rfInputMouseGyroTick(void) {
     if (!rfInputMouseIsGyroSource()) return;
     if (lastGyroMotionNs == 0) return;
@@ -292,8 +306,11 @@ void rfInputProcessEvent(void* eventPtr) {
             if (event->sensor.which == SDL_SENSOR_GYRO) {
                 rfInputBackend_NoteGyro(event->sensor.data[0], event->sensor.data[1],
                                         event->sensor.data[2], event->sensor.sensor_timestamp);
-            } else if (event->gsensor.sensor == SDL_SENSOR_ACCEL) {
-                rfInputBackend_NoteAccel(event->gsensor.data[0], event->gsensor.data[1],
+            } else if (event->gsensor.sensor == SDL_SENSOR_ACCEL_R) {
+                rfInputBackend_NoteRightAccel(event->gsensor.data[0], event->gsensor.data[1],
+                                        event->gsensor.data[2]);
+            } else if (event->gsensor.sensor == SDL_SENSOR_ACCEL_L) {
+                rfInputBackend_NoteLeftAccel(event->gsensor.data[0], event->gsensor.data[1],
                                         event->gsensor.data[2]);
             }
             break;
@@ -301,8 +318,11 @@ void rfInputProcessEvent(void* eventPtr) {
             if (event->gsensor.sensor == SDL_SENSOR_GYRO) {
                 rfInputBackend_NoteGyro(event->gsensor.data[0], event->gsensor.data[1],
                                         event->gsensor.data[2], event->gsensor.sensor_timestamp);
-            } else if (event->gsensor.sensor == SDL_SENSOR_ACCEL) {
-                rfInputBackend_NoteAccel(event->gsensor.data[0], event->gsensor.data[1],
+            } else if (event->gsensor.sensor == SDL_SENSOR_ACCEL_L) {
+                rfInputBackend_NoteLeftAccel(event->gsensor.data[0], event->gsensor.data[1],
+                                        event->gsensor.data[2]);
+            } else if (event->gsensor.sensor == SDL_SENSOR_ACCEL_R) {
+                rfInputBackend_NoteRightAccel(event->gsensor.data[0], event->gsensor.data[1],
                                         event->gsensor.data[2]);
             }
             break;

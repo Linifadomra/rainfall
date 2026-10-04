@@ -17,7 +17,7 @@ void GyroAim_SetEnabled(bool enabled) {
 }
 
 bool GyroAim_IsEnabled(void) {
-    return g_enabled;
+    return false;
 }
 
 void GyroAim_SetMaxAngle(float maxAngleRad) {
