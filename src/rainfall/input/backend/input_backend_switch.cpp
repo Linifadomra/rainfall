@@ -21,6 +21,7 @@ extern "C" bool rfInputMouseIsGyroSource(void) { return false; }
 extern "C" void rfInputMouseGyroTick(void) {}
 extern "C" void rfInput_SetGyroUseMouse(bool) {}
 extern "C" bool rfInputGetPointerOnScreen(float*, float*) { return false; }
+extern "C" bool rfInputGetWiiPointer(float*, float*) { return false; }
 extern "C" void rfGamepadSendStreamData(int device, void * data, int size) {}
 
 namespace {

@@ -7,6 +7,7 @@
 #include "rainfall/log.h"
 
 #include <SDL3/SDL.h>
+#include <algorithm>
 #include <cstring>
 
 extern "C" void rfInputBackend_NoteActiveDevice(RF_InputDevice device);
@@ -115,6 +116,19 @@ void closeGamepad(SDL_JoystickID which) {
 
 u64 lastGyroMotionNs = 0;
 
+constexpr float kWiiIrWidth = 1023.0f;
+constexpr float kWiiIrHeight = 767.0f;
+constexpr u64 kWiiIrStaleNs = 500000000;
+
+float wiiIrX = 0.0f;
+float wiiIrY = 0.0f;
+u64 wiiIrLastNs = 0;
+
+bool isWiiRemotePointer(SDL_MouseID which) {
+    const char* name = SDL_GetMouseNameForID(which);
+    return name != nullptr && SDL_strstr(name, "Nintendo Wii Remote") != nullptr;
+}
+
 void mouseMotion(float x, float y, float dx, float dy) {
     rfInputBackend_NoteActiveDevice(RF_INPUT_DEVICE_KEYBOARD_MOUSE);
     int vx, vy, vw, vh;
@@ -166,6 +180,13 @@ void keyUp(SDL_Keycode key) {
 } // namespace
 
 extern "C" void rfInput_SetGyroUseMouse(bool enabled) { gyroUseMouse = enabled; }
+
+extern "C" bool rfInputGetWiiPointer(float* outX, float* outY) {
+    if (wiiIrLastNs == 0 || SDL_GetTicksNS() - wiiIrLastNs > kWiiIrStaleNs) return false;
+    *outX = wiiIrX * 2.0f - 1.0f;
+    *outY = wiiIrY * 2.0f - 1.0f;
+    return true;
+}
 
 extern "C" bool rfInputGetPointerOnScreen(float* outX, float* outY) {
     SDL_Window* window = SDL_GetMouseFocus();
@@ -284,6 +305,12 @@ void rfInputProcessEvent(void* eventPtr) {
             break;
         }
         case SDL_EVENT_MOUSE_MOTION:
+            if (isWiiRemotePointer(event->motion.which)) {
+                wiiIrX = std::clamp(wiiIrX + event->motion.xrel / kWiiIrWidth, 0.0f, 1.0f);
+                wiiIrY = std::clamp(wiiIrY + event->motion.yrel / kWiiIrHeight, 0.0f, 1.0f);
+                wiiIrLastNs = SDL_GetTicksNS();
+                break;
+            }
             mouseMotion(event->motion.x, event->motion.y,
                         event->motion.xrel, event->motion.yrel);
             break;

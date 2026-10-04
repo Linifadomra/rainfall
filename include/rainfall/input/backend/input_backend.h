@@ -58,6 +58,7 @@ bool rfInputIsMouseModeEnabled(void);
 bool rfInputUseMouse(void);
 bool rfInputUseGyro(void);
 bool rfInputGetPointerOnScreen(float* outX, float* outY);
+bool rfInputGetWiiPointer(float* outX, float* outY);
 bool rfInputGetLeftAccelerationG(float* outX, float* outY, float* outZ);
 bool rfInputGetRightAccelerationG(float* outX, float* outY, float* outZ);
 
