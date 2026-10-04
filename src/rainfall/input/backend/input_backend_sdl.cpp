@@ -50,6 +50,8 @@ void enableGamepadGyro(SDL_Gamepad* pad) {
         SDL_SetGamepadSensorEnabled(pad, SDL_SENSOR_GYRO, true);
     if (SDL_GamepadHasSensor(pad, SDL_SENSOR_ACCEL))
         SDL_SetGamepadSensorEnabled(pad, SDL_SENSOR_ACCEL, true);
+    if (SDL_GamepadHasSensor(pad, SDL_SENSOR_ACCEL_L))
+        SDL_SetGamepadSensorEnabled(pad, SDL_SENSOR_ACCEL_L, true);
 }
 
 bool gyroUseMouse = false;
@@ -127,6 +129,11 @@ u64 wiiIrLastNs = 0;
 bool isWiiRemotePointer(SDL_MouseID which) {
     const char* name = SDL_GetMouseNameForID(which);
     return name != nullptr && SDL_strstr(name, "Nintendo Wii Remote") != nullptr;
+}
+
+bool isWiiRemoteJoystick(SDL_JoystickID which) {
+    const char* name = SDL_GetJoystickNameForID(which);
+    return name != nullptr && SDL_strstr(name, "Wii Remote") != nullptr;
 }
 
 void mouseMotion(float x, float y, float dx, float dy) {
@@ -333,10 +340,10 @@ void rfInputProcessEvent(void* eventPtr) {
             if (event->sensor.which == SDL_SENSOR_GYRO) {
                 rfInputBackend_NoteGyro(event->sensor.data[0], event->sensor.data[1],
                                         event->sensor.data[2], event->sensor.sensor_timestamp);
-            } else if (event->gsensor.sensor == SDL_SENSOR_ACCEL_R) {
+            } else if (isWiiRemoteJoystick(event->gsensor.which) && (event->gsensor.sensor == SDL_SENSOR_ACCEL || event->gsensor.sensor == SDL_SENSOR_ACCEL_R)) {
                 rfInputBackend_NoteRightAccel(event->gsensor.data[0], event->gsensor.data[1],
                                         event->gsensor.data[2]);
-            } else if (event->gsensor.sensor == SDL_SENSOR_ACCEL_L) {
+            } else if (isWiiRemoteJoystick(event->gsensor.which) && event->gsensor.sensor == SDL_SENSOR_ACCEL_L) {
                 rfInputBackend_NoteLeftAccel(event->gsensor.data[0], event->gsensor.data[1],
                                         event->gsensor.data[2]);
             }
@@ -345,10 +352,10 @@ void rfInputProcessEvent(void* eventPtr) {
             if (event->gsensor.sensor == SDL_SENSOR_GYRO) {
                 rfInputBackend_NoteGyro(event->gsensor.data[0], event->gsensor.data[1],
                                         event->gsensor.data[2], event->gsensor.sensor_timestamp);
-            } else if (event->gsensor.sensor == SDL_SENSOR_ACCEL_L) {
+            } else if (isWiiRemoteJoystick(event->gsensor.which) && event->gsensor.sensor == SDL_SENSOR_ACCEL_L) {
                 rfInputBackend_NoteLeftAccel(event->gsensor.data[0], event->gsensor.data[1],
                                         event->gsensor.data[2]);
-            } else if (event->gsensor.sensor == SDL_SENSOR_ACCEL_R) {
+            } else if (isWiiRemoteJoystick(event->gsensor.which) && (event->gsensor.sensor == SDL_SENSOR_ACCEL || event->gsensor.sensor == SDL_SENSOR_ACCEL_R)) {
                 rfInputBackend_NoteRightAccel(event->gsensor.data[0], event->gsensor.data[1],
                                         event->gsensor.data[2]);
             }

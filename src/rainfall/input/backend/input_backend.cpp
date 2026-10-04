@@ -294,7 +294,7 @@ bool rfInputGetLeftAccelerationG(float* outX, float* outY, float* outZ) {
     constexpr float kStandardGravity = 9.80665f;
     constexpr double kStaleSeconds = 0.5;
 
-    if (!GyroAim_IsEnabled() || !s_hasAccel) {
+    if (!s_hasAccel) {
         return false;
     }
 
@@ -313,7 +313,7 @@ bool rfInputGetRightAccelerationG(float* outX, float* outY, float* outZ) {
     constexpr float kStandardGravity = 9.80665f;
     constexpr double kStaleSeconds = 0.5;
 
-    if (!GyroAim_IsEnabled() || !s_hasAccel) {
+    if (!s_hasAccel) {
         return false;
     }
 
