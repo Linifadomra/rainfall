@@ -124,12 +124,25 @@ u32 PADGetSpec(void)
 static const uint64_t kRumbleMinPulseMs = 90;
 static const uint32_t kRumbleDurationMs = 250;
 
+static float s_rumbleStrength = 1.0f;
+
+void pcRumbleSetStrength(float strength)
+{
+    s_rumbleStrength = strength < 0.0f ? 0.0f : (strength > 1.0f ? 1.0f : strength);
+}
+
+float pcRumbleGetStrength(void)
+{
+    return s_rumbleStrength;
+}
+
 void pcRumbleStart(RFRumbleState& state, int device)
 {
-    if (!rfGamepadIsConnected(device)) {
+    if (!rfGamepadIsConnected(device) || s_rumbleStrength <= 0.0f) {
         return;
     }
-    rfGamepadRumble(device, 0xFFFF, 0xFFFF, kRumbleDurationMs);
+    const uint16_t magnitude = (uint16_t)(0xFFFF * s_rumbleStrength);
+    rfGamepadRumble(device, magnitude, magnitude, kRumbleDurationMs);
     state.startTime   = rfPlatformGetTicks();
     state.on          = true;
     state.stopPending = false;
