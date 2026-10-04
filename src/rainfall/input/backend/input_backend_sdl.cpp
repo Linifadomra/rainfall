@@ -255,6 +255,14 @@ extern "C" void rfGamepadStopRumble(int device) {
     SDL_RumbleGamepad(gamepads[device], 0, 0, 0);
 }
 
+extern "C" bool rfGamepadCanSendStreamData(int device) {
+    RF_INFO("input_sdl", "rfGamepadCanSendStreamData");
+    if (device < 0 || device >= RF_INPUT_MAX_GAMEPADS || !gamepads[device]) return;
+    if(strstr(SDL_GetGamepadName(gamepads[device]), "Nintendo Wii Remote")) {
+        return true;
+    }
+}
+
 extern "C" void rfGamepadSendStreamData(int device, void * data, int size) {
     RF_INFO("input_sdl", "rfGamepadSendStreamData 1");
     if (device < 0 || device >= RF_INPUT_MAX_GAMEPADS || !gamepads[device]) return;
@@ -345,7 +353,7 @@ void rfInputProcessEvent(void* eventPtr) {
                 rfInputBackend_NoteAccelFromWiiRemote(isWiiRemoteJoystick(event->gsensor.which));
                 rfInputBackend_NoteRightAccel(event->gsensor.data[0], event->gsensor.data[1],
                                         event->gsensor.data[2]);
-            } else if (isWiiRemoteJoystick(event->gsensor.which) && event->gsensor.sensor == SDL_SENSOR_ACCEL_L) {
+            } else if (event->gsensor.sensor == SDL_SENSOR_ACCEL_L) {
                 rfInputBackend_NoteLeftAccel(event->gsensor.data[0], event->gsensor.data[1],
                                         event->gsensor.data[2]);
             }
@@ -355,7 +363,7 @@ void rfInputProcessEvent(void* eventPtr) {
                 if (isWiiRemoteJoystick(event->gsensor.which)) break;
                 rfInputBackend_NoteGyro(event->gsensor.data[0], event->gsensor.data[1],
                                         event->gsensor.data[2], event->gsensor.sensor_timestamp);
-            } else if (isWiiRemoteJoystick(event->gsensor.which) && event->gsensor.sensor == SDL_SENSOR_ACCEL_L) {
+            } else if (event->gsensor.sensor == SDL_SENSOR_ACCEL_L) {
                 rfInputBackend_NoteLeftAccel(event->gsensor.data[0], event->gsensor.data[1],
                                         event->gsensor.data[2]);
             } else if (event->gsensor.sensor == SDL_SENSOR_ACCEL || event->gsensor.sensor == SDL_SENSOR_ACCEL_R) {
