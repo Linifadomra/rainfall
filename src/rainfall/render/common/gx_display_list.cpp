@@ -268,18 +268,23 @@ extern "C" void rfDLCacheNoteCpuWrite(const void* addr, u32 nBytes) {
     }
 }
 
-static inline bool DL_PosArrayCpuWritten(const RFGXState* state) {
-    const RFVtxArray& pos = state->vtxArrays[GX_VA_POS];
-    const u8 posDesc = state->vtxDesc[GX_VA_POS];
-    if (pos.immutable || pos.data == nullptr || (posDesc != GX_INDEX8 && posDesc != GX_INDEX16)) {
-        return false;
-    }
-    const uintptr_t page = (uintptr_t)pos.data >> kDLCpuWritePageShift;
+static inline bool DL_HasDynamicVertexArrays(const RFGXState* state) {
+    if (!state) return false;
     std::lock_guard<std::mutex> lock(s_dlCpuWriteMutex);
     if (s_dlCpuWrittenPages.empty()) return false;
-    auto it = s_dlCpuWrittenPages.find(page);
-    return it != s_dlCpuWrittenPages.end() &&
-           rainfall::gx::GetDevice().FrameEpoch() - it->second <= 1;
+    const u32 epoch = rainfall::gx::GetDevice().FrameEpoch();
+
+    for (int attr = GX_VA_POS; attr <= GX_VA_TEX7; ++attr) {
+        const u8 desc = state->vtxDesc[attr];
+        const RFVtxArray& arr = state->vtxArrays[attr];
+        if ((desc == GX_INDEX8 || desc == GX_INDEX16) && !arr.immutable && arr.data != nullptr) {
+            const auto it = s_dlCpuWrittenPages.find((uintptr_t)arr.data >> kDLCpuWritePageShift);
+            if (it != s_dlCpuWrittenPages.end() && epoch - it->second <= 1) {
+                return true;
+            }
+        }
+    }
+    return false;
 }
 
 u32 g_rfDLCacheGeneration = 1;
@@ -2441,7 +2446,7 @@ void GXCallDisplayList(const void* list, u32 nbytes) {
 
     RFGXState* state = DL_GetState();
 
-    if (DL_PosArrayCpuWritten(state)) {
+    if (DL_HasDynamicVertexArrays(state)) {
         rfGXParseDisplayListInternal(list, nbytes, true);
         return;
     }
@@ -2559,7 +2564,7 @@ void GXCallDisplayListFast(const void* list, u32 nbytes, void** cachePtr, u32* c
         rfDLCacheClear();
     }
 
-    if (DL_PosArrayCpuWritten(DL_GetState())) {
+    if (DL_HasDynamicVertexArrays(DL_GetState())) {
         rfGXParseDisplayListInternal(list, nbytes, true);
         return;
     }
