@@ -1,11 +1,11 @@
 #ifndef EXPHEAP_H
 #define EXPHEAP_H
 
+#include "revolution/mem/heapCommon.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif
-
-#include "revolution/mem/heapCommon.h"
 
 typedef struct MEMiExpHeapMBlockHead MEMiExpHeapMBlockHead;
 
