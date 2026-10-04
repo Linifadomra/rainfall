@@ -450,8 +450,9 @@ u8 WPADGetSpeakerVolume() {
 	return 0;
 }
 
-BOOL WPADCanSendStreamData(s32) {
-	return FALSE;
+extern "C" bool rfGamepadCanSendStreamData(int device);
+BOOL WPADCanSendStreamData(s32 device) {
+	return rfGamepadCanSendStreamData(device);
 }
 
 extern "C" void rfGamepadSendStreamData(int device, void * data, int size);
