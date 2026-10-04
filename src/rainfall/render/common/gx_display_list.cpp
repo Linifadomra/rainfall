@@ -9,6 +9,7 @@
 #include "rainfall/phase.h"
 #include "cpu_track.h"
 
+#include <mutex>
 #include <vector>
 
 using namespace rainfall::gx::state;
@@ -236,6 +237,49 @@ static inline void DL_NoteCaptureFailed(const RFDLCacheKey& key) {
 static inline void DL_NoteCaptureSettled(const RFDLCacheKey& key) {
     if (s_dlCaptureFailures.empty()) return;
     s_dlCaptureFailures.erase(key);
+}
+
+static constexpr u32 kDLCpuWritePageShift = 12;
+static constexpr u32 kDLCpuWriteMaxBytes = 0x40000;
+static constexpr size_t kDLCpuWritePruneSize = 8192;
+
+static std::mutex s_dlCpuWriteMutex;
+static std::unordered_map<uintptr_t, u32, std::hash<uintptr_t>, std::equal_to<uintptr_t>,
+                          RFHostAllocator<std::pair<const uintptr_t, u32> > >
+    s_dlCpuWrittenPages;
+
+extern "C" void rfDLCacheNoteCpuWrite(const void* addr, u32 nBytes) {
+    if (!addr || nBytes == 0 || nBytes > kDLCpuWriteMaxBytes) return;
+    const u32 epoch = rainfall::gx::GetDevice().FrameEpoch();
+    const uintptr_t first = (uintptr_t)addr >> kDLCpuWritePageShift;
+    const uintptr_t last = ((uintptr_t)addr + nBytes - 1) >> kDLCpuWritePageShift;
+    std::lock_guard<std::mutex> lock(s_dlCpuWriteMutex);
+    if (s_dlCpuWrittenPages.size() >= kDLCpuWritePruneSize) {
+        for (auto it = s_dlCpuWrittenPages.begin(); it != s_dlCpuWrittenPages.end();) {
+            if (epoch - it->second > 1) {
+                it = s_dlCpuWrittenPages.erase(it);
+            } else {
+                ++it;
+            }
+        }
+    }
+    for (uintptr_t page = first; page <= last; page++) {
+        s_dlCpuWrittenPages[page] = epoch;
+    }
+}
+
+static inline bool DL_PosArrayCpuWritten(const RFGXState* state) {
+    const RFVtxArray& pos = state->vtxArrays[GX_VA_POS];
+    const u8 posDesc = state->vtxDesc[GX_VA_POS];
+    if (pos.immutable || pos.data == nullptr || (posDesc != GX_INDEX8 && posDesc != GX_INDEX16)) {
+        return false;
+    }
+    const uintptr_t page = (uintptr_t)pos.data >> kDLCpuWritePageShift;
+    std::lock_guard<std::mutex> lock(s_dlCpuWriteMutex);
+    if (s_dlCpuWrittenPages.empty()) return false;
+    auto it = s_dlCpuWrittenPages.find(page);
+    return it != s_dlCpuWrittenPages.end() &&
+           rainfall::gx::GetDevice().FrameEpoch() - it->second <= 1;
 }
 
 u32 g_rfDLCacheGeneration = 1;
@@ -2397,6 +2441,11 @@ void GXCallDisplayList(const void* list, u32 nbytes) {
 
     RFGXState* state = DL_GetState();
 
+    if (DL_PosArrayCpuWritten(state)) {
+        rfGXParseDisplayListInternal(list, nbytes, true);
+        return;
+    }
+
     RFDLCacheKey key = { list, nbytes, DL_HashVertexDecodeState(state) };
 
     auto it = s_dlCache.entries.find(key);
@@ -2508,6 +2557,11 @@ void GXCallDisplayListFast(const void* list, u32 nbytes, void** cachePtr, u32* c
 
     if (s_dlCache.entries.size() >= RF_DL_CACHE_MAX_ENTRIES) {
         rfDLCacheClear();
+    }
+
+    if (DL_PosArrayCpuWritten(DL_GetState())) {
+        rfGXParseDisplayListInternal(list, nbytes, true);
+        return;
     }
 
     if (s_dlCache.entries.size() >= RF_DL_CACHE_MAX_ENTRIES) {
