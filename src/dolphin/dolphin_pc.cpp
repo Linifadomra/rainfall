@@ -22,6 +22,7 @@
 #include "dolphin/os.h"
 #include "dolphin/base/PPCArch.h"
 #include <rainfall/dbg.h>
+#include "rainfall/heap_diag.h"
 
 #include "dolphin/pad.h"
 #include "dolphin/mtx.h"
@@ -238,10 +239,10 @@ OSErrorHandler OSSetErrorHandler(u16 error, OSErrorHandler handler) {
 }
 
 void DCInvalidateRange(void* addr, u32 nBytes) {}
-void DCFlushRange(void* addr, u32 nBytes) {}
-void DCFlushRangeNoSync(void* addr, u32 nBytes) {}
-void DCStoreRange(void* addr, u32 nBytes) {}
-void DCStoreRangeNoSync(void* addr, u32 nBytes) {}
+void DCFlushRange(void* addr, u32 nBytes) { rfDLCacheNoteCpuWrite(addr, nBytes); }
+void DCFlushRangeNoSync(void* addr, u32 nBytes) { rfDLCacheNoteCpuWrite(addr, nBytes); }
+void DCStoreRange(void* addr, u32 nBytes) { rfDLCacheNoteCpuWrite(addr, nBytes); }
+void DCStoreRangeNoSync(void* addr, u32 nBytes) { rfDLCacheNoteCpuWrite(addr, nBytes); }
 void ICInvalidateRange(void* addr, u32 nBytes) {}
 void LCEnable() {}
 void LCDisable() {}
