@@ -262,17 +262,22 @@ extern "C" void rfInputBackend_NoteGyro(float x, float y, float z, u64 timestamp
     static u64 s_lastSensorNs = 0;
     float dt = s_lastSensorNs > 0 ? (float)(timestampNs - s_lastSensorNs) * 1e-9f : 1.0f / 60.0f;
     s_lastSensorNs = timestampNs;
-    //if (GyroAim_IsRollMode()) {
-    //    GyroAim_FeedRotationRate(-s_input.gyroZ, -s_input.gyroX, dt,
-    //                                  s_input.rightAccelX, s_input.rightAccelY, s_input.rightAccelZ);
-    //} else {
-    //    GyroAim_FeedRotationRate(s_input.gyroY, -s_input.gyroX, dt,
-    //                                  s_input.rightAccelX, s_input.rightAccelY, s_input.rightAccelZ);
-    //}
+    if (GyroAim_IsRollMode()) {
+        GyroAim_FeedRotationRate(-s_input.gyroZ, -s_input.gyroX, dt,
+                                      s_input.rightAccelX, s_input.rightAccelY, s_input.rightAccelZ);
+    } else {
+        GyroAim_FeedRotationRate(s_input.gyroY, -s_input.gyroX, dt,
+                                      s_input.rightAccelX, s_input.rightAccelY, s_input.rightAccelZ);
+    }
 }
 
 static std::chrono::steady_clock::time_point s_lastAccelTime;
 static bool s_hasAccel = false;
+static bool s_accelFromWiiRemote = false;
+
+extern "C" void rfInputBackend_NoteAccelFromWiiRemote(bool fromWiiRemote) {
+    s_accelFromWiiRemote = fromWiiRemote;
+}
 
 extern "C" void rfInputBackend_NoteLeftAccel(float x, float y, float z) {
     s_input.leftAccelX = x;
@@ -313,7 +318,7 @@ bool rfInputGetRightAccelerationG(float* outX, float* outY, float* outZ) {
     constexpr float kStandardGravity = 9.80665f;
     constexpr double kStaleSeconds = 0.5;
 
-    if (!s_hasAccel) {
+    if (!(GyroAim_IsEnabled() || s_accelFromWiiRemote) || !s_hasAccel) {
         return false;
     }
 

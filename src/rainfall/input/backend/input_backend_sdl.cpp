@@ -21,6 +21,7 @@ extern "C" void rfInputBackend_NoteGamepadAxisPoll(int device, int axis, bool po
 extern "C" void rfInputBackend_NoteGyro(float x, float y, float z, u64 timestampNs);
 extern "C" void rfInputBackend_NoteLeftAccel(float x, float y, float z);
 extern "C" void rfInputBackend_NoteRightAccel(float x, float y, float z);
+extern "C" void rfInputBackend_NoteAccelFromWiiRemote(bool fromWiiRemote);
 
 namespace {
 
@@ -340,7 +341,8 @@ void rfInputProcessEvent(void* eventPtr) {
             if (event->sensor.which == SDL_SENSOR_GYRO) {
                 rfInputBackend_NoteGyro(event->sensor.data[0], event->sensor.data[1],
                                         event->sensor.data[2], event->sensor.sensor_timestamp);
-            } else if (isWiiRemoteJoystick(event->gsensor.which) && (event->gsensor.sensor == SDL_SENSOR_ACCEL || event->gsensor.sensor == SDL_SENSOR_ACCEL_R)) {
+            } else if (event->gsensor.sensor == SDL_SENSOR_ACCEL || event->gsensor.sensor == SDL_SENSOR_ACCEL_R) {
+                rfInputBackend_NoteAccelFromWiiRemote(isWiiRemoteJoystick(event->gsensor.which));
                 rfInputBackend_NoteRightAccel(event->gsensor.data[0], event->gsensor.data[1],
                                         event->gsensor.data[2]);
             } else if (isWiiRemoteJoystick(event->gsensor.which) && event->gsensor.sensor == SDL_SENSOR_ACCEL_L) {
@@ -350,12 +352,14 @@ void rfInputProcessEvent(void* eventPtr) {
             break;
         case SDL_EVENT_GAMEPAD_SENSOR_UPDATE:
             if (event->gsensor.sensor == SDL_SENSOR_GYRO) {
+                if (isWiiRemoteJoystick(event->gsensor.which)) break;
                 rfInputBackend_NoteGyro(event->gsensor.data[0], event->gsensor.data[1],
                                         event->gsensor.data[2], event->gsensor.sensor_timestamp);
             } else if (isWiiRemoteJoystick(event->gsensor.which) && event->gsensor.sensor == SDL_SENSOR_ACCEL_L) {
                 rfInputBackend_NoteLeftAccel(event->gsensor.data[0], event->gsensor.data[1],
                                         event->gsensor.data[2]);
-            } else if (isWiiRemoteJoystick(event->gsensor.which) && (event->gsensor.sensor == SDL_SENSOR_ACCEL || event->gsensor.sensor == SDL_SENSOR_ACCEL_R)) {
+            } else if (event->gsensor.sensor == SDL_SENSOR_ACCEL || event->gsensor.sensor == SDL_SENSOR_ACCEL_R) {
+                rfInputBackend_NoteAccelFromWiiRemote(isWiiRemoteJoystick(event->gsensor.which));
                 rfInputBackend_NoteRightAccel(event->gsensor.data[0], event->gsensor.data[1],
                                         event->gsensor.data[2]);
             }

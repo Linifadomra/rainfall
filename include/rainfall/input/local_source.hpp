@@ -25,6 +25,8 @@ public:
     void SetVirtualNotches(bool enabled);
     void SetGyroMirror(bool mirror);
 
+    void SetWiiRemoteBindings(bool enabled);
+
     void SetGamepadDevice(int deviceIndex); // RF_NO_GAMEPAD_DEVICE to disable
     void SetKeyboardEnabled(bool enabled);
 
@@ -34,6 +36,12 @@ public:
 
     RFInputLocalState m_state;
     RFRumbleState     m_rumble;
+
+private:
+    RF_InputBinding* m_generalBindings = nullptr;
+    int              m_generalActionCount = 0;
+    int              m_generalSlotCount = RF_GC_BINDING_SLOTS;
+    bool             m_wiiRemoteBindings = false;
 };
 
 LocalSource* GetLocalSource(int channel);

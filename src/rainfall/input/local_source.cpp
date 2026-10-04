@@ -1,8 +1,66 @@
 #include "rainfall/input/local_source.hpp"
 #include "rainfall/input/gamepad.h"
 #include "rainfall/input/backend/input_backend.h"
+#include "rainfall/input/action.h"
+
+#include <cstring>
 
 namespace rainfall::pad {
+
+namespace {
+constexpr int kButtonSouth = 0;
+constexpr int kButtonEast = 1;
+constexpr int kButtonWest = 2;
+constexpr int kButtonNorth = 3;
+constexpr int kButtonBack = 4;
+constexpr int kButtonStart = 6;
+constexpr int kButtonLeftShoulder = 9;
+constexpr int kButtonDpadUp = 11;
+constexpr int kButtonDpadDown = 12;
+constexpr int kButtonDpadLeft = 13;
+constexpr int kButtonDpadRight = 14;
+constexpr int kAxisLeftX = 0;
+constexpr int kAxisLeftY = 1;
+constexpr int kAxisLeftTrigger = 4;
+
+RF_InputBinding* wiiRemoteBindings() {
+    static RF_InputBinding table[WII_ACTION_COUNT * RF_WII_BINDING_SLOTS];
+    static bool built = false;
+    if (!built) {
+        for (RF_InputBinding& binding : table) binding = RF_BindingNone();
+
+        struct Entry { int action; RF_InputSourceType type; int code; };
+        const Entry entries[] = {
+            { WII_A,          RF_SRC_GAMEPAD_BUTTON,   kButtonEast },
+            { WII_B,          RF_SRC_GAMEPAD_BUTTON,   kButtonSouth },
+            { WII_ONE,        RF_SRC_GAMEPAD_BUTTON,   kButtonWest },
+            { WII_TWO,        RF_SRC_GAMEPAD_BUTTON,   kButtonNorth },
+            { WII_C,          RF_SRC_GAMEPAD_BUTTON,   kButtonLeftShoulder },
+            { WII_Z,          RF_SRC_GAMEPAD_AXIS_POS, kAxisLeftTrigger },
+            { WII_PLUS,       RF_SRC_GAMEPAD_BUTTON,   kButtonStart },
+            { WII_MINUS,      RF_SRC_GAMEPAD_BUTTON,   kButtonBack },
+            { WII_DPAD_UP,    RF_SRC_GAMEPAD_BUTTON,   kButtonDpadUp },
+            { WII_DPAD_DOWN,  RF_SRC_GAMEPAD_BUTTON,   kButtonDpadDown },
+            { WII_DPAD_LEFT,  RF_SRC_GAMEPAD_BUTTON,   kButtonDpadLeft },
+            { WII_DPAD_RIGHT, RF_SRC_GAMEPAD_BUTTON,   kButtonDpadRight },
+            { WII_STICK_UP,   RF_SRC_GAMEPAD_AXIS_NEG, kAxisLeftY },
+            { WII_STICK_DOWN, RF_SRC_GAMEPAD_AXIS_POS, kAxisLeftY },
+            { WII_STICK_LEFT, RF_SRC_GAMEPAD_AXIS_NEG, kAxisLeftX },
+            { WII_STICK_RIGHT,RF_SRC_GAMEPAD_AXIS_POS, kAxisLeftX },
+        };
+        for (const Entry& entry : entries) {
+            table[entry.action * RF_WII_BINDING_SLOTS] = { entry.type, entry.code };
+        }
+        built = true;
+    }
+    return table;
+}
+
+bool isWiiRemoteDevice(int device) {
+    const char* name = rfGamepadGetName(device);
+    return name != nullptr && std::strstr(name, "Wii Remote") != nullptr;
+}
+}
 
 LocalSource::LocalSource() {
     rfInputHooks_InitState(&m_state);
@@ -40,8 +98,24 @@ bool LocalSource::IsActionHeld(int action) const {
 }
 
 void LocalSource::SetBindings(RF_InputBinding* bindings, int actionCount, int slotCount) {
+    m_generalBindings = bindings;
+    m_generalActionCount = actionCount;
+    m_generalSlotCount = slotCount;
+    if (m_wiiRemoteBindings) return;
     rfInputHooks_SetBindingSlots(&m_state, slotCount);
     rfInputHooks_SetBindings(&m_state, bindings, actionCount);
+}
+
+void LocalSource::SetWiiRemoteBindings(bool enabled) {
+    if (enabled == m_wiiRemoteBindings) return;
+    m_wiiRemoteBindings = enabled;
+    if (enabled) {
+        rfInputHooks_SetBindingSlots(&m_state, RF_WII_BINDING_SLOTS);
+        rfInputHooks_SetBindings(&m_state, wiiRemoteBindings(), WII_ACTION_COUNT);
+    } else if (m_generalBindings) {
+        rfInputHooks_SetBindingSlots(&m_state, m_generalSlotCount);
+        rfInputHooks_SetBindings(&m_state, m_generalBindings, m_generalActionCount);
+    }
 }
 void LocalSource::SetActionPadTable(const RF_ActionBinding* table, int count) {
     rfInputHooks_SetActionPadTable(&m_state, table, count);
@@ -99,6 +173,7 @@ void UpdateGamepadAssignments() {
         if (dev != RF_NO_GAMEPAD_DEVICE && !rfGamepadIsConnected(dev)) {
             s_channelDevice[ch] = RF_NO_GAMEPAD_DEVICE;
             GetLocalSource(ch)->SetGamepadDevice(RF_NO_GAMEPAD_DEVICE);
+            GetLocalSource(ch)->SetWiiRemoteBindings(false);
         }
     }
 
@@ -115,6 +190,7 @@ void UpdateGamepadAssignments() {
             if (s_channelDevice[ch] == RF_NO_GAMEPAD_DEVICE) {
                 s_channelDevice[ch] = dev;
                 GetLocalSource(ch)->SetGamepadDevice(dev);
+                GetLocalSource(ch)->SetWiiRemoteBindings(isWiiRemoteDevice(dev));
                 break;
             }
         }
