@@ -239,47 +239,47 @@ static inline void DL_NoteCaptureSettled(const RFDLCacheKey& key) {
     s_dlCaptureFailures.erase(key);
 }
 
+#include <atomic>
+
 static constexpr u32 kDLCpuWritePageShift = 12;
 static constexpr u32 kDLCpuWriteMaxBytes = 0x40000;
-static constexpr size_t kDLCpuWritePruneSize = 8192;
+static constexpr size_t kDLCpuWriteTableSize = 2048;
+static constexpr size_t kDLCpuWriteTableMask = kDLCpuWriteTableSize - 1;
 
-static std::mutex s_dlCpuWriteMutex;
-static std::unordered_map<uintptr_t, u32, std::hash<uintptr_t>, std::equal_to<uintptr_t>,
-                          RFHostAllocator<std::pair<const uintptr_t, u32> > >
-    s_dlCpuWrittenPages;
+struct DLCpuWriteSlot {
+    std::atomic<uintptr_t> page{0};
+    std::atomic<u32>       epoch{0};
+};
+
+static DLCpuWriteSlot s_dlCpuWriteSlots[kDLCpuWriteTableSize];
 
 extern "C" void rfDLCacheNoteCpuWrite(const void* addr, u32 nBytes) {
     if (!addr || nBytes == 0 || nBytes > kDLCpuWriteMaxBytes) return;
     const u32 epoch = rainfall::gx::GetDevice().FrameEpoch();
     const uintptr_t first = (uintptr_t)addr >> kDLCpuWritePageShift;
     const uintptr_t last = ((uintptr_t)addr + nBytes - 1) >> kDLCpuWritePageShift;
-    std::lock_guard<std::mutex> lock(s_dlCpuWriteMutex);
-    if (s_dlCpuWrittenPages.size() >= kDLCpuWritePruneSize) {
-        for (auto it = s_dlCpuWrittenPages.begin(); it != s_dlCpuWrittenPages.end();) {
-            if (epoch - it->second > 1) {
-                it = s_dlCpuWrittenPages.erase(it);
-            } else {
-                ++it;
-            }
-        }
-    }
+
     for (uintptr_t page = first; page <= last; page++) {
-        s_dlCpuWrittenPages[page] = epoch;
+        const size_t slotIdx = (page ^ (page >> 11)) & kDLCpuWriteTableMask;
+        DLCpuWriteSlot& slot = s_dlCpuWriteSlots[slotIdx];
+        slot.page.store(page, std::memory_order_relaxed);
+        slot.epoch.store(epoch, std::memory_order_release);
     }
 }
 
 static inline bool DL_HasDynamicVertexArrays(const RFGXState* state) {
     if (!state) return false;
-    std::lock_guard<std::mutex> lock(s_dlCpuWriteMutex);
-    if (s_dlCpuWrittenPages.empty()) return false;
     const u32 epoch = rainfall::gx::GetDevice().FrameEpoch();
 
     for (int attr = GX_VA_POS; attr <= GX_VA_TEX7; ++attr) {
         const u8 desc = state->vtxDesc[attr];
         const RFVtxArray& arr = state->vtxArrays[attr];
         if ((desc == GX_INDEX8 || desc == GX_INDEX16) && !arr.immutable && arr.data != nullptr) {
-            const auto it = s_dlCpuWrittenPages.find((uintptr_t)arr.data >> kDLCpuWritePageShift);
-            if (it != s_dlCpuWrittenPages.end() && epoch - it->second <= 1) {
+            const uintptr_t page = (uintptr_t)arr.data >> kDLCpuWritePageShift;
+            const size_t slotIdx = (page ^ (page >> 11)) & kDLCpuWriteTableMask;
+            const DLCpuWriteSlot& slot = s_dlCpuWriteSlots[slotIdx];
+            if (slot.page.load(std::memory_order_relaxed) == page &&
+                epoch - slot.epoch.load(std::memory_order_acquire) <= 1) {
                 return true;
             }
         }
