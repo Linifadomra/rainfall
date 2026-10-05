@@ -1441,7 +1441,7 @@ void main() {
     mat4 mv = u_draw[gl_InstanceID].modelView;
     vec4 worldPos;
     if (u_hasBones != 0u) {
-        worldPos = u_boneMtx[a_boneIdx] * vec4(a_position, 1.0);
+        worldPos = u_boneMtx[a_boneIdx & 0xFFu] * vec4(a_position, 1.0);
     } else {
         worldPos = mv * vec4(a_position, 1.0);
     }

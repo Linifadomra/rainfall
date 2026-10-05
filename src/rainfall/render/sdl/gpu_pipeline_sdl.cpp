@@ -118,7 +118,7 @@ VSOutput main(VSInput input) {
     VSOutput output;
     float4 worldPos;
     if (u_hasBones != 0u) {
-        worldPos = mul(u_boneMtx[input.boneIdx], float4(input.position, 1.0));
+        worldPos = mul(u_boneMtx[input.boneIdx & 0xFFu], float4(input.position, 1.0));
     } else {
         worldPos = mul(u_modelView[0], float4(input.position, 1.0));
     }
@@ -170,7 +170,7 @@ VSOutput main(VSInput input) {
     VSOutput output;
     float4 worldPos;
     if (u_hasBones != 0u) {
-        worldPos = mul(u_boneMtx[input.boneIdx], float4(input.position, 1.0));
+        worldPos = mul(u_boneMtx[input.boneIdx & 0xFFu], float4(input.position, 1.0));
     } else {
         worldPos = mul(u_draw[input.instanceID].modelView, float4(input.position, 1.0));
     }
