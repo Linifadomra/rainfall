@@ -18,7 +18,12 @@ void Device::GXSetDrawDone(void) { RF_STUB(); }
 void Device::GXWaitDrawDone(void) { RF_STUB(); }
 void Device::GXDrawDone(void) { RF_STUB(); }
 void Device::GXPixModeSync(void) { RF_STUB(); }
-void Device::GXTexModeSync(void) { RF_STUB(); }
+/* STUB
+* GXTexModeSync flushes texels in the pipeline before a TMEM region changes usage (cached <-> preloaded/TLUT).
+* Rainfall has no TMEM region (stubbed GXLoadTexObjPreLoaded and rendering is command-deferred),
+* so there is nothing to synchronize.
+*/
+void Device::GXTexModeSync(void) {}
 
 void Device::__GXAbortWaitPECopyDone(void) { RF_STUB(); }
 
