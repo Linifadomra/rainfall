@@ -21,13 +21,16 @@ Backends:
 - **OpenGL**
 - **deko3D**
 
+![SMG](docs/assets/screenshot_galaxy.png)
+![SMG](docs/assets/screenshot_tp.png)
+
 ### Features
 
 - **Audio:** PC (SDL3) and Switch backends
-- **Input:** PAD compatibilty layer
-- **Video:** THP video playback
-- **Saves:** CARD compatibility layer
-- **Texturepacks** Dolphin compatible texturepacks
+- **Input:** PAD, WPad, and KPad compatibilty layer
+- **Video:** THP video playback supporting THPSimple aswell as a THP player class
+- **Saves:** Interface based CARD compatibility layer
+- **Texturepacks** Dolphin compatible texturepacks supporting OpenGL and SDL3 GPU.
 
 ### Rainfall - Extras
 
