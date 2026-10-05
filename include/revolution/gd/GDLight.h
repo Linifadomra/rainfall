@@ -7,6 +7,10 @@
 #include "revolution/gx/GXEnum.h"
 #include "revolution/types.h"
 
+#if _MSC_VER
+#include <intrin.h>
+#endif
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -52,7 +56,7 @@ inline static u16 __GDLightID2Index(GXLightID id) {
     idx = 0x1F - (id ? __builtin_clz(id) : 32);
 #elif defined(_MSC_VER)
     unsigned long index;
-    idx = 0x1F - (_BitScanReverse(&index, id) ? (31 - index) : 32);
+    idx = 0x1F - (_BitScanReverse(&index, (unsigned long)id) ? (31 - index) : 32);
 #else
     idx = 0x1F - __cntlzw(id);
 #endif
