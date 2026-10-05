@@ -147,6 +147,12 @@ void Device::GetShaderConfig(RFShaderConfig* config, int uniformMtx) {
 
     config->preTransformedPos = m_submitState.usePreTransformedPos ? 1 : 0;
     config->useBones = (m_submitState.vtxDesc[GX_VA_PNMTXIDX] == GX_DIRECT && uniformMtx < 0) ? 1 : 0;
+    if (m_submitState.vtxDesc[GX_VA_PNMTXIDX] == GX_DIRECT) {
+        for (int i = 0; i < 8; i++) {
+            if (m_submitState.vtxDesc[GX_VA_TEX0MTXIDX + i] == GX_DIRECT)
+                config->texMtxIdxMask |= (u8)(1 << i);
+        }
+    }
 }
 
 } // namespace rainfall::gx
