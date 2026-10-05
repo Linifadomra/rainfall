@@ -38,7 +38,15 @@ typedef struct _GXColorS10 {
     s16 r, g, b, a;
 } GXColorS10;
 
-typedef struct _GXTexObj {
+#if defined(__cplusplus)
+#define GX_ALIGN_STRUCT alignas(void*)
+#elif defined(__GNUC__) || defined(__clang__)
+#define GX_ALIGN_STRUCT __attribute__((aligned(sizeof(void*))))
+#else
+#define GX_ALIGN_STRUCT
+#endif
+
+typedef struct GX_ALIGN_STRUCT _GXTexObj {
     u32 dummy[16];
 } GXTexObj;
 
@@ -46,15 +54,15 @@ typedef struct _GXLightObj {
     u32 dummy[16];
 } GXLightObj;
 
-typedef struct _GXTexRegion {
+typedef struct GX_ALIGN_STRUCT _GXTexRegion {
     u32 dummy[4];
 } GXTexRegion;
 
-typedef struct _GXTlutObj {
+typedef struct GX_ALIGN_STRUCT _GXTlutObj {
     u32 dummy[4];
 } GXTlutObj;
 
-typedef struct _GXTlutRegion {
+typedef struct GX_ALIGN_STRUCT _GXTlutRegion {
     u32 dummy[4];
 } GXTlutRegion;
 
