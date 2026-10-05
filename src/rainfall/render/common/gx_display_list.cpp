@@ -1190,9 +1190,10 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                                          state->vtxFmts[vtxfmt].attrs[GX_VA_CLR1].type};
 
             u8 numTexMtxSkip = 0;
+            u8 texMtxIdxTexgen[8];
             for (int t = 0; t < 8; t++) {
                 if (state->vtxDesc[GX_VA_TEX0MTXIDX + t] == GX_DIRECT)
-                    numTexMtxSkip++;
+                    texMtxIdxTexgen[numTexMtxSkip++] = (u8)t;
             }
 
             struct {
@@ -1271,7 +1272,21 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                     if (raw % 3 != 0 || vtxMtxIdx >= RF_MAX_PNMTX)
                         vtxMtxIdx = 0;
                 }
-                pos += numTexMtxSkip;
+                u32 texMtxSlots = 0;
+                for (u8 t = 0; t < RF_VTX_TEXMTX_SLOTS; t++)
+                    texMtxSlots |= (u32)RF_VTX_TEXMTX_IDENTITY << (RF_VTX_TEXMTX_SHIFT + 4 * t);
+                for (u8 k = 0; k < numTexMtxSkip && pos < nbytes; k++) {
+                    u8 raw = data[pos++];
+                    u8 texgen = texMtxIdxTexgen[k];
+                    if (texgen >= RF_VTX_TEXMTX_SLOTS)
+                        continue;
+                    u32 slot = RF_VTX_TEXMTX_IDENTITY;
+                    if (raw >= GX_TEXMTX0 && (raw - GX_TEXMTX0) % 3 == 0 &&
+                        (u32)(raw - GX_TEXMTX0) / 3 < RF_MAX_TEXMTX_SLOTS)
+                        slot = (raw - GX_TEXMTX0) / 3;
+                    texMtxSlots &= ~(0xFu << (RF_VTX_TEXMTX_SHIFT + 4 * texgen));
+                    texMtxSlots |= slot << (RF_VTX_TEXMTX_SHIFT + 4 * texgen);
+                }
                 f32 px = 0, py = 0, pz = 0;
 
                 if ((posType == GX_INDEX8 && pos < nbytes) ||
@@ -1349,7 +1364,7 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                     fp[0] = px;
                     fp[1] = py;
                     fp[2] = pz;
-                    u32 boneIdxU32 = hasPnMtx ? (u32)vtxMtxIdx : 0u;
+                    u32 boneIdxU32 = (hasPnMtx ? (u32)vtxMtxIdx : 0u) | texMtxSlots;
                     if (hasPnMtx) {
                         if (s_dlBatchMtx < 0) s_dlBatchMtx = (int)vtxMtxIdx;
                         else if (s_dlBatchMtx != (int)vtxMtxIdx) s_dlBatchMtxMixed = true;
