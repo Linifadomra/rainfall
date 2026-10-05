@@ -77,6 +77,21 @@ LocalSource* GetLocalSource(int channel) {
 
 LocalSource* GetLocalSource() { return GetLocalSource(0); }
 
+}
+
+void pcRumblePreview(float strength) {
+    pcRumbleSetStrength(strength);
+
+    rainfall::pad::LocalSource* source = rainfall::pad::GetLocalSource(0);
+    const int device = source->m_state.gamepadDeviceIndex;
+    if (device == RF_NO_GAMEPAD_DEVICE || !rfGamepadIsConnected(device)) return;
+
+    source->SetMotor(2);
+    source->SetMotor(1);
+}
+
+namespace rainfall::pad {
+
 void InitLocalSources() {
     SetMaxChannels(RF_INPUT_MAX_GAMEPADS);
     for (int ch = 0; ch < RF_INPUT_MAX_GAMEPADS; ch++) {

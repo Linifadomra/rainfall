@@ -10,6 +10,9 @@ struct RFRumbleState {
     bool     stopPending = false;
 };
 
+void pcRumbleSetStrength(float strength);
+float pcRumbleGetStrength(void);
+void pcRumblePreview(float strength);
 void pcRumbleStart(RFRumbleState& state, int device);
 void pcRumbleStopSoft(RFRumbleState& state, int device);
 void pcRumbleStopHard(RFRumbleState& state, int device);
