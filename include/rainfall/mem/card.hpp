@@ -75,7 +75,12 @@ struct File {
     u32 commentAddr = 0xFFFFFFFF;
     u32 time = 0;
 
-    bool IsOpen() const { return !gciPath.empty(); }
+    [[nodiscard]] bool IsOpen() const { return !gciPath.empty(); }
+};
+
+enum BackendPlatform {
+    BACKEND_GC,
+    BACKEND_WII
 };
 
 class MemcardBackend {
@@ -83,18 +88,30 @@ public:
     virtual ~MemcardBackend() = default;
 
     Result mount(int channel);
-    Result unmount(int channel);
-    Result probe(int channel, CardInfo& info);
+    static Result unmount(int channel);
+    static Result probe(int channel, CardInfo& info);
 
     Result open(int channel, std::string_view name, File& file);
     Result create(int channel, std::string_view name, size_t size, File& file);
     Result close(File& file);
 
-    Result read(File& file, void* dst, size_t size, size_t offset);
+    static Result read(const File& file, void* dst, size_t size, size_t offset);
     Result write(File& file, const void* src, size_t size, size_t offset);
 
     Result remove(int channel, std::string_view name);
     Result format(int channel);
+
+    void setPlatform(const BackendPlatform platform) { mPlatform = platform; }
+    [[nodiscard]] BackendPlatform platform() const { return mPlatform; }
+    [[nodiscard]] bool isWii() const { return mPlatform == BACKEND_WII; }
+    [[nodiscard]] bool isGC()  const { return mPlatform  == BACKEND_GC; }
+
+    void setNandRoot(std::string root) { mNandRoot = std::move(root); }
+
+    [[nodiscard]] Result rename(std::string_view src, std::string_view dst) const;
+    [[nodiscard]] Result createDirectory(std::string_view path) const;
+    Result query(std::string_view path, bool& isDirectory) const;
+
 
 protected:
     Result flush(File& file);
@@ -105,12 +122,24 @@ protected:
     virtual void swapToDisk(u8* data, size_t size) = 0;
     virtual void writeHeader(u8 header[kGciHeaderSize], const File& file) = 0;
     virtual void prepareNewFile(File& file) { (void)file; }
-    virtual size_t headerSize() const { return kGciHeaderSize; }
-    virtual void ensureStorage(int channel) { (void)channel; }
+    [[nodiscard]] virtual size_t headerSize() const { return kGciHeaderSize; }
+    virtual void ensureStorage(const int channel) { (void)channel; }
     virtual void onFlushed(const File& file) { (void)file; }
 
     static u32 CalcChecksum16(const u8* data, size_t size);
     static u64 CalcChecksumGameData(const u8* data, size_t size);
+
+private:
+    BackendPlatform mPlatform = BACKEND_GC;
+    std::string mNandRoot = "nand";
+
+    [[nodiscard]] std::string resolveNandPath(std::string_view path) const;
+    Result openNand(std::string_view name, File& file) const;
+    Result createNand(std::string_view name, File& file);
+
+    static Result flushNand(File& file);
+    static Result writeNand(File& file, const void* src, size_t size, size_t offset);
+    [[nodiscard]] Result removeNand(std::string_view name) const;
 };
 
 class NullMemcardBackend final : public MemcardBackend {
@@ -140,17 +169,9 @@ inline int TranslateResult(Result result) {
         return CARD_RESULT_INSSPACE;
 
     case Result::InvalidChannel:
-        return CARD_RESULT_FATAL_ERROR;
-
     case Result::InvalidArgument:
-        return CARD_RESULT_FATAL_ERROR;
-
     case Result::InvalidFile:
-        return CARD_RESULT_FATAL_ERROR;
-
     case Result::InvalidOffset:
-        return CARD_RESULT_FATAL_ERROR;
-
     case Result::InvalidSize:
         return CARD_RESULT_FATAL_ERROR;
 
@@ -158,8 +179,6 @@ inline int TranslateResult(Result result) {
         return CARD_RESULT_NOCARD;
 
     case Result::AlreadyMounted:
-        return CARD_RESULT_BUSY;
-
     case Result::Busy:
         return CARD_RESULT_BUSY;
 
@@ -170,8 +189,6 @@ inline int TranslateResult(Result result) {
         return CARD_RESULT_BROKEN;
 
     case Result::Unsupported:
-        return CARD_RESULT_FATAL_ERROR;
-
     case Result::FatalError:
         return CARD_RESULT_FATAL_ERROR;
     }

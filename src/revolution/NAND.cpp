@@ -1,14 +1,14 @@
 #include "revolution/nand.h"
 
-#include <dolphin/card.h>
+#include "rainfall/mem/card.hpp"
 
 #include <cstdio>
 #include <cstring>
 
+namespace card = rainfall::card;
+
 namespace {
-    constexpr s32 kChan = 0;
     constexpr s32 kMaxOpenFiles = 16;
-    constexpr s32 kDefaultCreateSize = 0x10000;
 
     // NANDSeek whence values (SEEK_SET / SEEK_CUR / SEEK_END)
     constexpr s32 kSeekSet = 0;
@@ -17,74 +17,49 @@ namespace {
 
     struct OpenFile {
         bool used;
-        CARDFileInfo info;
+        int fileNo;
+        card::File* file;
+        u8 access;
         s32 pos;
     };
 
     OpenFile sFiles[kMaxOpenFiles];
-    alignas(32) u8 sWorkArea[CARD_WORKAREA_SIZE];
-    bool sMounted = false;
+    bool sInitialized = false;
 
-    s32 toNandResult(s32 cardResult) {
-        switch (cardResult) {
-        case CARD_RESULT_READY:
+    card::MemcardBackend& backend() {
+        return card::GetBackend();
+    }
+
+    s32 toNandResult(const card::Result result) {
+        switch (result) {
+        case card::Result::Ok:
             return NAND_RESULT_OK;
-        case CARD_RESULT_NOFILE:
+        case card::Result::NoFile:
             return NAND_RESULT_NOEXISTS;
-        case CARD_RESULT_EXIST:
+        case card::Result::FileExists:
             return NAND_RESULT_EXISTS;
-        case CARD_RESULT_INSSPACE:
-        case CARD_RESULT_NOENT:
-            return NAND_RESULT_ALLOC_FAILED;
-        case CARD_RESULT_NOPERM:
-            return NAND_RESULT_ACCESS;
-        case CARD_RESULT_NAMETOOLONG:
+        case card::Result::InvalidArgument:
+        case card::Result::InvalidChannel:
+        case card::Result::InvalidFile:
+        case card::Result::InvalidOffset:
+        case card::Result::Unsupported:
             return NAND_RESULT_INVALID;
         default:
             return NAND_RESULT_UNKNOWN;
         }
     }
 
-    s32 ensureMounted() {
-        if (sMounted) {
-            return CARD_RESULT_READY;
+    s32 ensureInitialized() {
+        if (sInitialized) {
+            return NAND_RESULT_OK;
         }
 
-        CARDInit();
-        s32 result = CARDMount(kChan, sWorkArea, nullptr);
-        if (result == CARD_RESULT_BROKEN) {
-            result = CARDCheck(kChan);
-        }
-        if (result == CARD_RESULT_ENCODING) {
-            result = CARD_RESULT_READY;
-        }
-
-        if (result == CARD_RESULT_READY) {
-            sMounted = true;
+        backend().setPlatform(card::BackendPlatform::BACKEND_WII);
+        const s32 result = toNandResult(backend().mount(0));
+        if (result == NAND_RESULT_OK) {
+            sInitialized = true;
         }
         return result;
-    }
-
-    // Reduces to a flat name (for interop with CARD)
-    bool toCardName(const char* pPath, char (&out)[CARD_FILENAME_MAX + 1]) {
-        if (pPath == nullptr) {
-            return false;
-        }
-
-        const char* base = pPath;
-        for (const char* p = pPath; *p != '\0'; ++p) {
-            if (*p == '/' || *p == '\\') {
-                base = p + 1;
-            }
-        }
-
-        const size_t len = std::strlen(base);
-        if (len == 0 || len > CARD_FILENAME_MAX) {
-            return false;
-        }
-
-        std::memcpy(out, base, len + 1);
-        return true;
     }
 
     OpenFile* lookup(const NANDFileInfo* pFileInfo) {
@@ -108,13 +83,12 @@ namespace {
         return -1;
     }
 
-    s32 cardExists(const char* pName) {
-        CARDFileInfo info;
-        const s32 result = CARDOpen(kChan, pName, &info);
-        if (result == CARD_RESULT_READY) {
-            CARDClose(&info);
-        }
-        return result;
+    bool canRead(u8 access) {
+        return access == NAND_ACCESS_READ || access == NAND_ACCESS_RW;
+    }
+
+    bool canWrite(u8 access) {
+        return access == NAND_ACCESS_WRITE || access == NAND_ACCESS_RW;
     }
 
     s32 complete(s32 result, NANDCallback cb, NANDCommandBlock* block) {
@@ -138,11 +112,11 @@ void* NANDGetUserData(const NANDCommandBlock* block) {
 }
 
 s32 NANDInit(void) {
-    return toNandResult(ensureMounted());
+    return ensureInitialized();
 }
 
 BOOL nandIsInitialized(void) {
-    return sMounted ? TRUE : FALSE;
+    return sInitialized ? TRUE : FALSE;
 }
 
 s32 nandConvertErrorCode(const ISFSError) {
@@ -164,7 +138,7 @@ void nandGetParentDirectory(char* pOut, const char* pPath) {
         return;
     }
 
-    const size_t len = static_cast< size_t >(slash - pPath);
+    const auto len = static_cast< size_t >(slash - pPath);
     std::snprintf(pOut, NAND_MAX_PATH, "%.*s", static_cast< int >(len), pPath);
 }
 
@@ -185,22 +159,17 @@ s32 NANDGetHomeDir(char pPath[NAND_MAX_PATH]) {
 // lifecycle
 
 s32 NANDCreate(const char* pPath, u8, u8) {
-    s32 result = ensureMounted();
-    if (result != CARD_RESULT_READY) {
-        return toNandResult(result);
+    s32 result = ensureInitialized();
+    if (result != NAND_RESULT_OK) {
+        return result;
     }
-
-    char name[CARD_FILENAME_MAX + 1];
-    if (!toCardName(pPath, name)) {
+    if (pPath == nullptr) {
         return NAND_RESULT_INVALID;
     }
 
-    CARDFileInfo info;
-    result = CARDCreate(kChan, name, kDefaultCreateSize, &info);
-    if (result == CARD_RESULT_READY) {
-        CARDClose(&info);
-    }
-    return toNandResult(result);
+    // Created empty: NAND files grow as they are written
+    card::File created;
+    return toNandResult(backend().create(0, pPath, 0, created));
 }
 
 s32 NANDPrivateCreate(const char* pPath, u8 perm, u8 attr) {
@@ -211,24 +180,22 @@ s32 NANDPrivateCreateAsync(const char* pPath, u8 perm, u8 attr, NANDCallback cb,
     return complete(NANDCreate(pPath, perm, attr), cb, block);
 }
 
-s32 NANDPrivateCreateDirAsync(const char*, u8, u8, NANDCallback cb, NANDCommandBlock* block) {
-    // CARD has no directories
-    return complete(NAND_RESULT_OK, cb, block);
+s32 NANDPrivateCreateDirAsync(const char* pPath, u8, u8, NANDCallback cb, NANDCommandBlock* block) {
+    s32 result = ensureInitialized();
+    if (result == NAND_RESULT_OK) {
+        result = pPath ? toNandResult(backend().createDirectory(pPath)) : NAND_RESULT_INVALID;
+    }
+    return complete(result, cb, block);
 }
 
 s32 NANDOpen(const char* pPath, NANDFileInfo* pFileInfo, u8 accessType) {
-    if (pFileInfo == nullptr) {
+    if (pPath == nullptr || pFileInfo == nullptr) {
         return NAND_RESULT_INVALID;
     }
 
-    s32 result = ensureMounted();
-    if (result != CARD_RESULT_READY) {
-        return toNandResult(result);
-    }
-
-    char name[CARD_FILENAME_MAX + 1];
-    if (!toCardName(pPath, name)) {
-        return NAND_RESULT_INVALID;
+    s32 result = ensureInitialized();
+    if (result != NAND_RESULT_OK) {
+        return result;
     }
 
     const s32 slot = allocSlot();
@@ -236,31 +203,29 @@ s32 NANDOpen(const char* pPath, NANDFileInfo* pFileInfo, u8 accessType) {
         return NAND_RESULT_ALLOC_FAILED;
     }
 
-    OpenFile& file = sFiles[slot];
-    result = CARDOpen(kChan, name, &file.info);
-
-    // Opening for write creates the file
-    const bool wantsWrite = accessType == NAND_ACCESS_WRITE || accessType == NAND_ACCESS_RW;
-    if (result == CARD_RESULT_NOFILE && wantsWrite) {
-        CARDFileInfo created;
-        result = CARDCreate(kChan, name, kDefaultCreateSize, &created);
-        if (result == CARD_RESULT_READY) {
-            CARDClose(&created);
-            result = CARDOpen(kChan, name, &file.info);
-        }
+    const int fileNo = card::AllocateFileSlot();
+    if (fileNo < 0) {
+        return NAND_RESULT_ALLOC_FAILED;
     }
 
-    if (result != CARD_RESULT_READY) {
-        return toNandResult(result);
+    card::File* file = card::GetFile(fileNo);
+    const card::Result openResult = backend().open(0, pPath, *file);
+    if (openResult != card::Result::Ok) {
+        card::FreeFileSlot(fileNo);
+        return toNandResult(openResult);
     }
 
-    file.used = true;
-    file.pos = 0;
+    OpenFile& entry = sFiles[slot];
+    entry.used = true;
+    entry.fileNo = fileNo;
+    entry.file = file;
+    entry.access = accessType;
+    entry.pos = 0;
 
     std::memset(pFileInfo, 0, sizeof(NANDFileInfo));
     pFileInfo->fileDescriptor = slot + 1;
     pFileInfo->accType = accessType;
-    std::snprintf(pFileInfo->origPath, NAND_MAX_PATH, "%s", pPath ? pPath : "");
+    std::snprintf(pFileInfo->origPath, NAND_MAX_PATH, "%s", pPath);
 
     return NAND_RESULT_OK;
 }
@@ -286,13 +251,16 @@ s32 NANDPrivateSafeOpenAsync(const char* pPath, NANDFileInfo* pFileInfo, const u
 }
 
 s32 NANDClose(NANDFileInfo* pFileInfo) {
-    OpenFile* file = lookup(pFileInfo);
-    if (file == nullptr) {
+    OpenFile* entry = lookup(pFileInfo);
+    if (entry == nullptr) {
         return NAND_RESULT_INVALID;
     }
 
-    const s32 result = CARDClose(&file->info);
-    file->used = false;
+    const card::Result result = backend().close(*entry->file);
+    card::FreeFileSlot(entry->fileNo);
+
+    entry->used = false;
+    entry->file = nullptr;
     pFileInfo->fileDescriptor = 0;
     pFileInfo->origFd = 0;
 
@@ -314,27 +282,31 @@ s32 NANDSafeCloseAsync(NANDFileInfo* pFileInfo, NANDCallback cb, NANDCommandBloc
 // operations
 
 s32 NANDRead(NANDFileInfo* pFileInfo, void* pBuffer, u32 length) {
-    OpenFile* file = lookup(pFileInfo);
-    if (file == nullptr || pBuffer == nullptr) {
+    OpenFile* entry = lookup(pFileInfo);
+    if (entry == nullptr || pBuffer == nullptr) {
         return NAND_RESULT_INVALID;
+    }
+    if (!canRead(entry->access)) {
+        return NAND_RESULT_ACCESS;
     }
 
     // NAND reads return the number of bytes actually read, so we clamp at EOF
     s32 count = static_cast< s32 >(length);
-    const s32 remaining = file->info.length - file->pos;
-    if (count > remaining) {
+
+    if (const s32 remaining = static_cast< s32 >(entry->file->size) - entry->pos; count > remaining) {
         count = remaining;
     }
+
     if (count <= 0) {
         return 0;
     }
 
-    const s32 result = CARDRead(&file->info, pBuffer, count, file->pos);
-    if (result != CARD_RESULT_READY) {
+    const card::Result result = backend().read(*entry->file, pBuffer, static_cast< size_t >(count), static_cast< size_t >(entry->pos));
+    if (result != card::Result::Ok) {
         return toNandResult(result);
     }
 
-    file->pos += count;
+    entry->pos += count;
     return count;
 }
 
@@ -343,28 +315,25 @@ s32 NANDReadAsync(NANDFileInfo* pFileInfo, void* pBuffer, u32 length, NANDCallba
 }
 
 s32 NANDWrite(NANDFileInfo* pFileInfo, const void* pBuffer, u32 length) {
-    OpenFile* file = lookup(pFileInfo);
-    if (file == nullptr || pBuffer == nullptr) {
+    OpenFile* entry = lookup(pFileInfo);
+    if (entry == nullptr || (pBuffer == nullptr && length != 0)) {
         return NAND_RESULT_INVALID;
     }
-
-    const s32 count = static_cast< s32 >(length);
-
-    // TODO: CARD files cannot grow past their create-time size, maybe an issue?
-    if (file->pos + count > file->info.length) {
-        return NAND_RESULT_ALLOC_FAILED;
+    if (!canWrite(entry->access)) {
+        return NAND_RESULT_ACCESS;
     }
-    if (count == 0) {
+    if (length == 0) {
         return 0;
     }
 
-    const s32 result = CARDWrite(&file->info, pBuffer, count, file->pos);
-    if (result != CARD_RESULT_READY) {
+    // Files grow as needed in Wii mode
+    const card::Result result = backend().write(*entry->file, pBuffer, length, static_cast< size_t >(entry->pos));
+    if (result != card::Result::Ok) {
         return toNandResult(result);
     }
 
-    file->pos += count;
-    return count;
+    entry->pos += static_cast< s32 >(length);
+    return static_cast< s32 >(length);
 }
 
 s32 NANDWriteAsync(NANDFileInfo* pFileInfo, const void* pBuffer, u32 length, NANDCallback cb, NANDCommandBlock* block) {
@@ -372,10 +341,12 @@ s32 NANDWriteAsync(NANDFileInfo* pFileInfo, const void* pBuffer, u32 length, NAN
 }
 
 s32 NANDSeek(NANDFileInfo* pFileInfo, s32 offset, s32 whence) {
-    OpenFile* file = lookup(pFileInfo);
-    if (file == nullptr) {
+    OpenFile* entry = lookup(pFileInfo);
+    if (entry == nullptr) {
         return NAND_RESULT_INVALID;
     }
+
+    const s32 length = static_cast< s32 >(entry->file->size);
 
     s32 base;
     switch (whence) {
@@ -383,21 +354,21 @@ s32 NANDSeek(NANDFileInfo* pFileInfo, s32 offset, s32 whence) {
         base = 0;
         break;
     case kSeekCur:
-        base = file->pos;
+        base = entry->pos;
         break;
     case kSeekEnd:
-        base = file->info.length;
+        base = length;
         break;
     default:
         return NAND_RESULT_INVALID;
     }
 
     const s32 newPos = base + offset;
-    if (newPos < 0 || newPos > file->info.length) {
+    if (newPos < 0 || newPos > length) {
         return NAND_RESULT_INVALID;
     }
 
-    file->pos = newPos;
+    entry->pos = newPos;
     return newPos;
 }
 
@@ -406,12 +377,12 @@ s32 NANDSeekAsync(NANDFileInfo* pFileInfo, s32 offset, s32 whence, NANDCallback 
 }
 
 s32 NANDGetLength(NANDFileInfo* pFileInfo, u32* pLength) {
-    OpenFile* file = lookup(pFileInfo);
-    if (file == nullptr || pLength == nullptr) {
+    OpenFile* entry = lookup(pFileInfo);
+    if (entry == nullptr || pLength == nullptr) {
         return NAND_RESULT_INVALID;
     }
 
-    *pLength = static_cast< u32 >(file->info.length);
+    *pLength = static_cast< u32 >(entry->file->size);
     return NAND_RESULT_OK;
 }
 
@@ -420,17 +391,15 @@ s32 NANDGetLengthAsync(NANDFileInfo* pFileInfo, u32* pLength, NANDCallback cb, N
 }
 
 s32 NANDDelete(const char* pPath) {
-    s32 result = ensureMounted();
-    if (result != CARD_RESULT_READY) {
-        return toNandResult(result);
+    const s32 init = ensureInitialized();
+    if (init != NAND_RESULT_OK) {
+        return init;
     }
-
-    char name[CARD_FILENAME_MAX + 1];
-    if (!toCardName(pPath, name)) {
+    if (pPath == nullptr) {
         return NAND_RESULT_INVALID;
     }
 
-    return toNandResult(CARDDelete(kChan, name));
+    return toNandResult(backend().remove(0, pPath));
 }
 
 s32 NANDPrivateDelete(const char* pPath) {
@@ -442,22 +411,18 @@ s32 NANDPrivateDeleteAsync(const char* pPath, NANDCallback cb, NANDCommandBlock*
 }
 
 s32 NANDMove(const char* pSrc, const char* pDst) {
-    // no need to actually move, CARD is flat
-    s32 result = ensureMounted();
-    if (result != CARD_RESULT_READY) {
-        return toNandResult(result);
+    const s32 init = ensureInitialized();
+    if (init != NAND_RESULT_OK) {
+        return init;
     }
-
-    char name[CARD_FILENAME_MAX + 1];
-    if (!toCardName(pSrc, name) || pDst == nullptr) {
+    if (pSrc == nullptr || pDst == nullptr) {
         return NAND_RESULT_INVALID;
     }
 
-    return toNandResult(cardExists(name));
+    return toNandResult(backend().rename(pSrc, pDst));
 }
 
 s32 NANDCheck(u32, u32, u32* pAnswer) {
-    // CARDCreate reports insufficient space itself, no need to pre-fail
     if (pAnswer != nullptr) {
         *pAnswer = 0;
     }
@@ -465,22 +430,18 @@ s32 NANDCheck(u32, u32, u32* pAnswer) {
 }
 
 s32 NANDGetStatus(const char* pPath, NANDStatus* pStatus) {
-    if (pStatus == nullptr) {
+    if (pPath == nullptr || pStatus == nullptr) {
         return NAND_RESULT_INVALID;
     }
 
-    s32 result = ensureMounted();
-    if (result != CARD_RESULT_READY) {
-        return toNandResult(result);
+    const s32 init = ensureInitialized();
+    if (init != NAND_RESULT_OK) {
+        return init;
     }
 
-    char name[CARD_FILENAME_MAX + 1];
-    if (!toCardName(pPath, name)) {
-        return NAND_RESULT_INVALID;
-    }
-
-    result = cardExists(name);
-    if (result != CARD_RESULT_READY) {
+    bool isDirectory = false;
+    const card::Result result = backend().query(pPath, isDirectory);
+    if (result != card::Result::Ok) {
         return toNandResult(result);
     }
 
@@ -500,11 +461,11 @@ s32 NANDPrivateGetStatusAsync(const char* pPath, NANDStatus* pStatus, NANDCallba
 s32 NANDPrivateGetTypeAsync(const char* pPath, u8* pType, NANDCallback cb, NANDCommandBlock* block) {
     s32 result = NAND_RESULT_INVALID;
 
-    char name[CARD_FILENAME_MAX + 1];
-    if (pType != nullptr && toCardName(pPath, name) && ensureMounted() == CARD_RESULT_READY) {
-        result = toNandResult(cardExists(name));
+    if (pPath != nullptr && pType != nullptr && ensureInitialized() == NAND_RESULT_OK) {
+        bool isDirectory = false;
+        result = toNandResult(backend().query(pPath, isDirectory));
         if (result == NAND_RESULT_OK) {
-            *pType = 1; // file (2 would be a directory)
+            *pType = isDirectory ? 2 : 1;  // 1 = file, 2 = directory
         }
     }
 
