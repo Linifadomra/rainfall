@@ -55,4 +55,14 @@ int countTexSamplers(const RFShaderConfig* config) {
     return maxSlot + 1;
 }
 
+bool hasNormalTexGen(const RFShaderConfig* config) {
+    if (!config) return false;
+    for (int i = 0; i < config->numTexGens; i++) {
+        if (config->texGens[i].src == GX_TG_NRM) {
+            return true;
+        }
+    }
+    return false;
+}
+
 }
