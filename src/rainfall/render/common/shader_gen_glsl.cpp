@@ -352,9 +352,6 @@ std::string rfShaderGenVertexGLSL(const RFShaderConfig& config, const RFShaderGe
         vs << "    gl_Position = u_projection * viewPos;\n\n";
     }
 
-    if (hasLighting) {
-        vs << "    vec3 mvPos = viewPos.xyz;\n";
-    }
     if (hasLighting || rainfall::shader::hasNormalTexGen(&config)) {
         vs << "    vec3 mvNrm;\n";
         vs << "    if (u_hasBones != 0u) {\n";
@@ -369,6 +366,7 @@ std::string rfShaderGenVertexGLSL(const RFShaderConfig& config, const RFShaderGe
     }
 
     if (hasLighting) {
+        vs << "    vec3 mvPos = viewPos.xyz;\n";
         for (int ch = 0; ch < 2; ch++) {
             const auto& ccColor = config.colorChans[ch * 2];
             const auto& ccAlpha = config.colorChans[ch * 2 + 1];
