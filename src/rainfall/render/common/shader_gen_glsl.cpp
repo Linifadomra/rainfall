@@ -519,9 +519,14 @@ std::string rfShaderGenVertexGLSL(const RFShaderConfig& config, const RFShaderGe
             }
             coordDim = need3 ? 3 : 2;
         } else if ((u32)tcg.mtx < 30) {
-            std::string pre = (tcg.src == GX_TG_POS && !config.preTransformedPos)
-                ? "viewPos"
-                : "(mv * " + src + ")";
+            std::string pre;
+            if (tcg.src == GX_TG_POS && !config.preTransformedPos) {
+                pre = "viewPos";
+            } else if (tcg.src == GX_TG_NRM) {
+                pre = "mvNrm";
+            } else {
+                pre = "(mv * " + src + ")";
+            }
             if (tcg.type == GX_TG_MTX3x4) {
                 coordExpr = pre + ".xyz";
                 coordDim = 3;
