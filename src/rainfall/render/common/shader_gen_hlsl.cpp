@@ -387,8 +387,7 @@ std::string rfShaderGenVertexHLSL(const RFShaderConfig& config) {
         vs << "    output.position = mul(u_projection, viewPos);\n\n";
     }
 
-    if (hasLighting) {
-        vs << "    float3 mvPos = viewPos.xyz;\n";
+    if (hasLighting || rainfall::shader::hasNormalTexGen(&config)) {
         vs << "    float3 mvNrm;\n";
         if (config.useBones) {
             vs << "    if (u_hasBones != 0u) {\n";
@@ -400,7 +399,10 @@ std::string rfShaderGenVertexHLSL(const RFShaderConfig& config) {
         } else {
             vs << "    mvNrm = normalize(float3(dot(nrmRow0.xyz, normal), dot(nrmRow1.xyz, normal), dot(nrmRow2.xyz, normal)));\n\n";
         }
+    }
 
+    if (hasLighting) {
+        vs << "    float3 mvPos = viewPos.xyz;\n";
         for (int ch = 0; ch < 2; ch++) {
             const auto& ccColor = config.colorChans[ch * 2];
             const auto& ccAlpha = config.colorChans[ch * 2 + 1];
@@ -513,7 +515,7 @@ std::string rfShaderGenVertexHLSL(const RFShaderConfig& config) {
         std::string src;
         switch (tcg.src) {
             case GX_TG_POS:  src = "float4(position, 1.0)"; break;
-            case GX_TG_NRM:  src = "float4(normal, 1.0)"; break;
+            case GX_TG_NRM:  src = "float4(mvNrm, 1.0)"; break;
             case GX_TG_TEX0: src = "float4(input.tex0, 0.0, 1.0)"; break;
             case GX_TG_TEX1: src = "float4(input.tex1, 0.0, 1.0)"; break;
             case GX_TG_TEX2: src = "float4(input.tex2, 0.0, 1.0)"; break;
@@ -540,7 +542,7 @@ std::string rfShaderGenVertexHLSL(const RFShaderConfig& config) {
                     coordExpr = "position.xy";
                 }
             }
-            else if (tcg.src == GX_TG_NRM) coordExpr = need3 ? "normal.xyz" : "normal.xy";
+            else if (tcg.src == GX_TG_NRM) coordExpr = need3 ? "mvNrm.xyz" : "mvNrm.xy";
             else if (tcg.src == GX_TG_COLOR0) coordExpr = need3 ? "output.color0.rgb" : "output.color0.rg";
             else if (tcg.src == GX_TG_COLOR1) coordExpr = need3 ? "output.color1.rgb" : "output.color1.rg";
             else {
@@ -551,9 +553,14 @@ std::string rfShaderGenVertexHLSL(const RFShaderConfig& config) {
             }
             coordDim = need3 ? 3 : 2;
         } else if ((u32)tcg.mtx < 30) {
-            std::string pre = (tcg.src == GX_TG_POS && !config.preTransformedPos)
-                ? "viewPos"
-                : "mul(modelView, " + src + ")";
+            std::string pre;
+            if (tcg.src == GX_TG_POS && !config.preTransformedPos) {
+                pre = "viewPos";
+            } else if (tcg.src == GX_TG_NRM) {
+                pre = "mvNrm";
+            } else {
+                pre = "mul(modelView, " + src + ")";
+            }
             if (tcg.type == GX_TG_MTX3x4) {
                 coordExpr = pre + ".xyz";
                 coordDim = 3;
@@ -591,7 +598,7 @@ std::string rfShaderGenVertexHLSL(const RFShaderConfig& config) {
                 bool useViewPos = (tcg.postMtx != GX_PTIDENTITY) || tcg.normalize;
                 identity = need3 ? (useViewPos ? "viewPos.xyz" : "position.xyz") : "position.xy";
             } else if (tcg.src == GX_TG_NRM) {
-                identity = need3 ? "normal.xyz" : "normal.xy";
+                identity = need3 ? "mvNrm.xyz" : "mvNrm.xy";
             } else if (tcg.src == GX_TG_COLOR0) {
                 identity = need3 ? "output.color0.rgb" : "output.color0.rg";
             } else if (tcg.src == GX_TG_COLOR1) {

@@ -1,5 +1,6 @@
 #include "rainfall/render/gx_internal/shader.h"
 
+#include <span>
 #include <string.h>
 
 static u64 rfHashBytes(const void* data, size_t len) {
@@ -53,6 +54,16 @@ int countTexSamplers(const RFShaderConfig* config) {
         if (id < 8 && (int)id > maxSlot) maxSlot = id;
     }
     return maxSlot + 1;
+}
+
+bool hasNormalTexGen(const RFShaderConfig* config) {
+    if (!config) return false;
+    for (const RFShaderTexGenConfig& texGen : std::span(config->texGens, config->numTexGens)) {
+        if (texGen.src == GX_TG_NRM) {
+            return true;
+        }
+    }
+    return false;
 }
 
 }
