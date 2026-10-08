@@ -47,16 +47,22 @@
 
 #define AUDIO_RING_FRAMES (1u << 16)
 
-static u16 readBe16(const u8* p) {
-    return (u16)((p[0] << 8) | p[1]);
+static u16 readU16(const u8* p) {
+    u16 val;
+    std::memcpy(&val, p, sizeof(val));
+    return val;
 }
 
-static u32 readBe32(const u8* p) {
-    return ((u32)p[0] << 24) | ((u32)p[1] << 16) | ((u32)p[2] << 8) | (u32)p[3];
+static u32 readU32(const u8* p) {
+    u32 val;
+    std::memcpy(&val, p, sizeof(val));
+    return val;
 }
 
-static s16 readBeS16(const u8* p) {
-    return (s16)readBe16(p);
+static s16 readS16(const u8* p) {
+    s16 val;
+    std::memcpy(&val, p, sizeof(val));
+    return val;
 }
 
 static std::vector<u8> reinflateJpeg(const u8* src, u32 size) {
@@ -77,7 +83,9 @@ static std::vector<u8> reinflateJpeg(const u8* src, u32 size) {
         return out;
     }
 
-    u32 entropyStart = sosPos + 2 + readBe16(src + sosPos + 2);
+    // jpeg sos header is BE, we don't swap it in gcesfa because its apparently the standard for jpeg
+    u16 sosLen = (u16)(((u16)src[sosPos + 2] << 8) | src[sosPos + 3]);
+    u32 entropyStart = sosPos + 2 + sosLen;
     if (entropyStart >= size) {
         out.assign(src, src + size);
         return out;
@@ -108,8 +116,8 @@ static std::vector<u8> reinflateJpeg(const u8* src, u32 size) {
 
 static void primeAdpcm(RFAdpcmState* s, const u8* coefBytes, s16 yn1, s16 yn2) {
     for (int i = 0; i < 8; ++i) {
-        s->coef[i][0] = readBeS16(coefBytes + i * 4 + 0);
-        s->coef[i][1] = readBeS16(coefBytes + i * 4 + 2);
+        s->coef[i][0] = readS16(coefBytes + i * 4 + 0);
+        s->coef[i][1] = readS16(coefBytes + i * 4 + 2);
     }
     s->yn1 = yn1;
     s->yn2 = yn2;
@@ -157,12 +165,12 @@ bool RFThpPlayer::readContainer() {
         return false;
     }
 
-    mMaxBufSize    = readBe32(hdr + THP_HDR_MAX_BUF);
-    mNumFrames     = readBe32(hdr + THP_HDR_NUM_FRAMES);
-    u32 firstSize  = readBe32(hdr + THP_HDR_FIRST_SIZE);
-    u32 compAt     = readBe32(hdr + THP_HDR_COMP_OFF);
-    u32 firstAt    = readBe32(hdr + THP_HDR_FIRST_OFF);
-    u32 fpsRaw     = readBe32(hdr + THP_HDR_FPS);
+    mMaxBufSize    = readU32(hdr + THP_HDR_MAX_BUF);
+    mNumFrames     = readU32(hdr + THP_HDR_NUM_FRAMES);
+    u32 firstSize  = readU32(hdr + THP_HDR_FIRST_SIZE);
+    u32 compAt     = readU32(hdr + THP_HDR_COMP_OFF);
+    u32 firstAt    = readU32(hdr + THP_HDR_FIRST_OFF);
+    u32 fpsRaw     = readU32(hdr + THP_HDR_FPS);
     f32 fps;
     memcpy(&fps, &fpsRaw, 4);
     mFps = (fps > 1.0f && fps < 240.0f) ? fps : 29.97f;
@@ -175,7 +183,7 @@ bool RFThpPlayer::readContainer() {
         return false;
     }
 
-    u32 numComponents = readBe32(compInfo);
+    u32 numComponents = readU32(compInfo);
     if (numComponents == 0 || numComponents > 16) {
         RF_ERROR("movie", "bad component count %u", numComponents);
         return false;
@@ -188,15 +196,15 @@ bool RFThpPlayer::readContainer() {
             u8 info[THP_VIDEO_INFO_BYTES];
             mFile.read((char*)info, sizeof(info));
             if (!mFile) return false;
-            mW = (int)readBe32(info + 0);
-            mH = (int)readBe32(info + 4);
+            mW = (int)readU32(info + 0);
+            mH = (int)readU32(info + 4);
             sawVideo = true;
         } else if (kind == THP_COMP_AUDIO) {
             u8 info[THP_AUDIO_INFO_BYTES];
             mFile.read((char*)info, sizeof(info));
             if (!mFile) return false;
-            mChannels   = readBe32(info + 0);
-            mSampleRate = readBe32(info + 4);
+            mChannels   = readU32(info + 0);
+            mSampleRate = readU32(info + 4);
             mHasAudio   = (mChannels > 0);
         } else {
             RF_ERROR("movie", "unknown component kind 0x%02x", kind);
@@ -300,8 +308,8 @@ bool RFThpPlayer::decodeVideo(const u8* src, u32 size) {
 
 static bool audioHeaderValid(const u8* src, u32 size, bool stereo) {
     if (size < THP_AUDIO_REC_BYTES) return false;
-    u32 stride  = readBe32(src + THP_AUDIO_STRIDE);
-    u32 samples = readBe32(src + THP_AUDIO_SAMPLES);
+    u32 stride  = readU32(src + THP_AUDIO_STRIDE);
+    u32 samples = readU32(src + THP_AUDIO_SAMPLES);
     if (samples == 0 || samples > AUDIO_RING_FRAMES) return false;
     u64 chanBytes = (u64)((samples + ADPCM_SAMPLES_PER_BLOCK - 1) / ADPCM_SAMPLES_PER_BLOCK) *
                     ADPCM_BLOCK_BYTES;
@@ -318,8 +326,8 @@ bool RFThpPlayer::decodeAudio(const u8* src, u32 size) {
         return false;
     }
 
-    u32 stride  = readBe32(src + THP_AUDIO_STRIDE);
-    u32 samples = readBe32(src + THP_AUDIO_SAMPLES);
+    u32 stride  = readU32(src + THP_AUDIO_STRIDE);
+    u32 samples = readU32(src + THP_AUDIO_SAMPLES);
     if (samples == 0) return true;
 
     if (!audioHeaderValid(src, size, mChannels >= 2)) {
@@ -329,9 +337,9 @@ bool RFThpPlayer::decodeAudio(const u8* src, u32 size) {
     }
 
     primeAdpcm(&mLeft,  src + THP_AUDIO_LCOEF,
-               readBeS16(src + THP_AUDIO_LYN1), readBeS16(src + THP_AUDIO_LYN2));
+               readS16(src + THP_AUDIO_LYN1), readS16(src + THP_AUDIO_LYN2));
     primeAdpcm(&mRight, src + THP_AUDIO_RCOEF,
-               readBeS16(src + THP_AUDIO_RYN1), readBeS16(src + THP_AUDIO_RYN2));
+               readS16(src + THP_AUDIO_RYN1), readS16(src + THP_AUDIO_RYN2));
 
     bool stereo = (mChannels >= 2);
     const u8* leftData  = src + THP_AUDIO_REC_BYTES;
@@ -390,7 +398,7 @@ bool RFThpPlayer::decodeNextFrame() {
         mFile.read((char*)probe, sizeof(probe));
         mFile.clear();
         auto matches = [&](int at) {
-            return at >= 0 && at + 16 <= (int)sizeof(probe) && readBe32(probe + at + 4) == mPrevSize;
+            return at >= 0 && at + 16 <= (int)sizeof(probe) && readU32(probe + at + 4) == mPrevSize;
         };
         if (!matches(centre)) {
             for (int d = 1; d <= kWin; ++d) {
@@ -409,9 +417,9 @@ bool RFThpPlayer::decodeNextFrame() {
         return false;
     }
 
-    u32 nextSize  = readBe32(hdr + THP_FRAME_NEXT_SIZE);
-    u32 imageSize = readBe32(hdr + THP_FRAME_IMAGE_SIZE);
-    u32 audioSize = mHasAudio ? readBe32(hdr + THP_FRAME_AUDIO_SIZE) : 0;
+    u32 nextSize  = readU32(hdr + THP_FRAME_NEXT_SIZE);
+    u32 imageSize = readU32(hdr + THP_FRAME_IMAGE_SIZE);
+    u32 audioSize = mHasAudio ? readU32(hdr + THP_FRAME_AUDIO_SIZE) : 0;
 
     if (mCurSize == 0 || imageSize == 0) {
         RF_ERROR("movie", "zero frame/image size at %u", mFrame);
@@ -582,8 +590,8 @@ bool RFThpDecodeVideoFrame(const u8* frameData, u32 size,
 u32 RFThpDecodeAudioFrame(s16* audioBuffer, const u8* audioFrame, s32 flag) {
     if (!audioBuffer || !audioFrame) return 0;
 
-    u32 offsetNextChannel = readBe32(audioFrame + THP_AUDIO_STRIDE);
-    u32 samples           = readBe32(audioFrame + THP_AUDIO_SAMPLES);
+    u32 offsetNextChannel = readU32(audioFrame + THP_AUDIO_STRIDE);
+    u32 samples           = readU32(audioFrame + THP_AUDIO_SAMPLES);
     if (samples == 0) return 0;
 
     const u8* left  = audioFrame + THP_AUDIO_REC_BYTES;
@@ -608,7 +616,7 @@ u32 RFThpDecodeAudioFrame(s16* audioBuffer, const u8* audioFrame, s32 flag) {
     auto decodeChannel = [&](const u8* channelData, const u8* coefBytes,
                               const u8* yn1Off, const u8* yn2Off) {
         RFAdpcmState st{};
-        primeAdpcm(&st, coefBytes, readBeS16(yn1Off), readBeS16(yn2Off));
+        primeAdpcm(&st, coefBytes, readS16(yn1Off), readS16(yn2Off));
         int produced = 0, blk = 0;
         while (produced < (int)samples) {
             produced += decodeAdpcmBlock(&st, channelData + blk * ADPCM_BLOCK_BYTES,
