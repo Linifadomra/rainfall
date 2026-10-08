@@ -482,7 +482,6 @@ void Device::GXLoadTlut(const GXTlutObj* obj, u32 id) {
     rfGXCmdWriteU32((u32)fmt);
     rfGXCmdWriteU16(entries);
     rfGXCmdWriteData(data, (u32)entries * 2u);
-    rfTexPackNoteTlutData(id, data, (u32)entries * 2u);
     if (id < GX_MAX_PALETTES) {
         g_palettes[id].valid = GX_TRUE;
         g_palettes[id].format = fmt;
@@ -491,6 +490,7 @@ void Device::GXLoadTlut(const GXTlutObj* obj, u32 id) {
         for (u16 i = 0; i < entries; i++) {
             GX_DecodePaletteEntry(src + i * 2, fmt, g_palettes[id].rgba[i]);
         }
+        rfTexPackNoteTlutData(id, data, (u32)entries * 2u, (const u8*)g_palettes[id].rgba, entries);
     }
 }
 

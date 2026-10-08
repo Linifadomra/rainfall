@@ -34,8 +34,9 @@ const char* rfTexPackGetDumpDir(void);
 
 u64 rfTexPackHashImage(const void* imagePtr, u16 width, u16 height, u8 format);
 
-void rfTexPackNoteTlutData(u32 tlutIdx, const void* data, u32 byteSize);
+void rfTexPackNoteTlutData(u32 tlutIdx, const void* data, u32 byteSize, const u8* rgba, u16 entries);
 void rfTexPackNoteTlutIndex(u32 tlutIdx, u8 format);
+void rfTexPackNotePaletteHash(u64 paletteContentHash);
 
 void rfTexPackInvalidateRange(uintptr_t start, uintptr_t end);
 
