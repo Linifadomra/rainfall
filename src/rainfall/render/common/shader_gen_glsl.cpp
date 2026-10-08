@@ -556,7 +556,7 @@ std::string rfShaderGenVertexGLSL(const RFShaderConfig& config, const RFShaderGe
                 bool useViewPos = (tcg.postMtx != GX_PTIDENTITY) || tcg.normalize;
                 identity = need3 ? (useViewPos ? "viewPos.xyz" : "position.xyz") : "position.xy";
             } else if (tcg.src == GX_TG_NRM) {
-                identity = need3 ? "mvNrm.xyz" : "mvNrm.xy";
+                identity = need3 ? "normal.xyz" : "normal.xy";
             } else if (tcg.src == GX_TG_COLOR0) {
                 identity = need3 ? "v_color0.rgb" : "v_color0.rg";
             } else if (tcg.src == GX_TG_COLOR1) {
@@ -567,10 +567,11 @@ std::string rfShaderGenVertexGLSL(const RFShaderConfig& config, const RFShaderGe
                 std::string texN = "a_tex" + std::to_string(texIdx);
                 identity = need3 ? "vec3(" + texN + ", 1.0)" : texN;
             }
+            std::string idxSrc = (tcg.src == GX_TG_NRM) ? "vec4(normal, 1.0)" : src;
             std::string sel = "((a_boneIdx >> " + std::to_string(RF_VTX_TEXMTX_SHIFT + 4 * i) + "u) & 0xFu)";
             std::string mat = need3
-                ? "(u_texMtx[min(" + sel + ", 9u)] * " + stTo3x4Src(src, tcg.src) + ").xyz"
-                : "(u_texMtx[min(" + sel + ", 9u)] * " + src + ").xy";
+                ? "(u_texMtx[min(" + sel + ", 9u)] * " + stTo3x4Src(idxSrc, tcg.src) + ").xyz"
+                : "(u_texMtx[min(" + sel + ", 9u)] * " + idxSrc + ").xy";
             coordExpr = "((" + sel + " == 15u) ? " + identity + " : " + mat + ")";
             coordDim = need3 ? 3 : 2;
         }
