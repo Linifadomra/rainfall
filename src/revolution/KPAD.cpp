@@ -1,3 +1,4 @@
+#include "rainfall/input/wpad/backend.hpp"
 #include "revolution/kpad.h"
 #include "revolution/gx.h"
 #include "revolution/mtx.h"
@@ -57,6 +58,11 @@ KPADInsideStatus inside_kpads[4];
 static Vec2 Vec2_0 = {0.0f, 0.0f};
 static Mtx kp_fs_rot;
 static f32 kp_fs_revise_deg = 24.0f;
+
+void KPADSetFSStickClamp(s8 min, s8 max) {
+    kp_fs_fstick_min = min;
+    kp_fs_fstick_max = max;
+}
 
 void KPADSetBtnRepeat(s32 chan, f32 delay_sec, f32 pulse_sec) {
     KPADInsideStatus* kp = &inside_kpads[chan];
@@ -1420,6 +1426,12 @@ void KPADReset(void) {
     } while (--chan >= 0);
 }
 
+void KPADEnableDPD(s32 chan) {
+    rainfall::wpad::getChannels()[chan].dpd = false;
+}
+void KPADDisableDPD(s32 chan) {
+    rainfall::wpad::getChannels()[chan].dpd = false;
+}
 static void KPADiSamplingCallback(s32 chan) {
     KPADInsideStatus* kp = &inside_kpads[chan];
     KPADUnifiedWpadStatus* uwp;

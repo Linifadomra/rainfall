@@ -68,6 +68,7 @@ typedef s32 WPADChannel;
 
 #define WPAD_DEV_CORE 0
 #define WPAD_DEV_FREESTYLE 1
+#define WPAD_DEV_FS WPAD_DEV_FREESTYLE
 #define WPAD_DEV_CLASSIC 2
 #define WPAD_DEV_MPLS 5
 #define WPAD_DEV_MPLS_FREESTYLE 6
@@ -77,6 +78,7 @@ typedef s32 WPADChannel;
 #define WPAD_DEV_NOT_SUPPORTED 252
 #define WPAD_DEV_NOT_FOUND 253
 #define WPAD_DEV_UNKNOWN 255
+#define WPAD_DEV_INITIALIZING WPAD_DEV_UNKNOWN
 
 #define WPAD_FMT_CORE 0
 #define WPAD_FMT_CORE_ACC 1
@@ -105,6 +107,7 @@ typedef s32 WPADChannel;
 #define WPAD_SENSOR_BAR_POS_TOP 1
 
 #define WPAD_ERR_NONE 0
+#define WPAD_ERR_OK 0
 #define WPAD_ERR_NO_CONTROLLER -1
 #define WPAD_ERR_BUSY -2
 #define WPAD_ERR_TRANSFER -3
@@ -414,6 +417,9 @@ BOOL WPADIsDpdEnabled(s32 chan);
 s32 WPADControlDpd(s32 chan, u32 command, WPADCallback callback);
 u32 WPADGetDataFormat(s32 chan);
 s32 WPADSetDataFormat(s32 chan, u32 fmt);
+BOOL WPADSetAcceptConnection(u8);
+BOOL WPADGetAcceptConnection(void);
+u8 WPADGetRadioSensitivity(s32);
 void WPADRead(s32 chan, void* status);
 void WPADSetAutoSleepTime(u8);
 u8 WPADGetSensorBarPosition(void);
