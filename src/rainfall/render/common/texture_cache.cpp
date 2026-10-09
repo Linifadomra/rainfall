@@ -771,6 +771,7 @@ RFTexture RFTextureCache::decodeEntryOutsideLock(const void* imagePtr, u16 width
         u16 ovW = width, ovH = height;
         u32 ovMipLevels = 1;
         rfTexPackNoteTlutIndex(tlutIdx, format);
+        rfTexPackNotePaletteHash(paletteHash);
         void* ovTex = callbacks.textureOverride(imagePtr, width, height, format, &ovW, &ovH, &ovMipLevels);
         if (ovTex) {
             result.gpuTexture = ovTex;

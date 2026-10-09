@@ -3,6 +3,7 @@
 #include <rainfall/render/texture/texture_pack_backend.h>
 #include <rainfall/render/texture/texture_cache.h>
 #include <rainfall/render/gx_internal/texture.h>
+#include <rainfall/render/gpu/gpu.h>
 #include <dolphin/gx/GXEnum.h>
 
 #define XXH_INLINE_ALL
@@ -87,11 +88,16 @@ typedef std::unordered_map<PackKey, PackEntry, PackKeyHash, std::equal_to<PackKe
                            RFHostAllocator<std::pair<const PackKey, PackEntry> > >
     PackIndex;
 
+typedef std::unordered_map<u64, PackKey, std::hash<u64>, std::equal_to<u64>,
+                           RFHostAllocator<std::pair<const u64, PackKey> > >
+    UniqueByTexHashMap;
+
 struct TexturePack {
     RFPackString name;
     RFPackString rootPath;
     int priority;
     PackIndex index;
+    UniqueByTexHashMap uniqueByTexHash;
 };
 
 struct GPUEntry {
@@ -140,6 +146,9 @@ u32  s_overrideHits = 0;
 u32  s_unsupportedWarned = 0;
 
 u64 s_tlutRawHash[RF_MAX_PALETTES] = { 0 };
+std::mutex s_tlutMutex;
+std::unordered_map<u64, u64> s_rawHashByPaletteContent;
+thread_local u64 t_currentPaletteHash = 0;
 
 thread_local u32 t_currentTlutIdx = 0;
 thread_local u8  t_currentFormat  = 0xFF;
@@ -440,6 +449,57 @@ bool parseTexFilename(const std::string& stem, u64* outHash, u64* outTlutHash, u
     return hashesFound > 0;
 }
 
+bool naturalLess(const std::string& a, const std::string& b)
+{
+    size_t i = 0, j = 0;
+    while (i < a.size() && j < b.size()) {
+        const auto charA = static_cast<unsigned char>(a[i]);
+        const auto charB = static_cast<unsigned char>(b[j]);
+        if (isdigit(charA) && isdigit(charB)) {
+            size_t ie = i, je = j;
+            while (ie < a.size() && isdigit(static_cast<unsigned char>(a[ie]))) ie++;
+            while (je < b.size() && isdigit(static_cast<unsigned char>(b[je]))) je++;
+            while (i < ie - 1 && a[i] == '0') i++;
+            while (j < je - 1 && b[j] == '0') j++;
+            if ((ie - i) != (je - j)) {
+                return (ie - i) < (je - j);
+            }
+            int c = a.compare(i, ie - i, b, j, je - j);
+            if (c != 0) {
+                return c < 0;
+            }
+            i = ie;
+            j = je;
+        } else {
+            const int lowerA = tolower(charA);
+            const int lowerB = tolower(charB);
+            if (lowerA != lowerB) {
+                return lowerA < lowerB;
+            }
+            i++;
+            j++;
+        }
+    }
+    return (a.size() - i) < (b.size() - j);
+}
+
+bool folderPriorityLess(const fs::path& a, const fs::path& b)
+{
+    auto ai = a.begin(), bi = b.begin();
+    const auto ae = a.end(), be = b.end();
+    for (; ai != ae && bi != be; ++ai, ++bi) {
+        const bool aLast = std::next(ai) == ae;
+        const bool bLast = std::next(bi) == be;
+        if (aLast != bLast) {
+            return aLast;
+        }
+        const std::string as = ai->string(), bs = bi->string();
+        if (naturalLess(as, bs)) return true;
+        if (naturalLess(bs, as)) return false;
+    }
+    return ai == ae && bi != be;
+}
+
 bool loadPackFromDir(TexturePack& pack, const fs::path& dirPath)
 {
     pack.index.clear();
@@ -454,21 +514,27 @@ bool loadPackFromDir(TexturePack& pack, const fs::path& dirPath)
     };
     std::vector<PendingMip, RFHostAllocator<PendingMip> > pendingMips;
 
+    std::vector<fs::path> files;
     std::error_code ec;
     for (const auto& fileEntry : fs::recursive_directory_iterator(dirPath, ec)) {
         if (ec) {
             break;
         }
-        if (!fileEntry.is_regular_file(ec)) {
-            continue;
+        if (fileEntry.is_regular_file(ec)) {
+            files.push_back(fileEntry.path().lexically_relative(dirPath));
         }
+    }
+    std::sort(files.begin(), files.end(), folderPriorityLess);
 
-        const std::string fname = fileEntry.path().filename().string();
+    for (const fs::path& relPath : files) {
+        const fs::path fullPath = dirPath / relPath;
+
+        const std::string fname = relPath.filename().string();
         if (fname.find(".mat.") != std::string::npos) {
             continue;
         }
 
-        std::string ext = fileEntry.path().extension().string();
+        std::string ext = relPath.extension().string();
         std::transform(ext.begin(), ext.end(), ext.begin(),
                        [](unsigned char c) { return (char)tolower(c); });
         if (ext != ".dds" && ext != ".png" && ext != ".tga" && ext != ".bmp" &&
@@ -476,7 +542,7 @@ bool loadPackFromDir(TexturePack& pack, const fs::path& dirPath)
             continue;
         }
 
-        const std::string stem = fileEntry.path().stem().string();
+        const std::string stem = relPath.stem().string();
         u64 hash, tlutHash;
         u32 mipIdx;
         if (!parseTexFilename(stem, &hash, &tlutHash, &mipIdx)) {
@@ -488,22 +554,35 @@ bool loadPackFromDir(TexturePack& pack, const fs::path& dirPath)
             pm.hash     = hash;
             pm.tlutHash = tlutHash;
             pm.mipIdx   = mipIdx;
-            pm.path     = fileEntry.path().string().c_str();
+            pm.path     = fullPath.string().c_str();
             pendingMips.push_back(pm);
             continue;
         }
 
         PackEntry entry;
-        entry.filePath = fileEntry.path().string().c_str();
-        pack.index[PackKey{ hash, tlutHash }] = entry;
+        entry.filePath = fullPath.string().c_str();
+        pack.index.emplace(PackKey{ hash, tlutHash }, std::move(entry));
     }
 
     u32 mipsLinked = 0;
     for (const PendingMip& pm : pendingMips) {
         auto it = pack.index.find(PackKey{ pm.hash, pm.tlutHash });
-        if (it != pack.index.end()) {
+        if (it != pack.index.end() &&
+            fs::path(pm.path.c_str()).parent_path() ==
+                fs::path(it->second.filePath.c_str()).parent_path()) {
             it->second.mipPaths[pm.mipIdx] = pm.path;
             mipsLinked++;
+        }
+    }
+
+    pack.uniqueByTexHash.clear();
+    std::unordered_map<u64, u32> variantCount;
+    for (const auto& kv : pack.index) {
+        variantCount[kv.first.texHash]++;
+    }
+    for (const auto& kv : pack.index) {
+        if (variantCount[kv.first.texHash] == 1) {
+            pack.uniqueByTexHash.emplace(kv.first.texHash, kv.first);
         }
     }
 
@@ -687,7 +766,11 @@ void* overrideCallback(const void* imagePtr, u16 width, u16 height, u8 format,
     u64 tlutHash = 0;
     if (Rainfall::isTexFormatPaletted(format) && t_currentFormat == format &&
         t_currentTlutIdx < RF_MAX_PALETTES) {
-        tlutHash = s_tlutRawHash[t_currentTlutIdx];
+        std::lock_guard<std::mutex> tlutLock(s_tlutMutex);
+        auto byContent = s_rawHashByPaletteContent.find(t_currentPaletteHash);
+        tlutHash = (t_currentPaletteHash != 0 && byContent != s_rawHashByPaletteContent.end())
+                       ? byContent->second
+                       : s_tlutRawHash[t_currentTlutIdx];
     }
 
     const PackKey key{ texHash, tlutHash };
@@ -703,6 +786,12 @@ void* overrideCallback(const void* imagePtr, u16 width, u16 height, u8 format,
         auto entryIt = pack.index.find(key);
         if (entryIt == pack.index.end() && tlutHash != 0) {
             entryIt = pack.index.find(fallbackKey);
+        }
+        if (entryIt == pack.index.end() && Rainfall::isTexFormatPaletted(format)) {
+            auto unique = pack.uniqueByTexHash.find(texHash);
+            if (unique != pack.uniqueByTexHash.end()) {
+                entryIt = pack.index.find(unique->second);
+            }
         }
         if (entryIt == pack.index.end()) {
             continue;
@@ -754,7 +843,8 @@ void rfTexPackSetBackend(IRFTexturePackBackend* backend)
     s_backend = backend;
 }
 
-extern "C" void rfTexPackNoteTlutData(u32 tlutIdx, const void* data, u32 byteSize)
+extern "C" void rfTexPackNoteTlutData(u32 tlutIdx, const void* data, u32 byteSize,
+                                      const u8* rgba, u16 entries)
 {
     if (!s_hasPacks && !s_dumpEnabled) {
         return;
@@ -762,7 +852,28 @@ extern "C" void rfTexPackNoteTlutData(u32 tlutIdx, const void* data, u32 byteSiz
     if (tlutIdx >= RF_MAX_PALETTES || !data || byteSize == 0) {
         return;
     }
-    s_tlutRawHash[tlutIdx] = (u64)XXH64(data, (size_t)byteSize, 0);
+    const u64 rawHash = (u64)XXH64(data, (size_t)byteSize, 0);
+
+    std::lock_guard<std::mutex> lock(s_tlutMutex);
+    s_tlutRawHash[tlutIdx] = rawHash;
+    if (!rgba || entries == 0) {
+        return;
+    }
+    if (s_rawHashByPaletteContent.size() > 8192) {
+        s_rawHashByPaletteContent.clear();
+    }
+    const u64 seed = 0x9e3779b97f4a7c15ULL;
+    s_rawHashByPaletteContent[rainfall::gpu::hashBytes64(rgba, (u32)entries * 4u, seed ^ entries)] =
+        rawHash;
+    const u32 clamped[2] = { entries < 16u ? entries : 16u, entries < 256u ? entries : 256u };
+    for (u32 n : clamped) {
+        s_rawHashByPaletteContent.emplace(rainfall::gpu::hashBytes64(rgba, n * 4u, seed ^ n), rawHash);
+    }
+}
+
+extern "C" void rfTexPackNotePaletteHash(u64 paletteContentHash)
+{
+    t_currentPaletteHash = paletteContentHash;
 }
 
 extern "C" void rfTexPackNoteTlutIndex(u32 tlutIdx, u8 format)
@@ -810,7 +921,7 @@ extern "C" void rfTexPackRescan(void)
         if (a.priority != b.priority) {
             return a.priority > b.priority;
         }
-        return a.name < b.name;
+        return naturalLess(a.name.c_str(), b.name.c_str());
     });
 
     s_packs = std::move(found);
@@ -1008,7 +1119,16 @@ extern "C" void rfTexPackDumpTexture(const void* imagePtr, u16 width, u16 height
 
     u64 tlutHash = 0;
     if (Rainfall::isTexFormatPaletted(format) && tlutIdx < RF_MAX_PALETTES) {
+        std::lock_guard<std::mutex> tlutLock(s_tlutMutex);
         tlutHash = s_tlutRawHash[tlutIdx];
+        if (paletteRGBA && paletteEntries > 0) {
+            const u64 contentHash = rainfall::gpu::hashBytes64(
+                paletteRGBA, (u32)paletteEntries * 4u, 0x9e3779b97f4a7c15ULL ^ paletteEntries);
+            auto byContent = s_rawHashByPaletteContent.find(contentHash);
+            if (byContent != s_rawHashByPaletteContent.end()) {
+                tlutHash = byContent->second;
+            }
+        }
     }
 
     {
