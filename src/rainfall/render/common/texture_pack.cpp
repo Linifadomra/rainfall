@@ -453,10 +453,12 @@ bool naturalLess(const std::string& a, const std::string& b)
 {
     size_t i = 0, j = 0;
     while (i < a.size() && j < b.size()) {
-        if (isdigit((unsigned char)a[i]) && isdigit((unsigned char)b[j])) {
+        const auto charA = static_cast<unsigned char>(a[i]);
+        const auto charB = static_cast<unsigned char>(b[j]);
+        if (isdigit(charA) && isdigit(charB)) {
             size_t ie = i, je = j;
-            while (ie < a.size() && isdigit((unsigned char)a[ie])) ie++;
-            while (je < b.size() && isdigit((unsigned char)b[je])) je++;
+            while (ie < a.size() && isdigit(static_cast<unsigned char>(a[ie]))) ie++;
+            while (je < b.size() && isdigit(static_cast<unsigned char>(b[je]))) je++;
             while (i < ie - 1 && a[i] == '0') i++;
             while (j < je - 1 && b[j] == '0') j++;
             if ((ie - i) != (je - j)) {
@@ -469,10 +471,10 @@ bool naturalLess(const std::string& a, const std::string& b)
             i = ie;
             j = je;
         } else {
-            int ca = tolower((unsigned char)a[i]);
-            int cb = tolower((unsigned char)b[j]);
-            if (ca != cb) {
-                return ca < cb;
+            const int lowerA = tolower(charA);
+            const int lowerB = tolower(charB);
+            if (lowerA != lowerB) {
+                return lowerA < lowerB;
             }
             i++;
             j++;
