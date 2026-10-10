@@ -11,6 +11,7 @@ typedef enum RFShaderLang {
 
 namespace rainfall::shader {
 
-std::string rfShaderGenPreamble(RFShaderLang language);
+std::string rfShaderGenPreamble(RFShaderLang language, bool explicitBindings,
+                                int maxDrawInstances, bool reversedDepth);
 
 } // namespace rainfall::shader

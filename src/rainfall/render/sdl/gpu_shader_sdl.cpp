@@ -5,6 +5,7 @@
 #include "rainfall/render/gpu/gpu_pipeline.h"
 #include "rainfall/render/gpu/gpu.h"
 #include "rainfall/render/common/shader_gen_hlsl.h"
+#include "rainfall/render/common/shader_gen_common.h"
 #include "rainfall/render/gpu/gpu_hash.h"
 #include "rainfall/render/gpu/cache_io.h"
 #include "rainfall/render/gpu/shader_cache_envelope.h"
@@ -52,22 +53,8 @@ static RFHostString s_customFSSource;
 
 static void injectCustomFragmentShader(std::string& fsSource, const char* customFSRaw) {
     if (!customFSRaw || !*customFSRaw) return;
-
-    std::string customFS(customFSRaw);
-    std::string targetTag = rfShaderCacheGetTargetHookTag(customFS, "INJECT_BEFORE_RETURN");
-    std::string tagToFind = "// " + targetTag;
-    std::string injection = "\n    {\n        " + customFS + "\n    }\n";
-
-    size_t pos = fsSource.find(tagToFind);
-    if (pos != std::string::npos) {
-        fsSource.insert(pos + tagToFind.length(), injection);
-        return;
-    }
-
-    size_t fallbackPos = fsSource.rfind("return prev;");
-    if (fallbackPos != std::string::npos) {
-        fsSource.insert(fallbackPos, injection);
-    }
+    rainfall::shader::rfShaderGenInjectCustomFragment(fsSource, std::string(customFSRaw),
+                                                      RF_SHADER_LANG_HLSL);
 }
 
 #include <vector>

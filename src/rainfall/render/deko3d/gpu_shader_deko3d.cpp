@@ -673,7 +673,7 @@ static bool deko3dShaderGetOrCreateOnWorker(u64 hash, const RFShaderConfig& conf
             vsSource.insert(pos + strlen("// INJECT_BEFORE_TRANSFORM"), injection);
         }
     }
-    rfShaderGenInjectCustomFragment(fsSource, s_customFSSource);
+    rainfall::shader::rfShaderGenInjectCustomFragment(fsSource, s_customFSSource, RF_SHADER_LANG_GLSL);
 
     const u64 vsSrcHash = rfShaderGenFnv1aHashBytes(vsSource.c_str(), vsSource.size());
     const u64 fsSrcHash = rfShaderGenFnv1aHashBytes(fsSource.c_str(), fsSource.size());
