@@ -8,6 +8,7 @@
 #include "rainfall/render/common/efb_copy_policy.h"
 #include "rainfall/render/common/efb_frame_split.h"
 #include "efb_poke_z_sdl.h"
+#include "rainfall/render/common/shader_gen_common.h"
 #include "rainfall/render/texture/texture_cache.h"
 #include "dolphin/gx.h"
 #include "rainfall/render/gx_internal/internal.h"
@@ -31,6 +32,7 @@ extern "C" bool rfGPUTextureHasDeferredMacOSWork(void);
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <string>
 #include <thread>
 #include <mutex>
 #include <atomic>
@@ -67,33 +69,6 @@ static SDL_GPUGraphicsPipeline* s_clearPipeline = nullptr;
 static SDL_GPUGraphicsPipeline* s_clearPipelineMRT = nullptr;
 static SDL_GPUBuffer* s_fullscreenVtxBuffer = nullptr;
 
-static const char* s_depthToIA8VSSource =
-    "struct VSOutput {\n"
-    "    float4 position : SV_Position;\n"
-    "    float2 texcoord : TEXCOORD0;\n"
-    "};\n"
-    "VSOutput VSMain(uint vertexID : SV_VertexID) {\n"
-    "    VSOutput o;\n"
-    "    float2 uv = float2((vertexID << 1) & 2, vertexID & 2);\n"
-    "    o.position = float4(uv * 2.0 - 1.0, 0.0, 1.0);\n"
-    "    o.texcoord = float2(uv.x, 1.0 - uv.y);\n"
-    "    return o;\n"
-    "}\n";
-
-static const char* s_depthToIA8FSSource =
-    "cbuffer DepthParams : register(b0, space3) {\n"
-    "    float4 srcRect;\n"
-    "};\n"
-    "Texture2D<float> depthTex : register(t0, space2);\n"
-    "SamplerState depthSamp : register(s0, space2);\n"
-    "float4 PSMain(float4 pos : SV_Position, float2 uv : TEXCOORD0) : SV_Target0 {\n"
-    "    float2 srcUV = srcRect.xy + uv * srcRect.zw;\n"
-    "    float depth = 1.0 - depthTex.Sample(depthSamp, srcUV);\n"
-    "    float z16 = depth * 65535.0;\n"
-    "    float intensity = floor(z16 / 256.0) / 255.0;\n"
-    "    float alpha = fmod(z16, 256.0) / 255.0;\n"
-    "    return float4(intensity, intensity, intensity, alpha);\n"
-    "}\n";
 
 static const char* s_clearVSSource =
     "struct VSInput {\n"
@@ -276,9 +251,16 @@ static void rfSDLGPUEFBClearRect(SDL_GPUCommandBuffer* cmdBuf, SDL_GPURenderPass
 static void rfSDLGPUInitDepthToIA8Shaders(void) {
     if (!s_gpuDevice || !s_depthIsSampleable) return;
 
-    s_depthToIA8VS = rfGPUCompileShaderFromHLSL(s_gpuDevice, s_depthToIA8VSSource,
+    rainfall::shader::RFShaderGenDepthToIA8Target target;
+    target.language = RF_SHADER_LANG_HLSL;
+    target.explicitBindings = false;
+    target.flipDepth = true;
+    std::string vsSource = rainfall::shader::rfShaderGenDepthToIA8Vertex(target);
+    std::string fsSource = rainfall::shader::rfShaderGenDepthToIA8Fragment(target);
+
+    s_depthToIA8VS = rfGPUCompileShaderFromHLSL(s_gpuDevice, vsSource.c_str(),
         "VSMain", SDL_GPU_SHADERSTAGE_VERTEX, 0, 0);
-    s_depthToIA8FS = rfGPUCompileShaderFromHLSL(s_gpuDevice, s_depthToIA8FSSource,
+    s_depthToIA8FS = rfGPUCompileShaderFromHLSL(s_gpuDevice, fsSource.c_str(),
         "PSMain", SDL_GPU_SHADERSTAGE_FRAGMENT, 1, 1);
 
     if (s_depthToIA8VS && s_depthToIA8FS) {

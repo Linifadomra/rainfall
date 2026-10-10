@@ -2,11 +2,13 @@
 
 #include "post_process_sdl3_internal.h"
 #include "rainfall/render/rf/post_process.h"
+#include "rainfall/render/common/shader_gen_common.h"
 #include "rainfall/render/gpu/gpu_pipeline.h"
 #include "rainfall/log.h"
 #include <SDL3/SDL_gpu.h>
 #include <stdio.h>
 #include <string.h>
+#include <string>
 
 extern "C" const u8* rfPostProcessGetSlotUniforms(u32 idx);
 extern "C" u32       rfPostProcessGetSlotUniformSize(u32 idx);
@@ -31,18 +33,6 @@ static SDL_GPUTexture*      s_ppDepthTex  = nullptr;
 static bool                 s_ppDepthSampleable = false;
 static RFPPSDLSlot          s_sdlSlots[RF_PP_MAX_EFFECTS];
 
-static const char* s_ppVSSource =
-    "struct VSOut {\n"
-    "    float4 pos : SV_Position;\n"
-    "    float2 uv  : TEXCOORD0;\n"
-    "};\n"
-    "VSOut VSMain(uint id : SV_VertexID) {\n"
-    "    VSOut o;\n"
-    "    float2 uv = float2((id << 1) & 2, id & 2);\n"
-    "    o.pos = float4(uv * 2.0 - 1.0, 0.0, 1.0);\n"
-    "    o.uv  = float2(uv.x, 1.0 - uv.y);\n"
-    "    return o;\n"
-    "}\n";
 
 void rfPostProcessSDL3Init(SDL_GPUDevice* device, SDL_GPUTextureFormat colorFmt) {
     s_ppDevice   = device;
@@ -103,7 +93,8 @@ bool rfPostProcessSDL3RegisterEffect(u32 idx, const char* hlslSource, u32 unifor
     u32 numUniformBuffers = (uniformDataSize > 0) ? 1 : 0;
     u32 numSamplers = (flags & RF_PP_FLAG_NEEDS_DEPTH) ? 2 : 1;
 
-    slot.vs = rfGPUCompileShaderFromHLSL(s_ppDevice, s_ppVSSource,
+    std::string ppVSSource = rainfall::shader::rfShaderGenPostProcessVertex(true);
+    slot.vs = rfGPUCompileShaderFromHLSL(s_ppDevice, ppVSSource.c_str(),
                                           "VSMain", SDL_GPU_SHADERSTAGE_VERTEX, 0, 0);
     slot.fs = rfGPUCompileShaderFromHLSL(s_ppDevice, hlslSource,
                                           "PSMain", SDL_GPU_SHADERSTAGE_FRAGMENT,

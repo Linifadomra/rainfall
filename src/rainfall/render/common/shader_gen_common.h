@@ -48,4 +48,25 @@ std::string rfShaderGenFragmentShader(const RFShaderConfig& config,
 void rfShaderGenInjectCustomFragment(std::string& fsSource, const std::string& customFS,
                                      RFShaderLang language);
 
+struct RFShaderGenDepthToIA8Target {
+    RFShaderLang language;
+    bool explicitBindings;
+    bool flipDepth;
+};
+
+std::string rfShaderGenDepthToIA8Vertex(const RFShaderGenDepthToIA8Target& target);
+std::string rfShaderGenDepthToIA8Fragment(const RFShaderGenDepthToIA8Target& target);
+
+struct RFShaderGenBootstrapTarget {
+    RFShaderLang language;
+    int maxDrawInstances;
+    bool explicitBindings;  // GLSL only (deko3d)
+    bool boneWithPrev;
+    bool drawArray;
+};
+
+std::string rfShaderGenBootstrapVertex(const RFShaderGenBootstrapTarget& target);
+std::string rfShaderGenBootstrapFragment(const RFShaderGenBootstrapTarget& target);
+std::string rfShaderGenPostProcessVertex(bool flipV);
+
 } // namespace rainfall::shader

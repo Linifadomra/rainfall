@@ -1143,4 +1143,73 @@ void rfShaderGenInjectCustomFragment(std::string& fsSource, const std::string& c
     }
 }
 
+std::string rfShaderGenDepthToIA8Vertex(const RFShaderGenDepthToIA8Target& target) {
+    std::ostringstream vs;
+    vs << rfShaderGenDepthToIA8Preamble(target.language, target.explicitBindings, target.flipDepth);
+    vs << "RF_IA8_VS_PREAMBLE\n";
+    vs << "RF_IA8_VS_SIGNATURE\n";
+    vs << "    float2 uv = float2((RF_IA8_VERTEX_ID << 1) & 2, RF_IA8_VERTEX_ID & 2);\n";
+    vs << "    RF_IA8_VS_POSITION = float4(uv * 2.0 - 1.0, 0.0, 1.0);\n";
+    vs << "    RF_IA8_VS_TEXCOORD\n";
+    vs << "RF_IA8_VS_END\n";
+    return vs.str();
+}
+
+std::string rfShaderGenDepthToIA8Fragment(const RFShaderGenDepthToIA8Target& target) {
+    std::ostringstream fs;
+    fs << rfShaderGenDepthToIA8Preamble(target.language, target.explicitBindings, target.flipDepth);
+    fs << "RF_IA8_FS_SIGNATURE\n";
+    fs << "    RF_IA8_SRC_UV\n";
+    fs << "    float depth = RF_IA8_DEPTH;\n";
+    fs << "    float z16 = depth * 65535.0;\n";
+    fs << "    float intensity = floor(z16 / 256.0) / 255.0;\n";
+    fs << "    float alpha = fmod(z16, 256.0) / 255.0;\n";
+    fs << "    RF_IA8_WRITE(float4(intensity, intensity, intensity, alpha))\n";
+    fs << "RF_IA8_END\n";
+    return fs.str();
+}
+
+std::string rfShaderGenBootstrapVertex(const RFShaderGenBootstrapTarget& target) {
+    std::ostringstream vs;
+    vs << rfShaderGenBootstrapPreamble(target.language, false, target.maxDrawInstances,
+                                       target.explicitBindings, target.boneWithPrev, target.drawArray);
+    vs << "RF_BOOT_VS_MAIN\n";
+    vs << "    float4 worldPos;\n";
+    vs << "    if (u_hasBones != 0u) {\n";
+    vs << "        worldPos = RF_BOOT_MUL(u_boneMtx[RF_BOOT_INPUT(boneIdx) & 0xFFu], float4(RF_BOOT_INPUT(position), 1.0));\n";
+    vs << "    } else {\n";
+    vs << "        worldPos = RF_BOOT_MUL(RF_BOOT_MODELVIEW, float4(RF_BOOT_INPUT(position), 1.0));\n";
+    vs << "    }\n";
+    vs << "    RF_BOOT_VS_POSITION = RF_BOOT_MUL(u_projection, worldPos);\n";
+    vs << "    RF_BOOT_VS_COLOR_OUT = RF_BOOT_INPUT(color0);\n";
+    vs << "RF_BOOT_VS_END\n";
+    return vs.str();
+}
+
+std::string rfShaderGenBootstrapFragment(const RFShaderGenBootstrapTarget& target) {
+    std::ostringstream fs;
+    fs << rfShaderGenBootstrapPreamble(target.language, true, target.maxDrawInstances,
+                                       target.explicitBindings, target.boneWithPrev, target.drawArray);
+    fs << "RF_BOOT_FS_MAIN\n";
+    fs << "    RF_BOOT_FS_WRITE(RF_BOOT_FS_COLOR)\n";
+    fs << "RF_BOOT_FS_END\n";
+    return fs.str();
+}
+
+std::string rfShaderGenPostProcessVertex(bool flipV) {
+    std::string out;
+    out += "struct VSOut {\n";
+    out += "    float4 pos : SV_Position;\n";
+    out += "    float2 uv  : TEXCOORD0;\n";
+    out += "};\n";
+    out += "VSOut VSMain(uint id : SV_VertexID) {\n";
+    out += "    VSOut o;\n";
+    out += "    float2 uv = float2((id << 1) & 2, id & 2);\n";
+    out += "    o.pos = float4(uv * 2.0 - 1.0, 0.0, 1.0);\n";
+    out += flipV ? "    o.uv  = float2(uv.x, 1.0 - uv.y);\n" : "    o.uv  = uv;\n";
+    out += "    return o;\n";
+    out += "}\n";
+    return out;
+}
+
 } // namespace rainfall::shader

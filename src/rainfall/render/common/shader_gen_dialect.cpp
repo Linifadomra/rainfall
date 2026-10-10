@@ -1,4 +1,5 @@
 #include "shader_gen_dialect.h"
+#include "rainfall/render/gpu/gpu.h"
 
 // Per-backend unified preamble for a unified shader gen
 #include <string>
@@ -177,6 +178,199 @@ std::string rfShaderGenPreamble(RFShaderLang language, bool explicitBindings,
         }
     }
     out += "#define RF_UNIFORM_END };\n";
+    return out;
+}
+
+std::string rfShaderGenDepthToIA8Preamble(RFShaderLang language, bool explicitBindings,
+                                          bool flipDepth) {
+    std::string out;
+    if (language == RF_SHADER_LANG_HLSL) {
+        out +=
+            "Texture2D<float> depthTex : register(t0, space2);\n"
+            "SamplerState depthSamp : register(s0, space2);\n"
+            "cbuffer DepthParams : register(b0, space3) {\n"
+            "    float4 srcRect;\n"
+            "};\n"
+            "#define RF_IA8_VS_PREAMBLE struct VSOutput {\\\n"
+            "    float4 position : SV_Position;\\\n"
+            "    float2 texcoord : TEXCOORD0;\\\n"
+            "};\n"
+            "#define RF_IA8_VS_SIGNATURE VSOutput VSMain(uint vertexID : SV_VertexID) {\\\n"
+            "    VSOutput o;\n"
+            "#define RF_IA8_VS_END \\\n"
+            "    return o;\\\n"
+            "}\n"
+            "#define RF_IA8_VERTEX_ID vertexID\n"
+            "#define RF_IA8_VS_POSITION o.position\n"
+            "#define RF_IA8_VS_TEXCOORD o.texcoord = float2(uv.x, 1.0 - uv.y);\n"
+            "#define RF_IA8_FS_SIGNATURE float4 PSMain(float4 pos : SV_Position, float2 uv : TEXCOORD0) : SV_Target0 {\n"
+            "#define RF_IA8_SRC_UV float2 srcUV = srcRect.xy + uv * srcRect.zw;\n";
+        out += flipDepth
+            ? "#define RF_IA8_DEPTH (1.0 - depthTex.Sample(depthSamp, srcUV))\n"
+            : "#define RF_IA8_DEPTH depthTex.Sample(depthSamp, srcUV)\n";
+        out +=
+            "#define RF_IA8_WRITE(x) return x;\n"
+            "#define RF_IA8_END }\n";
+        return out;
+    }
+
+    out +=
+        "#define float2 vec2\n"
+        "#define float4 vec4\n"
+        "#define fmod(x, y) mod(x, y)\n"
+        "#define RF_IA8_VS_PREAMBLE\n"
+        "#define RF_IA8_VS_SIGNATURE void main() {\n"
+        "#define RF_IA8_VS_END }\n"
+        "#define RF_IA8_VERTEX_ID gl_VertexID\n"
+        "#define RF_IA8_VS_POSITION gl_Position\n"
+        "#define RF_IA8_VS_TEXCOORD\n"
+        "#define RF_IA8_FS_SIGNATURE void main() {\n"
+        "#define RF_IA8_SRC_UV vec2 dstUV = gl_FragCoord.xy / uDstSize; "
+        "vec2 srcUV = uSrcRect.xy + dstUV * uSrcRect.zw;\n"
+        "#define RF_IA8_END }\n";
+
+    if (explicitBindings) {
+        out +=
+            "layout(binding = 0) uniform sampler2D uDepthTex;\n"
+            "layout(binding = 1, std140) uniform DepthCopyParams {\n"
+            "    vec4 uSrcRect;\n"
+            "    vec2 uDstSize;\n"
+            "};\n"
+            "layout(location = 0) out vec4 fragColor;\n";
+    } else {
+        out +=
+            "uniform sampler2D uDepthTex;\n"
+            "uniform vec4 uSrcRect;\n"
+            "uniform vec2 uDstSize;\n"
+            "out vec4 fragColor;\n";
+    }
+    out += flipDepth ? "#define RF_IA8_DEPTH (1.0 - texture(uDepthTex, srcUV).r)\n"
+                     : "#define RF_IA8_DEPTH texture(uDepthTex, srcUV).r\n";
+    out += "#define RF_IA8_WRITE(x) fragColor = x;\n";
+    return out;
+}
+
+std::string rfShaderGenBootstrapPreamble(RFShaderLang language, bool fragment,
+                                         int maxDrawInstances, bool explicitBindings,
+                                         bool boneWithPrev, bool drawArray) {
+    std::string out;
+    if (language == RF_SHADER_LANG_HLSL) {
+        if (!fragment) {
+            if (drawArray) {
+                out += "struct DrawXform {\n";
+                out += "    row_major float4x4 modelView;\n";
+#if RF_GPU_MOTION_VECTORS
+                out += "    row_major float4x4 prevModelView;\n";
+#endif
+                out += "    float4 normalMtx[3];\n";
+                out += "};\n";
+                out += "cbuffer DrawUniforms : register(b0, space1) {\n";
+                out += "    DrawXform u_draw[" + std::to_string(maxDrawInstances) + "];\n";
+                out += "};\n";
+            } else {
+                out += "cbuffer DrawUniforms : register(b0, space1) {\n";
+                out += "    row_major float4x4 u_modelView[1];\n";
+                out += "};\n";
+            }
+            out += "cbuffer BoneUniforms : register(b2, space1) {\n";
+            out += "    row_major float4x4 u_boneMtx[20];\n";
+            out += "    uint u_hasBones;\n";
+            out += "    uint _bonePad0, _bonePad1, _bonePad2;\n";
+            out += "};\n";
+            out += "cbuffer StateUniforms : register(b1, space1) {\n";
+            out += "    row_major float4x4 u_projection;\n";
+            out += "};\n\n";
+            out += "struct VSInput {\n";
+            out += "    float3 position : TEXCOORD0;\n";
+            out += "    float3 normal   : TEXCOORD1;\n";
+            out += "    float4 color0   : TEXCOORD2;\n";
+            out += "    float4 color1   : TEXCOORD3;\n";
+            out += "    float2 tex0     : TEXCOORD4;\n";
+            out += "    float2 tex1     : TEXCOORD5;\n";
+            out += "    uint boneIdx    : TEXCOORD6;\n";
+            out += "    uint instanceID : SV_InstanceID;\n";
+            out += "};\n\n";
+            out += "struct VSOutput {\n";
+            out += "    float4 position : SV_Position;\n";
+            out += "    float4 color0   : COLOR0;\n";
+            out += "};\n\n";
+            out += "#define RF_BOOT_INPUT(name) input.name\n";
+            out += "#define RF_BOOT_MUL(a, b) mul(a, b)\n";
+            out += drawArray ? "#define RF_BOOT_MODELVIEW u_draw[input.instanceID].modelView\n"
+                             : "#define RF_BOOT_MODELVIEW u_modelView[0]\n";
+            out += "#define RF_BOOT_VS_POSITION output.position\n";
+            out += "#define RF_BOOT_VS_COLOR_OUT output.color0\n";
+            out += "#define RF_BOOT_VS_MAIN VSOutput main(VSInput input) {\\\n    VSOutput output;\n";
+            out += "#define RF_BOOT_VS_END \\\n    return output;\\\n}\n";
+        } else {
+            out += "struct PSInput {\n";
+            out += "    float4 position : SV_Position;\n";
+            out += "    float4 color0   : COLOR0;\n";
+            out += "};\n\n";
+            out += "#define RF_BOOT_FS_COLOR input.color0\n";
+            out += "#define RF_BOOT_FS_WRITE(x) return x;\n";
+            out += "#define RF_BOOT_FS_MAIN float4 main(PSInput input) : SV_Target0 {\n";
+            out += "#define RF_BOOT_FS_END }\n";
+        }
+        return out;
+    }
+
+    out += "#define float4 vec4\n";
+    if (!fragment) {
+        out += "layout(location = 0)  in vec3 a_position;\n";
+        out += "layout(location = 1)  in vec3 a_normal;\n";
+        out += "layout(location = 2)  in vec4 a_color0;\n";
+        out += "layout(location = 3)  in vec4 a_color1;\n";
+        out += "layout(location = 4)  in vec2 a_tex0;\n";
+        out += "layout(location = 5)  in vec2 a_tex1;\n\n";
+        if (drawArray) {
+            out += "struct DrawXform {\n";
+            out += "    mat4 modelView;\n";
+#if RF_GPU_MOTION_VECTORS
+            out += "    mat4 prevModelView;\n";
+#endif
+            out += "    vec4 normalMtx[3];\n";
+            out += "};\n\n";
+        }
+        const std::string b0 = explicitBindings ? ", binding = 0" : "";
+        const std::string b1 = explicitBindings ? ", binding = 1" : "";
+        const std::string b2 = explicitBindings ? ", binding = 2" : "";
+        out += "layout(std140" + b0 + ") uniform DrawUniforms {\n";
+        out += drawArray ? ("    DrawXform u_draw[" + std::to_string(maxDrawInstances) + "];\n")
+                         : std::string("    mat4 u_modelView[1];\n");
+        out += "};\n";
+        out += "layout(std140" + b2 + ") uniform BoneUniforms {\n";
+        out += "    mat4 u_boneMtx[20];\n";
+#if RF_GPU_MOTION_VECTORS
+        if (boneWithPrev) {
+            out += "    mat4 u_prevBoneMtx[20];\n";
+            out += "    mat4 u_prevProjection;\n";
+        }
+#endif
+        out += "    uint u_hasBones;\n";
+        out += "    uint _bonePad0, _bonePad1, _bonePad2;\n";
+        out += "};\n";
+        out += "layout(std140" + b1 + ") uniform StateUniforms {\n";
+        out += "    mat4 u_projection;\n";
+        out += "};\n\n";
+        out += "layout(location = 6) in uint a_boneIdx;\n\n";
+        out += "out vec4 v_color0;\n\n";
+        out += "#define RF_BOOT_INPUT(name) a_##name\n";
+        out += "#define RF_BOOT_MUL(a, b) ((a) * (b))\n";
+        out += drawArray ? "#define RF_BOOT_MODELVIEW u_draw[gl_InstanceID].modelView\n"
+                         : "#define RF_BOOT_MODELVIEW u_modelView[0]\n";
+        out += "#define RF_BOOT_VS_POSITION gl_Position\n";
+        out += "#define RF_BOOT_VS_COLOR_OUT v_color0\n";
+        out += "#define RF_BOOT_VS_MAIN void main() {\n";
+        out += "#define RF_BOOT_VS_END }\n";
+    } else {
+        out += "in  vec4 v_color0;\n";
+        out += "out vec4 fragColor;\n\n";
+        out += "#define RF_BOOT_FS_COLOR v_color0\n";
+        out += "#define RF_BOOT_FS_WRITE(x) fragColor = x;\n";
+        out += "#define RF_BOOT_FS_MAIN void main() {\n";
+        out += "#define RF_BOOT_FS_END }\n";
+    }
     return out;
 }
 

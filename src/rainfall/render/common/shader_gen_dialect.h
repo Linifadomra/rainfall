@@ -14,4 +14,11 @@ namespace rainfall::shader {
 std::string rfShaderGenPreamble(RFShaderLang language, bool explicitBindings,
                                 int maxDrawInstances, bool reversedDepth);
 
+std::string rfShaderGenDepthToIA8Preamble(RFShaderLang language, bool explicitBindings,
+                                          bool flipDepth);
+
+std::string rfShaderGenBootstrapPreamble(RFShaderLang language, bool fragment,
+                                         int maxDrawInstances, bool explicitBindings,
+                                         bool boneWithPrev, bool drawArray);
+
 } // namespace rainfall::shader

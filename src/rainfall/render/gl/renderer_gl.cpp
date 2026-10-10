@@ -18,6 +18,7 @@
 #include "bloom_blur_gl.h"
 #include "rainfall/render/rf/renderer.h"
 #include "rainfall/render/rf/post_process.h"
+#include "rainfall/render/common/shader_gen_common.h"
 
 #include <glad/glad.h>
 
@@ -30,6 +31,7 @@
 #include <mutex>
 #include <atomic>
 #include <condition_variable>
+#include <string>
 #include <new>
 
 using namespace rainfall::gx::state;
@@ -614,33 +616,18 @@ static GLuint linkSimple(GLuint vs, GLuint fs) {
 }
 
 static void createDepthToIA8Pipeline(void) {
-    static const char* vsSrc =
-        RF_GL_GLSL_VERSION
-        "void main() {\n"
-        "    vec2 uv = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);\n"
-        "    gl_Position = vec4(uv * 2.0 - 1.0, 0.0, 1.0);\n"
-        "}\n";
-    static const char* fsSrc =
-        RF_GL_GLSL_VERSION
-        "uniform sampler2D uDepthTex;\n"
-        "uniform vec4 uSrcRect;\n"
-        "uniform vec2 uDstSize;\n"
-        "out vec4 fragColor;\n"
-        "void main() {\n"
-        "    vec2 dstUV = gl_FragCoord.xy / uDstSize;\n"
-        "    vec2 srcUV = uSrcRect.xy + dstUV * uSrcRect.zw;\n"
-        "    float depth = %stexture(uDepthTex, srcUV).r;\n"
-        "    float z16 = depth * 65535.0;\n"
-        "    float intensity = floor(z16 / 256.0) / 255.0;\n"
-        "    float alpha = mod(z16, 256.0) / 255.0;\n"
-        "    fragColor = vec4(intensity, intensity, intensity, alpha);\n"
-        "}\n";
+    rainfall::shader::RFShaderGenDepthToIA8Target target;
+    target.language = RF_SHADER_LANG_GLSL;
+    target.explicitBindings = false;
+    target.flipDepth = rfGLReversedDepthActive();
 
-    char fsBuf[1024];
-    snprintf(fsBuf, sizeof(fsBuf), fsSrc, rfGLReversedDepthActive() ? "1.0 - " : "");
+    std::string vsSrc = std::string(RF_GL_GLSL_VERSION) +
+                        rainfall::shader::rfShaderGenDepthToIA8Vertex(target);
+    std::string fsSrc = std::string(RF_GL_GLSL_VERSION) +
+                        rainfall::shader::rfShaderGenDepthToIA8Fragment(target);
 
-    GLuint vs = compileStage(GL_VERTEX_SHADER,   vsSrc);
-    GLuint fs = compileStage(GL_FRAGMENT_SHADER, fsBuf);
+    GLuint vs = compileStage(GL_VERTEX_SHADER,   vsSrc.c_str());
+    GLuint fs = compileStage(GL_FRAGMENT_SHADER, fsSrc.c_str());
     if (!vs || !fs) { glDeleteShader(vs); glDeleteShader(fs); return; }
 
     s_depthToIA8Program = linkSimple(vs, fs);

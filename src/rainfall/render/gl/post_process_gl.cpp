@@ -2,6 +2,7 @@
 
 #include "post_process_gl_internal.h"
 #include "rainfall/render/rf/post_process.h"
+#include "rainfall/render/common/shader_gen_common.h"
 #include "rainfall/log.h"
 
 #include <SDL3_shadercross/SDL_shadercross.h>
@@ -38,18 +39,6 @@ static GLuint     s_ppPingPongTex = 0;
 static u32        s_ppWidth       = 0;
 static u32        s_ppHeight      = 0;
 
-static const char* s_ppVSSource =
-    "struct VSOut {\n"
-    "    float4 pos : SV_Position;\n"
-    "    float2 uv  : TEXCOORD0;\n"
-    "};\n"
-    "VSOut VSMain(uint id : SV_VertexID) {\n"
-    "    VSOut o;\n"
-    "    float2 uv = float2((id << 1) & 2, id & 2);\n"
-    "    o.pos = float4(uv * 2.0 - 1.0, 0.0, 1.0);\n"
-    "    o.uv  = uv;\n"
-    "    return o;\n"
-    "}\n";
 
 static bool ensureShaderCross(void) {
     static bool s_ready = false;
@@ -108,8 +97,9 @@ static bool compileSlotProgramImpl(u32 idx) {
     RFPPGLSlot& slot = s_glSlots[idx];
     if (!ensureShaderCross()) return false;
 
+    std::string ppVSSource = rainfall::shader::rfShaderGenPostProcessVertex(false);
     SDL_ShaderCross_HLSL_Info vsInfo = {};
-    vsInfo.source = s_ppVSSource;
+    vsInfo.source = ppVSSource.c_str();
     vsInfo.entrypoint = "VSMain";
     vsInfo.shader_stage = SDL_SHADERCROSS_SHADERSTAGE_VERTEX;
     size_t vsSpirvSize = 0;

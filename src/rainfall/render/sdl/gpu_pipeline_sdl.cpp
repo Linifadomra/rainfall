@@ -8,6 +8,7 @@
 #include "rainfall/render/common/efb_dest_table.h"
 #include "rainfall/render/common/gx_render_maps.h"
 #include "rainfall/render/common/sampler_cache_key.h"
+#include "rainfall/render/common/shader_gen_common.h"
 #include "rainfall/render/gpu/cache_io.h"
 #include "rainfall/render/gpu/rf_overflow_log.h"
 #include "dolphin/gx.h"
@@ -19,6 +20,7 @@
 #include "rainfall/phase.h"
 #include "gpu_track_sdl.h"
 #include "rainfall/log.h"
+#include <string>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -84,113 +86,6 @@ static SDL_GPUGraphicsPipeline* s_bootstrapPipelinePoints = nullptr;
 
 static SDL_PropertiesID s_shaderProps = 0;
 
-#if PLATFORM_ANDROID
-static const char s_bootstrapVSSource[] = R"(
-cbuffer DrawUniforms : register(b0, space1) {
-    row_major float4x4 u_modelView[1];
-};
-cbuffer BoneUniforms : register(b2, space1) {
-    row_major float4x4 u_boneMtx[20];
-    uint u_hasBones;
-    uint _bonePad0, _bonePad1, _bonePad2;
-};
-cbuffer StateUniforms : register(b1, space1) {
-    row_major float4x4 u_projection;
-};
-
-struct VSInput {
-    float3 position : TEXCOORD0;
-    float3 normal   : TEXCOORD1;
-    float4 color0   : TEXCOORD2;
-    float4 color1   : TEXCOORD3;
-    float2 tex0     : TEXCOORD4;
-    float2 tex1     : TEXCOORD5;
-    uint boneIdx    : TEXCOORD6;
-    uint instanceID : SV_InstanceID;
-};
-
-struct VSOutput {
-    float4 position : SV_Position;
-    float4 color0   : COLOR0;
-};
-
-VSOutput main(VSInput input) {
-    VSOutput output;
-    float4 worldPos;
-    if (u_hasBones != 0u) {
-        worldPos = mul(u_boneMtx[input.boneIdx & 0xFFu], float4(input.position, 1.0));
-    } else {
-        worldPos = mul(u_modelView[0], float4(input.position, 1.0));
-    }
-    output.position = mul(u_projection, worldPos);
-    output.color0 = input.color0;
-    return output;
-}
-)";
-#else
-static const char s_bootstrapVSSource[] = R"(
-struct DrawXform {
-    row_major float4x4 modelView;
-)"
-#if RF_GPU_MOTION_VECTORS
-R"(    row_major float4x4 prevModelView;
-)"
-#endif
-R"(    float4 normalMtx[3];
-};
-cbuffer DrawUniforms : register(b0, space1) {
-    DrawXform u_draw[)" RF_GPU_STRINGIFY(RF_SDL_MAX_DRAW_INSTANCES) R"(];
-};
-cbuffer BoneUniforms : register(b2, space1) {
-    row_major float4x4 u_boneMtx[20];
-    uint u_hasBones;
-    uint _bonePad0, _bonePad1, _bonePad2;
-};
-cbuffer StateUniforms : register(b1, space1) {
-    row_major float4x4 u_projection;
-};
-
-struct VSInput {
-    float3 position : TEXCOORD0;
-    float3 normal   : TEXCOORD1;
-    float4 color0   : TEXCOORD2;
-    float4 color1   : TEXCOORD3;
-    float2 tex0     : TEXCOORD4;
-    float2 tex1     : TEXCOORD5;
-    uint boneIdx    : TEXCOORD6;
-    uint instanceID : SV_InstanceID;
-};
-
-struct VSOutput {
-    float4 position : SV_Position;
-    float4 color0   : COLOR0;
-};
-
-VSOutput main(VSInput input) {
-    VSOutput output;
-    float4 worldPos;
-    if (u_hasBones != 0u) {
-        worldPos = mul(u_boneMtx[input.boneIdx & 0xFFu], float4(input.position, 1.0));
-    } else {
-        worldPos = mul(u_draw[input.instanceID].modelView, float4(input.position, 1.0));
-    }
-    output.position = mul(u_projection, worldPos);
-    output.color0 = input.color0;
-    return output;
-}
-)";
-#endif
-
-static const char s_bootstrapFSSource[] = R"(
-struct PSInput {
-    float4 position : SV_Position;
-    float4 color0   : COLOR0;
-};
-
-float4 main(PSInput input) : SV_Target0 {
-    return input.color0;
-}
-)";
 
 static bool s_shadercrossReady = false;
 static SDL_GPUShaderFormat s_deviceFormats = SDL_GPU_SHADERFORMAT_INVALID;
@@ -2732,9 +2627,22 @@ void rfGPUPipelineInit(SDL_GPUDevice* device, SDL_GPUTextureFormat swapchainForm
     rfGPUPrecompileArm();
     rfGPUPipelinePrewarmFromDisk();
 
-    s_bootstrapVS = rfGPUCompileShaderFromHLSL(device, s_bootstrapVSSource, "main",
+    rainfall::shader::RFShaderGenBootstrapTarget target;
+    target.language = RF_SHADER_LANG_HLSL;
+    target.maxDrawInstances = RF_SDL_MAX_DRAW_INSTANCES;
+    target.explicitBindings = false;
+    target.boneWithPrev = false;
+#if PLATFORM_ANDROID
+    target.drawArray = false;
+#else
+    target.drawArray = true;
+#endif
+    std::string bootstrapVSSource = rainfall::shader::rfShaderGenBootstrapVertex(target);
+    std::string bootstrapFSSource = rainfall::shader::rfShaderGenBootstrapFragment(target);
+
+    s_bootstrapVS = rfGPUCompileShaderFromHLSL(device, bootstrapVSSource.c_str(), "main",
                                                SDL_GPU_SHADERSTAGE_VERTEX, 3, 0);
-    s_bootstrapFS = rfGPUCompileShaderFromHLSL(device, s_bootstrapFSSource, "main",
+    s_bootstrapFS = rfGPUCompileShaderFromHLSL(device, bootstrapFSSource.c_str(), "main",
                                                SDL_GPU_SHADERSTAGE_FRAGMENT, 0, 0);
 
     if (!s_bootstrapVS || !s_bootstrapFS) {

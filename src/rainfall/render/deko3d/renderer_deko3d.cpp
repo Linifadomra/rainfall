@@ -5,6 +5,7 @@
 #include "rainfall/render/gpu/viewport_math.h"
 #include "rainfall/render/common/efb_copy_policy.h"
 #include "rainfall/render/common/efb_frame_split.h"
+#include "rainfall/render/common/shader_gen_common.h"
 #include "rainfall/render/texture/texture_cache.h"
 #include "rainfall/window.h"
 
@@ -18,6 +19,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <string>
 #include <atomic>
 
 using namespace rainfall::frame;
@@ -322,33 +324,18 @@ static void registerOffscreenDepthSampling(void) {
 static void createDepthToIA8Pipeline(void) {
     destroyDepthToIA8Pipeline();
 
-    static const char* vsSrc =
-        "#version 460\n"
-        "void main() {\n"
-        "    vec2 uv = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);\n"
-        "    gl_Position = vec4(uv * 2.0 - 1.0, 0.0, 1.0);\n"
-        "}\n";
+    rainfall::shader::RFShaderGenDepthToIA8Target target;
+    target.language = RF_SHADER_LANG_GLSL;
+    target.explicitBindings = true;
+    target.flipDepth = false;
 
-    static const char* fsSrc =
-        "#version 460\n"
-        "layout(binding = 0) uniform sampler2D uDepthTex;\n"
-        "layout(binding = 1, std140) uniform DepthCopyParams {\n"
-        "    vec4 uSrcRect;\n"
-        "    vec2 uDstSize;\n"
-        "};\n"
-        "layout(location = 0) out vec4 fragColor;\n"
-        "void main() {\n"
-        "    vec2 dstUV = gl_FragCoord.xy / uDstSize;\n"
-        "    vec2 srcUV = uSrcRect.xy + dstUV * uSrcRect.zw;\n"
-        "    float depth = texture(uDepthTex, srcUV).r;\n"
-        "    float z16 = depth * 65535.0;\n"
-        "    float intensity = floor(z16 / 256.0) / 255.0;\n"
-        "    float alpha = mod(z16, 256.0) / 255.0;\n"
-        "    fragColor = vec4(intensity, intensity, intensity, alpha);\n"
-        "}\n";
+    std::string vsSrc = std::string("#version 460\n") +
+                        rainfall::shader::rfShaderGenDepthToIA8Vertex(target);
+    std::string fsSrc = std::string("#version 460\n") +
+                        rainfall::shader::rfShaderGenDepthToIA8Fragment(target);
 
-    if (!compileShaderStage(pipeline_stage_vertex, vsSrc, &s_depthToIA8VS) ||
-        !compileShaderStage(pipeline_stage_fragment, fsSrc, &s_depthToIA8FS)) {
+    if (!compileShaderStage(pipeline_stage_vertex, vsSrc.c_str(), &s_depthToIA8VS) ||
+        !compileShaderStage(pipeline_stage_fragment, fsSrc.c_str(), &s_depthToIA8FS)) {
         fprintf(stderr, "[deko3d] failed to compile depth-to-IA8 shaders\n");
         return;
     }
