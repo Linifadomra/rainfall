@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <rainfall/input/hooks.h>
@@ -181,6 +182,11 @@ void rfInputHooks_SetVirtualNotches(RFInputLocalState* state, bool enabled) {
     state->virtualNotches = enabled;
 }
 
+void rfInputHooks_SetVirtualNotchIntensity(RFInputLocalState* state, float intensity) {
+    if (!state) return;
+    state->virtualNotchIntensity = std::clamp(intensity, 0.0f, 1.0f);
+}
+
 void rfInputHooks_SetGyroMirror(RFInputLocalState* state, bool mirror) {
     if (!state) return;
     state->gyroMirror = mirror;
@@ -226,16 +232,40 @@ void rfLockMouse(void)                                                    { rfIn
 void rfUnlockMouse(void)                                                  { rfInputHooks_UnlockMouse(rfHooks_LocalState()); }
 bool rfIsLockMouse(void)                                                  { return rfInputHooks_IsLockMouse(rfHooks_LocalState()); }
 
-static void applyVirtualNotches(float& x, float& y) {
-    static const float kNotchHalfWidth = 0.2618f; // 15 degrees in radians
+static void applyVirtualNotches(float& x, float& y, float intensity) {
+    static const float kNotchStep = 3.14159265f * 0.25f; // 45 degrees
+    static const float kNotchHalfWidth = 0.2618f;        // 15 degrees in radians
+    static const float kNotchInnerWidth = 0.1309f;       // 7.5 degrees
+    static const float kInnerMinStrength = 0.85f;
+
     float mag = sqrtf(x * x + y * y);
-    if (mag < 0.05f) return;
+    if (mag < 0.05f || intensity <= 0.0f) return;
+
     float angle = atan2f(y, x);
-    float snapped = roundf(angle / (3.14159265f * 0.25f)) * (3.14159265f * 0.25f);
-    if (fabsf(angle - snapped) <= kNotchHalfWidth) {
-        x = cosf(snapped) * mag;
-        y = sinf(snapped) * mag;
+    float snapped = roundf(angle / kNotchStep) * kNotchStep;
+
+    float delta = snapped - angle;
+    float distance = fabsf(delta);
+
+    if (distance > kNotchHalfWidth) return;
+    float strength;
+
+    if (distance <= kNotchInnerWidth) {
+        //already "in" the notch. much stronger pull. you can give it a lil tug tho
+        float proximity =  1.0f - (distance / kNotchInnerWidth);
+        float falloff = proximity * proximity * (3.0f - 2.0f * proximity);
+        strength = intensity * (kInnerMinStrength + (1.0f - kInnerMinStrength) * falloff);
     }
+    else {
+        //getting close to the notch, slow mag. a wee tug if you will
+        float proximity = 1.0f - ((distance - kNotchInnerWidth) / (kNotchHalfWidth - kNotchInnerWidth));
+        float falloff = proximity * proximity * (3.0f - 2.0f * proximity);
+        strength = intensity * kInnerMinStrength * falloff;
+    }
+    float adjustedAngle = angle + delta * strength;
+
+    x = cosf(adjustedAngle) * mag;
+    y = sinf(adjustedAngle) * mag;
 }
 
 static void applyDeadzone(float& x, float& y, float dz) {
@@ -331,7 +361,7 @@ static void rfHooks_UpdateMainStick(PADStatus* pad, RFInputLocalState* state) {
         stickX += getActionAxis(state, layout.stickRight, slot);
     }
     applyDeadzone(stickX, stickY, state->deadzoneLeft);
-    if (state->virtualNotches) applyVirtualNotches(stickX, stickY);
+    if (state->virtualNotches) applyVirtualNotches(stickX, stickY, state->virtualNotchIntensity);
 
     float mag = sqrtf(stickX * stickX + stickY * stickY);
     if (mag > 1.0f) { stickX /= mag; stickY /= mag; mag = 1.0f; }
