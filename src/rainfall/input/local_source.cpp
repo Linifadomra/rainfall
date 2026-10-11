@@ -55,6 +55,9 @@ void LocalSource::SetMouseSensitivity(float sensitivity) {
 void LocalSource::SetVirtualNotches(bool enabled) {
     rfInputHooks_SetVirtualNotches(&m_state, enabled);
 }
+void LocalSource::SetVirtualNotchIntensity(float intensity) {
+    rfInputHooks_SetVirtualNotchIntensity(&m_state, intensity);
+}
 void LocalSource::SetGyroMirror(bool mirror) {
     rfInputHooks_SetGyroMirror(&m_state, mirror);
 }

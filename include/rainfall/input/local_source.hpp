@@ -23,6 +23,7 @@ public:
     void SetDeadzones(float left, float right);
     void SetMouseSensitivity(float sensitivity);
     void SetVirtualNotches(bool enabled);
+    void SetVirtualNotchIntensity(float intensity);
     void SetGyroMirror(bool mirror);
 
     void SetGamepadDevice(int deviceIndex); // RF_NO_GAMEPAD_DEVICE to disable

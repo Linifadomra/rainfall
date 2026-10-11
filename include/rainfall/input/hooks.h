@@ -61,6 +61,7 @@ typedef struct RFInputLocalState {
 
     bool mouseLocked;
     bool virtualNotches;
+    float virtualNotchIntensity = 1.0f;
     bool gyroMirror;
 
     int  gamepadDeviceIndex; /* RF_NO_GAMEPAD_DEVICE to ignore gamepad bindings */
@@ -85,6 +86,7 @@ void rfInputHooks_SetActionPadTable(RFInputLocalState* state, const RF_ActionBin
 void rfInputHooks_SetDeadzones(RFInputLocalState* state, float left, float right);
 void rfInputHooks_SetMouseSensitivity(RFInputLocalState* state, float sensitivity);
 void rfInputHooks_SetVirtualNotches(RFInputLocalState* state, bool enabled);
+void rfInputHooks_SetVirtualNotchIntensity(RFInputLocalState* state, float intensity);
 void rfInputHooks_SetGyroMirror(RFInputLocalState* state, bool mirror);
 void rfInputHooks_SetResetCombo(RFInputLocalState* state, u16 padBitMask, OSTime holdTime);
 
