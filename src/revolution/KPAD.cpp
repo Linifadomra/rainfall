@@ -1427,8 +1427,9 @@ void KPADReset(void) {
 }
 
 void KPADEnableDPD(s32 chan) {
-    rainfall::wpad::getChannels()[chan].dpd = false;
+    rainfall::wpad::getChannels()[chan].dpd = true;
 }
+
 void KPADDisableDPD(s32 chan) {
     rainfall::wpad::getChannels()[chan].dpd = false;
 }
