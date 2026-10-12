@@ -611,6 +611,8 @@ static void sdlgpu_applyRenderScaleNow(float scale) {
 }
 
 extern "C" bool sdlgpu_setVSync(void*, bool enabled) {
+    RFGPUDeviceScopeLock deviceLock;
+    if (!s_gpuDevice) return false;
     SDL_Window* nativeWindow = static_cast<SDL_Window*>(rfRendererGetWindow().getNativeHandle());
     SDL_GPUPresentMode mode;
     if (enabled) {
