@@ -275,6 +275,8 @@ static inline bool DL_HasDynamicVertexArrays(const RFGXState* state) {
         const u8 desc = state->vtxDesc[attr];
         const RFVtxArray& arr = state->vtxArrays[attr];
         if ((desc == GX_INDEX8 || desc == GX_INDEX16) && !arr.immutable && arr.data != nullptr) {
+            if (arr.nativeEndian) return true;
+
             const uintptr_t page = (uintptr_t)arr.data >> kDLCpuWritePageShift;
             const size_t slotIdx = (page ^ (page >> 11)) & kDLCpuWriteTableMask;
             const DLCpuWriteSlot& slot = s_dlCpuWriteSlots[slotIdx];
