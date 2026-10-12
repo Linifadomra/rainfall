@@ -255,6 +255,19 @@ s32 WPADProbe(s32 chan, u32* type) {
 	return status;
 }
 
+BOOL WPADSetAcceptConnection(u8) {
+	return true;
+}
+
+BOOL WPADGetAcceptConnection(void) {
+	return true;
+}
+
+
+u8 WPADGetRadioSensitivity(s32) {
+	return 85;
+}
+
 void WPADRead(s32 chan, void* status) {
 	if (!status) {
 		return;

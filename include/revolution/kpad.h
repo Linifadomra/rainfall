@@ -183,6 +183,10 @@ void KPADSetAccParam(s32 chan, f32 playRadius, f32 sensitivity);
 void KPADSetPosParam(s32, f32, f32);
 void KPADSetHoriParam(s32, f32, f32);
 void KPADSetDistParam(s32, f32, f32);
+void KPADSetObjInterval(f32 interval);
+void KPADSetFSStickClamp(s8 min, s8 max);
+void KPADEnableDPD(s32 chan);
+void KPADDisableDPD(s32 chan);
 
 void KPADReset(void);
 s32 KPADRead(s32, KPADStatus[], u32);
