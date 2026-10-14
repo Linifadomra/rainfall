@@ -181,14 +181,20 @@ struct RFGLPersistentVertexPage {
 };
 
 struct RFGLRetiredVertexPage {
-    GLuint buffer = 0;
-    GLuint vao = 0;
+    RFGLPersistentVertexPage page;
+    u32 generation = 0;
+    u32 index = 0;
+    u64 retiredFrame = 0;
 };
+
+static constexpr u64 RF_GL_RETIRED_VERTEX_PAGE_FRAMES = 4u;
 
 static RFGLPersistentVertexPage s_persistentVertexPages[RF_GL_MAX_PERSISTENT_VERTEX_PAGES];
 static std::vector<RFGLRetiredVertexPage> s_retiredVertexPages;
 static std::mutex s_persistentVertexMutex;
 alignas(64) static std::atomic<u32> s_persistentVertexPageCount = 0;
+alignas(64) static std::atomic<u32> s_persistentVertexGeneration = 1;
+static u64 s_persistentVertexFrame = 0;
 
 static float* s_cpuDepthBuffer = nullptr;
 static u32    s_peekZWidth     = 0;
@@ -325,52 +331,69 @@ bool RFBackendGL::allocPersistentVertices(const void* data, u32 size,
         page.writeOffset += size;
         targetPage = &page;
 
-        *outBufferHandle = (u64)pageIndex + 1u;
+        *outBufferHandle = ((u64)s_persistentVertexGeneration.load(std::memory_order_relaxed) << 32) | ((u64)pageIndex + 1u);
         *outOffset = offset;
         memcpy(targetPage->shadow.data() + offset, data, size);
     }
     return true;
 }
 
-static void rfGLDeleteRetiredVertexPagesLocked(void) {
-    for (RFGLRetiredVertexPage& retired : s_retiredVertexPages) {
-        if (retired.buffer) glDeleteBuffers(1, &retired.buffer);
-        if (retired.vao) glDeleteVertexArrays(1, &retired.vao);
+static void rfGLDeleteVertexPageObjects(RFGLPersistentVertexPage& page) {
+    if (page.buffer) glDeleteBuffers(1, &page.buffer);
+    if (page.vao) glDeleteVertexArrays(1, &page.vao);
+    page = {};
+}
+
+static void rfGLDeleteRetiredVertexPagesLocked(bool all) {
+    for (auto it = s_retiredVertexPages.begin(); it != s_retiredVertexPages.end();) {
+        if (all || it->retiredFrame + RF_GL_RETIRED_VERTEX_PAGE_FRAMES < s_persistentVertexFrame) {
+            rfGLDeleteVertexPageObjects(it->page);
+            it = s_retiredVertexPages.erase(it);
+        } else {
+            ++it;
+        }
     }
-    s_retiredVertexPages.clear();
+}
+
+static void rfGLUploadVertexPage(RFGLPersistentVertexPage& page) {
+    if (page.uploadedOffset >= page.writeOffset) return;
+
+    if (!page.buffer) {
+        glGenBuffers(1, &page.buffer);
+        glBindBuffer(GL_ARRAY_BUFFER, page.buffer);
+        glBufferData(GL_ARRAY_BUFFER, page.capacity, nullptr, GL_STATIC_DRAW);
+        glGenVertexArrays(1, &page.vao);
+        glBindVertexArray(page.vao);
+        rfGLBackendSetupVertexAttribs();
+        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, s_indexBufferGL);
+    } else {
+        glBindBuffer(GL_ARRAY_BUFFER, page.buffer);
+    }
+
+    const u32 uploadOffset = page.uploadedOffset;
+    const u32 uploadSize = page.writeOffset - uploadOffset;
+    glBufferSubData(GL_ARRAY_BUFFER, (GLintptr)uploadOffset, (GLsizeiptr)uploadSize,
+                    page.shadow.data() + uploadOffset);
+    page.uploadedOffset = page.writeOffset;
 }
 
 static void rfGLFlushPersistentVertexUploads(void) {
     std::lock_guard<std::mutex> lock(s_persistentVertexMutex);
 
-    rfGLDeleteRetiredVertexPagesLocked();
+    for (RFGLRetiredVertexPage& retired : s_retiredVertexPages) {
+        rfGLUploadVertexPage(retired.page);
+    }
 
     const u32 pageCount = s_persistentVertexPageCount.load(std::memory_order_relaxed);
     for (u32 i = 0; i < pageCount; i++) {
-        RFGLPersistentVertexPage& page = s_persistentVertexPages[i];
-        if (page.uploadedOffset >= page.writeOffset) continue;
-
-        if (!page.buffer) {
-            glGenBuffers(1, &page.buffer);
-            glBindBuffer(GL_ARRAY_BUFFER, page.buffer);
-            glBufferData(GL_ARRAY_BUFFER, page.capacity, nullptr, GL_STATIC_DRAW);
-            glGenVertexArrays(1, &page.vao);
-            glBindVertexArray(page.vao);
-            rfGLBackendSetupVertexAttribs();
-            glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, s_indexBufferGL);
-        } else {
-            glBindBuffer(GL_ARRAY_BUFFER, page.buffer);
-        }
-
-        const u32 uploadOffset = page.uploadedOffset;
-        const u32 uploadSize = page.writeOffset - uploadOffset;
-        glBufferSubData(GL_ARRAY_BUFFER, (GLintptr)uploadOffset, (GLsizeiptr)uploadSize,
-                        page.shadow.data() + uploadOffset);
-        page.uploadedOffset = page.writeOffset;
+        rfGLUploadVertexPage(s_persistentVertexPages[i]);
     }
 
     glBindVertexArray(0);
     glBindBuffer(GL_ARRAY_BUFFER, 0);
+
+    s_persistentVertexFrame++;
+    rfGLDeleteRetiredVertexPagesLocked(false);
 }
 
 static void rfGLDiscardPersistentVertexPages(void) {
@@ -388,7 +411,7 @@ static void rfGLDiscardPersistentVertexPages(void) {
 static void rfGLDestroyPersistentVertexPages(void) {
     std::lock_guard<std::mutex> lock(s_persistentVertexMutex);
 
-    rfGLDeleteRetiredVertexPagesLocked();
+    rfGLDeleteRetiredVertexPagesLocked(true);
 
     const u32 pageCount = s_persistentVertexPageCount.load(std::memory_order_relaxed);
     for (u32 i = 0; i < pageCount; i++) {
@@ -408,33 +431,54 @@ extern "C" void gl_resetPersistentVertices(void*) {
     std::lock_guard<std::mutex> lock(s_persistentVertexMutex);
 
     const u32 pageCount = s_persistentVertexPageCount.load(std::memory_order_relaxed);
+    const u32 generation = s_persistentVertexGeneration.load(std::memory_order_relaxed);
     for (u32 i = 0; i < pageCount; i++) {
         RFGLPersistentVertexPage& page = s_persistentVertexPages[i];
-        if (page.buffer || page.vao) {
+        if (page.capacity != 0) {
+            RFGLRetiredVertexPage retired;
+            retired.page = std::move(page);
+            retired.generation = generation;
+            retired.index = i;
+            retired.retiredFrame = s_persistentVertexFrame;
             try {
-                s_retiredVertexPages.push_back({page.buffer, page.vao});
+                s_retiredVertexPages.push_back(std::move(retired));
             } catch (const std::bad_alloc&) {
             }
         }
         page = {};
     }
     s_persistentVertexPageCount.store(0, std::memory_order_release);
+    s_persistentVertexGeneration.store(generation + 1u, std::memory_order_release);
+}
+
+static const RFGLPersistentVertexPage* rfGLFindVertexPage(u64 vertexBufferHandle) {
+    const u32 pageIndex = (u32)(vertexBufferHandle & 0xFFFFFFFFu) - 1u;
+    const u32 generation = (u32)(vertexBufferHandle >> 32);
+    if (generation == s_persistentVertexGeneration.load(std::memory_order_acquire)) {
+        const u32 pageCount = s_persistentVertexPageCount.load(std::memory_order_acquire);
+        if (pageIndex < pageCount) return &s_persistentVertexPages[pageIndex];
+    }
+    std::lock_guard<std::mutex> lock(s_persistentVertexMutex);
+    for (const RFGLRetiredVertexPage& retired : s_retiredVertexPages) {
+        if (retired.generation == generation && retired.index == pageIndex) return &retired.page;
+    }
+    if (generation == s_persistentVertexGeneration.load(std::memory_order_relaxed) &&
+        pageIndex < s_persistentVertexPageCount.load(std::memory_order_relaxed)) {
+        return &s_persistentVertexPages[pageIndex];
+    }
+    return nullptr;
 }
 
 extern "C" unsigned int rfGLResolveVertexArrayHandle(u64 vertexBufferHandle) {
     if (vertexBufferHandle == 0) return s_vao;
-    const u32 pageIndex = (u32)(vertexBufferHandle - 1u);
-    const u32 pageCount = s_persistentVertexPageCount.load(std::memory_order_acquire);
-    if (pageIndex >= pageCount) return 0;
-    return s_persistentVertexPages[pageIndex].vao;
+    const RFGLPersistentVertexPage* page = rfGLFindVertexPage(vertexBufferHandle);
+    return page ? page->vao : 0;
 }
 
 extern "C" unsigned int rfGLResolveVertexBufferHandle(u64 vertexBufferHandle) {
     if (vertexBufferHandle == 0) return s_vertexBuffer;
-    const u32 pageIndex = (u32)(vertexBufferHandle - 1u);
-    const u32 pageCount = s_persistentVertexPageCount.load(std::memory_order_acquire);
-    if (pageIndex >= pageCount) return 0;
-    return s_persistentVertexPages[pageIndex].buffer;
+    const RFGLPersistentVertexPage* page = rfGLFindVertexPage(vertexBufferHandle);
+    return page ? page->buffer : 0;
 }
 
 extern "C" bool rfGLAcquireContext(void) {
