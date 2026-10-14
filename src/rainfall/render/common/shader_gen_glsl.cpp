@@ -433,9 +433,13 @@ std::string rfShaderGenVertexGLSL(const RFShaderConfig& config, const RFShaderGe
             if (ccColor.lightingEnabled) {
                 vs << "        vec4 matC = " << colorMatSrc << ";\n";
                 vs << "        vec4 lighting = " << colorAmbSrc << ";\n";
-                if (ccColor.lightMask != 0)
+                // GX_SRC_VTX is a prelit channel, meaning we don't need to apply the scene light
+                if (ccColor.lightMask != 0 && ccColor.matSrc != GX_SRC_VTX)
                     emitLightLoop(ccColor, "attn", "diff", "lighting", false);
                 vs << "        vec3 litRGB = (matC * clamp(lighting, 0.0, 1.0)).rgb;\n";
+            } else if (ccColor.matSrc == GX_SRC_VTX) {
+                vs << "        vec4 matC = " << colorMatSrc << ";\n";
+                vs << "        vec3 litRGB = (matC * clamp(" << colorAmbSrc << ", 0.0, 1.0)).rgb;\n";
             } else {
                 vs << "        vec3 litRGB = " << colorMatSrc << ".rgb;\n";
             }
@@ -443,9 +447,12 @@ std::string rfShaderGenVertexGLSL(const RFShaderConfig& config, const RFShaderGe
             if (ccAlpha.lightingEnabled) {
                 vs << "        float aMatC = " << alphaMatSrc << ";\n";
                 vs << "        float aLighting = " << alphaAmbSrc << ";\n";
-                if (ccAlpha.lightMask != 0)
+                if (ccAlpha.lightMask != 0 && ccAlpha.matSrc != GX_SRC_VTX)
                     emitLightLoop(ccAlpha, "aAttn", "aDiff", "aLighting", true);
                 vs << "        float litA = aMatC * clamp(aLighting, 0.0, 1.0);\n";
+            } else if (ccAlpha.matSrc == GX_SRC_VTX) {
+                vs << "        float aMatC = " << alphaMatSrc << ";\n";
+                vs << "        float litA = aMatC * clamp(" << alphaAmbSrc << ", 0.0, 1.0);\n";
             } else {
                 vs << "        float litA = " << alphaMatSrc << ";\n";
             }
