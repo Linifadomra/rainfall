@@ -107,6 +107,7 @@ struct RFDLCachedList {
     u32                         persistentVertexOffset  = 0;
     u32                         uploadGeneration        = 0;
     u64                         keyDecodeStateHash      = 0;
+    u64                         arrayStamp              = 0;
 };
 
 struct RFDLCacheKey {
@@ -249,9 +250,11 @@ static constexpr size_t kDLCpuWriteTableMask = kDLCpuWriteTableSize - 1;
 struct DLCpuWriteSlot {
     std::atomic<uintptr_t> page{0};
     std::atomic<u32>       epoch{0};
+    std::atomic<u32>       stamp{0};
 };
 
 static DLCpuWriteSlot s_dlCpuWriteSlots[kDLCpuWriteTableSize];
+static std::atomic<u32> s_dlCpuWriteCounter{0};
 
 extern "C" void rfDLCacheNoteCpuWrite(const void* addr, u32 nBytes) {
     if (!addr || nBytes == 0 || nBytes > kDLCpuWriteMaxBytes) return;
@@ -263,6 +266,7 @@ extern "C" void rfDLCacheNoteCpuWrite(const void* addr, u32 nBytes) {
         const size_t slotIdx = (page ^ (page >> 11)) & kDLCpuWriteTableMask;
         DLCpuWriteSlot& slot = s_dlCpuWriteSlots[slotIdx];
         slot.page.store(page, std::memory_order_relaxed);
+        slot.stamp.store(s_dlCpuWriteCounter.fetch_add(1, std::memory_order_relaxed) + 1, std::memory_order_relaxed);
         slot.epoch.store(epoch, std::memory_order_release);
     }
 }
@@ -285,6 +289,23 @@ static inline bool DL_HasDynamicVertexArrays(const RFGXState* state) {
         }
     }
     return false;
+}
+
+static u64 DL_ArrayWriteStamp(const RFGXState* state) {
+    u64 h = 0;
+    if (!state) return h;
+    for (int attr = GX_VA_POS; attr <= GX_VA_TEX7; ++attr) {
+        const u8 desc = state->vtxDesc[attr];
+        const RFVtxArray& arr = state->vtxArrays[attr];
+        if ((desc == GX_INDEX8 || desc == GX_INDEX16) && !arr.immutable && arr.data != nullptr) {
+            const uintptr_t page = (uintptr_t)arr.data >> kDLCpuWritePageShift;
+            const size_t slotIdx = (page ^ (page >> 11)) & kDLCpuWriteTableMask;
+            const DLCpuWriteSlot& slot = s_dlCpuWriteSlots[slotIdx];
+            const u64 v = slot.page.load(std::memory_order_relaxed) == page ? slot.stamp.load(std::memory_order_relaxed) : 0;
+            h = h * 0x9E3779B185EBCA87ull + v + 1;
+        }
+    }
+    return h;
 }
 
 u32 g_rfDLCacheGeneration = 1;
@@ -2467,8 +2488,15 @@ void GXCallDisplayList(const void* list, u32 nbytes) {
     }
 
     RFDLCacheKey key = { list, nbytes, DL_HashVertexDecodeState(state) };
+    const u64 arrayStamp = DL_ArrayWriteStamp(state);
 
     auto it = s_dlCache.entries.find(key);
+    if (it != s_dlCache.entries.end() && it->second.arrayStamp != arrayStamp) {
+        free(it->second.vertexData);
+        s_dlCache.entries.erase(it);
+        g_rfDLCacheGeneration++;
+        it = s_dlCache.entries.end();
+    }
     if (it != s_dlCache.entries.end()) {
         RFDLCachedList& entry = it->second;
         if (entry.draws.empty()) {
@@ -2564,6 +2592,7 @@ void GXCallDisplayList(const void* list, u32 nbytes) {
 
     DL_NoteCaptureSettled(key);
     entry.keyDecodeStateHash = key.decodeStateHash;
+    entry.arrayStamp = arrayStamp;
     s_dlCache.entries[key] = entry;
 }
 
@@ -2592,13 +2621,22 @@ void GXCallDisplayListFast(const void* list, u32 nbytes, void** cachePtr, u32* c
 
     RFGXState* fastState = DL_GetState();
     const u64 fastDecodeStateHash = DL_HashVertexDecodeState(fastState);
+    const u64 fastArrayStamp = DL_ArrayWriteStamp(fastState);
     if (cachePtr && cacheGen && *cachePtr && *cacheGen == g_rfDLCacheGeneration &&
-        static_cast<RFDLCachedList*>(*cachePtr)->keyDecodeStateHash == fastDecodeStateHash) {
+        static_cast<RFDLCachedList*>(*cachePtr)->keyDecodeStateHash == fastDecodeStateHash &&
+        static_cast<RFDLCachedList*>(*cachePtr)->arrayStamp == fastArrayStamp) {
         cachedList = static_cast<RFDLCachedList*>(*cachePtr);
     } else {
         RFDLCacheKey key = { list, nbytes, fastDecodeStateHash };
 
         auto it = s_dlCache.entries.find(key);
+        if (it != s_dlCache.entries.end() && it->second.arrayStamp != fastArrayStamp) {
+            free(it->second.vertexData);
+            s_dlCache.entries.erase(it);
+            g_rfDLCacheGeneration++;
+            if (cachePtr) *cachePtr = nullptr;
+            it = s_dlCache.entries.end();
+        }
         if (it != s_dlCache.entries.end()) {
             cachedList = &it->second;
             if (cachePtr) *cachePtr = cachedList;
@@ -2652,6 +2690,7 @@ void GXCallDisplayListFast(const void* list, u32 nbytes, void** cachePtr, u32* c
 
             DL_NoteCaptureSettled(key);
             entry.keyDecodeStateHash = key.decodeStateHash;
+            entry.arrayStamp = fastArrayStamp;
             auto res = s_dlCache.entries.emplace(key, entry);
             if (cachePtr) *cachePtr = &res.first->second;
             if (cacheGen) *cacheGen = g_rfDLCacheGeneration;
