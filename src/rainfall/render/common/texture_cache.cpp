@@ -17,6 +17,7 @@ void pcEmbeddedTexClampDims(const void* ptr, uint8_t format, uint16_t* width, ui
 #include <rainfall/heap_diag.h>
 #include <rainfall/phase.h>
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <mutex>
 #include <shared_mutex>
