@@ -106,6 +106,73 @@ inline bool mipFits(uint8_t format, u16 width, u16 height, uint32_t cap) {
     return Rainfall::getMipByteSize(format, width, height) <= cap;
 }
 
+// Reference: Aurora (lib/gfx/texture_convert.cpp)
+inline void downscaleRGBA8(const u8* src, u32 srcWidth, u32 srcHeight,
+                           u8* dst, u32 dstWidth, u32 dstHeight) {
+    const u32* src32 = reinterpret_cast<const u32*>(src);
+    u32* dst32 = reinterpret_cast<u32*>(dst);
+
+    for (u32 y = 0; y < dstHeight; ++y) {
+        const u32 y0 = std::min(y * 2, srcHeight - 1);
+        const u32 y1 = std::min(y0 + 1, srcHeight - 1);
+        const u32* r0 = src32 + y0 * srcWidth;
+        const u32* r1 = src32 + y1 * srcWidth;
+        u32* out = dst32 + y * dstWidth;
+
+        for (u32 x = 0; x < dstWidth; ++x) {
+            const u32 x0 = std::min(x * 2, srcWidth - 1);
+            const u32 x1 = std::min(x0 + 1, srcWidth - 1);
+
+            const u32 a = r0[x0], b = r0[x1];
+            const u32 c = r1[x0], d = r1[x1];
+            const u32 ab = (a & b) + (((a ^ b) & 0xFEFEFEFEu) >> 1);
+            const u32 cd = (c & d) + (((c ^ d) & 0xFEFEFEFEu) >> 1);
+            out[x] = (ab & cd) + (((ab ^ cd) & 0xFEFEFEFEu) >> 1);
+        }
+    }
+}
+
+inline float computeMipAvgDiff(const u8* lhs, const u8* rhs, u32 width, u32 height) {
+    u64 diffSum = 0;
+    const size_t byteCount = static_cast<size_t>(width) * height * 4;
+    for (size_t i = 0; i < byteCount; ++i) {
+        const int diff = static_cast<int>(lhs[i]) - static_cast<int>(rhs[i]);
+        diffSum += static_cast<u64>(diff * diff);
+    }
+    const double sampleCount = static_cast<double>(width) * height * 4.0;
+    return static_cast<float>(std::sqrt(static_cast<double>(diffSum) / sampleCount) / 2.56);
+}
+
+template <typename MipBuffers>
+bool hasArbitraryMips(u32 width, u32 height, int authoredLevels, const MipBuffers& mipBuffers) {
+    if (authoredLevels < 2) {
+        return false;
+    }
+
+    float totalDiff = 0.0f;
+    thread_local std::vector<u8, RFHostAllocator<u8>> s_tempDownscale;
+    const u8* prevSrc = mipBuffers[0].data();
+    u32 curW = width;
+    u32 curH = height;
+
+    for (int m = 1; m < authoredLevels; m++) {
+        u32 nextW = (width >> m) > 0 ? (width >> m) : 1;
+        u32 nextH = (height >> m) > 0 ? (height >> m) : 1;
+        s_tempDownscale.resize(nextW * nextH * 4);
+        u8* dstDown = s_tempDownscale.data();
+
+        downscaleRGBA8(prevSrc, curW, curH, dstDown, nextW, nextH);
+        totalDiff += computeMipAvgDiff(mipBuffers[m].data(), dstDown, nextW, nextH);
+
+        prevSrc = dstDown;
+        curW = nextW;
+        curH = nextH;
+    }
+
+    const float avgDiff = totalDiff / static_cast<float>(authoredLevels - 1);
+    return avgDiff > 10.0f;
+}
+
 }
 
 extern "C" void pcEmbeddedBlobRegister(const void* ptr, uint32_t byteSize) {
@@ -831,9 +898,6 @@ RFTexture RFTextureCache::decodeEntryOutsideLock(const void* imagePtr, u16 width
 
     int numLevels = computeMipLevelCount(width, height, minFilter, maxLOD);
 
-    // TODO: understand why some authored mips are missing (we decode garbage data)
-    authoredLevels = 1;
-
     SDL_GPUTexture* gpuTex = nullptr;
     u32 mip0Size = (u32)width * height * 4;
     u8* rgba = getDecodeBuf(mip0Size);
@@ -860,27 +924,24 @@ RFTexture RFTextureCache::decodeEntryOutsideLock(const void* imagePtr, u16 width
                     break;
                 }
             } else {
-                u16 pw = (u16)((width >> (m - 1)) > 0 ? (width >> (m - 1)) : 1);
-                u16 ph = (u16)((height >> (m - 1)) > 0 ? (height >> (m - 1)) : 1);
-                const u8* prev = s_mipBuffers[m - 1].data();
-                u8* dst = s_mipBuffers[m].data();
-                for (u16 y = 0; y < mh; y++) {
-                    u16 y0 = (u16)(y * 2 < ph ? y * 2 : ph - 1);
-                    u16 y1 = (u16)(y0 + 1 < ph ? y0 + 1 : y0);
-                    for (u16 x = 0; x < mw; x++) {
-                        u16 x0 = (u16)(x * 2 < pw ? x * 2 : pw - 1);
-                        u16 x1 = (u16)(x0 + 1 < pw ? x0 + 1 : x0);
-                        const u8* a = prev + ((u32)y0 * pw + x0) * 4;
-                        const u8* b = prev + ((u32)y0 * pw + x1) * 4;
-                        const u8* c = prev + ((u32)y1 * pw + x0) * 4;
-                        const u8* d = prev + ((u32)y1 * pw + x1) * 4;
-                        u8* o = dst + ((u32)y * mw + x) * 4;
-                        for (int k = 0; k < 4; k++)
-                            o[k] = (u8)((a[k] + b[k] + c[k] + d[k] + 2) / 4);
-                    }
-                }
+                u32 pw = (width >> (m - 1)) > 0 ? (width >> (m - 1)) : 1;
+                u32 ph = (height >> (m - 1)) > 0 ? (height >> (m - 1)) : 1;
+                downscaleRGBA8(s_mipBuffers[m - 1].data(), pw, ph,
+                               s_mipBuffers[m].data(), mw, mh);
             }
             s_mipPtrs[m] = s_mipBuffers[m].data();
+        }
+
+        // Corrupted mipmaps
+        if (allDecoded && hasArbitraryMips(width, height, authoredLevels, s_mipBuffers)) {
+            for (int m = 1; m < numLevels; m++) {
+                u32 mw = (width >> m) > 0 ? (width >> m) : 1;
+                u32 mh = (height >> m) > 0 ? (height >> m) : 1;
+                u32 pw = (width >> (m - 1)) > 0 ? (width >> (m - 1)) : 1;
+                u32 ph = (height >> (m - 1)) > 0 ? (height >> (m - 1)) : 1;
+                downscaleRGBA8(s_mipBuffers[m - 1].data(), pw, ph,
+                               s_mipBuffers[m].data(), mw, mh);
+            }
         }
 
         if (allDecoded) {
