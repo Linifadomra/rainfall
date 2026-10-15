@@ -450,9 +450,21 @@ struct RFSDLGPUVertexPage {
     std::vector<u8, RFHostAllocator<u8> > shadow;
 };
 
+struct RFSDLGPURetiredVertexPage {
+    RFSDLGPUVertexPage page;
+    u32 generation = 0;
+    u32 index = 0;
+    u64 retiredFrame = 0;
+};
+
+static constexpr u64 RF_SDL_RETIRED_VERTEX_PAGE_FRAMES = 4u;
+
 static RFSDLGPUVertexPage s_persistentVertexPages[RF_SDL_MAX_PERSISTENT_VERTEX_PAGES];
+static std::vector<RFSDLGPURetiredVertexPage> s_retiredVertexPages;
 static std::mutex s_persistentVertexMutex;
 alignas(64) static std::atomic<u32> s_persistentVertexPageCount = 0;
+alignas(64) static std::atomic<u32> s_persistentVertexGeneration = 1;
+static u64 s_persistentVertexFrame = 0;
 
 static SDL_GPUCommandBuffer* s_cmdBuf = nullptr;
 static SDL_GPUTexture* s_swapchainTexture = nullptr;
@@ -941,6 +953,53 @@ static u32 rfSDLGPUGetPersistentVertexPageCapacity(u32 size) {
     return capacity;
 }
 
+static void rfSDLGPUUploadVertexPage(RFSDLGPUVertexPage& page, SDL_GPUCommandBuffer* cmdBuf, SDL_GPUCopyPass*& copyPass) {
+    if (page.uploadedOffset >= page.writeOffset) return;
+
+    if (!page.buffer) {
+        SDL_GPUBufferCreateInfo vbCI = {};
+        vbCI.usage = SDL_GPU_BUFFERUSAGE_VERTEX;
+        vbCI.size = page.capacity;
+        page.buffer = SDL_CreateGPUBuffer(s_gpuDevice, &vbCI);
+    }
+    if (!page.transfer) {
+        SDL_GPUTransferBufferCreateInfo tbCI = {};
+        tbCI.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
+        tbCI.size = page.capacity;
+        page.transfer = SDL_CreateGPUTransferBuffer(s_gpuDevice, &tbCI);
+    }
+    if (!page.buffer || !page.transfer) return;
+
+    const u32 uploadOffset = page.uploadedOffset;
+    const u32 uploadSize = page.writeOffset - uploadOffset;
+
+    void* mapped = SDL_MapGPUTransferBuffer(s_gpuDevice, page.transfer, true);
+    if (!mapped) return;
+    memcpy((u8*)mapped + uploadOffset, page.shadow.data() + uploadOffset, uploadSize);
+    SDL_UnmapGPUTransferBuffer(s_gpuDevice, page.transfer);
+
+    if (!copyPass) {
+        copyPass = SDL_BeginGPUCopyPass(cmdBuf);
+        if (!copyPass) return;
+    }
+
+    SDL_GPUTransferBufferLocation src = {};
+    src.transfer_buffer = page.transfer;
+    src.offset = uploadOffset;
+    SDL_GPUBufferRegion dst = {};
+    dst.buffer = page.buffer;
+    dst.offset = uploadOffset;
+    dst.size = uploadSize;
+    SDL_UploadToGPUBuffer(copyPass, &src, &dst, false);
+    page.uploadedOffset = page.writeOffset;
+}
+
+static void rfSDLGPUReleaseVertexPage(RFSDLGPUVertexPage& page) {
+    if (page.buffer) SDL_ReleaseGPUBuffer(s_gpuDevice, page.buffer);
+    if (page.transfer) SDL_ReleaseGPUTransferBuffer(s_gpuDevice, page.transfer);
+    page = {};
+}
+
 static void rfSDLGPUFlushPersistentVertexUploads(SDL_GPUCommandBuffer* cmdBuf) {
     if (!cmdBuf || !s_gpuDevice) return;
 
@@ -948,50 +1007,25 @@ static void rfSDLGPUFlushPersistentVertexUploads(SDL_GPUCommandBuffer* cmdBuf) {
     const u32 pageCount = s_persistentVertexPageCount.load(std::memory_order_relaxed);
     SDL_GPUCopyPass* copyPass = nullptr;
 
+    for (RFSDLGPURetiredVertexPage& retired : s_retiredVertexPages) {
+        rfSDLGPUUploadVertexPage(retired.page, cmdBuf, copyPass);
+    }
     for (u32 i = 0; i < pageCount; i++) {
-        RFSDLGPUVertexPage& page = s_persistentVertexPages[i];
-        if (page.uploadedOffset >= page.writeOffset) continue;
-
-        if (!page.buffer) {
-            SDL_GPUBufferCreateInfo vbCI = {};
-            vbCI.usage = SDL_GPU_BUFFERUSAGE_VERTEX;
-            vbCI.size = page.capacity;
-            page.buffer = SDL_CreateGPUBuffer(s_gpuDevice, &vbCI);
-        }
-        if (!page.transfer) {
-            SDL_GPUTransferBufferCreateInfo tbCI = {};
-            tbCI.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
-            tbCI.size = page.capacity;
-            page.transfer = SDL_CreateGPUTransferBuffer(s_gpuDevice, &tbCI);
-        }
-        if (!page.buffer || !page.transfer) continue;
-
-        const u32 uploadOffset = page.uploadedOffset;
-        const u32 uploadSize = page.writeOffset - uploadOffset;
-
-        void* mapped = SDL_MapGPUTransferBuffer(s_gpuDevice, page.transfer, true);
-        if (!mapped) continue;
-        memcpy((u8*)mapped + uploadOffset, page.shadow.data() + uploadOffset, uploadSize);
-        SDL_UnmapGPUTransferBuffer(s_gpuDevice, page.transfer);
-
-        if (!copyPass) {
-            copyPass = SDL_BeginGPUCopyPass(cmdBuf);
-            if (!copyPass) break;
-        }
-
-        SDL_GPUTransferBufferLocation src = {};
-        src.transfer_buffer = page.transfer;
-        src.offset = uploadOffset;
-        SDL_GPUBufferRegion dst = {};
-        dst.buffer = page.buffer;
-        dst.offset = uploadOffset;
-        dst.size = uploadSize;
-        SDL_UploadToGPUBuffer(copyPass, &src, &dst, false);
-        page.uploadedOffset = page.writeOffset;
+        rfSDLGPUUploadVertexPage(s_persistentVertexPages[i], cmdBuf, copyPass);
     }
 
     if (copyPass) {
         SDL_EndGPUCopyPass(copyPass);
+    }
+
+    s_persistentVertexFrame++;
+    for (auto it = s_retiredVertexPages.begin(); it != s_retiredVertexPages.end();) {
+        if (it->retiredFrame + RF_SDL_RETIRED_VERTEX_PAGE_FRAMES < s_persistentVertexFrame) {
+            rfSDLGPUReleaseVertexPage(it->page);
+            it = s_retiredVertexPages.erase(it);
+        } else {
+            ++it;
+        }
     }
 }
 
@@ -1005,6 +1039,10 @@ static void rfSDLGPUShutdownPersistentVertices(void) {
         page = {};
     }
     s_persistentVertexPageCount.store(0, std::memory_order_release);
+    for (RFSDLGPURetiredVertexPage& retired : s_retiredVertexPages) {
+        rfSDLGPUReleaseVertexPage(retired.page);
+    }
+    s_retiredVertexPages.clear();
 }
 
 static void rfSDLGPUReclaimPersistentVertexPagesLocked(void);
@@ -1017,10 +1055,21 @@ extern "C" void sdlgpu_resetPersistentVertices(void*) {
 extern "C" SDL_GPUBuffer* rfSDLGPUResolveVertexBufferHandle(u64 vertexBufferHandle,
                                                             SDL_GPUBuffer* transientBuffer) {
     if (vertexBufferHandle == 0) return transientBuffer;
-    const u32 pageIndex = (u32)(vertexBufferHandle - 1u);
-    const u32 pageCount = s_persistentVertexPageCount.load(std::memory_order_acquire);
-    if (pageIndex >= pageCount) return nullptr;
-    return s_persistentVertexPages[pageIndex].buffer;
+    const u32 pageIndex = (u32)(vertexBufferHandle & 0xFFFFFFFFu) - 1u;
+    const u32 generation = (u32)(vertexBufferHandle >> 32);
+    if (generation == s_persistentVertexGeneration.load(std::memory_order_acquire)) {
+        const u32 pageCount = s_persistentVertexPageCount.load(std::memory_order_acquire);
+        if (pageIndex < pageCount) return s_persistentVertexPages[pageIndex].buffer;
+    }
+    std::lock_guard<std::mutex> lock(s_persistentVertexMutex);
+    for (RFSDLGPURetiredVertexPage& retired : s_retiredVertexPages) {
+        if (retired.generation == generation && retired.index == pageIndex) return retired.page.buffer;
+    }
+    if (generation == s_persistentVertexGeneration.load(std::memory_order_relaxed) &&
+        pageIndex < s_persistentVertexPageCount.load(std::memory_order_relaxed)) {
+        return s_persistentVertexPages[pageIndex].buffer;
+    }
+    return nullptr;
 }
 
 static void rfSDLGPUQueueScreenshotDownload(void) {
@@ -1605,31 +1654,26 @@ static void rfSDLGPUProcessFrame(RFGPUFrameData* frameData) {
 
 }
 
-static void releasePersistentVertexBufferCallback(void* userdata) {
-    if (s_gpuDevice && userdata) {
-        SDL_ReleaseGPUBuffer(s_gpuDevice, (SDL_GPUBuffer*)userdata);
-    }
-}
-
-static void releasePersistentVertexTransferCallback(void* userdata) {
-    if (s_gpuDevice && userdata) {
-        SDL_ReleaseGPUTransferBuffer(s_gpuDevice, (SDL_GPUTransferBuffer*)userdata);
-    }
-}
-
 static void rfSDLGPUReclaimPersistentVertexPagesLocked(void) {
     const u32 pageCount = s_persistentVertexPageCount.load(std::memory_order_relaxed);
+    const u32 generation = s_persistentVertexGeneration.load(std::memory_order_relaxed);
     for (u32 i = 0; i < pageCount; i++) {
         RFSDLGPUVertexPage& page = s_persistentVertexPages[i];
-        if (page.buffer) {
-            rfDeferRelease(releasePersistentVertexBufferCallback, page.buffer);
-        }
-        if (page.transfer) {
-            rfDeferRelease(releasePersistentVertexTransferCallback, page.transfer);
+        if (page.capacity != 0) {
+            RFSDLGPURetiredVertexPage retired;
+            retired.page = std::move(page);
+            retired.generation = generation;
+            retired.index = i;
+            retired.retiredFrame = s_persistentVertexFrame;
+            try {
+                s_retiredVertexPages.push_back(std::move(retired));
+            } catch (const std::bad_alloc&) {
+            }
         }
         page = {};
     }
     s_persistentVertexPageCount.store(0, std::memory_order_release);
+    s_persistentVertexGeneration.store(generation + 1u, std::memory_order_release);
     rfRendererBumpResourceGeneration();
 }
 
@@ -1674,7 +1718,7 @@ extern "C" bool sdlgpu_allocPersistentVertices(const void* data, u32 size,
         page.writeOffset += size;
         targetPage = &page;
 
-        *outBufferHandle = (u64)pageIndex + 1u;
+        *outBufferHandle = ((u64)s_persistentVertexGeneration.load(std::memory_order_relaxed) << 32) | ((u64)pageIndex + 1u);
         *outOffset = offset;
         memcpy(targetPage->shadow.data() + offset, data, size);
     } catch (...) {
