@@ -831,11 +831,14 @@ RFTexture RFTextureCache::decodeEntryOutsideLock(const void* imagePtr, u16 width
 
     int numLevels = computeMipLevelCount(width, height, minFilter, maxLOD);
 
+    // TODO: understand why some authored mips are missing (we decode garbage data)
+    authoredLevels = 1;
+
     SDL_GPUTexture* gpuTex = nullptr;
     u32 mip0Size = (u32)width * height * 4;
     u8* rgba = getDecodeBuf(mip0Size);
 
-    if (numLevels > 1 && authoredLevels > 1 && callbacks.textureCreateExplicit) {
+    if (numLevels > 1 && callbacks.textureCreateExplicit) {
         typedef std::vector<u8, RFHostAllocator<u8> > RFHostByteVec;
         thread_local std::vector<RFHostByteVec, RFHostAllocator<RFHostByteVec> > s_mipBuffers;
         thread_local std::vector<const u8*, RFHostAllocator<const u8*> > s_mipPtrs;
