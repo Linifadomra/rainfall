@@ -2068,7 +2068,7 @@ static void rfGLProcessFrame(RFGPUFrameData* frameData) {
 
     bool needDepthResolve = (frameData->peekZRequestCount > 0);
 #if RF_POST_PROCESSING
-    needDepthResolve = needDepthResolve || (rfPostProcessGetActiveCount() > 0);
+    needDepthResolve = needDepthResolve || (rfPostProcessIsActive());
 #endif
     rfGLResolveOffscreen(needDepthResolve);
     if (frameData->peekZRequestCount > 0) {
