@@ -66,10 +66,11 @@ bool hasNormalTexGen(const RFShaderConfig* config) {
     return false;
 }
 
-bool usesRasLightRamp(const RFShaderConfig* config, int ch) {
+bool usesScaledRasColor(const RFShaderConfig* config, int ch) {
     const u8 rasChannel = ch == 0 ? GX_COLOR0A0 : GX_COLOR1A1;
     for (const RFShaderTevStageConfig& stage : std::span(config->tevStages, config->numTevStages)) {
-        if (stage.channelId == rasChannel && stage.color.c == GX_CC_RASC && stage.color.a != GX_CC_ZERO) {
+        const bool usesRas = stage.color.a == GX_CC_RASC || stage.color.b == GX_CC_RASC || stage.color.c == GX_CC_RASC || stage.color.d == GX_CC_RASC;
+        if (stage.channelId == rasChannel && usesRas && (stage.color.scale == GX_CS_SCALE_2 || stage.color.scale == GX_CS_SCALE_4)) {
             return true;
         }
     }
