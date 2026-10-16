@@ -1442,7 +1442,9 @@ static void rfSDLGPUProcessFrame(RFGPUFrameData* frameData) {
                         blit.load_op = SDL_GPU_LOADOP_DONT_CARE;
                         SDL_BlitGPUTexture(s_cmdBuf, &blit);
 #ifdef RF_EXTRAS_BLOOM_BLUR
-                        rfBloomBlurSDL3(s_gpuDevice, s_cmdBuf, s_colorFormat, efbTex, efb.dstW, efb.dstH, efbCapW, efbCapH);
+                        if (!efb.isCtf) {
+                            rfBloomBlurSDL3(s_gpuDevice, s_cmdBuf, s_colorFormat, efbTex, efb.dstW, efb.dstH, efbCapW, efbCapH);
+                        }
 #endif
                         rfGPUEFBNoteIsCtf(efb.destPtr, efb.isCtf);
                         rfGPUEFBMarkContent(efb.destPtr, 0);

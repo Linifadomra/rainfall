@@ -1662,7 +1662,9 @@ static void executeColorCopyBlit(const RFGPUEFBCopyCmd& efb, GLuint destTexture)
                       GL_COLOR_BUFFER_BIT, filter);
 
 #ifdef RF_EXTRAS_BLOOM_BLUR
-    rfBloomBlurGL((unsigned int)destTexture, efb.dstW, efb.dstH, dstW, dstH);
+    if (!efb.isCtf) {
+        rfBloomBlurGL((unsigned int)destTexture, efb.dstW, efb.dstH, dstW, dstH);
+    }
 #endif
 
     glBindFramebuffer(GL_FRAMEBUFFER, s_offscreenFbo);
