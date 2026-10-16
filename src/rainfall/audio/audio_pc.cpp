@@ -58,6 +58,9 @@ struct ADPCMState {
 #define PC_AUDIO_SAMPLE_RATE    32000
 #define PC_AUDIO_CHANNELS       2
 
+#define PC_AUDIO_PREROLL_FRAMES 1024
+#define PC_AUDIO_MIN_QUEUE_FRAMES 256
+
 // Override with a PC_DMA_FRAME_SAMPLES compile definition
 #ifndef PC_DMA_FRAME_SAMPLES
 #define PC_DMA_FRAME_SAMPLES    560
@@ -122,6 +125,11 @@ static bool initSDLAudio() {
 }
 
 static void pushAudioToSDL(s16* data, int numStereoFrames) {
+    static const s16 silence[PC_AUDIO_PREROLL_FRAMES * PC_AUDIO_CHANNELS] = {};
+    int queued = rfAudioSDLDeviceGetQueuedFrames();
+    if (queued < PC_AUDIO_MIN_QUEUE_FRAMES) {
+        rfAudioSDLDevicePush(silence, PC_AUDIO_PREROLL_FRAMES - queued);
+    }
     if (g_pcAudioMuted) {
         memset(data, 0, numStereoFrames * PC_AUDIO_CHANNELS * sizeof(s16));
     }
