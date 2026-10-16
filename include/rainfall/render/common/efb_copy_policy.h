@@ -12,6 +12,13 @@ static inline int rfEfbCopyUseNearestFilter(u8 nearestFilter) {
     return nearestFilter ? 1 : 0;
 }
 
+static inline int rfEfbCopyBloomBlurRadius(int enabled, u8 isCtf, u16 dstW, u16 dstH, u16 capW) {
+    if (!enabled || isCtf || dstW == 0 || dstW > 160 || dstH > 112)
+        return 0;
+    int radius = (int)lroundf((float)capW / (float)dstW);
+    return radius > 32 ? 32 : radius;
+}
+
 typedef struct RFEfbScaledSrcRect {
     int x;
     int yTop;

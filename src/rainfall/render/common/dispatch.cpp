@@ -23,6 +23,7 @@ std::atomic<int> s_pendingVSync = -1;
 std::atomic<float> s_pendingRenderScale = -1.0f;
 static std::atomic<int> s_windowMode{RF_WINDOW_MODE_WINDOWED};
 static std::atomic<bool> s_mirrorMode{false};
+static std::atomic<bool> s_bloomBlur{false};
 static std::atomic<bool> s_frameRecording{false};
 static std::mutex s_depthCacheMutex;
 
@@ -163,6 +164,14 @@ IRFBackend* rfBackendSelect(RFBackendChoice          choice,
 extern "C" bool rfRendererSetVSync(bool enabled) {
     s_pendingVSync.store(enabled ? 1 : 0, std::memory_order_release);
     return true;
+}
+
+extern "C" void rfRendererSetBloomBlur(bool enabled) {
+    s_bloomBlur.store(enabled, std::memory_order_release);
+}
+
+extern "C" bool rfRendererIsBloomBlurEnabled(void) {
+    return s_bloomBlur.load(std::memory_order_acquire);
 }
 
 extern "C" void rfRendererSetMirrorMode(bool enabled) {

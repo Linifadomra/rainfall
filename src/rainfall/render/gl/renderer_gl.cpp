@@ -13,6 +13,8 @@
 #include "rainfall/log.h"
 #include "rainfall/dev/dev.h"
 #include "post_process_gl_internal.h"
+#include "bloom_blur_gl.h"
+#include "rainfall/render/rf/renderer.h"
 #include "rainfall/render/rf/post_process.h"
 
 #include <glad/glad.h>
@@ -26,9 +28,6 @@
 #include <atomic>
 #include <condition_variable>
 #include <new>
-#ifdef RF_EXTRAS_BLOOM_BLUR
-#include "rainfall/extras/bloom_blur/bloom_blur_internal.h"
-#endif
 
 using namespace rainfall::gx::state;
 using namespace rainfall::frame;
@@ -711,9 +710,7 @@ static void deleteOffscreenTargets(void) {
 #if RF_POST_PROCESSING
     rfPostProcessGLShutdown();
 #endif
-#ifdef RF_EXTRAS_BLOOM_BLUR
-    rfBloomBlurGLShutdown();
-#endif
+    rfEfbBloomBlurGLShutdown();
 }
 
 static void uploadFrameVertices(const RFGPUFrameData* frame) {
@@ -1661,11 +1658,10 @@ static void executeColorCopyBlit(const RFGPUEFBCopyCmd& efb, GLuint destTexture)
                       0, (int)dstH, (int)dstW, 0,
                       GL_COLOR_BUFFER_BIT, filter);
 
-#ifdef RF_EXTRAS_BLOOM_BLUR
-    if (!efb.isCtf) {
-        rfBloomBlurGL((unsigned int)destTexture, efb.dstW, efb.dstH, dstW, dstH);
+    const int bloomRadius = rfEfbCopyBloomBlurRadius(rfRendererIsBloomBlurEnabled(), efb.isCtf, efb.dstW, efb.dstH, dstW);
+    if (bloomRadius > 0) {
+        rfEfbBloomBlurGL((unsigned int)destTexture, dstW, dstH, bloomRadius);
     }
-#endif
 
     glBindFramebuffer(GL_FRAMEBUFFER, s_offscreenFbo);
     rfGLInvalidateCachedDrawState();

@@ -1,6 +1,4 @@
-#include "rainfall/extras/bloom_blur/bloom_blur_internal.h"
-
-#if HAS_SDL3_GPU
+#include "bloom_blur_sdl.h"
 
 #include "rainfall/log.h"
 #include "rainfall/render/gpu/gpu_pipeline.h"
@@ -56,7 +54,7 @@ bool ensurePipeline(SDL_GPUDevice* device, SDL_GPUTextureFormat format) {
         return false;
     }
 
-    rfBloomBlurSDL3Shutdown();
+    rfEfbBloomBlurSDL3Shutdown();
     s_device = device;
     s_format = format;
 
@@ -80,7 +78,7 @@ bool ensurePipeline(SDL_GPUDevice* device, SDL_GPUTextureFormat format) {
 
     if (s_pipeline == nullptr || s_sampler == nullptr) {
         RF_ERROR("bloomblur", "pipeline setup failed: %s", SDL_GetError());
-        rfBloomBlurSDL3Shutdown();
+        rfEfbBloomBlurSDL3Shutdown();
         s_failed = true;
         return false;
     }
@@ -130,21 +128,20 @@ void blurPass(SDL_GPUCommandBuffer* cmdBuf, SDL_GPUTexture* src, SDL_GPUTexture*
 
 }
 
-void rfBloomBlurSDL3(SDL_GPUDevice* device, SDL_GPUCommandBuffer* cmdBuf, SDL_GPUTextureFormat format, SDL_GPUTexture* tex, u16 dstW, u16 dstH,
-                     u16 capW, u16 capH) {
-    const int radius = rfBloomBlurRadius(dstW, dstH, capW);
-    if (radius == 0 || !ensurePipeline(device, format)) {
+void rfEfbBloomBlurSDL3(SDL_GPUDevice* device, SDL_GPUCommandBuffer* cmdBuf, SDL_GPUTextureFormat format, SDL_GPUTexture* tex, u16 width,
+                        u16 height, int radius) {
+    if (!ensurePipeline(device, format)) {
         return;
     }
 
-    SDL_GPUTexture* temp = ensureTemp(capW, capH);
+    SDL_GPUTexture* temp = ensureTemp(width, height);
     if (temp != nullptr) {
         blurPass(cmdBuf, tex, temp, radius, true);
         blurPass(cmdBuf, temp, tex, radius, false);
     }
 }
 
-void rfBloomBlurSDL3Shutdown(void) {
+void rfEfbBloomBlurSDL3Shutdown(void) {
     if (s_device != nullptr) {
         if (s_temp != nullptr) SDL_ReleaseGPUTexture(s_device, s_temp);
         if (s_pipeline != nullptr) SDL_ReleaseGPUGraphicsPipeline(s_device, s_pipeline);
@@ -160,5 +157,3 @@ void rfBloomBlurSDL3Shutdown(void) {
     s_device = nullptr;
     s_tempWidth = s_tempHeight = 0;
 }
-
-#endif

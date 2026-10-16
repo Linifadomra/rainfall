@@ -1,6 +1,4 @@
-#include "rainfall/extras/bloom_blur/bloom_blur_internal.h"
-
-#if HAS_OPENGL_BACKEND
+#include "bloom_blur_gl.h"
 
 #include "rainfall/log.h"
 
@@ -128,15 +126,14 @@ void blurPass(GLuint src, GLuint dst, u16 width, u16 height, int radius, bool ho
 
 }
 
-void rfBloomBlurGL(unsigned int texture, u16 dstW, u16 dstH, u16 capW, u16 capH) {
-    const int radius = rfBloomBlurRadius(dstW, dstH, capW);
-    if (radius == 0 || !ensureProgram()) {
+void rfEfbBloomBlurGL(unsigned int texture, u16 width, u16 height, int radius) {
+    if (!ensureProgram()) {
         return;
     }
 
     GLint viewport[4];
     glGetIntegerv(GL_VIEWPORT, viewport);
-    ensureTemp(capW, capH);
+    ensureTemp(width, height);
 
     glDisable(GL_DEPTH_TEST);
     glDisable(GL_SCISSOR_TEST);
@@ -147,8 +144,8 @@ void rfBloomBlurGL(unsigned int texture, u16 dstW, u16 dstH, u16 capW, u16 capH)
     glBindFramebuffer(GL_FRAMEBUFFER, s_fbo);
     glActiveTexture(GL_TEXTURE0);
 
-    blurPass(texture, s_temp, capW, capH, radius, true);
-    blurPass(s_temp, texture, capW, capH, radius, false);
+    blurPass(texture, s_temp, width, height, radius, true);
+    blurPass(s_temp, texture, width, height, radius, false);
 
     glBindTexture(GL_TEXTURE_2D, 0);
     glBindVertexArray(0);
@@ -156,7 +153,7 @@ void rfBloomBlurGL(unsigned int texture, u16 dstW, u16 dstH, u16 capW, u16 capH)
     glViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
 }
 
-void rfBloomBlurGLShutdown(void) {
+void rfEfbBloomBlurGLShutdown(void) {
     glDeleteTextures(1, &s_temp);
     glDeleteFramebuffers(1, &s_fbo);
     glDeleteVertexArrays(1, &s_vao);
@@ -165,5 +162,3 @@ void rfBloomBlurGLShutdown(void) {
     s_tempWidth = s_tempHeight = 0;
     s_failed = false;
 }
-
-#endif
