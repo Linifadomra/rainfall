@@ -3483,10 +3483,14 @@ static void rfGPUFlushDrawCommandRangeInternal(SDL_GPUCommandBuffer* cmdBuf,
         if (!scSet || memcmp(&cmd.scissor, &lastSc, sizeof(RFGPUScissor)) != 0) {
             if (cmd.scissor.w > 0 && cmd.scissor.h > 0) {
                 SDL_Rect sc = {};
-                sc.x = s_winVpX + (int)(cmd.scissor.x * scaleX);
-                sc.y = s_winVpY + (int)(cmd.scissor.y * scaleY);
-                sc.w = (int)(cmd.scissor.w * scaleX);
-                sc.h = (int)(cmd.scissor.h * scaleY);
+                const int scLeft   = (int)floorf(cmd.scissor.x * scaleX + 0.5f);
+                const int scTop    = (int)floorf(cmd.scissor.y * scaleY + 0.5f);
+                const int scRight  = (int)floorf((cmd.scissor.x + cmd.scissor.w) * scaleX + 0.5f);
+                const int scBottom = (int)floorf((cmd.scissor.y + cmd.scissor.h) * scaleY + 0.5f);
+                sc.x = s_winVpX + scLeft;
+                sc.y = s_winVpY + scTop;
+                sc.w = scRight - scLeft;
+                sc.h = scBottom - scTop;
                 int maxW = s_winVpX + s_winVpW;
                 int maxH = s_winVpY + s_winVpH;
                 if (sc.x + sc.w > maxW)

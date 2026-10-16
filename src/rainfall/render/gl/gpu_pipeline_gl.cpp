@@ -2017,10 +2017,14 @@ extern "C" void rfGLFlushDrawCommandRangeInternal(unsigned int vertexBuffer,
                 const float scaledY = cmd.viewport.y * scaleY;
                 const float scaledW = cmd.viewport.w * scaleX;
                 const float scaledH = cmd.viewport.h * scaleY;
-                GLint vx = (GLint)(winVpX + scaledX);
-                GLint vy = (GLint)(winVpY + (winVpH - (scaledY + scaledH)));
-                GLsizei vw = (GLsizei)(scaledW + 0.5f);
-                GLsizei vh = (GLsizei)(scaledH + 0.5f);
+                const GLint vLeft   = (GLint)floorf(scaledX + 0.5f);
+                const GLint vTop    = (GLint)floorf(scaledY + 0.5f);
+                const GLint vRight  = (GLint)floorf(scaledX + scaledW + 0.5f);
+                const GLint vBottom = (GLint)floorf(scaledY + scaledH + 0.5f);
+                GLint vx = winVpX + vLeft;
+                GLint vy = winVpY + (GLint)winVpH - vBottom;
+                GLsizei vw = (GLsizei)(vRight - vLeft);
+                GLsizei vh = (GLsizei)(vBottom - vTop);
                 glViewport(vx, vy, vw, vh);
                 if (reversedDepth) {
                     glDepthRange(1.0 - (GLdouble)cmd.viewport.maxDepth,
@@ -2039,14 +2043,14 @@ extern "C" void rfGLFlushDrawCommandRangeInternal(unsigned int vertexBuffer,
         if (!scSet || !rfGLScissorEqual(cmd.scissor, lastSc)) {
             if (cmd.scissor.w > 0 && cmd.scissor.h > 0) {
                 glEnable(GL_SCISSOR_TEST);
-                const float scX = (float)cmd.scissor.x * scaleX;
-                const float scY = (float)cmd.scissor.y * scaleY;
-                const float scW = (float)cmd.scissor.w * scaleX;
-                const float scH = (float)cmd.scissor.h * scaleY;
-                GLint sx = winVpX + (GLint)scX;
-                GLint sy = (GLint)(winVpY + ((float)winVpH - (scY + scH)));
-                GLsizei sw = (GLsizei)(scW + 0.5f);
-                GLsizei sh = (GLsizei)(scH + 0.5f);
+                const GLint scLeft   = (GLint)floorf((float)cmd.scissor.x * scaleX + 0.5f);
+                const GLint scTop    = (GLint)floorf((float)cmd.scissor.y * scaleY + 0.5f);
+                const GLint scRight  = (GLint)floorf((float)(cmd.scissor.x + cmd.scissor.w) * scaleX + 0.5f);
+                const GLint scBottom = (GLint)floorf((float)(cmd.scissor.y + cmd.scissor.h) * scaleY + 0.5f);
+                GLint sx = winVpX + scLeft;
+                GLint sy = winVpY + (GLint)winVpH - scBottom;
+                GLsizei sw = (GLsizei)(scRight - scLeft);
+                GLsizei sh = (GLsizei)(scBottom - scTop);
                 glScissor(sx, sy, sw, sh);
             } else {
                 glEnable(GL_SCISSOR_TEST);
