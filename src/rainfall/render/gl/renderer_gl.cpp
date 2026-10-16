@@ -26,6 +26,9 @@
 #include <atomic>
 #include <condition_variable>
 #include <new>
+#ifdef RF_EXTRAS_BLOOM_BLUR
+#include "rainfall/extras/bloom_blur/bloom_blur_internal.h"
+#endif
 
 using namespace rainfall::gx::state;
 using namespace rainfall::frame;
@@ -707,6 +710,9 @@ static void deleteOffscreenTargets(void) {
     if (s_efbCopyFbo)        { glDeleteFramebuffers(1, &s_efbCopyFbo);        s_efbCopyFbo        = 0; }
 #if RF_POST_PROCESSING
     rfPostProcessGLShutdown();
+#endif
+#ifdef RF_EXTRAS_BLOOM_BLUR
+    rfBloomBlurGLShutdown();
 #endif
 }
 
@@ -1654,6 +1660,10 @@ static void executeColorCopyBlit(const RFGPUEFBCopyCmd& efb, GLuint destTexture)
     glBlitFramebuffer(src.x, src.yBottom, srcX1, srcY1,
                       0, (int)dstH, (int)dstW, 0,
                       GL_COLOR_BUFFER_BIT, filter);
+
+#ifdef RF_EXTRAS_BLOOM_BLUR
+    rfBloomBlurGL((unsigned int)destTexture, efb.dstW, efb.dstH, dstW, dstH);
+#endif
 
     glBindFramebuffer(GL_FRAMEBUFFER, s_offscreenFbo);
     rfGLInvalidateCachedDrawState();

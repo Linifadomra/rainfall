@@ -31,7 +31,8 @@ Backends:
 
 ### Rainfall - Extras
 
-- Discord RPC
+- **Discord RPC**
+- **Bloom Blur** Modifies bloom to blur it to native resolution
 
 ### License
 

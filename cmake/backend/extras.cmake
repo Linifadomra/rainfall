@@ -1,5 +1,6 @@
 option(RAINFALL_INCLUDE_EXTRAS "Include optional extras" OFF)
 option(RAINFALL_EXTRAS_DISCORD_RPC "Enable Discord Rich Presence support" OFF)
+option(RAINFALL_EXTRAS_BLOOM_BLUR "Enable the bloom blur filter" OFF)
 
 if(RAINFALL_EXTRAS_DISCORD_RPC AND NOT RAINFALL_INCLUDE_EXTRAS)
     message(FATAL_ERROR "RAINFALL_EXTRAS_DISCORD_RPC requires RAINFALL_INCLUDE_EXTRAS to be ON")
@@ -7,4 +8,8 @@ endif()
 
 if(RAINFALL_INCLUDE_EXTRAS AND RAINFALL_EXTRAS_DISCORD_RPC)
     include(${CMAKE_CURRENT_LIST_DIR}/extras/discord.cmake)
+endif()
+
+if(RAINFALL_INCLUDE_EXTRAS AND RAINFALL_EXTRAS_BLOOM_BLUR)
+    include(${CMAKE_CURRENT_LIST_DIR}/extras/bloom_blur.cmake)
 endif()

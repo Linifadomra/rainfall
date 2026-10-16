@@ -35,6 +35,9 @@ extern "C" bool rfGPUTextureHasDeferredMacOSWork(void);
 #include <chrono>
 #include <vector>
 #include <new>
+#ifdef RF_EXTRAS_BLOOM_BLUR
+#include "rainfall/extras/bloom_blur/bloom_blur_internal.h"
+#endif
 #if defined(__APPLE__)
 #include <pthread/qos.h>
 #endif
@@ -1438,6 +1441,9 @@ static void rfSDLGPUProcessFrame(RFGPUFrameData* frameData) {
                                           : SDL_GPU_FILTER_LINEAR;
                         blit.load_op = SDL_GPU_LOADOP_DONT_CARE;
                         SDL_BlitGPUTexture(s_cmdBuf, &blit);
+#ifdef RF_EXTRAS_BLOOM_BLUR
+                        rfBloomBlurSDL3(s_gpuDevice, s_cmdBuf, s_colorFormat, efbTex, efb.dstW, efb.dstH, efbCapW, efbCapH);
+#endif
                         rfGPUEFBNoteIsCtf(efb.destPtr, efb.isCtf);
                         rfGPUEFBMarkContent(efb.destPtr, 0);
                     }
@@ -2185,6 +2191,9 @@ extern "C" void sdlgpu_rendererShutdown() {
     RFGPUDeviceScopeLock lock;
 #if RF_POST_PROCESSING
     rfPostProcessSDL3Shutdown();
+#endif
+#ifdef RF_EXTRAS_BLOOM_BLUR
+    rfBloomBlurSDL3Shutdown();
 #endif
     rfGPUPipelineShutdown();
     rfSDLGPUShutdownPersistentVertices();
