@@ -27,6 +27,7 @@ void pcEmbeddedTexClampDims(const void* ptr, uint8_t format, uint16_t* width, ui
 #ifdef __APPLE__
 #include <mach/mach.h>
 #elif defined(_WIN32)
+#define NOMINMAX
 #include <windows.h>
 #elif !defined(__SWITCH__)
 #include <unistd.h>

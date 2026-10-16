@@ -132,6 +132,11 @@ void Device::GetShaderConfig(RFShaderConfig* config, int uniformMtx) {
         config->colorChans[i].attnFn = (u8)m_submitState.channelConfig[i].attnFn;
     }
 
+    if (m_submitState.vtxDesc[GX_VA_CLR0] != GX_NONE)
+        config->vtxAttrMask |= RF_SHADER_VTX_CLR0;
+    if (m_submitState.vtxDesc[GX_VA_CLR1] != GX_NONE)
+        config->vtxAttrMask |= RF_SHADER_VTX_CLR1;
+
     bool alphaEnabled =
         (m_submitState.alphaCompare.comp0 != GX_ALWAYS || m_submitState.alphaCompare.comp1 != GX_ALWAYS);
     config->alphaCompareEnabled = alphaEnabled ? 1 : 0;

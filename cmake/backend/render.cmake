@@ -45,6 +45,7 @@ endif()
 
 set(RAINFALL_SDLGPU_RENDER_SOURCES
     src/rainfall/render/sdl/backend_sdlgpu.cpp
+    src/rainfall/render/sdl/bloom_blur_sdl.cpp
     src/rainfall/render/sdl/gpu_pipeline_sdl.cpp
     src/rainfall/render/sdl/gpu_shader_sdl.cpp
     src/rainfall/render/sdl/renderer_sdl.cpp
@@ -59,6 +60,7 @@ endif()
 
 set(RAINFALL_GL_RENDER_SOURCES
     src/rainfall/render/gl/backend_gl.cpp
+    src/rainfall/render/gl/bloom_blur_gl.cpp
     src/rainfall/render/gl/gpu_pipeline_gl.cpp
     src/rainfall/render/gl/gpu_shader_gl.cpp
     src/rainfall/render/gl/renderer_gl.cpp

@@ -28,10 +28,11 @@ Backends:
 - **Video:** THP video playback
 - **Saves:** CARD compatibility layer
 - **Texturepacks** Dolphin compatible texturepacks
+- **Bloom Blur** Modifies bloom to blur it to native resolution
 
 ### Rainfall - Extras
 
-- Discord RPC
+- **Discord RPC**
 
 ### License
 

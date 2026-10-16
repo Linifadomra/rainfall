@@ -13,6 +13,8 @@
 #include "rainfall/log.h"
 #include "rainfall/dev/dev.h"
 #include "post_process_gl_internal.h"
+#include "bloom_blur_gl.h"
+#include "rainfall/render/rf/renderer.h"
 #include "rainfall/render/rf/post_process.h"
 
 #include <glad/glad.h>
@@ -708,6 +710,7 @@ static void deleteOffscreenTargets(void) {
 #if RF_POST_PROCESSING
     rfPostProcessGLShutdown();
 #endif
+    rfEfbBloomBlurGLShutdown();
 }
 
 static void uploadFrameVertices(const RFGPUFrameData* frame) {
@@ -1654,6 +1657,11 @@ static void executeColorCopyBlit(const RFGPUEFBCopyCmd& efb, GLuint destTexture)
     glBlitFramebuffer(src.x, src.yBottom, srcX1, srcY1,
                       0, (int)dstH, (int)dstW, 0,
                       GL_COLOR_BUFFER_BIT, filter);
+
+    const int bloomRadius = rfEfbCopyBloomBlurRadius(rfRendererIsBloomBlurEnabled(), efb.isCtf, efb.dstW, efb.dstH, dstW);
+    if (bloomRadius > 0) {
+        rfEfbBloomBlurGL((unsigned int)destTexture, dstW, dstH, bloomRadius);
+    }
 
     glBindFramebuffer(GL_FRAMEBUFFER, s_offscreenFbo);
     rfGLInvalidateCachedDrawState();

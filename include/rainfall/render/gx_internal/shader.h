@@ -91,6 +91,9 @@ typedef struct RFShaderSwapTableEntry {
     u8 a;
 } RFShaderSwapTableEntry;
 
+#define RF_SHADER_VTX_CLR0 0x1u
+#define RF_SHADER_VTX_CLR1 0x2u
+
 typedef struct RFShaderConfig {
     u8 numTevStages;
     RFShaderTevStageConfig tevStages[RF_SHADER_MAX_TEV_STAGES];
@@ -139,6 +142,8 @@ typedef struct RFShaderConfig {
 namespace rainfall::shader {
 
 bool hasNormalTexGen(const RFShaderConfig* config);
+
+bool usesScaledRasColor(const RFShaderConfig* config, int ch);
 
 u64 configHash(const RFShaderConfig* config);
 

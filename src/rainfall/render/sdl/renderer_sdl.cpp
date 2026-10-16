@@ -1,5 +1,6 @@
 #include "rainfall/render/rf_host_alloc.h"
 #include "rainfall/render/rf/renderer.h"
+#include "bloom_blur_sdl.h"
 #include "rainfall/render/gpu/gpu_pipeline.h"
 #include "rainfall/render/gpu/gpu.h"
 #include "rainfall/render/gpu/rf_overflow_log.h"
@@ -1438,6 +1439,11 @@ static void rfSDLGPUProcessFrame(RFGPUFrameData* frameData) {
                                           : SDL_GPU_FILTER_LINEAR;
                         blit.load_op = SDL_GPU_LOADOP_DONT_CARE;
                         SDL_BlitGPUTexture(s_cmdBuf, &blit);
+                        const int bloomRadius =
+                            rfEfbCopyBloomBlurRadius(rfRendererIsBloomBlurEnabled(), efb.isCtf, efb.dstW, efb.dstH, efbCapW);
+                        if (bloomRadius > 0) {
+                            rfEfbBloomBlurSDL3(s_gpuDevice, s_cmdBuf, s_colorFormat, efbTex, efbCapW, efbCapH, bloomRadius);
+                        }
                         rfGPUEFBNoteIsCtf(efb.destPtr, efb.isCtf);
                         rfGPUEFBMarkContent(efb.destPtr, 0);
                     }
@@ -2186,6 +2192,7 @@ extern "C" void sdlgpu_rendererShutdown() {
 #if RF_POST_PROCESSING
     rfPostProcessSDL3Shutdown();
 #endif
+    rfEfbBloomBlurSDL3Shutdown();
     rfGPUPipelineShutdown();
     rfSDLGPUShutdownPersistentVertices();
     tripleBufferShutdown(&s_frameQueue);

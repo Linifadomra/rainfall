@@ -62,6 +62,10 @@ void rfRendererSetMirrorMode(bool enabled);
 
 bool rfRendererIsMirrorModeEnabled(void);
 
+void rfRendererSetBloomBlur(bool enabled);
+
+bool rfRendererIsBloomBlurEnabled(void);
+
 float rfRendererReadDepth(u16 x, u16 y, bool* hit);
 
 void* rfRendererGetDevice(void);
