@@ -457,7 +457,6 @@ static void rfHooks_SoftReset(RFInputLocalState* state, u16 buttons) {
 void rfInputHooks_ReadState(PADStatus* pad, RFInputLocalState* state) {
     if (!pad || !state) return;
 
-    mousePollInputs();
     rfInputMouseGyroTick();
 
     if (rfInputIsMouseModeEnabled() && s_pauseQuery && rfInputIsWindowFocused() && state->mouseLocked)

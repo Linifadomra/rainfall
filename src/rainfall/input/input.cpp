@@ -1,6 +1,7 @@
 #include "rainfall/input/input.hpp"
 #include "rainfall/input/backend/gyro/gyro_aim.h"
 #include "rainfall/input/backend/input_backend.h"
+#include "rainfall/input/backend/mouse/input_mouse.h"
 #include "rainfall/input/hooks.h"
 #include "rainfall/input/gamepad.h"
 #include "rainfall/input/local_source.hpp"
@@ -17,6 +18,8 @@ void init() {
 }
 
 void tick() {
+    mousePollInputs();
+
 #if !PLATFORM_ANDROID
     static float lastX = 0.0f;
     static float lastY = 0.0f;
