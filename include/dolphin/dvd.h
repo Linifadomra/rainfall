@@ -152,6 +152,7 @@ typedef struct DVDDriveInfo {
 void DVDInit(void);
 
 void DVDSetRoot(const char* rootPath);
+void DVDSetPreferredRoot(const char* rootPath);
 
 BOOL DVDOpen(const char* fileName, DVDFileInfo* fileInfo);
 

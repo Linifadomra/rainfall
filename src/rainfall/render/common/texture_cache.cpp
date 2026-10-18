@@ -256,7 +256,7 @@ u32 RFTextureCache::computeDataHash(const void* data, u16 width, u16 height, u8 
     if (!data || width == 0 || height == 0) return 0;
 
     const u8* p = (const u8*)data;
-    u32 dataSize = Rainfall::getMipByteSize(format, width, height);
+    u32 dataSize = Rainfall::getImageByteSize(data, format, width, height);
     if (dataSize == 0) return 0;
 
     const u32 blobCap = pcEmbeddedBlobByteSize(data);
@@ -443,7 +443,7 @@ void* RFTextureCache::getOrDecodeImpl(const void* imagePtr, u16 width, u16 heigh
         return nullptr;
     }
 
-    u32 probeBytes = Rainfall::getMipByteSize(format, clampW, clampH);
+    u32 probeBytes = Rainfall::getImageByteSize(imagePtr, format, clampW, clampH);
     {
         const u32 blobCap = pcEmbeddedBlobByteSize(imagePtr);
         if (blobCap > 0 && blobCap < probeBytes) probeBytes = blobCap;

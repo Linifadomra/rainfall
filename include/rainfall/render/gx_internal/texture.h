@@ -17,6 +17,7 @@ bool decodeTexture(const u8* src, u8* dst, u16 width, u16 height,
                    u8 palFmt = 0, u16 palEntries = 0);
 
 u32 getMipByteSize(u8 format, u16 width, u16 height);
+u32 getImageByteSize(const void* image, u8 format, u16 width, u16 height);
 u32 getMipByteOffset(u8 format, u16 baseW, u16 baseH, int mipLevel);
 
 void decodeI4(const u8* src, u8* dst, u16 width, u16 height);

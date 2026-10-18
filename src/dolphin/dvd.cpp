@@ -27,11 +27,17 @@ static FILE* pc_fopen(const char* path, const char* mode) {
 #endif
 
 static char g_dvdRootPath[512] = ".";
+static char g_dvdPreferredPath[512] = "";
 static BOOL g_dvdInitialized = FALSE;
 
 void DVDSetRoot(const char* path) {
     strncpy(g_dvdRootPath, path, sizeof(g_dvdRootPath) - 1);
     g_dvdRootPath[sizeof(g_dvdRootPath) - 1] = '\0';
+}
+
+void DVDSetPreferredRoot(const char* path) {
+    strncpy(g_dvdPreferredPath, path ? path : "", sizeof(g_dvdPreferredPath) - 1);
+    g_dvdPreferredPath[sizeof(g_dvdPreferredPath) - 1] = '\0';
 }
 
 extern "C" const char* DVDGetRoot() {
@@ -94,11 +100,25 @@ std::string getFullPath(const std::string& gamePath) {
 
     bool leadingSlash = !gp.empty() && gp.front() == '/';
 
-    std::string full = g_dvdRootPath;
-    if (!hasFilesPrefix) full += leadingSlash ? "/files" : "/files/";
-    else if (!leadingSlash) full += '/';
+    auto build = [&](const char* root) {
+        std::string full = root;
+        if (!hasFilesPrefix) full += leadingSlash ? "/files" : "/files/";
+        else if (!leadingSlash) full += '/';
+        full += gp;
+        return full;
+    };
 
-    full += gp;
+    std::string full = build(g_dvdRootPath);
+    if (g_dvdPreferredPath[0] != '\0') {
+        std::string overlay = build(g_dvdPreferredPath);
+#ifdef _WIN32
+        std::replace(overlay.begin(), overlay.end(), '/', '\\');
+#else
+        overlay = normalizePathCasing(overlay);
+#endif
+        std::error_code ec;
+        if (std::filesystem::is_regular_file(overlay, ec)) return overlay;
+    }
 
 #ifdef _WIN32
     std::replace(full.begin(), full.end(), '/', '\\');

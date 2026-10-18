@@ -24,7 +24,7 @@ extern "C" u64 rfTexPackHashImage(const void* imagePtr, u16 width, u16 height, u
     if (!imagePtr || width == 0 || height == 0) {
         return 0;
     }
-    u32 dataSize = Rainfall::getMipByteSize(format, width, height);
+    u32 dataSize = Rainfall::getImageByteSize(imagePtr, format, width, height);
     if (dataSize == 0) {
         return 0;
     }

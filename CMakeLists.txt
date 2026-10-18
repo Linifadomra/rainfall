@@ -54,6 +54,8 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/backend/dolphin.cmake)
 
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/backend/revolution.cmake)
 
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/backend/cafe.cmake)
+
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/backend/memory.cmake)
 
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/backend/module.cmake)
@@ -65,6 +67,7 @@ set(RAINFALL_SOURCES
     ${RAINFALL_PLATFORM_SOURCES}
     ${RAINFALL_DOLPHIN_SOURCES}
     ${RAINFALL_REVOLUTION_SOURCES}
+    ${RAINFALL_CAFE_SOURCES}
     ${RAINFALL_MEMORY_SOURCES}
     ${RAINFALL_MODULE_SOURCES}
 )

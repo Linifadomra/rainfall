@@ -1,3 +1,5 @@
+#include "cafe/gx2/GX2Surface.h"
+#include "dolphin/gx/GXExtra.h"
 #include "rainfall/log.h"
 #include <dolphin/types.h>
 #include <dolphin/gx/GXEnum.h>
@@ -513,6 +515,8 @@ bool decodeTexture(const u8* src, u8* dst, u16 width, u16 height,
         case GX_TF_Z24X8:
             decodeRGBA8(src, dst, width, height);
             return true;
+        case GX_TF_GX2:
+            return Cafe::GX2::decodeSurface(src, dst, width, height);
         default:
             memset(dst, 0, width * height * 4);
             return false;
@@ -541,6 +545,7 @@ static u32 mipBlockBytes(u8 format) {
 
 u32 getMipByteSize(u8 format, u16 width, u16 height) {
     if (width == 0 || height == 0) return 0;
+    if (format == GX_TF_GX2) return Cafe::GX2::surfaceMinByteSize(width, height);
     u32 blockW = 4, blockH = 4;
     switch (format) {
         case GX_TF_I4:
@@ -555,6 +560,11 @@ u32 getMipByteSize(u8 format, u16 width, u16 height) {
     u32 blocksX = (width + blockW - 1) / blockW;
     u32 blocksY = (height + blockH - 1) / blockH;
     return blocksX * blocksY * mipBlockBytes(format);
+}
+
+u32 getImageByteSize(const void* image, u8 format, u16 width, u16 height) {
+    if (format == GX_TF_GX2 && image) return Cafe::GX2::surfaceByteSize(image);
+    return getMipByteSize(format, width, height);
 }
 
 u32 getMipByteOffset(u8 format, u16 baseW, u16 baseH, int mipLevel) {
