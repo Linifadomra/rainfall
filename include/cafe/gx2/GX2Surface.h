@@ -27,7 +27,7 @@ struct SurfaceDesc {
     u32 swizzle;
     u32 pitch;
     u32 imageSize;
-    u32 reserved;
+    u32 componentMap;
 };
 
 inline const u8* surfaceImage(const void* surface) {

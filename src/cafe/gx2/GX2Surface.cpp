@@ -58,15 +58,21 @@ void decodeBc1Block(const u8* block, u8* rgba, u32 stride) {
 void decodeElement(u32 format, const u8* e, u8* out) {
     switch (format) {
         case GX2_SURFACE_FORMAT_R8:
-            out[0] = out[1] = out[2] = out[3] = e[0];
+            out[0] = e[0];
+            out[1] = out[2] = 0;
+            out[3] = 255;
             break;
         case GX2_SURFACE_FORMAT_R4_G4:
-            out[0] = out[1] = out[2] = u8((e[0] & 15) * 17);
-            out[3] = u8((e[0] >> 4) * 17);
+            out[0] = u8((e[0] & 15) * 17);
+            out[1] = u8((e[0] >> 4) * 17);
+            out[2] = 0;
+            out[3] = 255;
             break;
         case GX2_SURFACE_FORMAT_R8_G8:
-            out[0] = out[1] = out[2] = e[1];
-            out[3] = e[0];
+            out[0] = e[0];
+            out[1] = e[1];
+            out[2] = 0;
+            out[3] = 255;
             break;
         case GX2_SURFACE_FORMAT_R5_G6_B5:
             expand565(u16(e[1] << 8 | e[0]), out);
@@ -75,6 +81,14 @@ void decodeElement(u32 format, const u8* e, u8* out) {
         default:
             std::memcpy(out, e, 4);
             break;
+    }
+}
+
+void applyComponentMap(u32 map, u8* px) {
+    const u8 native[4] = {px[0], px[1], px[2], px[3]};
+    for (int i = 0; i < 4; i++) {
+        const u32 select = (map >> (24 - 8 * i)) & 0xFF;
+        px[i] = select < 4 ? native[select] : (select == 4 ? 0 : 255);
     }
 }
 
@@ -114,7 +128,9 @@ bool decodeSurface(const void* surface, u8* rgba, u16 width, u16 height) {
             const u8* element = image + offset;
 
             if (!compressed) {
-                decodeElement(desc.format, element, rgba + (size_t(by) * width + bx) * 4);
+                u8* px = rgba + (size_t(by) * width + bx) * 4;
+                decodeElement(desc.format, element, px);
+                applyComponentMap(desc.componentMap, px);
                 continue;
             }
 
@@ -122,8 +138,9 @@ bool decodeSurface(const void* surface, u8* rgba, u16 width, u16 height) {
             decodeBc1Block(element, block, 16);
             for (u32 y = 0; y < 4 && by * 4 + y < height; y++) {
                 for (u32 x = 0; x < 4 && bx * 4 + x < width; x++) {
-                    std::memcpy(rgba + (size_t(by * 4 + y) * width + bx * 4 + x) * 4,
-                                block + y * 16 + x * 4, 4);
+                    u8* px = rgba + (size_t(by * 4 + y) * width + bx * 4 + x) * 4;
+                    std::memcpy(px, block + y * 16 + x * 4, 4);
+                    applyComponentMap(desc.componentMap, px);
                 }
             }
         }

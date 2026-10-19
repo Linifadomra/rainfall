@@ -1,5 +1,6 @@
 
 #define TP_NO_MATH_OVERRIDE
+#include "cafe/gx2/GX2Surface.h"
 #include "rainfall/render/gx_internal/internal.h"
 #include "rainfall/render/gx_internal/device.hpp"
 #include "dolphin/gx/GXStruct.h"
@@ -2113,6 +2114,7 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                 u16 width = (bpData & 0x3FF) + 1;
                 u16 height = ((bpData >> 10) & 0x3FF) + 1;
                 u8 format = (bpData >> 20) & 0x0F;
+                if (format == 0x0F) format = GX_TF_GX2;
                 if (texIdx < GX_MAX_TEXMAP) {
                     state->textures[texIdx].width = width;
                     state->textures[texIdx].height = height;
@@ -2126,6 +2128,7 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                 u16 width = (bpData & 0x3FF) + 1;
                 u16 height = ((bpData >> 10) & 0x3FF) + 1;
                 u8 format = (bpData >> 20) & 0x0F;
+                if (format == 0x0F) format = GX_TF_GX2;
                 if (texIdx < GX_MAX_TEXMAP) {
                     state->textures[texIdx].width = width;
                     state->textures[texIdx].height = height;
