@@ -1,7 +1,6 @@
 #include "cafe/gx2/GX2Surface.h"
 #include "cafe/gx2/GX2AddrLib.h"
 
-#include <algorithm>
 #include <cstring>
 
 namespace Cafe {
@@ -105,7 +104,7 @@ bool decodeSurface(const void* surface, u8* rgba, u16 width, u16 height) {
     const u32 bytes = bpp / 8;
     const u32 blocksW = compressed ? (width + 3) / 4 : width;
     const u32 blocksH = compressed ? (height + 3) / 4 : height;
-    const u32 pitch = compressed ? std::max<u32>(desc.pitch / 4, 1) : desc.pitch;
+    const u32 pitch = desc.pitch;
 
     for (u32 by = 0; by < blocksH; by++) {
         for (u32 bx = 0; bx < blocksW; bx++) {
