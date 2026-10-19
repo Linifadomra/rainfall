@@ -2,6 +2,7 @@
 #include "cafe/gx2/GX2AddrLib.h"
 
 #include <cstring>
+#include <utility>
 
 namespace Cafe {
 namespace GX2 {
@@ -76,6 +77,7 @@ void decodeElement(u32 format, const u8* e, u8* out) {
             break;
         case GX2_SURFACE_FORMAT_R5_G6_B5:
             expand565(u16(e[1] << 8 | e[0]), out);
+            std::swap(out[0], out[2]);
             out[3] = 255;
             break;
         default:
