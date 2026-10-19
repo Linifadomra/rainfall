@@ -655,6 +655,11 @@ static SDL_GPUGraphicsPipeline* createPipelineWithState(SDL_GPUShader* vs, SDL_G
     rasterizer.cull_mode = state ? gxToSDLCullMode(state->cullMode) : SDL_GPU_CULLMODE_NONE;
     rasterizer.front_face = SDL_GPU_FRONTFACE_CLOCKWISE;
     rasterizer.enable_depth_clip = state ? (state->depthClip ? true : false) : true;
+    if (state && (state->depthSlope || state->depthUnits)) {
+        rasterizer.enable_depth_bias = true;
+        rasterizer.depth_bias_slope_factor = float(state->depthSlope) / 8.0f;
+        rasterizer.depth_bias_constant_factor = float(state->depthUnits);
+    }
 
     SDL_GPUMultisampleState multisample = {};
     multisample.sample_count = SDL_GPU_SAMPLECOUNT_1;

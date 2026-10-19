@@ -274,6 +274,8 @@ typedef struct RFGXState {
     RFZModeState zMode;
     RFZTextureState zTexture;
     GXBool zCompLoc;
+    s8 depthSlope;
+    s8 depthUnits;
     GXCullMode cullMode;
     GXClipMode clipMode;
 

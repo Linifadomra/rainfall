@@ -37,6 +37,8 @@ void Device::GetRenderState(RFGPURenderState* out) {
     out->alphaWrite = (m_submitState.alphaUpdate && !keepTevAlpha) ? 1 : 0;
     out->dstAlphaEnabled = dstAlphaOverride ? 1 : 0;
     out->depthClip = (m_submitState.clipMode == GX_CLIP_ENABLE) ? 1 : 0;
+    out->depthSlope = m_submitState.depthSlope;
+    out->depthUnits = m_submitState.depthUnits;
 }
 
 } // namespace rainfall::gx

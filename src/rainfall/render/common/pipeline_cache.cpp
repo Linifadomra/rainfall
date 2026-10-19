@@ -29,6 +29,7 @@ u64 RFPipelineCache::hashKey(u64 shaderHash, u8 primType, const RFGPURenderState
         stateKey |= (u64)state->dstAlphaEnabled << 23;
         stateKey |= (u64)state->depthClip       << 27;
     }
+    if (state) stateKey |= ((u64)(u8)state->depthSlope | ((u64)(u8)state->depthUnits << 8)) << 32;
     stateKey |= (u64)primType << 24;
 
     u64 h = shaderHash;

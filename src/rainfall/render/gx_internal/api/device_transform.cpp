@@ -287,8 +287,9 @@ void Device::GXSetClipMode(GXClipMode mode) {
 }
 
 void Device::GXSetZScaleOffset(f32 scale, f32 offset) {
-    (void)scale;
-    (void)offset;
+    m_submitState.depthSlope = (s8)lroundf(scale * 8.0f);
+    m_submitState.depthUnits = (s8)lroundf(offset);
+    state::setDirty(&m_submitState, RF_DIRTY_ZMODE);
 }
 
 void Device::GXProject(f32 x, f32 y, f32 z, const f32 mtx[3][4], const f32* pm, const f32* vp, f32* sx,

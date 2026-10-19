@@ -217,6 +217,8 @@ void init(RFGXState* state) {
     state->zTexture.fmt = GX_TF_Z16;
     state->zTexture.bias = 0;
     state->zCompLoc = GX_TRUE;
+    state->depthSlope = 0;
+    state->depthUnits = 0;
 
     state->cullMode = GX_CULL_BACK;
     state->clipMode = GX_CLIP_ENABLE;

@@ -146,6 +146,8 @@ typedef struct RFGPURenderState {
     u8 alphaWrite;
     u8 dstAlphaEnabled;
     u8 depthClip;
+    s8 depthSlope;
+    s8 depthUnits;
 } RFGPURenderState;
 
 #define RF_GPU_PALETTE_SNAPSHOT_NONE 0xFFFFu

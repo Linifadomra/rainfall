@@ -48,6 +48,8 @@ struct RFGLPipeline {
     bool   depthTestEnabled;
     bool   depthWriteEnabled;
     GLenum depthFunc;
+    s8     depthSlope;
+    s8     depthUnits;
     bool   blendEnabled;
     GLenum blendSrcColor;
     GLenum blendDstColor;
@@ -90,6 +92,8 @@ struct RFGLStateCache {
     GLenum cullFace;
     bool depthTestEnabled;
     GLenum depthFunc;
+    s8 depthSlope;
+    s8 depthUnits;
     bool depthWriteEnabled;
     bool blendEnabled;
     GLenum blendSrcColor;
@@ -638,6 +642,9 @@ static RFGLPipeline* createPipelineWithState(GLuint program, GLenum primType,
         p->depthFunc         = GL_ALWAYS;
     }
 
+    p->depthSlope = state ? state->depthSlope : 0;
+    p->depthUnits = state ? state->depthUnits : 0;
+
     p->blendOpColor = GL_FUNC_ADD;
     p->blendOpAlpha = GL_FUNC_ADD;
 
@@ -714,6 +721,9 @@ static void applyRenderState(const RFGLPipeline* p) {
         s_stateCache.writeA = !p->writeA;
         s_stateCache.cullFace = 0;
         s_stateCache.depthFunc = 0;
+        s_stateCache.depthSlope = 0;
+        s_stateCache.depthUnits = 0;
+        glDisable(GL_POLYGON_OFFSET_FILL);
         s_stateCache.blendSrcColor = 0;
         s_stateCache.blendDstColor = 0;
         s_stateCache.blendSrcAlpha = 0;
@@ -744,6 +754,16 @@ static void applyRenderState(const RFGLPipeline* p) {
     if (p->depthTestEnabled && s_stateCache.depthFunc != p->depthFunc) {
         glDepthFunc(p->depthFunc);
         s_stateCache.depthFunc = p->depthFunc;
+    }
+    if (s_stateCache.depthSlope != p->depthSlope || s_stateCache.depthUnits != p->depthUnits) {
+        if (p->depthSlope != 0 || p->depthUnits != 0) {
+            glEnable(GL_POLYGON_OFFSET_FILL);
+            glPolygonOffset(float(p->depthSlope) / 8.0f, float(p->depthUnits));
+        } else {
+            glDisable(GL_POLYGON_OFFSET_FILL);
+        }
+        s_stateCache.depthSlope = p->depthSlope;
+        s_stateCache.depthUnits = p->depthUnits;
     }
     if (s_stateCache.depthWriteEnabled != p->depthWriteEnabled) {
         glDepthMask(p->depthWriteEnabled ? GL_TRUE : GL_FALSE);
