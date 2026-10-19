@@ -31,7 +31,8 @@ struct RFInputState {
     float scrollY;
     RFGamepadState gamepads[RF_INPUT_MAX_GAMEPADS];
     float gyroX, gyroY, gyroZ;       ///< radians/sec
-    float accelX, accelY, accelZ;    ///< m/s^2
+    float leftAccelX, leftAccelY, leftAccelZ;    ///< m/s^2
+    float rightAccelX, rightAccelY, rightAccelZ;    ///< m/s^2
 };
 
 struct RFInputContext {
@@ -57,7 +58,9 @@ bool rfInputIsMouseModeEnabled(void);
 bool rfInputUseMouse(void);
 bool rfInputUseGyro(void);
 bool rfInputGetPointerOnScreen(float* outX, float* outY);
-bool rfInputGetAccelerationG(float* outX, float* outY, float* outZ);
+bool rfInputGetWiiPointer(float* outX, float* outY);
+bool rfInputGetLeftAccelerationG(float* outX, float* outY, float* outZ);
+bool rfInputGetRightAccelerationG(float* outX, float* outY, float* outZ);
 
 void rfInput_SetGyroUseMouse(bool enabled);
 bool rfInputMouseIsGyroSource(void);

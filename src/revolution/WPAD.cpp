@@ -463,16 +463,20 @@ u8 WPADGetSpeakerVolume() {
 	return 0;
 }
 
-BOOL WPADCanSendStreamData(s32) {
-	return FALSE;
+extern "C" bool rfGamepadCanSendStreamData(int device);
+BOOL WPADCanSendStreamData(s32 device) {
+	return rfGamepadCanSendStreamData(device);
 }
 
-s32 WPADSendStreamData(s32 chan, void*, u16) {
+extern "C" void rfGamepadSendStreamData(int device, void * data, int size);
+s32 WPADSendStreamData(s32 chan, void* data, u16 size) {
 	auto status = rainfall::wpad::getResult(chan);
 
 	if (status == WPAD_ERR_NONE) {
 		return WPAD_ERR_INVALID;
 	}
+
+	rfGamepadSendStreamData(chan, data, size);
 
 	return status;
 }

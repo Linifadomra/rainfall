@@ -23,7 +23,10 @@ void tick() {
     static bool  hasLast = false;
 
     float x, y;
-    if (rfInputGetPointerOnScreen(&x, &y)) {
+    if (rfInputGetWiiPointer(&x, &y)) {
+        wpad::setHostPointer(0, x, y);
+        hasLast = false;
+    } else if (rfInputGetPointerOnScreen(&x, &y)) {
         if (!hasLast || x != lastX || y != lastY) {
             wpad::setHostPointer(0, x, y);
         }

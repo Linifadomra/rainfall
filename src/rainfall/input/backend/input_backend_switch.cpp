@@ -14,13 +14,16 @@ extern "C" void rfInputBackend_NoteGamepadAxis(int device, int axis, float value
 extern "C" void rfInputBackend_NoteGamepadBindingButton(int device, int button);
 extern "C" void rfInputBackend_NoteGamepadAxisPoll(int device, int axis, bool positive);
 extern "C" void rfInputBackend_NoteGyro(float x, float y, float z, u64 timestampNs);
-extern "C" void rfInputBackend_NoteAccel(float x, float y, float z);
+extern "C" void rfInputBackend_NoteLeftAccel(float x, float y, float z);
+extern "C" void rfInputBackend_NoteRightAccel(float x, float y, float z);
 
 extern "C" bool rfInputMouseIsGyroSource(void) { return false; }
 extern "C" void rfInputMouseGyroTick(void) {}
 extern "C" void rfInput_SetGyroUseMouse(bool) {}
 extern "C" bool rfInputGetPointerOnScreen(float*, float*) { return false; }
-
+extern "C" bool rfInputGetWiiPointer(float*, float*) { return false; }
+extern "C" void rfGamepadSendStreamData(int device, void * data, int size) {}
+extern "C" bool rfGamepadCanSendStreamData(int device) { return false; }
 
 namespace {
 
@@ -140,7 +143,7 @@ void rfInputPollSixAxis() {
                             state.angular_velocity.y,
                             state.angular_velocity.z,
                             armTicksToNs(state.sampling_number));
-    rfInputBackend_NoteAccel(state.acceleration.x,
+    rfInputBackend_NoteRightAccel(state.acceleration.x,
                              state.acceleration.y,
                              state.acceleration.z);
 }
