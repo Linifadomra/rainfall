@@ -170,8 +170,8 @@ void TouchOverlay_ResetState(void) {
     SDL_SetJoystickVirtualAxis(s_virtualJoy, VAXIS_LY, 0);
     SDL_SetJoystickVirtualAxis(s_virtualJoy, VAXIS_RX, 0);
     SDL_SetJoystickVirtualAxis(s_virtualJoy, VAXIS_RY, 0);
-    SDL_SetJoystickVirtualAxis(s_virtualJoy, VAXIS_LT, 0);
-    SDL_SetJoystickVirtualAxis(s_virtualJoy, VAXIS_RT, 0);
+    SDL_SetJoystickVirtualAxis(s_virtualJoy, VAXIS_LT, SDL_JOYSTICK_AXIS_MIN);
+    SDL_SetJoystickVirtualAxis(s_virtualJoy, VAXIS_RT, SDL_JOYSTICK_AXIS_MIN);
     for (int b = 0; b < 15; b++) {
         SDL_SetJoystickVirtualButton(s_virtualJoy, b, false);
     }
@@ -221,7 +221,7 @@ void TouchOverlay_OnTouchUp(int touchId) {
         if (c.kind == CK_BUTTON) {
             SDL_SetJoystickVirtualButton(s_virtualJoy, c.vbtn, false);
         } else if (c.kind == CK_TRIGGER) {
-            SDL_SetJoystickVirtualAxis(s_virtualJoy, c.vbtn, 0);
+            SDL_SetJoystickVirtualAxis(s_virtualJoy, c.vbtn, SDL_JOYSTICK_AXIS_MIN);
         } else {
             releaseStick(i);
         }
