@@ -402,15 +402,6 @@ void rfDevOverlayBeginFrame(void) {
     if (s_hostFrameCallback)
         s_hostFrameCallback();
 
-    if (s_backend == RFDevOverlayBackend::GL) {
-        return;
-    }
-
-    rfDevOverlayNewFrameForBackend();
-}
-
-void rfDevOverlayBeginFrameGL(void) {
-    if (!s_initialized) return;
     rfDevOverlayNewFrameForBackend();
 }
 

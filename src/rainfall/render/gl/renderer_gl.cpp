@@ -2137,7 +2137,7 @@ static void rfGLRenderThreadMain(void) {
         RFGPUFrameData* processedFrame = &s_frameQueue.frames[frameIndex];
 
 #if RAINFALL_DEV_MODE
-        rfDevOverlayBeginFrameGL();
+        rfDevOverlayBeginFrame();
         processedFrame->imguiDrawData = rfDevOverlayEndFrameUI();
 #endif
 
