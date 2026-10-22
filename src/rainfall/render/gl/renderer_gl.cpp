@@ -60,10 +60,9 @@ static void* rfGLProcAddressLoader(const char* name) {
     return s_window ? s_window->getGLProcAddress(name) : nullptr;
 }
 
-static bool rfGLParseVersionString(const char* version, int* outMajor, int* outMinor, bool* outGles) {
+static bool rfGLParseVersionString(const char* version, int* outMajor, int* outMinor) {
     if (outMajor) *outMajor = 0;
     if (outMinor) *outMinor = 0;
-    if (outGles) *outGles = false;
     if (!version) return false;
 
     const char* numeric = version;
@@ -73,13 +72,10 @@ static bool rfGLParseVersionString(const char* version, int* outMajor, int* outM
 
     if (strncmp(version, kGlesPrefix, strlen(kGlesPrefix)) == 0) {
         numeric = version + strlen(kGlesPrefix);
-        if (outGles) *outGles = true;
     } else if (strncmp(version, kGlesCmPrefix, strlen(kGlesCmPrefix)) == 0) {
         numeric = version + strlen(kGlesCmPrefix);
-        if (outGles) *outGles = true;
     } else if (strncmp(version, kGlesClPrefix, strlen(kGlesClPrefix)) == 0) {
         numeric = version + strlen(kGlesClPrefix);
-        if (outGles) *outGles = true;
     }
 
     int major = 0;
@@ -91,8 +87,8 @@ static bool rfGLParseVersionString(const char* version, int* outMajor, int* outM
 }
 
 static bool rfGLHasExtension(const char* name) {
-    GLint count = 0;
-    glGetIntegerv(GL_NUM_EXTENSIONS, &count);
+    static GLint count = 0;
+    if(count == 0) glGetIntegerv(GL_NUM_EXTENSIONS, &count);
     for (GLint i = 0; i < count; i++) {
         const char* ext = (const char*)glGetStringi(GL_EXTENSIONS, (GLuint)i);
         if (ext && strcmp(ext, name) == 0) return true;
@@ -100,18 +96,16 @@ static bool rfGLHasExtension(const char* name) {
     return false;
 }
 
-static bool rfGLEnableClipControl(int major, int minor, bool isGles) {
+static bool rfGLEnableClipControl(int major, int minor) {
     typedef void (GLAD_API_PTR* RFGLClipControlProc)(GLenum origin, GLenum depth);
     static constexpr GLenum kGLZeroToOne = 0x935F;
 
     RFGLClipControlProc clipControl = nullptr;
-    if (isGles) {
-        if (rfGLHasExtension("GL_EXT_clip_control")) {
-            clipControl = (RFGLClipControlProc)rfGLProcAddressLoader("glClipControlEXT");
-        }
-    } else if (major > 4 || (major == 4 && minor >= 5) || rfGLHasExtension("GL_ARB_clip_control")) {
-        clipControl = (RFGLClipControlProc)rfGLProcAddressLoader("glClipControl");
-    }
+    #if !RAINFALL_USE_GLES3
+    if(GLAD_GL_ARB_clip_control) clipControl = glClipControl;
+    #else
+    if(GLAD_GL_EXT_clip_control) clipControl = glClipControlEXT;
+    #endif
     if (!clipControl) return false;
 
     while (glGetError() != GL_NO_ERROR) {
@@ -2325,12 +2319,16 @@ bool RFBackendGL::init(const RFBackendInitParams* params) {
     const char* glVersionStr = (const char*)glGetString(GL_VERSION);
     int glMajor = 0;
     int glMinor = 0;
-    bool glIsGles = false;
-    rfGLParseVersionString(glVersionStr, &glMajor, &glMinor, &glIsGles);
+    rfGLParseVersionString(glVersionStr, &glMajor, &glMinor);
     RF_INFO("gl", "GL version: %s", glVersionStr ? glVersionStr : "(unknown)");
     RF_INFO("gl", "GL renderer: %s", glGetString(GL_RENDERER));
+    #if RAINFALL_USE_GLES3
+    if (glMajor < 3 || (glMajor == 3 && glMinor < 2)) {
+        RF_ERROR("gl", "OpenGL ES 3.2 required (got %s)",
+    #else
     if (glMajor < 3 || (glMajor == 3 && glMinor < 3)) {
         RF_ERROR("gl", "OpenGL 3.3 core required (got %s)",
+    #endif
                  glVersionStr ? glVersionStr : "unknown");
         rfGLReleaseContext();
         s_window->destroyGLContext(s_glctx);
@@ -2339,7 +2337,7 @@ bool RFBackendGL::init(const RFBackendInitParams* params) {
         return false;
     }
 
-    reversedDepth = rfGLEnableClipControl(glMajor, glMinor, glIsGles);
+    reversedDepth = rfGLEnableClipControl(glMajor, glMinor);
     RF_INFO("gl", "reversed depth: %s", reversedDepth ? "on" : "off");
 
     s_peekZWidth  = (u32)s_renderWidth;

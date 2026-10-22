@@ -171,7 +171,11 @@ extern "C" void rfRendererSetBloomBlur(bool enabled) {
 }
 
 extern "C" bool rfRendererIsBloomBlurEnabled(void) {
+    #if RAINFALL_USE_GLES3
+    return false;
+    #else
     return s_bloomBlur.load(std::memory_order_acquire);
+    #endif
 }
 
 extern "C" void rfRendererSetMirrorMode(bool enabled) {
