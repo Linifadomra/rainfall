@@ -104,11 +104,10 @@ void Device::GXLoadNrmMtxImm(const f32 mtx[3][4], u32 id) {
     rfGXCmdWriteOpcode(RF_GPU_CMD_GX_LOAD_NRM_MTX_IMM);
     rfGXCmdWriteU32(id);
     rfGXCmdWriteData(mtx, sizeof(RFMtx34));
-    for (u32 r = 0; r < 3; r++) {
-        for (u32 c = 0; c < 3; c++)
-            m_submitState.pnMtx[idx].nrm[r][c] = mtx[r][c];
-        m_submitState.pnMtx[idx].nrm[r][3] = 0.0f;
-    }
+    memcpy(m_submitState.pnMtx[idx].nrm, mtx, sizeof(RFMtx34));
+    m_submitState.pnMtx[idx].nrm[0][3] = 0.0f;
+    m_submitState.pnMtx[idx].nrm[1][3] = 0.0f;
+    m_submitState.pnMtx[idx].nrm[2][3] = 0.0f;
     state::setDirty(&m_submitState, RF_DIRTY_POSMTX);
 }
 
@@ -119,11 +118,12 @@ void Device::GXLoadNrmMtxImm3x3(const f32 mtx[3][3], u32 id) {
     rfGXCmdWriteOpcode(RF_GPU_CMD_GX_LOAD_NRM_MTX_IMM_3X3);
     rfGXCmdWriteU32(id);
     rfGXCmdWriteData(mtx, sizeof(f32) * 9);
-    for (u32 r = 0; r < 3; r++) {
-        for (u32 c = 0; c < 3; c++)
-            m_submitState.pnMtx[idx].nrm[r][c] = mtx[r][c];
-        m_submitState.pnMtx[idx].nrm[r][3] = 0.0f;
-    }
+    memcpy(m_submitState.pnMtx[idx].nrm[0], mtx[0], sizeof(f32) * 3);
+    m_submitState.pnMtx[idx].nrm[0][3] = 0.0f;
+    memcpy(m_submitState.pnMtx[idx].nrm[1], mtx[1], sizeof(f32) * 3);
+    m_submitState.pnMtx[idx].nrm[1][3] = 0.0f;
+    memcpy(m_submitState.pnMtx[idx].nrm[2], mtx[2], sizeof(f32) * 3);
+    m_submitState.pnMtx[idx].nrm[2][3] = 0.0f;
     state::setDirty(&m_submitState, RF_DIRTY_POSMTX);
 }
 

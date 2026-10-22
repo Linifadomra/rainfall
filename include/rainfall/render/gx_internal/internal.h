@@ -35,6 +35,8 @@ typedef struct _GXPaletteEntry {
     u32 format;
     u16 numEntries;
     u8 rgba[16384][4];
+    u32 version;
+    u64 contentHash;
 } GXPaletteEntry;
 
 typedef void (*GXDrawSyncCallback)(u16 token);

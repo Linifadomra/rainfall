@@ -1317,7 +1317,7 @@ static void rfGLDecodeRenderCommands(const RFGPUFrameData* frame) {
                     g_gxState.tevRegs[id].g = color.g;
                     g_gxState.tevRegs[id].b = color.b;
                     g_gxState.tevRegs[id].a = color.a;
-                    setDirty(&g_gxState, RF_DIRTY_TEV);
+                    setDirty(&g_gxState, RF_DIRTY_TEVREG);
                 }
                 break;
             }
@@ -1328,7 +1328,7 @@ static void rfGLDecodeRenderCommands(const RFGPUFrameData* frame) {
                 rfGLCmdReadBytes(&reader, &color, sizeof(color));
                 if (id < GX_MAX_TEVREG) {
                     g_gxState.tevRegs[id] = color;
-                    setDirty(&g_gxState, RF_DIRTY_TEV);
+                    setDirty(&g_gxState, RF_DIRTY_TEVREG);
                 }
                 break;
             }
@@ -1339,7 +1339,7 @@ static void rfGLDecodeRenderCommands(const RFGPUFrameData* frame) {
                 rfGLCmdReadBytes(&reader, &color, sizeof(color));
                 if (id < GX_MAX_KCOLOR) {
                     g_gxState.tevKColors[id] = color;
-                    setDirty(&g_gxState, RF_DIRTY_TEV);
+                    setDirty(&g_gxState, RF_DIRTY_TEVREG);
                 }
                 break;
             }
@@ -1545,9 +1545,12 @@ static void rfGLDecodeRenderCommands(const RFGPUFrameData* frame) {
                     g_palettes[id].valid = true;
                     g_palettes[id].format = fmt;
                     g_palettes[id].numEntries = entries;
-                    s_sharedPalettes[id].valid = true;
-                    s_sharedPalettes[id].format = fmt;
-                    s_sharedPalettes[id].numEntries = entries;
+                    GXPaletteEntry& shared = s_sharedPalettes[id];
+                    bool sharedChanged = !shared.valid || shared.format != fmt ||
+                                         shared.numEntries != entries;
+                    shared.valid = true;
+                    shared.format = fmt;
+                    shared.numEntries = entries;
                     for (u32 i = 0; i < entries; i++) {
                         GXColor rgba = {};
                         const u8* src = reader.data + reader.offset;
@@ -1590,11 +1593,20 @@ static void rfGLDecodeRenderCommands(const RFGPUFrameData* frame) {
                         g_palettes[id].rgba[i][1] = rgba.g;
                         g_palettes[id].rgba[i][2] = rgba.b;
                         g_palettes[id].rgba[i][3] = rgba.a;
-                        s_sharedPalettes[id].rgba[i][0] = rgba.r;
-                        s_sharedPalettes[id].rgba[i][1] = rgba.g;
-                        s_sharedPalettes[id].rgba[i][2] = rgba.b;
-                        s_sharedPalettes[id].rgba[i][3] = rgba.a;
+                        if (shared.rgba[i][0] != rgba.r || shared.rgba[i][1] != rgba.g ||
+                            shared.rgba[i][2] != rgba.b || shared.rgba[i][3] != rgba.a) {
+                            shared.rgba[i][0] = rgba.r;
+                            shared.rgba[i][1] = rgba.g;
+                            shared.rgba[i][2] = rgba.b;
+                            shared.rgba[i][3] = rgba.a;
+                            sharedChanged = true;
+                        }
                         reader.offset += 2;
+                    }
+                    if (sharedChanged) {
+                        shared.version++;
+                        shared.contentHash = rainfall::gpu::hashBytes64(
+                            shared.rgba, (u32)entries * 4u, 0x9e3779b97f4a7c15ULL ^ entries);
                     }
                 } else {
                     reader.offset += (u32)entries * 2u;

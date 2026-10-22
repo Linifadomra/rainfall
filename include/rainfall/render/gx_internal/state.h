@@ -33,6 +33,8 @@ typedef enum RFDirtyFlags {
     RF_DIRTY_INDIRECT   = 1 << 12,
     RF_DIRTY_POSMTX     = 1 << 13,
     RF_DIRTY_ZTEX       = 1 << 14,
+    RF_DIRTY_TEVREG     = 1 << 15,
+    RF_DIRTY_TEXBIND    = 1 << 16,
     RF_DIRTY_ALL        = 0xFFFFFFFF
 } RFDirtyFlags;
 
@@ -317,9 +319,18 @@ inline bool dstAlphaOverrideActive(const RFGXState* state) {
 }
 
 void init(RFGXState* state);
-void setDirty(RFGXState* state, u32 flags);
-u32  isDirty(const RFGXState* state, u32 flags);
-void clearDirty(RFGXState* state, u32 flags);
+
+static inline void setDirty(RFGXState* state, u32 flags) {
+    state->dirtyFlags |= flags;
+}
+
+static inline u32 isDirty(const RFGXState* state, u32 flags) {
+    return state->dirtyFlags & flags;
+}
+
+static inline void clearDirty(RFGXState* state, u32 flags) {
+    state->dirtyFlags &= ~flags;
+}
 
 }
 

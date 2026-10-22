@@ -347,13 +347,43 @@ private:
         u8 attrsPerVertex = 0;
         u8 attrsSoFar = 0;
         u8 vtxFmt = 0;
+        bool directGpuMode = false;
+        u8* directGpuBuffer = nullptr;
+        u32 directGpuOffset = 0;
         f32 texScale[8] = {};
     } m_imm;
 
-    f32 ImmTexScale();
-    u8* ImmCurVtx();
+    inline f32 ImmTexScale() const {
+        u8 ch = m_imm.curTexCoordChannel;
+        return (ch < 8) ? m_imm.texScale[ch] : 1.0f;
+    }
+
+    inline u8* ImmCurVtx() {
+        if (!m_imm.inBegin || m_imm.currentVertex >= m_imm.vertexCount) return nullptr;
+        if (m_imm.directGpuMode && m_imm.directGpuBuffer) {
+            return m_imm.directGpuBuffer + m_imm.currentVertex * RF_GPU_FIXED_VERTEX_STRIDE;
+        }
+        if (!m_imm.buffer || (m_imm.currentVertex + 1) * RF_GPU_FIXED_VERTEX_STRIDE > m_imm.capacity) return nullptr;
+        return m_imm.buffer + m_imm.currentVertex * RF_GPU_FIXED_VERTEX_STRIDE;
+    }
+
     u8 ImmCalcAttrsPerVertex();
-    void ImmAttrWritten();
+
+    inline void ImmAttrWritten() {
+        m_imm.attrsSoFar++;
+        if (m_imm.attrsSoFar >= m_imm.attrsPerVertex) {
+            m_imm.currentVertex++;
+            m_imm.curTexCoordChannel = 0;
+            m_imm.curColorChannel = 0;
+            m_imm.attrsSoFar = 0;
+            if (m_imm.currentVertex >= m_imm.vertexCount) {
+                m_imm.inBegin = false;
+                m_inBegin = GX_FALSE;
+                ImmFlush();
+            }
+        }
+    }
+
     void ImmFlush();
     void ImmFlushWideLines(u32 srcCount, float widthPx);
     void ImmFlushWidePoints(u32 srcCount, float widthPx);
@@ -380,6 +410,8 @@ public:
     void InitState();
 };
 
-Device& GetDevice();
+extern Device g_device;
+
+inline Device& GetDevice() { return g_device; }
 
 } // namespace rainfall::gx

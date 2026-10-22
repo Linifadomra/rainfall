@@ -2,10 +2,7 @@
 
 namespace rainfall::gx {
 
-Device& GetDevice() {
-    static Device device;
-    return device;
-}
+constinit Device g_device;
 
 void Device::SetGPUFrameData(RFGPUFrameData* frame) {
     m_gpuFrameData = frame;

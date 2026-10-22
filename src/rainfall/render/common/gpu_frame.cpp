@@ -218,6 +218,12 @@ void init(RFGPUFrameData* frame, u32 ringSize, u32 uniformSize, u32 maxCommands)
     frame->texBindingsPoolWriteOffset = 0;
     frame->cachedTexBindingsOffset = RF_GPU_TEXBINDINGS_OFFSET_NONE;
     frame->cachedTexBindingsCount = 0;
+    frame->cachedDrawVtxOffset = 0xFFFFFFFF;
+    frame->cachedBoneVtxOffset = 0xFFFFFFFF;
+    frame->cachedStateVtxOffset = 0xFFFFFFFF;
+    frame->cachedFragOffset = 0xFFFFFFFF;
+    frame->cachedFragPaletteOffset = 0xFFFFFFFF;
+    frame->cachedShaderConfigOffset = 0xFFFFFFFF;
 
     frame->paletteArenaCapacity = RF_GPU_PALETTE_ARENA_INITIAL_CAPACITY;
     frame->paletteArena = (u8*)malloc(frame->paletteArenaCapacity);
@@ -265,10 +271,12 @@ void reset(RFGPUFrameData* frame) {
     frame->cachedStateVtxOffset = 0xFFFFFFFF;
     frame->stateVtxDedupCount = 0;
     frame->cachedFragOffset = 0xFFFFFFFF;
+    frame->cachedFragPaletteOffset = 0xFFFFFFFF;
     frame->cachedShaderConfigOffset = 0xFFFFFFFF;
     frame->cachedShaderConfigHash = 0;
     frame->paletteArenaWriteOffset = 0;
     frame->paletteSnapshotCount = 0;
+    memset(frame->paletteHashSlots, 0, sizeof(frame->paletteHashSlots));
     frame->clearColor[0] = 0.0f;
     frame->clearColor[1] = 0.0f;
     frame->clearColor[2] = 0.0f;
@@ -344,7 +352,8 @@ static u32 rfGPUFrameAllocTexBindings(RFGPUFrameData* frame,
     return offset;
 }
 
-u16 snapshotPalette(RFGPUFrameData* frame, const u8* rgba, u16 numEntries, u8 format) {
+u16 snapshotPalette(RFGPUFrameData* frame, const u8* rgba, u16 numEntries, u8 format,
+                    u64 contentHash) {
     if (!frame || !frame->paletteArena || !frame->paletteSnapshots || !rgba || numEntries == 0) {
         return RF_GPU_PALETTE_SNAPSHOT_NONE;
     }
@@ -353,12 +362,35 @@ u16 snapshotPalette(RFGPUFrameData* frame, const u8* rgba, u16 numEntries, u8 fo
     }
 
     const u32 bytes = (u32)numEntries * 4u;
-    const u64 contentHash = rainfall::gpu::hashBytes64(rgba, bytes, 0x9e3779b97f4a7c15ULL ^ numEntries);
+    if (contentHash == 0) {
+        contentHash = rainfall::gpu::hashBytes64(rgba, bytes, 0x9e3779b97f4a7c15ULL ^ numEntries);
+    }
 
-    for (u32 i = 0; i < frame->paletteSnapshotCount; i++) {
-        const RFGPUPaletteSnapshotHeader& h = frame->paletteSnapshots[i];
-        if (h.contentHash == contentHash && h.numEntries == numEntries && h.format == format) {
-            return (u16)i;
+    u32 insertSlot = RF_GPU_PALETTE_HASH_SLOTS;
+    if (frame->paletteSnapshotCount < (RF_GPU_PALETTE_HASH_SLOTS / 2u)) {
+        u32 slot = (u32)(contentHash & (RF_GPU_PALETTE_HASH_SLOTS - 1u));
+        for (u32 probe = 0; probe < RF_GPU_PALETTE_HASH_SLOTS; probe++) {
+            const u16 stored = frame->paletteHashSlots[slot];
+            if (stored == 0) {
+                insertSlot = slot;
+                break;
+            }
+            const u32 storedIdx = (u32)stored - 1u;
+            if (frame->paletteHashKeys[slot] == contentHash &&
+                storedIdx < frame->paletteSnapshotCount) {
+                const RFGPUPaletteSnapshotHeader& h = frame->paletteSnapshots[storedIdx];
+                if (h.numEntries == numEntries && h.format == format) {
+                    return (u16)storedIdx;
+                }
+            }
+            slot = (slot + 1u) & (RF_GPU_PALETTE_HASH_SLOTS - 1u);
+        }
+    } else {
+        for (u32 i = 0; i < frame->paletteSnapshotCount; i++) {
+            const RFGPUPaletteSnapshotHeader& h = frame->paletteSnapshots[i];
+            if (h.contentHash == contentHash && h.numEntries == numEntries && h.format == format) {
+                return (u16)i;
+            }
         }
     }
 
@@ -400,6 +432,10 @@ u16 snapshotPalette(RFGPUFrameData* frame, const u8* rgba, u16 numEntries, u8 fo
     h.format = format;
     h._pad = 0;
     frame->paletteSnapshotCount++;
+    if (insertSlot < RF_GPU_PALETTE_HASH_SLOTS) {
+        frame->paletteHashKeys[insertSlot] = contentHash;
+        frame->paletteHashSlots[insertSlot] = (u16)(idx + 1);
+    }
     return idx;
 }
 
@@ -748,9 +784,17 @@ void addDrawCommand(RFGPUFrameData* frame,
 
     u32 palOff = 0xFFFFFFFF;
     if (fragPaletteUniforms) {
-        palOff = rfGPUFrameAllocUniform(frame, sizeof(RFGPUFragPaletteUniforms));
-        if (palOff == 0xFFFFFFFF) return;
-        memcpy(frame->uniformBuffer + palOff, fragPaletteUniforms, sizeof(RFGPUFragPaletteUniforms));
+        if (frame->cachedFragPaletteOffset != 0xFFFFFFFF &&
+            memcmp(frame->uniformBuffer + frame->cachedFragPaletteOffset, fragPaletteUniforms,
+                   sizeof(RFGPUFragPaletteUniforms)) == 0) {
+            palOff = frame->cachedFragPaletteOffset;
+        } else {
+            palOff = rfGPUFrameAllocUniform(frame, sizeof(RFGPUFragPaletteUniforms));
+            if (palOff == 0xFFFFFFFF) return;
+            memcpy(frame->uniformBuffer + palOff, fragPaletteUniforms,
+                   sizeof(RFGPUFragPaletteUniforms));
+            frame->cachedFragPaletteOffset = palOff;
+        }
     }
 
     RFGPUDrawCommand& cmd = frame->commands[frame->commandCount++];

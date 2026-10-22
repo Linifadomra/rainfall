@@ -57,6 +57,8 @@ typedef struct RFPaletteEntry {
     u32 format;
     u16 numEntries;
     u8 rgba[RF_MAX_PALETTE_ENTRIES][4];
+    u32 version;
+    u64 contentHash;
 } RFPaletteEntry;
 
 typedef struct RFTextureCacheCallbacks {

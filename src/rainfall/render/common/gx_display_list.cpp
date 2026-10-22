@@ -108,6 +108,7 @@ struct RFDLCachedList {
     u32                         uploadGeneration        = 0;
     u64                         keyDecodeStateHash      = 0;
     u64                         arrayStamp              = 0;
+    u32                         lastUsedEpoch           = 0;
 };
 
 struct RFDLCacheKey {
@@ -117,7 +118,10 @@ struct RFDLCacheKey {
 };
 
 static inline u64 DL_HashValue(u64 seed, u64 value) {
-    return rainfall::gpu::hashBytes64(&value, sizeof(value), seed);
+    seed ^= value;
+    seed *= 0x100000001b3ULL;
+    seed ^= seed >> 29;
+    return seed;
 }
 
 static u64 DL_HashVertexAttribute(u64 h, const RFGXState* state, int attr) {
@@ -157,6 +161,32 @@ static u64 DL_HashVertexDecodeState(const RFGXState* state) {
         h = DL_HashVertexAttribute(h, state, attr);
     }
     return DL_HashDefaultVertexColor(h, state);
+}
+
+static u32 s_dlVtxStateGeneration = 1;
+
+extern "C" void rfDLCacheNoteVtxStateChanged(void) {
+    s_dlVtxStateGeneration++;
+}
+
+static const RFGXState* s_dlVtxMemoState = nullptr;
+static u32 s_dlVtxMemoGeneration = 0;
+static u64 s_dlVtxMemoHash = 0;
+static u32 s_dlVtxMemoSize = 0;
+static u16 s_dlVtxMemoFmt = 0xFFFFu;
+
+static inline bool DL_VtxMemoValid(const RFGXState* state) {
+    return s_dlVtxMemoState == state && s_dlVtxMemoGeneration == s_dlVtxStateGeneration;
+}
+
+static u64 DL_GetVertexDecodeStateHash(const RFGXState* state) {
+    if (DL_VtxMemoValid(state)) {
+        return s_dlVtxMemoHash;
+    }
+    s_dlVtxMemoHash = DL_HashVertexDecodeState(state);
+    s_dlVtxMemoState = state;
+    s_dlVtxMemoGeneration = s_dlVtxStateGeneration;
+    return s_dlVtxMemoHash;
 }
 
 struct RFDLCacheKeyHash {
@@ -240,7 +270,6 @@ static inline void DL_NoteCaptureSettled(const RFDLCacheKey& key) {
     s_dlCaptureFailures.erase(key);
 }
 
-#include <atomic>
 
 static constexpr u32 kDLCpuWritePageShift = 12;
 static constexpr u32 kDLCpuWriteMaxBytes = 0x40000;
@@ -308,6 +337,20 @@ static u64 DL_ArrayWriteStamp(const RFGXState* state) {
     return h;
 }
 
+struct RFDLMruEntry {
+    const void*     list            = nullptr;
+    u32             nbytes          = 0;
+    u64             decodeStateHash = 0;
+    u64             arrayStamp      = 0;
+    RFDLCachedList* entry           = nullptr;
+};
+
+static RFDLMruEntry s_dlMru[4] = {};
+
+static inline void DL_MruInvalidate(void) {
+    memset(s_dlMru, 0, sizeof(s_dlMru));
+}
+
 u32 g_rfDLCacheGeneration = 1;
 
 const u8* g_rfDLReplayCpuBase = nullptr;
@@ -315,6 +358,7 @@ u64 g_rfDLReplayCpuHandle = 0;
 u32 g_rfDLReplayCpuBaseOffset = 0;
 
 extern "C" void rfDLCacheClear(void) {
+    DL_MruInvalidate();
     s_dlCaptureFailures.clear();
     s_dlCache.clear();
     if (g_rfBackend) g_rfBackend->resetPersistentVertices();
@@ -323,6 +367,7 @@ extern "C" void rfDLCacheClear(void) {
 
 extern "C" void rfDLCacheInvalidateRange(const void* start, const void* end) {
     if (!start || end <= start) return;
+    DL_MruInvalidate();
     if (s_dlCache.invalidateRange((uintptr_t)start, (uintptr_t)end) != 0) {
         g_rfDLCacheGeneration++;
     }
@@ -369,11 +414,31 @@ static inline bool DL_GetNativeEndian(bool arrayNativeEndian) {
 }
 
 static inline u16 DL_ReadU16(const u8* data) {
+#if defined(__GNUC__) || defined(__clang__)
+    u16 raw;
+    memcpy(&raw, data, 2);
+    return __builtin_bswap16(raw);
+#elif defined(_MSC_VER)
+    u16 raw;
+    memcpy(&raw, data, 2);
+    return _byteswap_ushort(raw);
+#else
     return (data[0] << 8) | data[1];
+#endif
 }
 
 static inline u32 DL_ReadU32(const u8* data) {
-    return (data[0] << 24) | (data[1] << 16) | (data[2] << 8) | data[3];
+#if defined(__GNUC__) || defined(__clang__)
+    u32 raw;
+    memcpy(&raw, data, 4);
+    return __builtin_bswap32(raw);
+#elif defined(_MSC_VER)
+    u32 raw;
+    memcpy(&raw, data, 4);
+    return _byteswap_ulong(raw);
+#else
+    return ((u32)data[0] << 24) | ((u32)data[1] << 16) | ((u32)data[2] << 8) | (u32)data[3];
+#endif
 }
 
 static inline f32 DL_ReadF32(const u8* data) {
@@ -786,6 +851,17 @@ static u32 DL_CalcVertexSize(const RFGXState* state, GXVtxFmt vtxfmt) {
     return size;
 }
 
+static u32 DL_GetVertexSize(const RFGXState* state, GXVtxFmt vtxfmt) {
+    if (DL_VtxMemoValid(state) && s_dlVtxMemoFmt == (u16)vtxfmt) {
+        return s_dlVtxMemoSize;
+    }
+    s_dlVtxMemoSize = DL_CalcVertexSize(state, vtxfmt);
+    s_dlVtxMemoFmt = (u16)vtxfmt;
+    s_dlVtxMemoState = state;
+    s_dlVtxMemoGeneration = s_dlVtxStateGeneration;
+    return s_dlVtxMemoSize;
+}
+
 static void DL_ProcessCPCommand(RFGXState* state, u8 cpAddr, u32 cpVal) {
     if (cpAddr == 0x30) {
         state->texCoordGens[0].mtx = (GXTexMtx)(((cpVal >> 6) & 0x3F));
@@ -929,13 +1005,14 @@ extern "C" void rfGXDLResetStats(void) {
 }
 
 static void rfGXDLFlushBatch(RFDLCachedList* captureTarget, u32 thisDrawCommandIndex) {
-    if (s_dlBatchVertCount == 0 || !rainfall::gx::GetDevice().GPUFrameData()) {
+    auto& dev = rainfall::gx::GetDevice();
+    if (s_dlBatchVertCount == 0 || !dev.GPUFrameData()) {
         if (s_dlBatchRingReserved > 0) {
-            trimVertices(rainfall::gx::GetDevice().GPUFrameData(), s_dlBatchRingReserved, s_dlBatchVertCount);
+            trimVertices(dev.GPUFrameData(), s_dlBatchRingReserved, s_dlBatchVertCount);
             s_dlBatchRingReserved = 0;
         }
         if (s_dlBatchIndexReserved > 0) {
-            trimIndices(rainfall::gx::GetDevice().GPUFrameData(), s_dlBatchIndexReserved, s_dlBatchIndexCount);
+            trimIndices(dev.GPUFrameData(), s_dlBatchIndexReserved, s_dlBatchIndexCount);
             s_dlBatchIndexReserved = 0;
         }
         s_dlBatchVertCount = 0;
@@ -945,9 +1022,9 @@ static void rfGXDLFlushBatch(RFDLCachedList* captureTarget, u32 thisDrawCommandI
         return;
     }
 
-    trimVertices(rainfall::gx::GetDevice().GPUFrameData(), s_dlBatchRingReserved, s_dlBatchVertCount);
+    trimVertices(dev.GPUFrameData(), s_dlBatchRingReserved, s_dlBatchVertCount);
     s_dlBatchRingReserved = 0;
-    trimIndices(rainfall::gx::GetDevice().GPUFrameData(), s_dlBatchIndexReserved, s_dlBatchIndexCount);
+    trimIndices(dev.GPUFrameData(), s_dlBatchIndexReserved, s_dlBatchIndexCount);
     s_dlBatchIndexReserved = 0;
 
     int batchMtx = (!s_dlBatchMtxMixed && s_dlBatchMtx >= 0) ? s_dlBatchMtx : -1;
@@ -977,7 +1054,7 @@ static void rfGXDLFlushBatch(RFDLCachedList* captureTarget, u32 thisDrawCommandI
             if (s_dlBatchIndexCount > 0) {
                 draw.indexDataOffset = (u32)captureTarget->indexData.size();
                 u32 baseAbs = s_dlBatchRingOffset / RF_GPU_FIXED_VERTEX_STRIDE;
-                const u32* src = (const u32*)(rainfall::gx::GetDevice().GPUFrameData()->cpuIndexBuffer + s_dlBatchIndexOffset);
+                const u32* src = (const u32*)(dev.GPUFrameData()->cpuIndexBuffer + s_dlBatchIndexOffset);
                 for (u32 k = 0; k < s_dlBatchIndexCount; k++) {
                     captureTarget->indexData.push_back(src[k] - baseAbs);
                 }
@@ -1026,6 +1103,7 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
     if (!list || nbytes == 0)
         return;
 
+    auto& dev = rainfall::gx::GetDevice();
     RFGXState* state = DL_GetState();
     const u8* data = (const u8*)list;
     u32 pos = 0;
@@ -1079,7 +1157,7 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                 break;
             }
 
-            u32 vtxSize = DL_CalcVertexSize(state, vtxfmt);
+            u32 vtxSize = DL_GetVertexSize(state, vtxfmt);
 
             if (!emitDraws && !replayList) {
                 pos += (u32)vertexCount * vtxSize;
@@ -1237,7 +1315,7 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
             u32 directRingOffset = 0;
             bool directIsDirect = false;
             bool directCanBatch = false;
-            if (emitDraws && rainfall::gx::GetDevice().GPUFrameData() && outVertCount > 0) {
+            if (emitDraws && dev.GPUFrameData() && outVertCount > 0) {
                 directCanBatch = (sdlPrim == 0) && !stateChanged;
 
                 if (!directCanBatch || (s_dlBatchVertCount > 0 && s_dlBatchSdlPrim != sdlPrim))
@@ -1248,10 +1326,10 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                         s_dlBatchIndexCount + idxCount > s_dlBatchIndexReserved) {
                         rfGXDLFlushBatch(captureTarget, thisDrawCommandIndex);
                         u32 reserve = k_dlBatchReserveVerts > vertsToWrite ? k_dlBatchReserveVerts : vertsToWrite;
-                        directWriteBuf = allocVertices(rainfall::gx::GetDevice().GPUFrameData(), reserve, &s_dlBatchRingOffset);
+                        directWriteBuf = allocVertices(dev.GPUFrameData(), reserve, &s_dlBatchRingOffset);
                         u32 idxReserve = k_dlBatchReserveIndices > idxCount ? k_dlBatchReserveIndices : idxCount;
                         u32* idxBuf = directWriteBuf
-                            ? allocIndices(rainfall::gx::GetDevice().GPUFrameData(), idxReserve, &s_dlBatchIndexOffset)
+                            ? allocIndices(dev.GPUFrameData(), idxReserve, &s_dlBatchIndexOffset)
                             : nullptr;
                         if (directWriteBuf && idxBuf) {
                             s_dlBatchRingReserved = reserve;
@@ -1259,12 +1337,12 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                             directRingOffset = s_dlBatchRingOffset;
                         } else {
                             if (directWriteBuf)
-                                trimVertices(rainfall::gx::GetDevice().GPUFrameData(), reserve, 0);
+                                trimVertices(dev.GPUFrameData(), reserve, 0);
                             directWriteBuf = nullptr;
                             directCanBatch = false;
                         }
                     } else {
-                        directWriteBuf = rainfall::gx::GetDevice().GPUFrameData()->cpuBuffer + s_dlBatchRingOffset +
+                        directWriteBuf = dev.GPUFrameData()->cpuBuffer + s_dlBatchRingOffset +
                                          s_dlBatchVertCount * RF_GPU_FIXED_VERTEX_STRIDE;
                         directRingOffset = s_dlBatchRingOffset;
                     }
@@ -1273,7 +1351,7 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                     }
                 }
                 if (!directCanBatch) {
-                    directWriteBuf = allocVertices(rainfall::gx::GetDevice().GPUFrameData(), vertsToWrite, &directRingOffset);
+                    directWriteBuf = allocVertices(dev.GPUFrameData(), vertsToWrite, &directRingOffset);
                     directIsDirect = true;
                 }
 
@@ -1615,9 +1693,9 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                 }
             }
 
-            if (emitDraws && rainfall::gx::GetDevice().GPUFrameData() && outVertCount > 0 && directWriteBuf) {
+            if (emitDraws && dev.GPUFrameData() && outVertCount > 0 && directWriteBuf) {
                 if (directCanBatch) {
-                    u32* idst = (u32*)(rainfall::gx::GetDevice().GPUFrameData()->cpuIndexBuffer + s_dlBatchIndexOffset) +
+                    u32* idst = (u32*)(dev.GPUFrameData()->cpuIndexBuffer + s_dlBatchIndexOffset) +
                                 s_dlBatchIndexCount;
                     rfGXDLEmitIndices(idst, primType, vertexCount,
                                       s_dlBatchRingOffset / RF_GPU_FIXED_VERTEX_STRIDE +
@@ -1628,7 +1706,7 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                     u32 outSize = vertsToWrite * RF_GPU_FIXED_VERTEX_STRIDE;
                     if (sdlPrim == 0) {
                         u32 idxOff = 0;
-                        u32* idst = allocIndices(rainfall::gx::GetDevice().GPUFrameData(), idxCount, &idxOff);
+                        u32* idst = allocIndices(dev.GPUFrameData(), idxCount, &idxOff);
                         if (idst) {
                             u32 baseAbs = directRingOffset / RF_GPU_FIXED_VERTEX_STRIDE;
                             rfGXDLEmitIndices(idst, primType, vertexCount, baseAbs);
@@ -1644,7 +1722,7 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                                     draw.vertexDataSize = outSize;
                                     draw.indexDataOffset = (u32)captureTarget->indexData.size();
                                     draw.indexCount = idxCount;
-                                    const u32* isrc = (const u32*)(rainfall::gx::GetDevice().GPUFrameData()->cpuIndexBuffer + idxOff);
+                                    const u32* isrc = (const u32*)(dev.GPUFrameData()->cpuIndexBuffer + idxOff);
                                     for (u32 k = 0; k < idxCount; k++) {
                                         captureTarget->indexData.push_back(isrc[k] - baseAbs);
                                     }
@@ -2290,7 +2368,7 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                         }
                     }
                 }
-                setDirty(state, RF_DIRTY_TEV);
+                setDirty(state, RF_DIRTY_TEVREG);
             } else if (bpReg >= 0xEE && bpReg <= 0xF2) {
                 static u32 fogHW_a = 0, fogHW_bm = 0, fogHW_bexp = 0;
                 switch (bpReg) {
@@ -2467,6 +2545,80 @@ void rfGXReplayDisplayListStateOnlyEx(RFGXState* state, GXBool nativeEndian, con
 }
 
 static constexpr size_t RF_DL_CACHE_MAX_ENTRIES = 4000;
+static constexpr size_t RF_DL_CACHE_TARGET_ENTRIES = 3000;
+static constexpr u32 RF_DL_CACHE_AGE_BUCKETS = 256;
+
+static u32 s_dlEvictBlockedEpoch = 0xFFFFFFFFu;
+
+static void DL_EvictLeastRecentlyUsed(void) {
+    const size_t total = s_dlCache.entries.size();
+    if (total <= RF_DL_CACHE_TARGET_ENTRIES)
+        return;
+
+    const u32 curEpoch = rainfall::gx::GetDevice().FrameEpoch();
+    if (s_dlEvictBlockedEpoch == curEpoch)
+        return;
+
+    size_t wanted = total - RF_DL_CACHE_TARGET_ENTRIES;
+
+    size_t ageCounts[RF_DL_CACHE_AGE_BUCKETS] = {};
+    for (const auto& kv : s_dlCache.entries) {
+        u32 age = curEpoch - kv.second.lastUsedEpoch;
+        if (age == 0)
+            continue;
+        if (age >= RF_DL_CACHE_AGE_BUCKETS)
+            age = RF_DL_CACHE_AGE_BUCKETS - 1;
+        ageCounts[age]++;
+    }
+
+    size_t evictable = 0;
+    u32 cutoff = RF_DL_CACHE_AGE_BUCKETS - 1;
+    for (u32 age = RF_DL_CACHE_AGE_BUCKETS - 1; age >= 1; age--) {
+        evictable += ageCounts[age];
+        cutoff = age;
+        if (evictable >= wanted)
+            break;
+    }
+    if (evictable == 0) {
+        s_dlEvictBlockedEpoch = curEpoch;
+        return;
+    }
+    if (wanted > evictable)
+        wanted = evictable;
+
+    size_t removed = 0;
+    for (auto it = s_dlCache.entries.begin();
+         it != s_dlCache.entries.end() && removed < wanted;) {
+        u32 age = curEpoch - it->second.lastUsedEpoch;
+        if (age >= RF_DL_CACHE_AGE_BUCKETS)
+            age = RF_DL_CACHE_AGE_BUCKETS - 1;
+        if (age >= cutoff) {
+            free(it->second.vertexData);
+            it = s_dlCache.entries.erase(it);
+            removed++;
+        } else {
+            ++it;
+        }
+    }
+
+    if (removed == 0) {
+        s_dlEvictBlockedEpoch = curEpoch;
+        return;
+    }
+
+    DL_MruInvalidate();
+
+    for (auto it = s_dlCaptureFailures.begin(); it != s_dlCaptureFailures.end();) {
+        it = (it->second != curEpoch) ? s_dlCaptureFailures.erase(it) : std::next(it);
+    }
+
+    if (g_rfBackend) {
+        g_rfBackend->resetPersistentVertices();
+        rfRendererBumpResourceGeneration();
+    }
+
+    g_rfDLCacheGeneration++;
+}
 
 #ifdef __GNUC__
 __attribute__((hot))
@@ -2477,7 +2629,7 @@ void GXCallDisplayList(const void* list, u32 nbytes) {
     rfGXDLFlushBatch(nullptr, 0);
 
     if (s_dlCache.entries.size() >= RF_DL_CACHE_MAX_ENTRIES) {
-        rfDLCacheClear();
+        DL_EvictLeastRecentlyUsed();
     }
 
     RFGXState* state = DL_GetState();
@@ -2487,18 +2639,46 @@ void GXCallDisplayList(const void* list, u32 nbytes) {
         return;
     }
 
-    RFDLCacheKey key = { list, nbytes, DL_HashVertexDecodeState(state) };
+    RFDLCacheKey key = { list, nbytes, DL_GetVertexDecodeStateHash(state) };
     const u64 arrayStamp = DL_ArrayWriteStamp(state);
 
-    auto it = s_dlCache.entries.find(key);
-    if (it != s_dlCache.entries.end() && it->second.arrayStamp != arrayStamp) {
-        free(it->second.vertexData);
-        s_dlCache.entries.erase(it);
-        g_rfDLCacheGeneration++;
-        it = s_dlCache.entries.end();
+    RFDLCachedList* cachedEntry = nullptr;
+    for (int i = 0; i < 4; i++) {
+        if (s_dlMru[i].list == list && s_dlMru[i].nbytes == nbytes && s_dlMru[i].entry) {
+            if (s_dlMru[i].decodeStateHash == key.decodeStateHash &&
+                s_dlMru[i].arrayStamp == arrayStamp) {
+                cachedEntry = s_dlMru[i].entry;
+                if (i > 0) {
+                    RFDLMruEntry temp = s_dlMru[i];
+                    s_dlMru[i] = s_dlMru[0];
+                    s_dlMru[0] = temp;
+                }
+                break;
+            }
+        }
     }
-    if (it != s_dlCache.entries.end()) {
-        RFDLCachedList& entry = it->second;
+
+    if (!cachedEntry) {
+        auto it = s_dlCache.entries.find(key);
+        if (it != s_dlCache.entries.end() && it->second.arrayStamp != arrayStamp) {
+            DL_MruInvalidate();
+            free(it->second.vertexData);
+            s_dlCache.entries.erase(it);
+            g_rfDLCacheGeneration++;
+            it = s_dlCache.entries.end();
+        }
+        if (it != s_dlCache.entries.end()) {
+            cachedEntry = &it->second;
+            s_dlMru[3] = s_dlMru[2];
+            s_dlMru[2] = s_dlMru[1];
+            s_dlMru[1] = s_dlMru[0];
+            s_dlMru[0] = { list, nbytes, key.decodeStateHash, arrayStamp, cachedEntry };
+        }
+    }
+
+    if (cachedEntry) {
+        RFDLCachedList& entry = *cachedEntry;
+        entry.lastUsedEpoch = rainfall::gx::GetDevice().FrameEpoch();
         if (entry.draws.empty()) {
             rfGXParseDisplayListInternal(list, nbytes, false);
             return;
@@ -2593,7 +2773,14 @@ void GXCallDisplayList(const void* list, u32 nbytes) {
     DL_NoteCaptureSettled(key);
     entry.keyDecodeStateHash = key.decodeStateHash;
     entry.arrayStamp = arrayStamp;
-    s_dlCache.entries[key] = entry;
+    entry.lastUsedEpoch = rainfall::gx::GetDevice().FrameEpoch();
+    auto inserted = s_dlCache.entries.emplace(key, std::move(entry));
+    if (inserted.second) {
+        s_dlMru[3] = s_dlMru[2];
+        s_dlMru[2] = s_dlMru[1];
+        s_dlMru[1] = s_dlMru[0];
+        s_dlMru[0] = { list, nbytes, key.decodeStateHash, arrayStamp, &inserted.first->second };
+    }
 }
 
 #ifdef __GNUC__
@@ -2605,7 +2792,7 @@ void GXCallDisplayListFast(const void* list, u32 nbytes, void** cachePtr, u32* c
     rfGXDLFlushBatch(nullptr, 0);
 
     if (s_dlCache.entries.size() >= RF_DL_CACHE_MAX_ENTRIES) {
-        rfDLCacheClear();
+        DL_EvictLeastRecentlyUsed();
     }
 
     if (DL_HasDynamicVertexArrays(DL_GetState())) {
@@ -2614,13 +2801,13 @@ void GXCallDisplayListFast(const void* list, u32 nbytes, void** cachePtr, u32* c
     }
 
     if (s_dlCache.entries.size() >= RF_DL_CACHE_MAX_ENTRIES) {
-        rfDLCacheClear();
+        DL_EvictLeastRecentlyUsed();
     }
 
     RFDLCachedList* cachedList = nullptr;
 
     RFGXState* fastState = DL_GetState();
-    const u64 fastDecodeStateHash = DL_HashVertexDecodeState(fastState);
+    const u64 fastDecodeStateHash = DL_GetVertexDecodeStateHash(fastState);
     const u64 fastArrayStamp = DL_ArrayWriteStamp(fastState);
     if (cachePtr && cacheGen && *cachePtr && *cacheGen == g_rfDLCacheGeneration &&
         static_cast<RFDLCachedList*>(*cachePtr)->keyDecodeStateHash == fastDecodeStateHash &&
@@ -2691,7 +2878,7 @@ void GXCallDisplayListFast(const void* list, u32 nbytes, void** cachePtr, u32* c
             DL_NoteCaptureSettled(key);
             entry.keyDecodeStateHash = key.decodeStateHash;
             entry.arrayStamp = fastArrayStamp;
-            auto res = s_dlCache.entries.emplace(key, entry);
+            auto res = s_dlCache.entries.emplace(key, std::move(entry));
             if (cachePtr) *cachePtr = &res.first->second;
             if (cacheGen) *cacheGen = g_rfDLCacheGeneration;
             cachedList = &res.first->second;
@@ -2699,6 +2886,7 @@ void GXCallDisplayListFast(const void* list, u32 nbytes, void** cachePtr, u32* c
     }
 
     if (cachedList) {
+        cachedList->lastUsedEpoch = rainfall::gx::GetDevice().FrameEpoch();
         if (cachedList->draws.empty()) {
             rfGXParseDisplayListInternal(list, nbytes, false);
             return;

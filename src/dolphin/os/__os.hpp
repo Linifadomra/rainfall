@@ -21,17 +21,21 @@ OSTime getEpochOffset_PC();
 
 #ifdef _WIN32
 
-#include <unordered_map>
 #include "rainfall/utility/pc_windows.h"
 
-typedef std::unordered_map<OSMutex*, CRITICAL_SECTION*, std::hash<OSMutex*>,
-                           std::equal_to<OSMutex*>,
-                           RFHostAllocator<std::pair<OSMutex* const, CRITICAL_SECTION*> > >
-    RFMutexTable;
+inline CRITICAL_SECTION* getMutexCS_PC(OSMutex* mutex) {
+    if (!mutex || mutex->pcNativeMagic != RF_OS_NATIVE_MAGIC) {
+        return NULL;
+    }
+    return (CRITICAL_SECTION*)mutex->pcNative;
+}
 
-RFMutexTable& getMutexTable_PC();
-CRITICAL_SECTION* getMutexCS_PC(OSMutex* mutex);
-void registerMutex_PC(OSMutex* mutex, CRITICAL_SECTION* cs);
+inline void registerMutex_PC(OSMutex* mutex, CRITICAL_SECTION* cs) {
+    if (mutex) {
+        mutex->pcNative = cs;
+        mutex->pcNativeMagic = RF_OS_NATIVE_MAGIC;
+    }
+}
 
 #else
 
@@ -39,23 +43,35 @@ void registerMutex_PC(OSMutex* mutex, CRITICAL_SECTION* cs);
 #include <sched.h>
 #include <sys/time.h>
 #include <unistd.h>
-#include <unordered_map>
 
-typedef std::unordered_map<OSMutex*, pthread_mutex_t*, std::hash<OSMutex*>,
-                           std::equal_to<OSMutex*>,
-                           RFHostAllocator<std::pair<OSMutex* const, pthread_mutex_t*> > >
-    RFMutexTable;
+inline pthread_mutex_t* getMutexPT_PC(OSMutex* mutex) {
+    if (!mutex || mutex->pcNativeMagic != RF_OS_NATIVE_MAGIC) {
+        return NULL;
+    }
+    return (pthread_mutex_t*)mutex->pcNative;
+}
 
-RFMutexTable& getMutexTable_PC();
-pthread_mutex_t* getMutexPT_PC(OSMutex* mutex);
-void registerMutex_PC(OSMutex* mutex, pthread_mutex_t* pm);
-typedef std::unordered_map<OSCond*, pthread_cond_t*, std::hash<OSCond*>,
-                           std::equal_to<OSCond*>,
-                           RFHostAllocator<std::pair<OSCond* const, pthread_cond_t*> > >
-    RFCondTable;
+inline void registerMutex_PC(OSMutex* mutex, pthread_mutex_t* pm) {
+    if (mutex) {
+        mutex->pcNative = pm;
+        mutex->pcNativeMagic = RF_OS_NATIVE_MAGIC;
+    }
+}
 
-RFCondTable& getCondTable_PC();
-pthread_cond_t* getCondPT_PC(OSCond* cond);
+inline pthread_cond_t* getCondPT_PC(OSCond* cond) {
+    if (!cond || cond->pcNativeMagic != RF_OS_NATIVE_MAGIC) {
+        return NULL;
+    }
+    return (pthread_cond_t*)cond->pcNative;
+}
+
+inline void registerCond_PC(OSCond* cond, pthread_cond_t* pc) {
+    if (cond) {
+        cond->pcNative = pc;
+        cond->pcNativeMagic = RF_OS_NATIVE_MAGIC;
+    }
+}
+
 OSTime monotonicTicks_PC();
 OSTime wallClockTicks_PC();
 OSTime getEpochOffset_PC();

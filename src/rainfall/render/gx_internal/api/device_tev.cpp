@@ -5,34 +5,62 @@ namespace rainfall::gx {
 
 void Device::GXSetTevOp(GXTevStageID id, GXTevMode mode) {
     if (id >= GX_MAX_TEVSTAGE) return;
-    GXSetTevColorOp(id, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
-    GXSetTevAlphaOp(id, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
+    auto& stage = m_submitState.tevStages[id];
+    stage.colorOp.op = GX_TEV_ADD;
+    stage.colorOp.bias = GX_TB_ZERO;
+    stage.colorOp.scale = GX_CS_SCALE_1;
+    stage.colorOp.clamp = GX_TRUE;
+    stage.colorOp.outReg = GX_TEVPREV;
+
+    stage.alphaOp.op = GX_TEV_ADD;
+    stage.alphaOp.bias = GX_TB_ZERO;
+    stage.alphaOp.scale = GX_CS_SCALE_1;
+    stage.alphaOp.clamp = GX_TRUE;
+    stage.alphaOp.outReg = GX_TEVPREV;
+
+    GXTevColorArg ca = GX_CC_ZERO, cb = GX_CC_TEXC, cc = GX_CC_RASC, cd = GX_CC_ZERO;
+    GXTevAlphaArg aa = GX_CA_ZERO, ab = GX_CA_TEXA, ac = GX_CA_RASA, ad = GX_CA_ZERO;
+
     switch (mode) {
         case GX_MODULATE:
-            GXSetTevColorIn(id, GX_CC_ZERO, GX_CC_TEXC, GX_CC_RASC, GX_CC_ZERO);
-            GXSetTevAlphaIn(id, GX_CA_ZERO, GX_CA_TEXA, GX_CA_RASA, GX_CA_ZERO);
+            ca = GX_CC_ZERO; cb = GX_CC_TEXC; cc = GX_CC_RASC; cd = GX_CC_ZERO;
+            aa = GX_CA_ZERO; ab = GX_CA_TEXA; ac = GX_CA_RASA; ad = GX_CA_ZERO;
             break;
         case GX_DECAL:
-            GXSetTevColorIn(id, GX_CC_TEXC, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO);
-            GXSetTevAlphaIn(id, GX_CA_TEXA, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO);
+        case GX_REPLACE:
+            ca = GX_CC_TEXC; cb = GX_CC_ZERO; cc = GX_CC_ZERO; cd = GX_CC_ZERO;
+            aa = GX_CA_TEXA; ab = GX_CA_ZERO; ac = GX_CA_ZERO; ad = GX_CA_ZERO;
             break;
         case GX_BLEND:
-            GXSetTevColorIn(id, GX_CC_RASC, GX_CC_TEXC, GX_CC_TEXA, GX_CC_ZERO);
-            GXSetTevAlphaIn(id, GX_CA_RASA, GX_CA_TEXA, GX_CA_TEXA, GX_CA_ZERO);
-            break;
-        case GX_REPLACE:
-            GXSetTevColorIn(id, GX_CC_TEXC, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO);
-            GXSetTevAlphaIn(id, GX_CA_TEXA, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO);
+            ca = GX_CC_RASC; cb = GX_CC_TEXC; cc = GX_CC_TEXA; cd = GX_CC_ZERO;
+            aa = GX_CA_RASA; ab = GX_CA_TEXA; ac = GX_CA_TEXA; ad = GX_CA_ZERO;
             break;
         case GX_PASSCLR:
-            GXSetTevColorIn(id, GX_CC_RASC, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO);
-            GXSetTevAlphaIn(id, GX_CA_RASA, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO);
+            ca = GX_CC_RASC; cb = GX_CC_ZERO; cc = GX_CC_ZERO; cd = GX_CC_ZERO;
+            aa = GX_CA_RASA; ab = GX_CA_ZERO; ac = GX_CA_ZERO; ad = GX_CA_ZERO;
             break;
         default:
-            GXSetTevColorIn(id, GX_CC_ZERO, GX_CC_TEXC, GX_CC_RASC, GX_CC_ZERO);
-            GXSetTevAlphaIn(id, GX_CA_ZERO, GX_CA_TEXA, GX_CA_RASA, GX_CA_ZERO);
             break;
     }
+
+    stage.colorIn.a = ca; stage.colorIn.b = cb; stage.colorIn.c = cc; stage.colorIn.d = cd;
+    stage.alphaIn.a = aa; stage.alphaIn.b = ab; stage.alphaIn.c = ac; stage.alphaIn.d = ad;
+
+    rfGXCmdWriteOpcode(RF_GPU_CMD_GX_SET_TEV_COLOR_OP);
+    rfGXCmdWriteU8((u8)id); rfGXCmdWriteU8((u8)GX_TEV_ADD); rfGXCmdWriteU8((u8)GX_TB_ZERO);
+    rfGXCmdWriteU8((u8)GX_CS_SCALE_1); rfGXCmdWriteU8((u8)GX_TRUE); rfGXCmdWriteU8((u8)GX_TEVPREV);
+
+    rfGXCmdWriteOpcode(RF_GPU_CMD_GX_SET_TEV_ALPHA_OP);
+    rfGXCmdWriteU8((u8)id); rfGXCmdWriteU8((u8)GX_TEV_ADD); rfGXCmdWriteU8((u8)GX_TB_ZERO);
+    rfGXCmdWriteU8((u8)GX_CS_SCALE_1); rfGXCmdWriteU8((u8)GX_TRUE); rfGXCmdWriteU8((u8)GX_TEVPREV);
+
+    rfGXCmdWriteOpcode(RF_GPU_CMD_GX_SET_TEV_COLOR_IN);
+    rfGXCmdWriteU8((u8)id); rfGXCmdWriteU8((u8)ca); rfGXCmdWriteU8((u8)cb); rfGXCmdWriteU8((u8)cc); rfGXCmdWriteU8((u8)cd);
+
+    rfGXCmdWriteOpcode(RF_GPU_CMD_GX_SET_TEV_ALPHA_IN);
+    rfGXCmdWriteU8((u8)id); rfGXCmdWriteU8((u8)aa); rfGXCmdWriteU8((u8)ab); rfGXCmdWriteU8((u8)ac); rfGXCmdWriteU8((u8)ad);
+
+    state::setDirty(&m_submitState, RF_DIRTY_TEV);
 }
 
 void Device::GXSetTevColorIn(GXTevStageID stage, GXTevColorArg a, GXTevColorArg b, GXTevColorArg c, GXTevColorArg d) {
@@ -112,7 +140,7 @@ void Device::GXSetTevColor(GXTevRegID id, GXColor color) {
         m_submitState.tevRegs[id].g = color.g;
         m_submitState.tevRegs[id].b = color.b;
         m_submitState.tevRegs[id].a = color.a;
-        state::setDirty(&m_submitState, RF_DIRTY_TEV);
+        state::setDirty(&m_submitState, RF_DIRTY_TEVREG);
     }
 }
 
@@ -125,7 +153,7 @@ void Device::GXSetTevColorS10(GXTevRegID id, GXColorS10 color) {
         m_submitState.tevRegs[id].g = color.g;
         m_submitState.tevRegs[id].b = color.b;
         m_submitState.tevRegs[id].a = color.a;
-        state::setDirty(&m_submitState, RF_DIRTY_TEV);
+        state::setDirty(&m_submitState, RF_DIRTY_TEVREG);
     }
 }
 
@@ -138,7 +166,7 @@ void Device::GXSetTevKColor(GXTevKColorID id, GXColor color) {
         m_submitState.tevKColors[id].g = color.g;
         m_submitState.tevKColors[id].b = color.b;
         m_submitState.tevKColors[id].a = color.a;
-        state::setDirty(&m_submitState, RF_DIRTY_TEV);
+        state::setDirty(&m_submitState, RF_DIRTY_TEVREG);
     }
 }
 
@@ -331,29 +359,25 @@ void Device::GXSetTevIndWarp(GXTevStageID tev_stage, GXIndTexStageID ind_stage, 
     GXSetTevIndirect(tev_stage, ind_stage, GX_ITF_8, bias, matrix_sel, wrap, wrap, GX_FALSE, GX_FALSE, GX_ITBA_OFF);
 }
 
+static inline GXIndTexWrap rfTileSizeToWrap(u16 tilesize) {
+    switch (tilesize) {
+        case 16:  return GX_ITW_16;
+        case 32:  return GX_ITW_32;
+        case 64:  return GX_ITW_64;
+        case 128: return GX_ITW_128;
+        case 256: return GX_ITW_256;
+        default:  return GX_ITW_OFF;
+    }
+}
+
 void Device::GXSetTevIndTile(GXTevStageID tev_stage, GXIndTexStageID ind_stage, u16 tilesize_s, u16 tilesize_t, u16 tilespacing_s, u16 tilespacing_t, GXIndTexFormat format, GXIndTexMtxID matrix_sel, GXIndTexBiasSel bias_sel, GXIndTexAlphaSel alpha_sel) {
-    GXIndTexWrap wrap_s = GX_ITW_OFF;
-    GXIndTexWrap wrap_t = GX_ITW_OFF;
-    f32 offset_mtx[2][3];
+    GXIndTexWrap wrap_s = rfTileSizeToWrap(tilesize_s);
+    GXIndTexWrap wrap_t = rfTileSizeToWrap(tilesize_t);
 
-    if (tilesize_s == 16) wrap_s = GX_ITW_16;
-    else if (tilesize_s == 32) wrap_s = GX_ITW_32;
-    else if (tilesize_s == 64) wrap_s = GX_ITW_64;
-    else if (tilesize_s == 128) wrap_s = GX_ITW_128;
-    else if (tilesize_s == 256) wrap_s = GX_ITW_256;
-
-    if (tilesize_t == 16) wrap_t = GX_ITW_16;
-    else if (tilesize_t == 32) wrap_t = GX_ITW_32;
-    else if (tilesize_t == 64) wrap_t = GX_ITW_64;
-    else if (tilesize_t == 128) wrap_t = GX_ITW_128;
-    else if (tilesize_t == 256) wrap_t = GX_ITW_256;
-
-    offset_mtx[0][0] = ((f32)tilespacing_s) / (f32)(1 << 10);
-    offset_mtx[0][1] = 0.0f;
-    offset_mtx[0][2] = 0.0f;
-    offset_mtx[1][0] = 0.0f;
-    offset_mtx[1][1] = ((f32)tilespacing_t) / (f32)(1 << 10);
-    offset_mtx[1][2] = 0.0f;
+    f32 offset_mtx[2][3] = {
+        { (f32)tilespacing_s * (1.0f / 1024.0f), 0.0f, 0.0f },
+        { 0.0f, (f32)tilespacing_t * (1.0f / 1024.0f), 0.0f }
+    };
 
     GXSetIndTexMtx(matrix_sel, offset_mtx, 10);
     GXSetTevIndirect(tev_stage, ind_stage, format, bias_sel, matrix_sel, wrap_s, wrap_t, GX_FALSE, GX_TRUE, alpha_sel);
