@@ -1097,7 +1097,9 @@ std::string rfShaderGenFragmentGLSL(const RFShaderConfig& config, const RFShader
     }
 
     if (config.dstAlphaEnabled) {
-        fs << "    prev.a = " << (config.dstAlphaValue / 255.0f) << ";\n";
+        float a = config.dstAlphaValue / 255.0f;
+        if(a == 0.0f) fs << "    prev.a = 0.0f;\n";
+        else fs << "    prev.a = " << a << ";\n";
     }
 
     fs << "    // INJECT_BEFORE_RETURN\n";

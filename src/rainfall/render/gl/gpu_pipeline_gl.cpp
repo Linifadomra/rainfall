@@ -192,7 +192,11 @@ static bool rfGLInitUniformStream(RFGLUniformStream* stream, u32 minCapacityByte
     stream->capacity = rfGLAlignUpU32(minCapacityBytes, s_uniformBufferOffsetAlign);
     glBindBuffer(GL_UNIFORM_BUFFER, stream->buffer);
 
+    #if 0
     if (GLAD_GL_ARB_buffer_storage) {
+    #else
+    if (GLAD_GL_EXT_buffer_storage) {
+    #endif
         const GLbitfield storageFlags = GL_MAP_WRITE_BIT | GL_MAP_PERSISTENT_BIT | GL_MAP_COHERENT_BIT;
         glBufferStorage(GL_UNIFORM_BUFFER, stream->capacity, nullptr, storageFlags);
         const GLbitfield mapFlags = GL_MAP_WRITE_BIT | GL_MAP_PERSISTENT_BIT | GL_MAP_COHERENT_BIT;
@@ -792,7 +796,11 @@ static void applyRenderState(const RFGLPipeline* p) {
             polygonMode = GL_LINE;
     }
 #endif
-    if (s_stateCache.polygonMode != polygonMode) {
+    if (s_stateCache.polygonMode != polygonMode
+    #if RAINFALL_USE_GLES3
+    && GLAD_GL_NV_polygon_mode
+    #endif
+    ) {
         glPolygonMode(GL_FRONT_AND_BACK, polygonMode);
         s_stateCache.polygonMode = polygonMode;
     }
@@ -1014,7 +1022,9 @@ static u64 rfGLSamplerGetOrCreateInternal(u8 wrapS, u8 wrapT,
         glSamplerParameteri(sampler, GL_TEXTURE_MIN_FILTER, minF);
         glSamplerParameterf(sampler, GL_TEXTURE_MIN_LOD, minLOD);
         glSamplerParameterf(sampler, GL_TEXTURE_MAX_LOD, (maxLOD > 0.0f || minLOD > 0.0f) ? maxLOD : 16.0f);
+        #if !RAINFALL_USE_GLES3
         glSamplerParameterf(sampler, GL_TEXTURE_LOD_BIAS, lodBias);
+        #endif
 
         int anisoLevel = 1;
         if      (maxAniso == 1) anisoLevel = 2;

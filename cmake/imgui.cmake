@@ -14,15 +14,29 @@ if(HAS_OPENGL AND NOT RAINFALL_SWITCH_BUILD)
     target_sources(rainfall PRIVATE ${RAINFALL_IMGUI_OPENGL3_PC_SRC})
 
     if(MSVC)
-        set_source_files_properties(${RAINFALL_IMGUI_OPENGL3_PC_SRC} PROPERTIES
-            COMPILE_DEFINITIONS "IMGUI_IMPL_OPENGL_LOADER_CUSTOM=1"
-            COMPILE_OPTIONS "/FIglad/glad.h"
-        )
+        if(RAINFALL_USE_GLES3)
+            set_source_files_properties(${RAINFALL_IMGUI_OPENGL3_PC_SRC} PROPERTIES
+                COMPILE_DEFINITIONS "IMGUI_IMPL_OPENGL_LOADER_CUSTOM=1 IMGUI_IMPL_OPENGL_ES3=1"
+                COMPILE_OPTIONS "/FIglad/glad.h"
+            )
+        else()
+            set_source_files_properties(${RAINFALL_IMGUI_OPENGL3_PC_SRC} PROPERTIES
+                COMPILE_DEFINITIONS "IMGUI_IMPL_OPENGL_LOADER_CUSTOM=1"
+                COMPILE_OPTIONS "/FIglad/glad.h"
+            )
+        endif()
     else()
-        set_source_files_properties(${RAINFALL_IMGUI_OPENGL3_PC_SRC} PROPERTIES
-            COMPILE_DEFINITIONS "IMGUI_IMPL_OPENGL_LOADER_CUSTOM=1"
-            COMPILE_OPTIONS "-include;glad/glad.h"
-        )
+        if(RAINFALL_USE_GLES3)
+            set_source_files_properties(${RAINFALL_IMGUI_OPENGL3_PC_SRC} PROPERTIES
+                COMPILE_DEFINITIONS "IMGUI_IMPL_OPENGL_LOADER_CUSTOM=1 IMGUI_IMPL_OPENGL_ES3=1"
+                COMPILE_OPTIONS "-include;glad/glad.h"
+            )
+        else()
+            set_source_files_properties(${RAINFALL_IMGUI_OPENGL3_PC_SRC} PROPERTIES
+                COMPILE_DEFINITIONS "IMGUI_IMPL_OPENGL_LOADER_CUSTOM=1"
+                COMPILE_OPTIONS "-include;glad/glad.h"
+            )
+        endif()
     endif()
 endif()
 target_include_directories(rainfall PUBLIC

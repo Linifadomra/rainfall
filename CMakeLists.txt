@@ -37,6 +37,7 @@ option(RAINFALL_POST_PROCESSING "Enable post-processing for Rainfall" OFF)
 option(RAINFALL_USE_INICPP "Use vendored INI-cpp from Rainfall" OFF)
 option(RAINFALL_USE_TRACY "Enable Tracy profiler instrumentation (host must provide Tracy::TracyClient)" OFF)
 option(RAINFALL_USE_SDL3_GPU "Enable the SDL3GPU renderer pipeline / subsystem. Requires SDL Shadercross" ON)
+option(RAINFALL_USE_GLES3 "Utilize OpenGL ES 3.2 instead of OpenGL 3.3 Core" OFF)
 option(RAINFALL_HOST_USES_SSYSTEM "Host uses the SSystem library" OFF)
 option(RAINFALL_HOST_USES_JSYSTEM "Host uses the JSystem library" OFF)
 option(RAINFALL_SWITCH_BUILD "Build for Nintendo Switch (deko3d, no SDL3)" OFF)
@@ -141,6 +142,16 @@ else()
     target_compile_definitions(rainfall PUBLIC
         HAS_SDL3=1
         HAS_SDL3_GPU=1
+    )
+endif()
+
+if(RAINFALL_USE_GLES3)
+    target_compile_definitions(rainfall PUBLIC
+        RAINFALL_USE_GLES3=1
+    )
+else()
+    target_compile_definitions(rainfall PUBLIC
+        RAINFALL_USE_GLES3=0
     )
 endif()
 

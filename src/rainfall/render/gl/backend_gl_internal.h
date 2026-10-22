@@ -8,7 +8,11 @@
 #define RF_GL_INST_UNIFORM_STREAM_SIZE (4 * 1024 * 1024)
 #define RF_GL_FRAME_UNIFORM_STREAM_SIZE (RF_GPU_UNIFORM_BUFFER_SIZE + (512 * 1024))
 #define RF_GL_MAX_DRAW_INSTANCES RF_GPU_MAX_DRAW_INSTANCES
+#if RAINFALL_USE_GLES3
+#define RF_GL_GLSL_VERSION "#version 320 es\nprecision highp float;\nprecision highp sampler2D;\n"
+#else
 #define RF_GL_GLSL_VERSION "#version 330 core\n"
+#endif
 
 extern "C" {
 void gl_efbNoteIsCtf(const void* destPtr, u8 isCtf);
