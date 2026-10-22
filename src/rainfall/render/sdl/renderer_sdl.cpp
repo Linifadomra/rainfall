@@ -1983,6 +1983,20 @@ extern "C" bool sdlgpu_rendererInit(const RFBackendInitParams* params) {
         }
     }
 #endif
+#if defined(__ANDROID__)
+    // The Mali-G715 doesnt support shaderClipDistance 
+    if (!s_gpuDevice) {
+        SDL_PropertiesID gpuProps = SDL_CreateProperties();
+        SDL_SetBooleanProperty(gpuProps, SDL_PROP_GPU_DEVICE_CREATE_DEBUGMODE_BOOLEAN, gpuDebugMode);
+        SDL_SetBooleanProperty(gpuProps, SDL_PROP_GPU_DEVICE_CREATE_SHADERS_SPIRV_BOOLEAN, true);
+        SDL_SetBooleanProperty(gpuProps, SDL_PROP_GPU_DEVICE_CREATE_FEATURE_CLIP_DISTANCE_BOOLEAN, false);
+        if (rfForcedDriver) {
+            SDL_SetStringProperty(gpuProps, SDL_PROP_GPU_DEVICE_CREATE_NAME_STRING, rfForcedDriver);
+        }
+        s_gpuDevice = SDL_CreateGPUDeviceWithProperties(gpuProps);
+        SDL_DestroyProperties(gpuProps);
+    }
+#endif
     if (!s_gpuDevice) {
         s_gpuDevice = SDL_CreateGPUDevice(rfShaderFormats, gpuDebugMode, rfForcedDriver);
     }
