@@ -193,9 +193,9 @@ static bool rfGLInitUniformStream(RFGLUniformStream* stream, u32 minCapacityByte
     glBindBuffer(GL_UNIFORM_BUFFER, stream->buffer);
 
     #if RAINFALL_USE_GLES3
-    if (GLAD_GL_ARB_buffer_storage) {
-    #else
     if (GLAD_GL_EXT_buffer_storage) {
+    #else
+    if (GLAD_GL_ARB_buffer_storage) {
     #endif
         const GLbitfield storageFlags = GL_MAP_WRITE_BIT | GL_MAP_PERSISTENT_BIT | GL_MAP_COHERENT_BIT;
         glBufferStorage(GL_UNIFORM_BUFFER, stream->capacity, nullptr, storageFlags);
