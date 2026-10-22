@@ -83,11 +83,20 @@ extern "C" bool rfMemoryIsReadable(const void* ptr, size_t len) {
     }
     return true;
 #elif !defined(__SWITCH__)
+    constexpr uintptr_t kPageShift = 12;
+    constexpr size_t kSlots = 512;
+    static thread_local uintptr_t s_okPages[kSlots] = {};
+
+    const uintptr_t page = (uintptr_t)ptr >> kPageShift;
+    uintptr_t& slot = s_okPages[(page ^ (page >> 9)) & (kSlots - 1)];
+    if (slot == page + 1) return true;
+
     int fds[2];
     if (pipe(fds) < 0) return true;
     bool ok = (write(fds[1], ptr, 1) >= 0);
     close(fds[0]);
     close(fds[1]);
+    if (ok) slot = page + 1;
     return ok;
 #else
     (void)ptr; (void)len;
