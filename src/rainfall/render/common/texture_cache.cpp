@@ -273,29 +273,34 @@ u32 RFTextureCache::computeDataHash(const void* data, u16 width, u16 height, u8 
         dataSize = blobCap;
     }
 
-    u32 hashBytes = 64;
-    if (hashBytes > dataSize) hashBytes = dataSize;
-    u32 h = 0x811c9dc5;
-    for (u32 i = 0; i < hashBytes; i++) {
-        h ^= p[i];
-        h *= 0x01000193;
+    auto mix = [](u64 h, const u8* q, u32 words) {
+        for (u32 i = 0; i < words; i++) {
+            u64 w;
+            memcpy(&w, q + i * 8, 8);
+            h = (h ^ w) * 0x9E3779B97F4A7C15ull;
+            h ^= h >> 29;
+        }
+        return h;
+    };
+    auto mixTail = [](u64 h, const u8* q, u32 n) {
+        u64 w = 0;
+        memcpy(&w, q, n);
+        h = (h ^ w) * 0x9E3779B97F4A7C15ull;
+        return h ^ (h >> 29);
+    };
+
+    u64 h64 = 0xcbf29ce484222325ull;
+    if (dataSize >= 64) {
+        h64 = mix(h64, p, 8);
+    } else {
+        h64 = mix(h64, p, dataSize >> 3);
+        if (dataSize & 7u) h64 = mixTail(h64, p + (dataSize & ~7u), dataSize & 7u);
     }
     if (dataSize > 128) {
-        u32 mid = dataSize / 2;
-        u32 endStart = dataSize - 64;
-        u32 sampleLen = 32;
-        if (sampleLen > (dataSize - mid)) sampleLen = dataSize - mid;
-        for (u32 i = 0; i < sampleLen; i++) {
-            h ^= p[mid + i];
-            h *= 0x01000193;
-        }
-        sampleLen = 32;
-        if (endStart + sampleLen > dataSize) sampleLen = dataSize - endStart;
-        for (u32 i = 0; i < sampleLen; i++) {
-            h ^= p[endStart + i];
-            h *= 0x01000193;
-        }
+        h64 = mix(h64, p + dataSize / 2, 4);
+        h64 = mix(h64, p + dataSize - 64, 4);
     }
+    u32 h = (u32)(h64 ^ (h64 >> 32));
     h ^= dataSize;
     h *= 0x01000193;
     return h;
