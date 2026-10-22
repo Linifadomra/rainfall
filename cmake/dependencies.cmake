@@ -92,7 +92,7 @@ set(HAS_OPENGL FALSE)
 
 if(OpenGL_FOUND AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/external/glad/src/gl.c" OR  EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/external/glad/src/gles2.c")
     if(NOT TARGET glad)
-        if(RF_USE_GLES3)
+        if(RAINFALL_USE_GLES3)
         add_library(glad STATIC external/glad/src/gles2.c external/glad/src/egl.c)
         else()
         add_library(glad STATIC external/glad/src/gl.c)
