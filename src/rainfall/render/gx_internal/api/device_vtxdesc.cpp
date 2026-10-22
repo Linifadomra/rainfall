@@ -37,6 +37,7 @@ void Device::GXSetVtxDesc(GXAttr attr, GXAttrType type) {
         rfGXCmdWriteU8((u8)attr);
         rfGXCmdWriteU8((u8)type);
         m_submitState.vtxDesc[attr] = type;
+        rfDLCacheNoteVtxStateChanged();
         state::setDirty(&m_submitState, RF_DIRTY_VERTEX);
     }
 }
@@ -60,6 +61,7 @@ void Device::GXSetVtxDescv(const GXVtxDescList* attrPtr) {
             m_submitState.vtxDesc[attr] = type;
         }
     }
+    rfDLCacheNoteVtxStateChanged();
     state::setDirty(&m_submitState, RF_DIRTY_VERTEX);
 }
 
@@ -69,6 +71,7 @@ void Device::GXClearVtxDesc(void) {
     m_hasBiNrms = 0;
     m_nrmType = GX_NONE;
     for (int i = 0; i < GX_VA_MAX_ATTR; i++) m_submitState.vtxDesc[i] = GX_NONE;
+    rfDLCacheNoteVtxStateChanged();
     state::setDirty(&m_submitState, RF_DIRTY_VERTEX);
 }
 
@@ -84,6 +87,7 @@ void Device::GXSetVtxAttrFmt(GXVtxFmt vtxfmt, GXAttr attr, GXCompCnt cnt, GXComp
         m_submitState.vtxFmts[vtxfmt].attrs[attr].cnt = cnt;
         m_submitState.vtxFmts[vtxfmt].attrs[attr].type = type;
         m_submitState.vtxFmts[vtxfmt].attrs[attr].frac = frac;
+        rfDLCacheNoteVtxStateChanged();
         state::setDirty(&m_submitState, RF_DIRTY_VERTEX);
     }
 }
@@ -107,6 +111,7 @@ void Device::GXSetVtxAttrFmtv(GXVtxFmt vtxfmt, const GXVtxAttrFmtList* list) {
             m_submitState.vtxFmts[vtxfmt].attrs[attr].frac = list->frac;
         }
     }
+    rfDLCacheNoteVtxStateChanged();
     state::setDirty(&m_submitState, RF_DIRTY_VERTEX);
 }
 
@@ -121,6 +126,7 @@ void Device::GXSetArray(GXAttr attr, const void* data, u8 stride) {
         m_submitState.vtxArrays[attr].stride = stride;
         m_submitState.vtxArrays[attr].nativeEndian = m_nativeEndianArrays ? 1 : 0;
         m_submitState.vtxArrays[attr].immutable = m_immutableArrays ? 1 : 0;
+        rfDLCacheNoteVtxStateChanged();
         state::setDirty(&m_submitState, RF_DIRTY_VERTEX);
     }
 }
@@ -129,6 +135,7 @@ void Device::GXSetArrayNativeEndian_PC(GXBool native) {
     rfGXCmdWriteOpcode(RF_GPU_CMD_GX_SET_ARRAY_NATIVE_ENDIAN);
     rfGXCmdWriteU8((u8)native);
     m_nativeEndianArrays = native;
+    rfDLCacheNoteVtxStateChanged();
 }
 
 void Device::GXSetArrayImmutable_PC(GXBool immutable) {

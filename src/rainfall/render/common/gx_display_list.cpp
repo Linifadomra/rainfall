@@ -118,7 +118,10 @@ struct RFDLCacheKey {
 };
 
 static inline u64 DL_HashValue(u64 seed, u64 value) {
-    return rainfall::gpu::hashBytes64(&value, sizeof(value), seed);
+    seed ^= value;
+    seed *= 0x100000001b3ULL;
+    seed ^= seed >> 29;
+    return seed;
 }
 
 static u64 DL_HashVertexAttribute(u64 h, const RFGXState* state, int attr) {
@@ -158,6 +161,32 @@ static u64 DL_HashVertexDecodeState(const RFGXState* state) {
         h = DL_HashVertexAttribute(h, state, attr);
     }
     return DL_HashDefaultVertexColor(h, state);
+}
+
+static u32 s_dlVtxStateGeneration = 1;
+
+extern "C" void rfDLCacheNoteVtxStateChanged(void) {
+    s_dlVtxStateGeneration++;
+}
+
+static const RFGXState* s_dlVtxMemoState = nullptr;
+static u32 s_dlVtxMemoGeneration = 0;
+static u64 s_dlVtxMemoHash = 0;
+static u32 s_dlVtxMemoSize = 0;
+static u16 s_dlVtxMemoFmt = 0xFFFFu;
+
+static inline bool DL_VtxMemoValid(const RFGXState* state) {
+    return s_dlVtxMemoState == state && s_dlVtxMemoGeneration == s_dlVtxStateGeneration;
+}
+
+static u64 DL_GetVertexDecodeStateHash(const RFGXState* state) {
+    if (DL_VtxMemoValid(state)) {
+        return s_dlVtxMemoHash;
+    }
+    s_dlVtxMemoHash = DL_HashVertexDecodeState(state);
+    s_dlVtxMemoState = state;
+    s_dlVtxMemoGeneration = s_dlVtxStateGeneration;
+    return s_dlVtxMemoHash;
 }
 
 struct RFDLCacheKeyHash {
@@ -822,6 +851,17 @@ static u32 DL_CalcVertexSize(const RFGXState* state, GXVtxFmt vtxfmt) {
     return size;
 }
 
+static u32 DL_GetVertexSize(const RFGXState* state, GXVtxFmt vtxfmt) {
+    if (DL_VtxMemoValid(state) && s_dlVtxMemoFmt == (u16)vtxfmt) {
+        return s_dlVtxMemoSize;
+    }
+    s_dlVtxMemoSize = DL_CalcVertexSize(state, vtxfmt);
+    s_dlVtxMemoFmt = (u16)vtxfmt;
+    s_dlVtxMemoState = state;
+    s_dlVtxMemoGeneration = s_dlVtxStateGeneration;
+    return s_dlVtxMemoSize;
+}
+
 static void DL_ProcessCPCommand(RFGXState* state, u8 cpAddr, u32 cpVal) {
     if (cpAddr == 0x30) {
         state->texCoordGens[0].mtx = (GXTexMtx)(((cpVal >> 6) & 0x3F));
@@ -1117,7 +1157,7 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                 break;
             }
 
-            u32 vtxSize = DL_CalcVertexSize(state, vtxfmt);
+            u32 vtxSize = DL_GetVertexSize(state, vtxfmt);
 
             if (!emitDraws && !replayList) {
                 pos += (u32)vertexCount * vtxSize;
@@ -2599,7 +2639,7 @@ void GXCallDisplayList(const void* list, u32 nbytes) {
         return;
     }
 
-    RFDLCacheKey key = { list, nbytes, DL_HashVertexDecodeState(state) };
+    RFDLCacheKey key = { list, nbytes, DL_GetVertexDecodeStateHash(state) };
     const u64 arrayStamp = DL_ArrayWriteStamp(state);
 
     RFDLCachedList* cachedEntry = nullptr;
@@ -2767,7 +2807,7 @@ void GXCallDisplayListFast(const void* list, u32 nbytes, void** cachePtr, u32* c
     RFDLCachedList* cachedList = nullptr;
 
     RFGXState* fastState = DL_GetState();
-    const u64 fastDecodeStateHash = DL_HashVertexDecodeState(fastState);
+    const u64 fastDecodeStateHash = DL_GetVertexDecodeStateHash(fastState);
     const u64 fastArrayStamp = DL_ArrayWriteStamp(fastState);
     if (cachePtr && cacheGen && *cachePtr && *cacheGen == g_rfDLCacheGeneration &&
         static_cast<RFDLCachedList*>(*cachePtr)->keyDecodeStateHash == fastDecodeStateHash &&
@@ -2838,7 +2878,7 @@ void GXCallDisplayListFast(const void* list, u32 nbytes, void** cachePtr, u32* c
             DL_NoteCaptureSettled(key);
             entry.keyDecodeStateHash = key.decodeStateHash;
             entry.arrayStamp = fastArrayStamp;
-            auto res = s_dlCache.entries.emplace(key, entry);
+            auto res = s_dlCache.entries.emplace(key, std::move(entry));
             if (cachePtr) *cachePtr = &res.first->second;
             if (cacheGen) *cacheGen = g_rfDLCacheGeneration;
             cachedList = &res.first->second;

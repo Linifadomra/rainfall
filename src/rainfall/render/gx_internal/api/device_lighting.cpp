@@ -1,5 +1,6 @@
 #define TP_NO_MATH_OVERRIDE
 #include "rainfall/render/gx_internal/device.hpp"
+#include "rainfall/heap_diag.h"
 
 namespace rainfall::gx {
 
@@ -61,6 +62,7 @@ void Device::GXSetChanCtrl(GXChannelID chan, GXBool enable, GXColorSrc amb_src, 
     m_submitState.channelConfig[idx].lightMask = light_mask;
     m_submitState.channelConfig[idx].diffFn = diff_fn;
     m_submitState.channelConfig[idx].attnFn = attn_fn;
+    rfDLCacheNoteVtxStateChanged();
     state::setDirty(&m_submitState, RF_DIRTY_LIGHTING);
 }
 
@@ -97,6 +99,7 @@ void Device::GXSetChanMatColor(GXChannelID chan, GXColor mat_color) {
     rfGXCmdWriteU8((u8)chan);
     rfGXCmdWriteData(&mat_color, sizeof(mat_color));
     m_submitState.chanMatColor[idx] = mat_color;
+    rfDLCacheNoteVtxStateChanged();
     state::setDirty(&m_submitState, RF_DIRTY_LIGHTING);
 }
 

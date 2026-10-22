@@ -11,6 +11,7 @@ extern "C" {
 void rfDLCacheClear(void);
 void rfDLCacheInvalidateRange(const void* start, const void* end);
 void rfDLCacheNoteCpuWrite(const void* addr, uint32_t nBytes);
+void rfDLCacheNoteVtxStateChanged(void);
 
 size_t rfTextureCacheSize(void);
 void rfTextureCacheInvalidate(const void* imagePtr);
