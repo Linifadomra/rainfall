@@ -192,7 +192,7 @@ static bool rfGLInitUniformStream(RFGLUniformStream* stream, u32 minCapacityByte
     stream->capacity = rfGLAlignUpU32(minCapacityBytes, s_uniformBufferOffsetAlign);
     glBindBuffer(GL_UNIFORM_BUFFER, stream->buffer);
 
-    #if 0
+    #if RAINFALL_USE_GLES3
     if (GLAD_GL_ARB_buffer_storage) {
     #else
     if (GLAD_GL_EXT_buffer_storage) {
