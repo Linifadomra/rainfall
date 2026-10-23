@@ -100,11 +100,8 @@ static bool rfGLHasExtension(const char* name) {
     return false;
 }
 
-#ifndef GLAD_API_PTR
-#define GLAD_API_PTR
-#endif
 static bool rfGLEnableClipControl(int major, int minor) {
-    #if __vita__
+    #if defined(__vita__)
     return false;
     #else
     typedef void (GLAD_API_PTR* RFGLClipControlProc)(GLenum origin, GLenum depth);
@@ -161,7 +158,20 @@ static GLsync s_vertexBufferFences[4] = {};
 static constexpr u64 RF_GL_VERTEX_FENCE_MAX_WAIT_NS = 100000000ULL;
 
 static void rfGLWaitAndClearVertexBufferFence(GLsync* fence) {
-    glFinish();
+    #if !defined(__vita__)
+    if (!fence || !*fence) return;
+    const u64 deadlineNs = rfPlatformGetTicksNS() + RF_GL_VERTEX_FENCE_MAX_WAIT_NS;
+    GLenum waitResult =
+        glClientWaitSync(*fence, GL_SYNC_FLUSH_COMMANDS_BIT, 0);
+    while (waitResult == GL_TIMEOUT_EXPIRED) {
+        if (rfPlatformGetTicksNS() >= deadlineNs) break;
+        std::this_thread::yield();
+        waitResult =
+            glClientWaitSync(*fence, GL_SYNC_FLUSH_COMMANDS_BIT, 500000ULL); // 500µs
+    }
+    glDeleteSync(*fence);
+    *fence = nullptr;
+    #endif
 }
 
 static constexpr u32 RF_GL_PERSISTENT_VERTEX_PAGE_SIZE = 16u * 1024u * 1024u;
@@ -616,7 +626,9 @@ static void createOffscreenTargets(void) {
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    #if !defined(__vita__)
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_NONE);
+    #endif
     glBindTexture(GL_TEXTURE_2D, 0);
 
     glGenFramebuffers(1, &s_offscreenFbo);
@@ -654,7 +666,9 @@ static void createOffscreenTargets(void) {
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    #if !defined(__vita__)
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_NONE);
+    #endif
     glBindTexture(GL_TEXTURE_2D, 0);
 
     glGenFramebuffers(1, &s_resolveFbo);
@@ -1837,7 +1851,9 @@ static void rfGLBlitGameToWindow(GLuint colorTex, bool mirror) {
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, s_resolveFbo);
     glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, colorTex, 0);
+    #if !defined(__vita__)
     glDrawBuffer(GL_BACK);
+    #endif
     glReadBuffer(GL_COLOR_ATTACHMENT0);
     glViewport(0, 0, s_windowWidth, s_windowHeight);
     glDisable(GL_BLEND);
@@ -2071,8 +2087,10 @@ static void rfGLProcessFrame(RFGPUFrameData* frameData) {
         }
     }
 
+    #if !defined(__vita__)
     if (s_vertexBufferFences[s_vertexBufferIdx]) glDeleteSync(s_vertexBufferFences[s_vertexBufferIdx]);
     s_vertexBufferFences[s_vertexBufferIdx] = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+    #endif
 
     bool needDepthResolve = (frameData->peekZRequestCount > 0);
 #if RF_POST_PROCESSING
@@ -2271,7 +2289,7 @@ bool RFBackendGL::init(const RFBackendInitParams* params) {
             return false;
         }
 
-#if !defined(__SWITCH__) && !PLATFORM_ANDROID && !PLATFORM_IOS && !defined(__vita__)
+#if !defined(__SWITCH__) && !defined(__ANDROID__) && !PLATFORM_IOS && !defined(__vita__)
         s_window->applyWindowMode(static_cast<RFWindowMode>(params->windowMode),
                                   s_windowWidth, s_windowHeight);
 
@@ -2330,6 +2348,7 @@ bool RFBackendGL::init(const RFBackendInitParams* params) {
     rfGLParseVersionString(glVersionStr, &glMajor, &glMinor);
     RF_INFO("gl", "GL version: %s", glVersionStr ? glVersionStr : "(unknown)");
     RF_INFO("gl", "GL renderer: %s", glGetString(GL_RENDERER));
+    #if !defined(__vita__)
     #if RAINFALL_USE_GLES3
     if (glMajor < 3 || (glMajor == 3 && glMinor < 2)) {
         RF_ERROR("gl", "OpenGL ES 3.2 required (got %s)",
@@ -2344,6 +2363,7 @@ bool RFBackendGL::init(const RFBackendInitParams* params) {
         rfGLReleaseWindow();
         return false;
     }
+    #endif
 
     reversedDepth = rfGLEnableClipControl(glMajor, glMinor);
     RF_INFO("gl", "reversed depth: %s", reversedDepth ? "on" : "off");

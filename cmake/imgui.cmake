@@ -9,7 +9,7 @@ target_sources(rainfall PRIVATE
     ${RAINFALL_IMGUI_DIR}/backends/imgui_impl_sdlgpu3.cpp
 )
 
-if(HAS_OPENGL AND NOT RAINFALL_SWITCH_BUILD)
+if(HAS_OPENGL AND NOT RAINFALL_SWITCH_BUILD AND NOT RAINFALL_VITA_BUILD)
     set(RAINFALL_IMGUI_OPENGL3_PC_SRC ${RAINFALL_IMGUI_DIR}/backends/imgui_impl_opengl3.cpp)
     target_sources(rainfall PRIVATE ${RAINFALL_IMGUI_OPENGL3_PC_SRC})
 

@@ -12,7 +12,9 @@
 #if defined(_WIN32)
 #include <windows.h>
 #else
+#if !defined(__vita__)
 #include <sys/mman.h>
+#endif
 #include <unistd.h>
 #endif
 

@@ -12,7 +12,9 @@
 #include <dbghelp.h>
 #endif
 #else
+#if !defined(__vita__)
 #include <sys/mman.h>
+#endif
 #include <unistd.h>
 #endif
 

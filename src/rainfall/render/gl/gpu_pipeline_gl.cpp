@@ -22,7 +22,7 @@
 #include <vitaGL.h>
 #define GL_SET_TEXTURE_MAX_LEVEL(x)
 #define GL_SET_TEXTURE_BASE_LEVEL(x)
-#define glVertexAttribIPointer glVertexAttribPointer
+#define glVertexAttribIPointer(index, size, type, stride, pointer) glVertexAttribPointer(index, size, type, false, stride, pointer)
 #else
 #include <glad/glad.h>
 #define GL_SET_TEXTURE_MAX_LEVEL(x) glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, x)
@@ -180,7 +180,18 @@ extern "C" void rfGLInvalidateRasterStateAfterPass(void) {
 }
 
 static void rfGLWaitAndDeleteFence(GLsync* fence) {
-    glFinish();
+    #if !defined(__vita__)
+        *fence = nullptr;
+    if (!fence || !*fence) return;
+    // Try non-blocking first, if already signaled we avoid any sleep at all
+    GLenum waitResult = glClientWaitSync(*fence, GL_SYNC_FLUSH_COMMANDS_BIT, 0);
+    while (waitResult == GL_TIMEOUT_EXPIRED) {
+        std::this_thread::yield();
+        waitResult = glClientWaitSync(*fence, GL_SYNC_FLUSH_COMMANDS_BIT, 500000ULL);
+    }
+    glDeleteSync(*fence);
+    *fence = nullptr;
+    #endif
 }
 
 static bool rfGLInitUniformStream(RFGLUniformStream* stream, u32 minCapacityBytes) {
@@ -219,16 +230,20 @@ static bool rfGLInitUniformStream(RFGLUniformStream* stream, u32 minCapacityByte
             stream->buffer = stream->buffers[0];
         }
     } else {
+    #endif
         glDeleteBuffers(1, &stream->buffer);
         glGenBuffers(4, stream->buffers);
         for (int i = 0; i < 4; i++) {
             glBindBuffer(GL_UNIFORM_BUFFER, stream->buffers[i]);
             glBufferData(GL_UNIFORM_BUFFER, stream->capacity, nullptr, GL_STREAM_DRAW);
+            #if !defined(__vita__)
             stream->fences[i] = nullptr;
+            #endif
         }
         stream->cpuShadow = static_cast<u8*>(malloc(stream->capacity));
         stream->bufferIdx = 0;
         stream->buffer = stream->buffers[0];
+    #if !defined(__vita__)
     }
     #endif
 

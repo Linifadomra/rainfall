@@ -41,6 +41,7 @@ option(RAINFALL_USE_GLES3 "Utilize OpenGL ES 3.2 instead of OpenGL 3.3 Core" OFF
 option(RAINFALL_HOST_USES_SSYSTEM "Host uses the SSystem library" OFF)
 option(RAINFALL_HOST_USES_JSYSTEM "Host uses the JSystem library" OFF)
 option(RAINFALL_SWITCH_BUILD "Build for Nintendo Switch (deko3d, no SDL3)" OFF)
+option(RAINFALL_VITA_BUILD "Build for PlayStation Vita (OpenGL, SDL3)" OFF)
 option(RAINFALL_INSTALL "Generate install() and export() rules for packaging" OFF)
 
 set(RAINFALL_OS_BUILD_VERSION "20011217" CACHE STRING "Dolphin SDK OS build date (YYYYMMDD)")
@@ -171,7 +172,7 @@ if(HAS_DEKO3D)
     target_compile_definitions(rainfall PUBLIC HAS_DEKO3D_BACKEND=1)
 endif()
 
-if(APPLE AND NOT RAINFALL_SWITCH_BUILD)
+if(APPLE AND NOT RAINFALL_SWITCH_BUILD AND NOT RAINFALL_VITA_BUILD)
     target_link_libraries(rainfall PUBLIC
         "-framework Metal"
         "-framework Foundation"
@@ -216,7 +217,7 @@ if(NOT RAINFALL_SWITCH_BUILD)
     target_link_libraries(rainfall PUBLIC SDL3::SDL3)
 endif()
 
-if(BUILD_VITA)
+if(RAINFALL_VITA_BUILD)
     target_link_libraries(rainfall PRIVATE vitaGL)
 elseif(HAS_OPENGL)
     target_link_libraries(rainfall PRIVATE OpenGL::GL glad)
