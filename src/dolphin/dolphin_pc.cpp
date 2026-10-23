@@ -11,6 +11,10 @@
 #include <switch.h>
 #endif
 
+#ifdef __vita__
+#include <vitasdk.h>
+#endif
+
 #ifdef _WIN32
 #include "rainfall/utility/pc_windows.h"
 #else
@@ -65,6 +69,8 @@ static void PC_WaitForInterruptCallbackIdle() {
         svcSleepThread(1000);
 #elif defined(_WIN32)
         Sleep(0);
+#elif defined(__vita__)
+    sceKernelDelayThreadCB(1000);
 #else
         sched_yield();
 #endif

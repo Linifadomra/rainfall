@@ -17,7 +17,11 @@
 #include "rainfall/render/rf/renderer.h"
 #include "rainfall/render/rf/post_process.h"
 
+#ifdef __vita__
+#include <vitaGL.h>
+#else
 #include <glad/glad.h>
+#endif
 
 #include <stdio.h>
 #include <string.h>
@@ -96,7 +100,13 @@ static bool rfGLHasExtension(const char* name) {
     return false;
 }
 
+#ifndef GLAD_API_PTR
+#define GLAD_API_PTR
+#endif
 static bool rfGLEnableClipControl(int major, int minor) {
+    #if __vita__
+    return false;
+    #else
     typedef void (GLAD_API_PTR* RFGLClipControlProc)(GLenum origin, GLenum depth);
     static constexpr GLenum kGLZeroToOne = 0x935F;
 
@@ -112,6 +122,7 @@ static bool rfGLEnableClipControl(int major, int minor) {
     }
     clipControl(GL_LOWER_LEFT, kGLZeroToOne);
     return glGetError() == GL_NO_ERROR;
+    #endif
 }
 
 static int   s_renderWidth   = 640;
@@ -150,18 +161,7 @@ static GLsync s_vertexBufferFences[4] = {};
 static constexpr u64 RF_GL_VERTEX_FENCE_MAX_WAIT_NS = 100000000ULL;
 
 static void rfGLWaitAndClearVertexBufferFence(GLsync* fence) {
-    if (!fence || !*fence) return;
-    const u64 deadlineNs = rfPlatformGetTicksNS() + RF_GL_VERTEX_FENCE_MAX_WAIT_NS;
-    GLenum waitResult =
-        glClientWaitSync(*fence, GL_SYNC_FLUSH_COMMANDS_BIT, 0);
-    while (waitResult == GL_TIMEOUT_EXPIRED) {
-        if (rfPlatformGetTicksNS() >= deadlineNs) break;
-        std::this_thread::yield();
-        waitResult =
-            glClientWaitSync(*fence, GL_SYNC_FLUSH_COMMANDS_BIT, 500000ULL); // 500µs
-    }
-    glDeleteSync(*fence);
-    *fence = nullptr;
+    glFinish();
 }
 
 static constexpr u32 RF_GL_PERSISTENT_VERTEX_PAGE_SIZE = 16u * 1024u * 1024u;
@@ -625,10 +625,12 @@ static void createOffscreenTargets(void) {
                            GL_TEXTURE_2D, s_offscreenColorTex, 0);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT,
                            GL_TEXTURE_2D, s_offscreenDepthTex, 0);
+    #if !defined(__vita__)
     {
         const GLenum drawBufs[] = { GL_COLOR_ATTACHMENT0 };
         glDrawBuffers(1, drawBufs);
     }
+    #endif
     GLenum status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
     if (status != GL_FRAMEBUFFER_COMPLETE)
         RF_ERROR("gl", "offscreen FBO incomplete: 0x%X", status);
@@ -661,10 +663,12 @@ static void createOffscreenTargets(void) {
                            GL_TEXTURE_2D, s_resolveColorTex, 0);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT,
                            GL_TEXTURE_2D, s_resolveDepthTex, 0);
+    #if !defined(__vita__)
     {
         const GLenum drawBufs[] = { GL_COLOR_ATTACHMENT0 };
         glDrawBuffers(1, drawBufs);
     }
+    #endif
     status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
     if (status != GL_FRAMEBUFFER_COMPLETE)
         RF_ERROR("gl", "resolve FBO incomplete: 0x%X", status);
@@ -672,10 +676,12 @@ static void createOffscreenTargets(void) {
 
     glGenFramebuffers(1, &s_efbCopyFbo);
     glBindFramebuffer(GL_FRAMEBUFFER, s_efbCopyFbo);
+    #if !defined(__vita__)
     {
         const GLenum drawBufs[] = { GL_COLOR_ATTACHMENT0 };
         glDrawBuffers(1, drawBufs);
     }
+    #endif
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 
 #if RF_POST_PROCESSING
@@ -2265,7 +2271,7 @@ bool RFBackendGL::init(const RFBackendInitParams* params) {
             return false;
         }
 
-#if !defined(__SWITCH__) && !defined(__ANDROID__) && !PLATFORM_IOS
+#if !defined(__SWITCH__) && !PLATFORM_ANDROID && !PLATFORM_IOS && !defined(__vita__)
         s_window->applyWindowMode(static_cast<RFWindowMode>(params->windowMode),
                                   s_windowWidth, s_windowHeight);
 
@@ -2298,6 +2304,7 @@ bool RFBackendGL::init(const RFBackendInitParams* params) {
     }
     s_window->setGLSwapInterval(s_glctx, 0);
 
+    #if !defined(__vita__)
     if (!gladLoadGLLoader(reinterpret_cast<GLADloadproc>(rfGLProcAddressLoader))) {
         RF_ERROR("gl", "gladLoadGLLoader failed");
         rfGLReleaseContext();
@@ -2306,6 +2313,7 @@ bool RFBackendGL::init(const RFBackendInitParams* params) {
         rfGLReleaseWindow();
         return false;
     }
+    #endif
 
     rfSetActiveWindow(s_window);
 

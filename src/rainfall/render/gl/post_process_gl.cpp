@@ -7,7 +7,11 @@
 #include <SDL3_shadercross/SDL_shadercross.h>
 #include "spirv_glsl.hpp"
 #include "spirv_cross_error_handling.hpp"
+#ifdef __vita__
+#include <vitaGL.h>
+#else
 #include <glad/glad.h>
+#endif
 
 #include <stdio.h>
 #include <string.h>

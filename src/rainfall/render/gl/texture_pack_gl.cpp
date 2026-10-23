@@ -2,7 +2,11 @@
 #include "rainfall/log.h"
 #include "rainfall/render/texture/texture_pack_backend.h"
 
+#ifdef __vita__
+#include <vitaGL.h>
+#else
 #include <glad/glad.h>
+#endif
 
 #include <cstring>
 
@@ -132,8 +136,10 @@ public:
         }
 
         glBindTexture(GL_TEXTURE_2D, tex);
+        #if !defined(__vita__)
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, 0);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, (GLint)upload.totalLevels - 1);
+        #endif
 
         for (u32 i = 0; i < upload.levelCount; i++) {
             const GLsizei w = upload.levelWidth[i] > 0 ? upload.levelWidth[i] : 1;

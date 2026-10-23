@@ -1,7 +1,11 @@
 #pragma once
 
 #include "dolphin/types.h"
+#ifdef __vita__
+#include <vitaGL.h>
+#else
 #include <glad/glad.h>
+#endif
 
 #ifdef __cplusplus
 extern "C" {

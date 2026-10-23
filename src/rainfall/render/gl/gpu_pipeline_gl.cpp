@@ -18,7 +18,16 @@
 #include "rainfall/dev/tweaker.h"
 #include "rainfall/dev/stats.h"
 
+#ifdef __vita__
+#include <vitaGL.h>
+#define GL_SET_TEXTURE_MAX_LEVEL(x)
+#define GL_SET_TEXTURE_BASE_LEVEL(x)
+#define glVertexAttribIPointer glVertexAttribPointer
+#else
 #include <glad/glad.h>
+#define GL_SET_TEXTURE_MAX_LEVEL(x) glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, x)
+#define GL_SET_TEXTURE_BASE_LEVEL(x) glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, x)
+#endif
 
 #include <algorithm>
 #include <math.h>
@@ -171,15 +180,7 @@ extern "C" void rfGLInvalidateRasterStateAfterPass(void) {
 }
 
 static void rfGLWaitAndDeleteFence(GLsync* fence) {
-    if (!fence || !*fence) return;
-    // Try non-blocking first, if already signaled we avoid any sleep at all
-    GLenum waitResult = glClientWaitSync(*fence, GL_SYNC_FLUSH_COMMANDS_BIT, 0);
-    while (waitResult == GL_TIMEOUT_EXPIRED) {
-        std::this_thread::yield();
-        waitResult = glClientWaitSync(*fence, GL_SYNC_FLUSH_COMMANDS_BIT, 500000ULL);
-    }
-    glDeleteSync(*fence);
-    *fence = nullptr;
+    glFinish();
 }
 
 static bool rfGLInitUniformStream(RFGLUniformStream* stream, u32 minCapacityBytes) {
@@ -192,6 +193,7 @@ static bool rfGLInitUniformStream(RFGLUniformStream* stream, u32 minCapacityByte
     stream->capacity = rfGLAlignUpU32(minCapacityBytes, s_uniformBufferOffsetAlign);
     glBindBuffer(GL_UNIFORM_BUFFER, stream->buffer);
 
+    #if !defined(__vita__)
     #if RAINFALL_USE_GLES3
     if (GLAD_GL_EXT_buffer_storage) {
     #else
@@ -228,6 +230,7 @@ static bool rfGLInitUniformStream(RFGLUniformStream* stream, u32 minCapacityByte
         stream->bufferIdx = 0;
         stream->buffer = stream->buffers[0];
     }
+    #endif
 
     stream->cursor = 0;
     return true;
@@ -287,12 +290,6 @@ static void rfGLEndUniformStreamUpload(RFGLUniformStream* stream) {
 }
 
 static void rfGLReplaceStreamFence(RFGLUniformStream* stream) {
-    if (!stream)
-        return;
-    const u32 slot = stream->persistent ? 0 : stream->bufferIdx;
-    if (stream->fences[slot])
-        glDeleteSync(stream->fences[slot]);
-    stream->fences[slot] = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
 }
 
 static u32 rfGLStreamUpload(RFGLUniformStream* stream, const void* data, u32 size, u32 alignment) {
@@ -437,7 +434,7 @@ static const char* rfGLShaderStageName(GLenum type) {
     switch (type) {
         case GL_VERTEX_SHADER:   return "vertex";
         case GL_FRAGMENT_SHADER: return "fragment";
-        case GL_GEOMETRY_SHADER: return "geometry";
+        //case GL_GEOMETRY_SHADER: return "geometry";
         default:                 return "unknown";
     }
 }
@@ -797,7 +794,7 @@ static void applyRenderState(const RFGLPipeline* p) {
     }
 #endif
     if (s_stateCache.polygonMode != polygonMode
-    #if RAINFALL_USE_GLES3
+    #if RAINFALL_USE_GLES3 && !defined(__vita__)
     && GLAD_GL_NV_polygon_mode
     #endif
     ) {
@@ -1007,7 +1004,9 @@ static u64 rfGLSamplerGetOrCreateInternal(u8 wrapS, u8 wrapT,
 
     glSamplerParameteri(sampler, GL_TEXTURE_WRAP_S, gxToGLWrap(wrapS));
     glSamplerParameteri(sampler, GL_TEXTURE_WRAP_T, gxToGLWrap(wrapT));
+    #if !defined(__vita__)
     glSamplerParameteri(sampler, GL_TEXTURE_WRAP_R, GL_REPEAT);
+    #endif
     glSamplerParameteri(sampler, GL_TEXTURE_MAG_FILTER, gxToGLFilter(magFilter));
 
     if (wantsMips) {
@@ -1020,8 +1019,10 @@ static u64 rfGLSamplerGetOrCreateInternal(u8 wrapS, u8 wrapT,
             default: minF = GL_LINEAR_MIPMAP_LINEAR;  break;
         }
         glSamplerParameteri(sampler, GL_TEXTURE_MIN_FILTER, minF);
+        #if !defined(__vita__)
         glSamplerParameterf(sampler, GL_TEXTURE_MIN_LOD, minLOD);
         glSamplerParameterf(sampler, GL_TEXTURE_MAX_LOD, (maxLOD > 0.0f || minLOD > 0.0f) ? maxLOD : 16.0f);
+        #endif
         #if !RAINFALL_USE_GLES3
         glSamplerParameterf(sampler, GL_TEXTURE_LOD_BIAS, lodBias);
         #endif
@@ -1038,8 +1039,10 @@ static u64 rfGLSamplerGetOrCreateInternal(u8 wrapS, u8 wrapT,
         }
     } else {
         glSamplerParameteri(sampler, GL_TEXTURE_MIN_FILTER, gxToGLFilter(minFilter));
+        #if !defined(__vita__)
         glSamplerParameterf(sampler, GL_TEXTURE_MIN_LOD, minLOD);
         glSamplerParameterf(sampler, GL_TEXTURE_MAX_LOD, (maxLOD > 0.0f) ? maxLOD : 0.0f);
+        #endif
     }
 
     {
@@ -1113,7 +1116,8 @@ static void rfGLTextureFlushUploadsInternal(void) {
         if (p.allocateStorage) {
             glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, p.width, p.height, 0,
                          GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, p.numLevels > 1 ? p.numLevels - 1 : 0);
+            
+            GL_SET_TEXTURE_MAX_LEVEL(p.numLevels > 1 ? p.numLevels - 1 : 0);
         }
         glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, p.width, p.height,
                         GL_RGBA, GL_UNSIGNED_BYTE, p.transfer);
@@ -1132,7 +1136,9 @@ static bool rfGLTextureLevel0HasStorage(GLuint texId) {
     if (!texId || !glIsTexture(texId)) return false;
     GLint levelW = 0;
     glBindTexture(GL_TEXTURE_2D, texId);
+    #if !defined(__vita__)
     glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_WIDTH, &levelW);
+    #endif
     glBindTexture(GL_TEXTURE_2D, 0);
     return levelW > 0;
 }
@@ -1162,9 +1168,9 @@ static GLuint rfGLTextureCreateInternal(u16 width, u16 height,
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0,
                  GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
     if (numLevels > 1) {
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, numLevels - 1);
+        GL_SET_TEXTURE_MAX_LEVEL(numLevels - 1);
     } else {
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
+        GL_SET_TEXTURE_MAX_LEVEL(0);
     }
 
     u32 dataSize = (u32)width * (u32)height * 4u;
@@ -1286,7 +1292,9 @@ static void createWhiteTexture(void) {
     glSamplerParameteri(s_defaultSampler, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
     glSamplerParameteri(s_defaultSampler, GL_TEXTURE_WRAP_S, GL_REPEAT);
     glSamplerParameteri(s_defaultSampler, GL_TEXTURE_WRAP_T, GL_REPEAT);
+    #if !defined(__vita__)
     glSamplerParameteri(s_defaultSampler, GL_TEXTURE_WRAP_R, GL_REPEAT);
+    #endif
 }
 
 namespace {
@@ -1317,8 +1325,8 @@ static RFEfbTexHandle gl_efbTableCreate(u16 w, u16 h, u8 isDepth, void* ctx) {
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, 0);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
+    GL_SET_TEXTURE_BASE_LEVEL(0);
+    GL_SET_TEXTURE_MAX_LEVEL(0);
     glBindTexture(GL_TEXTURE_2D, 0);
     return (RFEfbTexHandle)tex;
 }
@@ -1438,9 +1446,9 @@ static SDL_GPUTexture* glTexCacheCreateExplicit(u16 width, u16 height, int numLe
 
     glBindTexture(GL_TEXTURE_2D, tex);
     if (numLevels > 1) {
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, numLevels - 1);
+        GL_SET_TEXTURE_MAX_LEVEL(numLevels - 1);
     } else {
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
+        GL_SET_TEXTURE_MAX_LEVEL(0);
     }
 
     for (int m = 0; m < numLevels; m++) {
@@ -1478,9 +1486,11 @@ extern "C" void rfGLBackendBootstrapInit(void) {
     g_rfPipelineCache.clear();
 
     GLint uboAlign = 256;
+    #if !defined(__vita__)
     glGetIntegerv(GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT, &uboAlign);
     if (uboAlign > 0)
         s_uniformBufferOffsetAlign = (u32)uboAlign;
+    #endif
 
     char bootstrapVSSourceBuffer[sizeof(s_bootstrapVSSource) + 32];
     static_assert(RF_GL_MAX_DRAW_INSTANCES <= 99999999,

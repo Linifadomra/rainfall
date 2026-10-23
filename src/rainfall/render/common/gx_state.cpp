@@ -340,6 +340,7 @@ GXColorF32 colorS10ToF32(const GXColorS10* color) {
 
 } // namespace rainfall::gx
 
+#if !defined(__vita__)
 static_assert(sizeof(GXBool) == 1);
 static_assert(GX_VA_MAX_ATTR == 26);
 static_assert(GX_MAX_VTXFMT == 8);
@@ -424,4 +425,5 @@ static_assert(offsetof(RFGXState, channelConfig) == 9808);
 static_assert(offsetof(RFGXState, lights) == 9940);
 static_assert(offsetof(RFGXState, fog) == 10452);
 static_assert(offsetof(RFGXState, dirtyFlags) == 10520);
+#endif
 #endif

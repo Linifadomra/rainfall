@@ -10,7 +10,11 @@
 #include "rainfall/log.h"
 #include "rainfall/dev/stats.h"
 
+#ifdef __vita__
+#include <vitaGL.h>
+#else
 #include <glad/glad.h>
+#endif
 
 #include <stdio.h>
 #include <string.h>

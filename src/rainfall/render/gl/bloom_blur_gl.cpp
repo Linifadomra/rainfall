@@ -1,20 +1,25 @@
 #include "bloom_blur_gl.h"
 
 #include "rainfall/log.h"
+#include "backend_gl_internal.h"
 
+#ifdef __vita__
+#include <vitaGL.h>
+#else
 #include <glad/glad.h>
+#endif
 
 namespace {
 
 const char* kVertexSource =
-    "#version 330 core\n"
+    RF_GL_GLSL_VERSION
     "void main() {\n"
     "    vec2 uv = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));\n"
     "    gl_Position = vec4(uv * 2.0 - 1.0, 0.0, 1.0);\n"
     "}\n";
 
 const char* kFragmentSource =
-    "#version 330 core\n"
+    RF_GL_GLSL_VERSION
     "uniform sampler2D uSrc;\n"
     "uniform int uRadius;\n"
     "uniform ivec2 uAxis;\n"

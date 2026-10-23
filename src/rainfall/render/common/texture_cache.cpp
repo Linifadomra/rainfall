@@ -29,7 +29,7 @@ void pcEmbeddedTexClampDims(const void* ptr, uint8_t format, uint16_t* width, ui
 #elif defined(_WIN32)
 #define NOMINMAX
 #include <windows.h>
-#elif !defined(__SWITCH__)
+#elif !defined(__SWITCH__) && !defined(__vita__)
 #include <unistd.h>
 #include <fcntl.h>
 #endif
@@ -84,7 +84,7 @@ extern "C" bool rfMemoryIsReadable(const void* ptr, size_t len) {
         cur = regionEnd;
     }
     return true;
-#elif !defined(__SWITCH__)
+#elif !defined(__SWITCH__) && !defined(__vita__)
     constexpr uintptr_t kPageShift = 12;
     constexpr size_t kSlots = 512;
     static thread_local uintptr_t s_okPages[kSlots] = {};
