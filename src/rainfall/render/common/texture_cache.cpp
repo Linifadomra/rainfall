@@ -38,6 +38,8 @@ void pcEmbeddedTexClampDims(const void* ptr, uint8_t format, uint16_t* width, ui
 #include <rainfall/dev/tweaker.h>
 #endif
 #include "cpu_track.h"
+#define XXH_INLINE_ALL
+#include "xxhash.h"
 
 RFTextureCache g_rfTextureCache;
 
@@ -273,37 +275,19 @@ u32 RFTextureCache::computeDataHash(const void* data, u16 width, u16 height, u8 
         dataSize = blobCap;
     }
 
-    auto mix = [](u64 h, const u8* q, u32 words) {
-        for (u32 i = 0; i < words; i++) {
-            u64 w;
-            memcpy(&w, q + i * 8, 8);
-            h = (h ^ w) * 0x9E3779B97F4A7C15ull;
-            h ^= h >> 29;
-        }
-        return h;
-    };
-    auto mixTail = [](u64 h, const u8* q, u32 n) {
-        u64 w = 0;
-        memcpy(&w, q, n);
-        h = (h ^ w) * 0x9E3779B97F4A7C15ull;
-        return h ^ (h >> 29);
-    };
-
-    u64 h64 = 0xcbf29ce484222325ull;
-    if (dataSize >= 64) {
-        h64 = mix(h64, p, 8);
-    } else {
-        h64 = mix(h64, p, dataSize >> 3);
-        if (dataSize & 7u) h64 = mixTail(h64, p + (dataSize & ~7u), dataSize & 7u);
-    }
+    u8 sample[128];
+    u32 sampleLen = 0;
+    const u32 headLen = dataSize < 64 ? dataSize : 64;
+    memcpy(sample, p, headLen);
+    sampleLen = headLen;
     if (dataSize > 128) {
-        h64 = mix(h64, p + dataSize / 2, 4);
-        h64 = mix(h64, p + dataSize - 64, 4);
+        memcpy(sample + sampleLen, p + dataSize / 2, 32);
+        sampleLen += 32;
+        memcpy(sample + sampleLen, p + dataSize - 64, 32);
+        sampleLen += 32;
     }
-    u32 h = (u32)(h64 ^ (h64 >> 32));
-    h ^= dataSize;
-    h *= 0x01000193;
-    return h;
+    const u64 h64 = XXH3_64bits_withSeed(sample, sampleLen, dataSize);
+    return (u32)(h64 ^ (h64 >> 32));
 }
 
 void RFTextureCache::deferDestroyImpl(SDL_GPUTexture* tex) {
