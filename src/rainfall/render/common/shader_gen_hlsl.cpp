@@ -472,11 +472,6 @@ std::string rfShaderGenVertexHLSL(const RFShaderConfig& config) {
                 if (ccColor.lightMask != 0)
                     emitLightLoop(ccColor, "attn", "diff", "lighting", false);
                 vs << "        float3 litRGB = (matC * clamp(lighting, 0.0, 1.0)).rgb;\n";
-            // GX_SRC_VTX is a prelit channel, meaning we don't need to apply the scene light
-            } else if (ccColor.matSrc == GX_SRC_VTX && (config.vtxAttrMask & (RF_SHADER_VTX_CLR0 << ch)) != 0 &&
-                       rainfall::shader::usesScaledRasColor(&config, ch)) {
-                vs << "        float4 matC = " << colorMatSrc << ";\n";
-                vs << "        float3 litRGB = (matC * clamp(" << colorAmbSrc << ", 0.0, 1.0)).rgb;\n";
             } else {
                 vs << "        float3 litRGB = " << colorMatSrc << ".rgb;\n";
             }
