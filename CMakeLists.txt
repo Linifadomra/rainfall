@@ -218,7 +218,36 @@ if(NOT RAINFALL_SWITCH_BUILD)
 endif()
 
 if(RAINFALL_VITA_BUILD)
-    target_link_libraries(rainfall PRIVATE vitaGL)
+    target_link_libraries(rainfall PRIVATE 
+    -Wl,--whole-archive pthread -Wl,--no-whole-archive
+    vitaGL
+    vitashark
+	SceShaccCgExt
+    taihen_stub
+	kubridge_stub
+	SceAvPlayer_stub
+	SceAppMgr_stub
+	SceAppUtil_stub
+	SceAudio_stub
+	SceAudioIn_stub
+	SceCtrl_stub
+	SceCommonDialog_stub
+	SceDisplay_stub
+	SceFios2_stub
+	SceKernelDmacMgr_stub
+	SceGxm_stub
+	SceNet_stub
+	-Wl,--whole-archive SceNetCtl_stub -Wl,--no-whole-archive
+	SceShaccCg_stub
+	-Wl,--whole-archive SceSysmodule_stub -Wl,--no-whole-archive
+	ScePower_stub
+	SceTouch_stub
+	SceVshBridge_stub
+	ScePromoterUtil_stub
+	SceMotion_stub
+	SceIme_stub
+	SceHid_stub
+)
 elseif(HAS_OPENGL)
     target_link_libraries(rainfall PRIVATE OpenGL::GL glad)
 endif()

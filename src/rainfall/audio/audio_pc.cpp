@@ -149,6 +149,7 @@ static int SDLCALL audioThreadProc(void* param) {
     timeBeginPeriod(1);
 #else
     {
+        #if !defined(__vita__)
         struct sched_param sp = {};
         sp.sched_priority = sched_get_priority_min(SCHED_FIFO) + 1;
         if (pthread_setschedparam(pthread_self(), SCHED_FIFO, &sp) != 0) {
@@ -157,6 +158,7 @@ static int SDLCALL audioThreadProc(void* param) {
                 setpriority(PRIO_PROCESS, 0, -10);
             }
         }
+        #endif
     }
 #endif
 
