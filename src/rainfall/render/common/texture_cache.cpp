@@ -38,6 +38,8 @@ void pcEmbeddedTexClampDims(const void* ptr, uint8_t format, uint16_t* width, ui
 #include <rainfall/dev/tweaker.h>
 #endif
 #include "cpu_track.h"
+#define XXH_INLINE_ALL
+#include "xxhash.h"
 
 RFTextureCache g_rfTextureCache;
 
@@ -83,11 +85,20 @@ extern "C" bool rfMemoryIsReadable(const void* ptr, size_t len) {
     }
     return true;
 #elif !defined(__SWITCH__)
+    constexpr uintptr_t kPageShift = 12;
+    constexpr size_t kSlots = 512;
+    static thread_local uintptr_t s_okPages[kSlots] = {};
+
+    const uintptr_t page = (uintptr_t)ptr >> kPageShift;
+    uintptr_t& slot = s_okPages[(page ^ (page >> 9)) & (kSlots - 1)];
+    if (slot == page + 1) return true;
+
     int fds[2];
     if (pipe(fds) < 0) return true;
     bool ok = (write(fds[1], ptr, 1) >= 0);
     close(fds[0]);
     close(fds[1]);
+    if (ok) slot = page + 1;
     return ok;
 #else
     (void)ptr; (void)len;
@@ -264,32 +275,19 @@ u32 RFTextureCache::computeDataHash(const void* data, u16 width, u16 height, u8 
         dataSize = blobCap;
     }
 
-    u32 hashBytes = 64;
-    if (hashBytes > dataSize) hashBytes = dataSize;
-    u32 h = 0x811c9dc5;
-    for (u32 i = 0; i < hashBytes; i++) {
-        h ^= p[i];
-        h *= 0x01000193;
-    }
+    u8 sample[128];
+    u32 sampleLen = 0;
+    const u32 headLen = dataSize < 64 ? dataSize : 64;
+    memcpy(sample, p, headLen);
+    sampleLen = headLen;
     if (dataSize > 128) {
-        u32 mid = dataSize / 2;
-        u32 endStart = dataSize - 64;
-        u32 sampleLen = 32;
-        if (sampleLen > (dataSize - mid)) sampleLen = dataSize - mid;
-        for (u32 i = 0; i < sampleLen; i++) {
-            h ^= p[mid + i];
-            h *= 0x01000193;
-        }
-        sampleLen = 32;
-        if (endStart + sampleLen > dataSize) sampleLen = dataSize - endStart;
-        for (u32 i = 0; i < sampleLen; i++) {
-            h ^= p[endStart + i];
-            h *= 0x01000193;
-        }
+        memcpy(sample + sampleLen, p + dataSize / 2, 32);
+        sampleLen += 32;
+        memcpy(sample + sampleLen, p + dataSize - 64, 32);
+        sampleLen += 32;
     }
-    h ^= dataSize;
-    h *= 0x01000193;
-    return h;
+    const u64 h64 = XXH3_64bits_withSeed(sample, sampleLen, dataSize);
+    return (u32)(h64 ^ (h64 >> 32));
 }
 
 void RFTextureCache::deferDestroyImpl(SDL_GPUTexture* tex) {
