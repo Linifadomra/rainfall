@@ -515,7 +515,7 @@ std::string rfShaderGenVertexHLSL(const RFShaderConfig& config) {
         std::string src;
         switch (tcg.src) {
             case GX_TG_POS:  src = "float4(position, 1.0)"; break;
-            case GX_TG_NRM:  src = "float4(normal, 1.0)"; break;
+            case GX_TG_NRM:  src = "float4(mvNrm, 0.0)"; break;
             case GX_TG_TEX0: src = "float4(input.tex0, 0.0, 1.0)"; break;
             case GX_TG_TEX1: src = "float4(input.tex1, 0.0, 1.0)"; break;
             case GX_TG_TEX2: src = "float4(input.tex2, 0.0, 1.0)"; break;
@@ -598,7 +598,7 @@ std::string rfShaderGenVertexHLSL(const RFShaderConfig& config) {
                 bool useViewPos = (tcg.postMtx != GX_PTIDENTITY) || tcg.normalize;
                 identity = need3 ? (useViewPos ? "viewPos.xyz" : "position.xyz") : "position.xy";
             } else if (tcg.src == GX_TG_NRM) {
-                identity = need3 ? "normal.xyz" : "normal.xy";
+                identity = need3 ? "mvNrm.xyz" : "mvNrm.xy";
             } else if (tcg.src == GX_TG_COLOR0) {
                 identity = need3 ? "output.color0.rgb" : "output.color0.rg";
             } else if (tcg.src == GX_TG_COLOR1) {
@@ -609,7 +609,7 @@ std::string rfShaderGenVertexHLSL(const RFShaderConfig& config) {
                 std::string texN = "input.tex" + std::to_string(texIdx);
                 identity = need3 ? "float3(" + texN + ", 1.0)" : texN;
             }
-            std::string idxSrc = (tcg.src == GX_TG_NRM) ? "float4(normal, 1.0)" : src;
+            std::string idxSrc = (tcg.src == GX_TG_NRM) ? "float4(mvNrm, 0.0)" : src;
             std::string sel = "((input.boneIdx >> " + std::to_string(RF_VTX_TEXMTX_SHIFT + 4 * i) + "u) & 0xFu)";
             std::string mat = need3
                 ? "mul(u_texMtx[min(" + sel + ", 9u)], " + stTo3x4Src(idxSrc, tcg.src) + ").xyz"

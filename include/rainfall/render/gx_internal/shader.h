@@ -143,7 +143,6 @@ namespace rainfall::shader {
 
 bool hasNormalTexGen(const RFShaderConfig* config);
 
-
 u64 configHash(const RFShaderConfig* config);
 
 int countTexSamplers(const RFShaderConfig* config);
