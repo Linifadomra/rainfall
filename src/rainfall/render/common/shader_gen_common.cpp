@@ -1212,4 +1212,34 @@ std::string rfShaderGenPostProcessVertex(bool flipV) {
     return out;
 }
 
+std::string rfShaderGenBloomBlurVertex(RFShaderLang language) {
+    std::ostringstream vs;
+    vs << rfShaderGenBloomBlurPreamble(language, false);
+    vs << "RF_BLUR_VS_MAIN\n";
+    return vs.str();
+}
+
+std::string rfShaderGenBloomBlurFragment(RFShaderLang language) {
+    std::ostringstream fs;
+    fs << rfShaderGenBloomBlurPreamble(language, true);
+    fs << "RF_BLUR_FS_MAIN\n"
+          "    uint w, h;\n"
+          "    RF_BLUR_TEX_DIMS(w, h);\n"
+          "    int2 c = RF_BLUR_POS;\n"
+          "    int2 axis = RF_BLUR_AXIS;\n"
+          "    float4 sum = float4(0.0, 0.0, 0.0, 0.0);\n"
+          "    float count = 0.0;\n"
+          "    int radius = RF_BLUR_RADIUS;\n"
+          "    for (int o = -radius; o <= radius; o++) {\n"
+          "        int2 p = c + axis * o;\n"
+          "        if (p.x >= 0 && p.y >= 0 && p.x < int(w) && p.y < int(h)) {\n"
+          "            sum += RF_BLUR_LOAD(p);\n"
+          "            count += 1.0;\n"
+          "        }\n"
+          "    }\n"
+          "    RF_BLUR_FS_WRITE(sum / max(count, 1.0));\n"
+          "RF_BLUR_FS_END\n";
+    return fs.str();
+}
+
 } // namespace rainfall::shader

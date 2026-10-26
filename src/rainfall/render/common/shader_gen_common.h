@@ -69,4 +69,7 @@ std::string rfShaderGenBootstrapVertex(const RFShaderGenBootstrapTarget& target)
 std::string rfShaderGenBootstrapFragment(const RFShaderGenBootstrapTarget& target);
 std::string rfShaderGenPostProcessVertex(bool flipV);
 
+std::string rfShaderGenBloomBlurVertex(RFShaderLang language);
+std::string rfShaderGenBloomBlurFragment(RFShaderLang language);
+
 } // namespace rainfall::shader

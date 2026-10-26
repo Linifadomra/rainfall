@@ -1,38 +1,11 @@
 #include "bloom_blur_gl.h"
 
 #include "rainfall/log.h"
+#include "rainfall/render/common/shader_gen_common.h"
 
 #include <glad/glad.h>
 
 namespace {
-
-const char* kVertexSource =
-    "#version 330 core\n"
-    "void main() {\n"
-    "    vec2 uv = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));\n"
-    "    gl_Position = vec4(uv * 2.0 - 1.0, 0.0, 1.0);\n"
-    "}\n";
-
-const char* kFragmentSource =
-    "#version 330 core\n"
-    "uniform sampler2D uSrc;\n"
-    "uniform int uRadius;\n"
-    "uniform ivec2 uAxis;\n"
-    "out vec4 oColor;\n"
-    "void main() {\n"
-    "    ivec2 size = textureSize(uSrc, 0);\n"
-    "    ivec2 c = ivec2(gl_FragCoord.xy);\n"
-    "    vec4 sum = vec4(0.0);\n"
-    "    float count = 0.0;\n"
-    "    for (int o = -uRadius; o <= uRadius; o++) {\n"
-    "        ivec2 p = c + uAxis * o;\n"
-    "        if (all(greaterThanEqual(p, ivec2(0))) && all(lessThan(p, size))) {\n"
-    "            sum += texelFetch(uSrc, p, 0);\n"
-    "            count += 1.0;\n"
-    "        }\n"
-    "    }\n"
-    "    oColor = sum / max(count, 1.0);\n"
-    "}\n";
 
 GLuint s_program = 0;
 GLuint s_vao = 0;
@@ -67,8 +40,10 @@ bool ensureProgram() {
         return s_program != 0;
     }
 
-    GLuint vs = compile(GL_VERTEX_SHADER, kVertexSource);
-    GLuint fs = compile(GL_FRAGMENT_SHADER, kFragmentSource);
+    std::string vsSource = rainfall::shader::rfShaderGenBloomBlurVertex(RF_SHADER_LANG_GLSL);
+    std::string fsSource = rainfall::shader::rfShaderGenBloomBlurFragment(RF_SHADER_LANG_GLSL);
+    GLuint vs = compile(GL_VERTEX_SHADER, vsSource.c_str());
+    GLuint fs = compile(GL_FRAGMENT_SHADER, fsSource.c_str());
     if (vs != 0 && fs != 0) {
         s_program = glCreateProgram();
         glAttachShader(s_program, vs);

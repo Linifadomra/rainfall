@@ -21,4 +21,6 @@ std::string rfShaderGenBootstrapPreamble(RFShaderLang language, bool fragment,
                                          int maxDrawInstances, bool explicitBindings,
                                          bool boneWithPrev, bool drawArray);
 
+std::string rfShaderGenBloomBlurPreamble(RFShaderLang language, bool fragment);
+
 } // namespace rainfall::shader

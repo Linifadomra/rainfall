@@ -377,4 +377,59 @@ std::string rfShaderGenBootstrapPreamble(RFShaderLang language, bool fragment,
     return out;
 }
 
+std::string rfShaderGenBloomBlurPreamble(RFShaderLang language, bool fragment) {
+    std::string out;
+    if (language == RF_SHADER_LANG_HLSL) {
+        if (!fragment) {
+            out += "struct VSOut { float4 pos : SV_Position; };\n"
+                   "#define RF_BLUR_VS_MAIN VSOut VSMain(uint id : SV_VertexID) {\\\n"
+                   "    VSOut o;\\\n"
+                   "    float2 uv = float2((id << 1) & 2, id & 2);\\\n"
+                   "    o.pos = float4(uv * 2.0 - 1.0, 0.0, 1.0);\\\n"
+                   "    return o;\\\n"
+                   "}\n";
+        } else {
+            out += "cbuffer Params : register(b0, space3) { float4 u_params; };\n"
+                   "Texture2D<float4> u_src : register(t0, space2);\n"
+                   "SamplerState u_srcSamp : register(s0, space2);\n"
+                   "#define RF_BLUR_FS_MAIN float4 PSMain(float4 pos : SV_Position) : SV_Target0 {\n"
+                   "#define RF_BLUR_FS_END }\n"
+                   "#define RF_BLUR_POS int2(pos.xy)\n"
+                   "#define RF_BLUR_TEX_DIMS(w, h) u_src.GetDimensions(w, h)\n"
+                   "#define RF_BLUR_RADIUS ((int)u_params.x)\n"
+                   "#define RF_BLUR_AXIS (u_params.y > 0.5 ? int2(1, 0) : int2(0, 1))\n"
+                   "#define RF_BLUR_LOAD(p) u_src.Load(int3(p, 0))\n"
+                   "#define RF_BLUR_FS_WRITE(x) return x;\n";
+        }
+        return out;
+    }
+
+    // GLSL
+    out += "#version 330 core\n";
+    if (!fragment) {
+        out += "#define RF_BLUR_VS_MAIN void main() {\\\n"
+               "    vec2 uv = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));\\\n"
+               "    gl_Position = vec4(uv * 2.0 - 1.0, 0.0, 1.0);\\\n"
+               "}\n";
+    } else {
+        out += "#define float2 vec2\n"
+               "#define float4 vec4\n"
+               "#define int2 ivec2\n"
+               "#define uint uint\n"
+               "uniform sampler2D uSrc;\n"
+               "uniform int uRadius;\n"
+               "uniform ivec2 uAxis;\n"
+               "out vec4 oColor;\n"
+               "#define RF_BLUR_FS_MAIN void main() {\n"
+               "#define RF_BLUR_FS_END }\n"
+               "#define RF_BLUR_POS ivec2(gl_FragCoord.xy)\n"
+               "#define RF_BLUR_TEX_DIMS(w, h) { ivec2 _sz = textureSize(uSrc, 0); w = (uint)_sz.x; h = (uint)_sz.y; }\n"
+               "#define RF_BLUR_RADIUS uRadius\n"
+               "#define RF_BLUR_AXIS uAxis\n"
+               "#define RF_BLUR_LOAD(p) texelFetch(uSrc, p, 0)\n"
+               "#define RF_BLUR_FS_WRITE(x) oColor = x;\n";
+    }
+    return out;
+}
+
 } // namespace rainfall::shader
