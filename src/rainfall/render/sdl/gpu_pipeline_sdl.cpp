@@ -234,6 +234,60 @@ static void saveCachedBytecode(u64 srcHash, SDL_GPUShaderFormat fmt, SDL_GPUShad
 #if PLATFORM_IOS || PLATFORM_ANDROID
 static std::mutex s_vkd3dCompileMutex;
 
+// use plain OpLoad + OpStore, mali renderes pure black otherwise.
+static std::vector<uint32_t> rfSpirvLowerCopyMemory(const uint32_t* words, size_t wordCount) {
+    std::vector<uint32_t> out;
+    if (wordCount < 5)
+        return out;
+
+    std::unordered_map<uint32_t, uint32_t> pointee;
+    std::unordered_map<uint32_t, uint32_t> resultType;
+    bool hasCopy = false;
+    for (size_t i = 5; i < wordCount;) {
+        const uint32_t op = words[i] & 0xFFFFu;
+        const uint32_t wc = words[i] >> 16;
+        if (wc == 0 || i + wc > wordCount)
+            return out;
+        if (op == 32 && wc >= 4)
+            pointee[words[i + 1]] = words[i + 3];
+        else if ((op == 59 || op == 65 || op == 66) && wc >= 4)
+            resultType[words[i + 2]] = words[i + 1];
+        else if (op == 63 && wc == 3)
+            hasCopy = true;
+        i += wc;
+    }
+    if (!hasCopy)
+        return out;
+
+    uint32_t bound = words[3];
+    out.reserve(wordCount + wordCount / 8);
+    out.assign(words, words + 5);
+    for (size_t i = 5; i < wordCount;) {
+        const uint32_t op = words[i] & 0xFFFFu;
+        const uint32_t wc = words[i] >> 16;
+        if (op == 63 && wc == 3) {
+            auto rt = resultType.find(words[i + 2]);
+            auto pt = (rt != resultType.end()) ? pointee.find(rt->second) : pointee.end();
+            if (pt != pointee.end()) {
+                const uint32_t tmp = bound++;
+                out.push_back((4u << 16) | 61u);
+                out.push_back(pt->second);
+                out.push_back(tmp);
+                out.push_back(words[i + 2]);
+                out.push_back((3u << 16) | 62u);
+                out.push_back(words[i + 1]);
+                out.push_back(tmp);
+                i += wc;
+                continue;
+            }
+        }
+        out.insert(out.end(), words + i, words + i + wc);
+        i += wc;
+    }
+    out[3] = bound;
+    return out;
+}
+
 static void* rfCompileSPIRVFromHLSLVKD3D(const char* source, const char* entrypoint,
                                          SDL_GPUShaderStage stage, size_t* outSize) {
     std::lock_guard<std::mutex> vkd3dGuard(s_vkd3dCompileMutex);
@@ -308,6 +362,12 @@ static void* rfCompileSPIRVFromHLSLVKD3D(const char* source, const char* entrypo
     size_t wordCount = output.size / sizeof(uint32_t);
 
 #if PLATFORM_ANDROID
+    std::vector<uint32_t> lowered = rfSpirvLowerCopyMemory(words, wordCount);
+    if (!lowered.empty()) {
+        words = lowered.data();
+        wordCount = lowered.size();
+    }
+
     spvtools::Optimizer opt(SPV_ENV_VULKAN_1_0);
     opt.SetMessageConsumer([](spv_message_level_t, const char*, const spv_position_t&,
                               const char*) {});
@@ -324,10 +384,10 @@ static void* rfCompileSPIRVFromHLSLVKD3D(const char* source, const char* entrypo
     }
 #endif
 
-    void* raw = SDL_malloc(output.size);
+    void* raw = SDL_malloc(wordCount * sizeof(uint32_t));
     if (raw) {
-        memcpy(raw, output.code, output.size);
-        *outSize = output.size;
+        memcpy(raw, words, wordCount * sizeof(uint32_t));
+        *outSize = wordCount * sizeof(uint32_t);
     }
     vkd3d_shader_free_shader_code(&output);
     return raw;
