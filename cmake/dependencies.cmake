@@ -29,6 +29,10 @@ if(NOT TARGET SDL3::SDL3)
 endif()
 
 if(RAINFALL_USE_SDL3_GPU)
+    option(RAINFALL_ENABLE_SHADERCROSS "Enable ShaderCross" ON)
+    if(NOT RAINFALL_ENABLE_SHADERCROSS)
+        set(HAS_SHADERCROSS FALSE)
+    else()
     set(SHADERCROSS_PATH "${CMAKE_CURRENT_SOURCE_DIR}/external/SDL_shadercross")
     if(NOT TARGET SDL3_shadercross::SDL3_shadercross-static AND NOT TARGET SDL3_shadercross::SDL3_shadercross)
         find_package(SDL3_shadercross CONFIG QUIET)
@@ -96,6 +100,7 @@ if(RAINFALL_USE_SDL3_GPU)
             "SDL_shadercross not found. Install via vcpkg, or initialize submodules:\n"
             "  git submodule update --init --recursive"
         )
+    endif()
     endif()
 endif()
 

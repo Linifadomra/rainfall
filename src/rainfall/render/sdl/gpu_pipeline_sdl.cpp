@@ -229,64 +229,65 @@ static void* rfCompileSPIRVFromHLSLVKD3D(const char* source, const char* entrypo
 }
 #endif
 
-#if HAS_SHADERCROSS
+#if HAS_SHADERCROSS || defined(__APPLE__)
 static SDL_GPUShader* compileShaderDirect(SDL_GPUDevice* device, const char* source, u64 srcHash,
                                           const char* entrypoint, SDL_GPUShaderStage stage,
                                           u32 numUniformBuffers, u32 numSamplers) {
-    SDL_ShaderCross_HLSL_Info hlslInfo = {};
-    hlslInfo.source = source;
-    hlslInfo.entrypoint = entrypoint;
-    hlslInfo.shader_stage = (stage == SDL_GPU_SHADERSTAGE_VERTEX) ?
-                                SDL_SHADERCROSS_SHADERSTAGE_VERTEX :
-                                SDL_SHADERCROSS_SHADERSTAGE_FRAGMENT;
-    hlslInfo.props = s_shaderProps;
-
     void* compiledCode = nullptr;
     size_t compiledSize = 0;
 
-    {
     if (s_targetFormat == SDL_GPU_SHADERFORMAT_MSL && strstr(source, "<metal_stdlib>")) {
         compiledCode = SDL_strdup(source);
         compiledSize = strlen(source);
-    } else {
-    RFPhaseScope dxcScope(RF_PHASE_DXC_COMPILE, "dxc-compile");
-    if (s_targetFormat == SDL_GPU_SHADERFORMAT_SPIRV) {
-#if PLATFORM_ANDROID
-        compiledCode = rfCompileSPIRVFromHLSLVKD3D(source, entrypoint, stage, &compiledSize);
-#else
-        compiledCode = SDL_ShaderCross_CompileSPIRVFromHLSL(&hlslInfo, &compiledSize);
-#endif
-    } else if (s_targetFormat == SDL_GPU_SHADERFORMAT_DXIL) {
-        compiledCode = SDL_ShaderCross_CompileDXILFromHLSL(&hlslInfo, &compiledSize);
-    } else if (s_targetFormat == SDL_GPU_SHADERFORMAT_DXBC) {
-        compiledCode = SDL_ShaderCross_CompileDXBCFromHLSL(&hlslInfo, &compiledSize);
-    } else if (s_targetFormat == SDL_GPU_SHADERFORMAT_MSL) {
-        size_t spirvSize = 0;
-        void* spirvCode = nullptr;
-#if PLATFORM_IOS
-        spirvCode = rfCompileSPIRVFromHLSLVKD3D(source, entrypoint, stage, &spirvSize);
-        if (spirvCode)
-            entrypoint = "main";
-#else
-        spirvCode = SDL_ShaderCross_CompileSPIRVFromHLSL(&hlslInfo, &spirvSize);
-#endif
-        if (spirvCode) {
-            SDL_ShaderCross_SPIRV_Info spirvInfo = {};
-            spirvInfo.bytecode = (const Uint8*)spirvCode;
-            spirvInfo.bytecode_size = spirvSize;
-            spirvInfo.entrypoint = entrypoint;
-            spirvInfo.shader_stage = hlslInfo.shader_stage;
-            spirvInfo.props = 0;
+    }
+#if HAS_SHADERCROSS
+    else {
+        SDL_ShaderCross_HLSL_Info hlslInfo = {};
+        hlslInfo.source = source;
+        hlslInfo.entrypoint = entrypoint;
+        hlslInfo.shader_stage = (stage == SDL_GPU_SHADERSTAGE_VERTEX) ?
+                                    SDL_SHADERCROSS_SHADERSTAGE_VERTEX :
+                                    SDL_SHADERCROSS_SHADERSTAGE_FRAGMENT;
+        hlslInfo.props = s_shaderProps;
 
-            compiledCode = (void*)SDL_ShaderCross_TranspileMSLFromSPIRV(&spirvInfo);
-            if (compiledCode) {
-                compiledSize = strlen((const char*)compiledCode);
+        RFPhaseScope dxcScope(RF_PHASE_DXC_COMPILE, "dxc-compile");
+        if (s_targetFormat == SDL_GPU_SHADERFORMAT_SPIRV) {
+#if PLATFORM_ANDROID
+            compiledCode = rfCompileSPIRVFromHLSLVKD3D(source, entrypoint, stage, &compiledSize);
+#else
+            compiledCode = SDL_ShaderCross_CompileSPIRVFromHLSL(&hlslInfo, &compiledSize);
+#endif
+        } else if (s_targetFormat == SDL_GPU_SHADERFORMAT_DXIL) {
+            compiledCode = SDL_ShaderCross_CompileDXILFromHLSL(&hlslInfo, &compiledSize);
+        } else if (s_targetFormat == SDL_GPU_SHADERFORMAT_DXBC) {
+            compiledCode = SDL_ShaderCross_CompileDXBCFromHLSL(&hlslInfo, &compiledSize);
+        } else if (s_targetFormat == SDL_GPU_SHADERFORMAT_MSL) {
+            size_t spirvSize = 0;
+            void* spirvCode = nullptr;
+#if PLATFORM_IOS
+            spirvCode = rfCompileSPIRVFromHLSLVKD3D(source, entrypoint, stage, &spirvSize);
+            if (spirvCode)
+                entrypoint = "main";
+#else
+            spirvCode = SDL_ShaderCross_CompileSPIRVFromHLSL(&hlslInfo, &spirvSize);
+#endif
+            if (spirvCode) {
+                SDL_ShaderCross_SPIRV_Info spirvInfo = {};
+                spirvInfo.bytecode = (const Uint8*)spirvCode;
+                spirvInfo.bytecode_size = spirvSize;
+                spirvInfo.entrypoint = entrypoint;
+                spirvInfo.shader_stage = hlslInfo.shader_stage;
+                spirvInfo.props = 0;
+
+                compiledCode = (void*)SDL_ShaderCross_TranspileMSLFromSPIRV(&spirvInfo);
+                if (compiledCode) {
+                    compiledSize = strlen((const char*)compiledCode);
+                }
+                SDL_free(spirvCode);
             }
-            SDL_free(spirvCode);
         }
     }
-    }
-    }
+#endif
 
     if (!compiledCode) {
         const char* err = SDL_GetError();
@@ -340,7 +341,7 @@ extern "C" SDL_GPUShader* rfGPUCreateShaderFromCachedSource(SDL_GPUDevice* devic
                                                             SDL_GPUShaderStage stage,
                                                             u32 numUniformBuffers,
                                                             u32 numSamplers) {
-#if HAS_SHADERCROSS
+#if HAS_SHADERCROSS || defined(__APPLE__)
     if (!s_shadercrossReady || s_targetFormat == SDL_GPU_SHADERFORMAT_INVALID)
         return nullptr;
 
@@ -390,7 +391,7 @@ SDL_GPUShader* rfGPUCompileShaderFromHLSLHashed(SDL_GPUDevice* device, const cha
                                                 u64 srcHash, const char* entrypoint,
                                                 SDL_GPUShaderStage stage, u32 numUniformBuffers,
                                                 u32 numSamplers) {
-#if HAS_SHADERCROSS
+#if HAS_SHADERCROSS || defined(__APPLE__)
     if (!s_shadercrossReady) {
         static int s_w = 0;
         if (s_w++ < 3)
@@ -2590,8 +2591,10 @@ void rfGPUPipelineInit(SDL_GPUDevice* device, SDL_GPUTextureFormat swapchainForm
     s_swapchainFormat = swapchainFormat;
     s_depthFormat = depthFormat;
     s_shaderProps = SDL_CreateProperties();
+#if HAS_SHADERCROSS
     SDL_SetBooleanProperty(s_shaderProps, SDL_SHADERCROSS_PROP_HLSL_SKIP_SPIRV_ROUNDTRIP_BOOLEAN,
                            true);
+#endif
 
     if (config) {
         s_config = *config;
@@ -2600,9 +2603,11 @@ void rfGPUPipelineInit(SDL_GPUDevice* device, SDL_GPUTextureFormat swapchainForm
     }
 
 #if HAS_SHADERCROSS
-    if (!SDL_ShaderCross_Init()) {
-        return;
+    if (SDL_ShaderCross_Init()) {
+        s_shadercrossReady = true;
     }
+#endif
+#if defined(__APPLE__) || HAS_SHADERCROSS
     s_shadercrossReady = true;
     s_deviceFormats = SDL_GetGPUShaderFormats(device);
 
@@ -2750,10 +2755,10 @@ void rfGPUPipelineShutdown(void) {
 
 #if HAS_SHADERCROSS
     SDL_ShaderCross_Quit();
+#endif
     s_shadercrossReady = false;
     s_deviceFormats = SDL_GPU_SHADERFORMAT_INVALID;
     s_targetFormat = SDL_GPU_SHADERFORMAT_INVALID;
-#endif
 }
 
 SDL_GPUGraphicsPipeline* rfGPUPipelineGetBootstrap(u8 primitiveType) {
@@ -2801,7 +2806,7 @@ extern "C" void rfGPUGetShaderDiskCacheStats(unsigned* outHits, unsigned* outMis
 
 extern "C" bool rfGPUCompileHLSLToBytecode(const char* source, const char* entrypoint,
                                           SDL_GPUShaderStage stage) {
-#if HAS_SHADERCROSS
+#if HAS_SHADERCROSS || defined(__APPLE__)
     if (!s_shadercrossReady || s_targetFormat == SDL_GPU_SHADERFORMAT_INVALID) {
         return false;
     }
@@ -2817,55 +2822,60 @@ extern "C" bool rfGPUCompileHLSLToBytecode(const char* source, const char* entry
         }
     }
 
-    SDL_ShaderCross_HLSL_Info hlslInfo = {};
-    hlslInfo.source = source;
-    hlslInfo.entrypoint = entrypoint;
-    hlslInfo.shader_stage = (stage == SDL_GPU_SHADERSTAGE_VERTEX) ?
-                                SDL_SHADERCROSS_SHADERSTAGE_VERTEX :
-                                SDL_SHADERCROSS_SHADERSTAGE_FRAGMENT;
-    hlslInfo.props = s_shaderProps;
-
     void* compiledCode = nullptr;
     size_t compiledSize = 0;
 
     if (s_targetFormat == SDL_GPU_SHADERFORMAT_MSL && strstr(source, "<metal_stdlib>")) {
         compiledCode = SDL_strdup(source);
         compiledSize = strlen(source);
-    } else if (s_targetFormat == SDL_GPU_SHADERFORMAT_SPIRV) {
-#if PLATFORM_ANDROID
-        compiledCode = rfCompileSPIRVFromHLSLVKD3D(source, entrypoint, stage, &compiledSize);
-#else
-        compiledCode = SDL_ShaderCross_CompileSPIRVFromHLSL(&hlslInfo, &compiledSize);
-#endif
-    } else if (s_targetFormat == SDL_GPU_SHADERFORMAT_DXIL) {
-        compiledCode = SDL_ShaderCross_CompileDXILFromHLSL(&hlslInfo, &compiledSize);
-    } else if (s_targetFormat == SDL_GPU_SHADERFORMAT_DXBC) {
-        compiledCode = SDL_ShaderCross_CompileDXBCFromHLSL(&hlslInfo, &compiledSize);
-    } else if (s_targetFormat == SDL_GPU_SHADERFORMAT_MSL) {
-        size_t spirvSize = 0;
-        void* spirvCode = nullptr;
-#if PLATFORM_IOS
-        spirvCode = rfCompileSPIRVFromHLSLVKD3D(source, entrypoint, stage, &spirvSize);
-        if (spirvCode)
-            entrypoint = "main";
-#else
-        spirvCode = SDL_ShaderCross_CompileSPIRVFromHLSL(&hlslInfo, &spirvSize);
-#endif
-        if (spirvCode) {
-            SDL_ShaderCross_SPIRV_Info spirvInfo = {};
-            spirvInfo.bytecode = (const Uint8*)spirvCode;
-            spirvInfo.bytecode_size = spirvSize;
-            spirvInfo.entrypoint = entrypoint;
-            spirvInfo.shader_stage = hlslInfo.shader_stage;
-            spirvInfo.props = 0;
+    }
+#if HAS_SHADERCROSS
+    else {
+        SDL_ShaderCross_HLSL_Info hlslInfo = {};
+        hlslInfo.source = source;
+        hlslInfo.entrypoint = entrypoint;
+        hlslInfo.shader_stage = (stage == SDL_GPU_SHADERSTAGE_VERTEX) ?
+                                    SDL_SHADERCROSS_SHADERSTAGE_VERTEX :
+                                    SDL_SHADERCROSS_SHADERSTAGE_FRAGMENT;
+        hlslInfo.props = s_shaderProps;
 
-            compiledCode = (void*)SDL_ShaderCross_TranspileMSLFromSPIRV(&spirvInfo);
-            if (compiledCode) {
-                compiledSize = strlen((const char*)compiledCode);
+        if (s_targetFormat == SDL_GPU_SHADERFORMAT_SPIRV) {
+#if PLATFORM_ANDROID
+            compiledCode = rfCompileSPIRVFromHLSLVKD3D(source, entrypoint, stage, &compiledSize);
+#else
+            compiledCode = SDL_ShaderCross_CompileSPIRVFromHLSL(&hlslInfo, &compiledSize);
+#endif
+        } else if (s_targetFormat == SDL_GPU_SHADERFORMAT_DXIL) {
+            compiledCode = SDL_ShaderCross_CompileDXILFromHLSL(&hlslInfo, &compiledSize);
+        } else if (s_targetFormat == SDL_GPU_SHADERFORMAT_DXBC) {
+            compiledCode = SDL_ShaderCross_CompileDXBCFromHLSL(&hlslInfo, &compiledSize);
+        } else if (s_targetFormat == SDL_GPU_SHADERFORMAT_MSL) {
+            size_t spirvSize = 0;
+            void* spirvCode = nullptr;
+#if PLATFORM_IOS
+            spirvCode = rfCompileSPIRVFromHLSLVKD3D(source, entrypoint, stage, &spirvSize);
+            if (spirvCode)
+                entrypoint = "main";
+#else
+            spirvCode = SDL_ShaderCross_CompileSPIRVFromHLSL(&hlslInfo, &spirvSize);
+#endif
+            if (spirvCode) {
+                SDL_ShaderCross_SPIRV_Info spirvInfo = {};
+                spirvInfo.bytecode = (const Uint8*)spirvCode;
+                spirvInfo.bytecode_size = spirvSize;
+                spirvInfo.entrypoint = entrypoint;
+                spirvInfo.shader_stage = hlslInfo.shader_stage;
+                spirvInfo.props = 0;
+
+                compiledCode = (void*)SDL_ShaderCross_TranspileMSLFromSPIRV(&spirvInfo);
+                if (compiledCode) {
+                    compiledSize = strlen((const char*)compiledCode);
+                }
+                SDL_free(spirvCode);
             }
-            SDL_free(spirvCode);
         }
     }
+#endif
 
     if (!compiledCode) {
         return false;
