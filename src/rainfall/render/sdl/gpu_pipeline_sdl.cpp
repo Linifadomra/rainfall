@@ -3188,12 +3188,6 @@ static void rfGPUEFBComputeCap(u8 isDepth, u16 w, u16 h, u16* uw, u16* uh) {
         rh = s_config.callbacks.getRenderHeight();
     int gw = rfRendererGetGameWidth();
     int gh = rfRendererGetGameHeight();
-
-    if (!isDepth && (float)w == s_gameBaseW && (float)h == s_gameBaseH) {
-        *uw = w;
-        *uh = h;
-        return;
-    }
     rfEfbCopyComputeExtentScaled(isDepth, w, h, rw, rh, gw, gh, RF_EFB_COPY_MAX_DIM, uw, uh);
 }
 

@@ -98,8 +98,16 @@ struct RFDLCachedDraw {
     u32     indexCount          = 0;
 };
 
+struct RFDLCmdInfo {
+    u32 skipBytes     = 0;
+    u32 outVertCount  = 0;
+    u8  sdlPrim       = 0;
+    u8  valid         = 0;
+};
+
 struct RFDLCachedList {
     std::vector<RFDLCachedDraw, RFHostAllocator<RFDLCachedDraw> > draws = {};
+    std::vector<RFDLCmdInfo, RFHostAllocator<RFDLCmdInfo> >       cmds = {};
     std::vector<u32, RFHostAllocator<u32> >                       indexData = {};
     u8*                         vertexData              = nullptr;
     u32                         vertexDataSize          = 0;
@@ -151,12 +159,45 @@ static u64 DL_HashDefaultVertexColor(u64 h, const RFGXState* state) {
     return h;
 }
 
-static u64 DL_HashVertexDecodeState(const RFGXState* state) {
+static u64 DL_ComputeVertexDecodeHash(const RFGXState* state) {
     u64 h = 0;
     for (int attr = GX_VA_PNMTXIDX; attr <= GX_VA_TEX7; attr++) {
         h = DL_HashVertexAttribute(h, state, attr);
     }
     return DL_HashDefaultVertexColor(h, state);
+}
+
+struct DLDecodeStateSnapshot {
+    GXAttrType     vtxDesc[GX_VA_MAX_ATTR];
+    RFVtxFmtConfig vtxFmts[GX_MAX_VTXFMT];
+    RFVtxArray     vtxArrays[GX_VA_MAX_ATTR];
+    GXColorSrc     matSrc0;
+    GXColor        matColor0;
+};
+
+static u64 DL_HashVertexDecodeState(const RFGXState* state) {
+    static DLDecodeStateSnapshot s_snap;
+    static u64 s_hash = 0;
+    static const RFGXState* s_state = nullptr;
+    static bool s_valid = false;
+
+    if (s_valid && s_state == state &&
+        memcmp(state->vtxDesc, s_snap.vtxDesc, sizeof(s_snap.vtxDesc)) == 0 &&
+        memcmp(state->vtxFmts, s_snap.vtxFmts, sizeof(s_snap.vtxFmts)) == 0 &&
+        memcmp(state->vtxArrays, s_snap.vtxArrays, sizeof(s_snap.vtxArrays)) == 0 &&
+        state->channelConfig[0].matSrc == s_snap.matSrc0 &&
+        memcmp(&state->chanMatColor[0], &s_snap.matColor0, sizeof(GXColor)) == 0) {
+        return s_hash;
+    }
+    s_hash = DL_ComputeVertexDecodeHash(state);
+    memcpy(s_snap.vtxDesc, state->vtxDesc, sizeof(s_snap.vtxDesc));
+    memcpy(s_snap.vtxFmts, state->vtxFmts, sizeof(s_snap.vtxFmts));
+    memcpy(s_snap.vtxArrays, state->vtxArrays, sizeof(s_snap.vtxArrays));
+    s_snap.matSrc0 = state->channelConfig[0].matSrc;
+    s_snap.matColor0 = state->chanMatColor[0];
+    s_state = state;
+    s_valid = true;
+    return s_hash;
 }
 
 struct RFDLCacheKeyHash {
@@ -1050,6 +1091,31 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
             u16 vertexCount = DL_ReadU16(data + pos);
             pos += 2;
 
+            if (replayList && thisDrawCommandIndex < replayList->cmds.size() &&
+                replayList->cmds[thisDrawCommandIndex].valid) {
+                const RFDLCmdInfo& ci = replayList->cmds[thisDrawCommandIndex];
+                pos += ci.skipBytes;
+                if (ci.outVertCount > 0) {
+                    const bool directCanBatch = (ci.sdlPrim == 0) && !stateChanged;
+                    if (!directCanBatch || (s_dlBatchVertCount > 0 && s_dlBatchSdlPrim != ci.sdlPrim)) {
+                        if (s_dlBatchVertCount > 0 && replayDrawIdx < replayList->draws.size()) {
+                            const RFDLCachedDraw& d = replayList->draws[replayDrawIdx++];
+                            rfGXDLReplayCachedDraw(replayList, d, replayBaseHandle, replayBaseOffset, usePersistent);
+                        }
+                        s_dlBatchVertCount = 0;
+                    }
+                    if (directCanBatch) {
+                        s_dlBatchVertCount += ci.outVertCount;
+                        s_dlBatchSdlPrim = ci.sdlPrim;
+                    } else if (replayDrawIdx < replayList->draws.size()) {
+                        const RFDLCachedDraw& d = replayList->draws[replayDrawIdx++];
+                        rfGXDLReplayCachedDraw(replayList, d, replayBaseHandle, replayBaseOffset, usePersistent);
+                    }
+                    stateChanged = false;
+                }
+                continue;
+            }
+
             GXVtxFmt vtxfmt = (GXVtxFmt)(cmd & 0x07);
             GXPrimitive primType;
             switch (cmd & 0xF8) {
@@ -1080,6 +1146,12 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
             }
 
             u32 vtxSize = DL_CalcVertexSize(state, vtxfmt);
+
+            if (captureTarget) {
+                if (captureTarget->cmds.size() <= thisDrawCommandIndex)
+                    captureTarget->cmds.resize(thisDrawCommandIndex + 1);
+                captureTarget->cmds[thisDrawCommandIndex].skipBytes = (u32)vertexCount * vtxSize;
+            }
 
             if (!emitDraws && !replayList) {
                 pos += (u32)vertexCount * vtxSize;
@@ -1154,6 +1226,13 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
 
             if (captureTarget && outVertCount > 0)
                 s_dlCaptureSawDraw = true;
+
+            if (captureTarget) {
+                RFDLCmdInfo& ci = captureTarget->cmds[thisDrawCommandIndex];
+                ci.outVertCount = outVertCount;
+                ci.sdlPrim = sdlPrim;
+                ci.valid = 1;
+            }
 
             if (replayList) {
                 pos += (u32)vertexCount * vtxSize;
