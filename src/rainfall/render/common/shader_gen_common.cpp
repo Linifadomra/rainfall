@@ -248,6 +248,8 @@ std::string rfShaderGenVertexShader(const RFShaderConfig& config,
         vs << "    uint _bonePad0, _bonePad1, _bonePad2;\n";
         vs << "    float4 u_boneNrmMtx[" << (RF_GPU_MAX_BONE_MATRICES * 3) << "];\n";
         vs << "RF_UNIFORM_END\n\n";
+    } else {
+        vs << "RF_DUMMY_BONE_UNIFORMS\n\n";
     }
 
     vs << "RF_UNIFORM(StateUniforms, b1, space1, 1)\n";
@@ -305,10 +307,10 @@ std::string rfShaderGenVertexShader(const RFShaderConfig& config,
     vs << "    float4 color0   = RF_IN(color0);\n";
     vs << "    float4 color1   = RF_IN(color1);\n";
     vs << "    // INJECT_BEFORE_TRANSFORM\n";
-    vs << "    float4x4 mv = u_draw[RF_INSTANCE_ID].modelView;\n";
+    vs << "    RF_MAT4 mv = u_draw[RF_INSTANCE_ID].modelView;\n";
 #if RF_GPU_MOTION_VECTORS
     if (target.velocityMRT)
-        vs << "    float4x4 prevModelView = u_draw[RF_INSTANCE_ID].prevModelView;\n";
+        vs << "    RF_MAT4 prevModelView = u_draw[RF_INSTANCE_ID].prevModelView;\n";
 #endif
     vs << "    float4 nrmRow0 = u_draw[RF_INSTANCE_ID].normalMtx[0];\n";
     vs << "    float4 nrmRow1 = u_draw[RF_INSTANCE_ID].normalMtx[1];\n";
@@ -650,16 +652,19 @@ std::string rfShaderGenFragmentShader(const RFShaderConfig& config,
         fs << "RF_UNIFORM(FSPaletteUniforms, b1, space3, " << RF_SHADER_GEN_DEKO3D_FS_PALETTE_BINDING << ")\n";
         fs << "    float4 u_palette[256];\n";
         fs << "RF_UNIFORM_END\n\n";
+    } else {
+        fs << "RF_DUMMY_PALETTE_UNIFORMS\n\n";
     }
 
     int numSamplers = countTexSamplers(&config);
     if (outNumSamplers) *outNumSamplers = numSamplers;
+    fs << "RF_SAMPLERS_BEGIN\n";
     for (int i = 0; i < numSamplers; i++) {
         int binding = RF_SHADER_GEN_DEKO3D_FS_SAMPLER_BINDING_BASE + i;
         fs << "RF_TEXTURE2D(tex" << i << ", " << binding << ", t" << i << ")\n";
         fs << "RF_SAMPLER(samp" << i << ", " << binding << ", s" << i << ")\n";
     }
-    if (numSamplers > 0) fs << "\n";
+    fs << "RF_SAMPLERS_END\n\n";
 
     fs << "RF_FS_INPUT_BEGIN\n";
     fs << "RF_FS_POSITION_DECL\n";
@@ -686,19 +691,36 @@ std::string rfShaderGenFragmentShader(const RFShaderConfig& config,
         fs << "RF_FS_IN_DECL(float2, motionVec, TEXCOORD15)\n";
     fs << "RF_FS_INPUT_END\n\n";
 
-    fs << "float tev_overflow(float v) { return float(int(v * 255.0) & 255) / 255.0; }\n";
-    fs << "float3 tev_overflow3(float3 v) { return float3(tev_overflow(v.r), tev_overflow(v.g), tev_overflow(v.b)); }\n\n";
+    bool needsOverflow = false;
+    for (int stageIdx = 0; stageIdx < config.numTevStages; stageIdx++) {
+        const auto& s = config.tevStages[stageIdx];
+        if (!colorArgIsUnitRange(s.color.a) || !colorArgIsUnitRange(s.color.b) || !colorArgIsUnitRange(s.color.c) ||
+            !alphaArgIsUnitRange(s.alpha.a) || !alphaArgIsUnitRange(s.alpha.b) || !alphaArgIsUnitRange(s.alpha.c)) {
+            needsOverflow = true;
+            break;
+        }
+    }
+    if (config.numTevStages > 0) {
+        const auto& lastStage = config.tevStages[config.numTevStages - 1];
+        if (!lastStage.color.clamp || !lastStage.alpha.clamp) {
+            needsOverflow = true;
+        }
+    }
+    if (needsOverflow) {
+        fs << "float tev_overflow(float v) { return float(int(v * 255.0) & 255) / 255.0; }\n";
+        fs << "float3 tev_overflow3(float3 v) { return float3(tev_overflow(v.r), tev_overflow(v.g), tev_overflow(v.b)); }\n\n";
+    }
 
     if ((config.texIndexedSampling & config.texIndexedLinear) != 0) {
         fs << "RF_PALETTE_BILINEAR_SIG {\n";
-        fs << "    float2 ts0 = RF_TEXSIZE(t);\n";
+        fs << "    float2 ts0 = rfTexSize(t);\n";
         fs << "    float2 ddxV = ddx(uv * ts0);\n";
         fs << "    float2 ddyV = ddy(uv * ts0);\n";
         fs << "    float dsq = max(dot(ddxV, ddxV), dot(ddyV, ddyV));\n";
         fs << "    float lod = 0.5 * log2(max(dsq, 1.0e-8));\n";
         fs << "    int mip = int(max(floor(lod + 0.5), 0.0));\n";
-        fs << "    float2 ts = RF_TEXSIZE_MIP(t, mip);\n";
-        fs << "    if (ts.x < 1.0 || ts.y < 1.0) { mip = 0; ts = RF_TEXSIZE_MIP(t, 0); }\n";
+        fs << "    float2 ts = rfTexSizeMip(t, mip);\n";
+        fs << "    if (ts.x < 1.0 || ts.y < 1.0) { mip = 0; ts = rfTexSizeMip(t, 0); }\n";
         fs << "    float2 st = uv * ts - 0.5;\n";
         fs << "    float2 ip = floor(st);\n";
         fs << "    float2 fw = frac(st);\n";
@@ -726,7 +748,7 @@ std::string rfShaderGenFragmentShader(const RFShaderConfig& config,
         fs << "    return z16 / 65535.0;\n";
         fs << "}\n";
         fs << "RF_Z_DEPTH_DECL\n";
-        fs << "float4 rfApplyZTexture(float4 texSample, float fragZ, uint zOp, uint zFmt, float zBias) {\n";
+        fs << "RF_APPLY_ZTEX_SIG {\n";
         fs << "    if (zOp == " << (int)GX_ZT_DISABLE << "u) return texSample;\n";
         fs << "    float texZ = rfDecodeZTex(texSample, zFmt) + zBias / 16777215.0;\n";
         fs << "    if (zOp == " << (int)GX_ZT_REPLACE << "u) { texSample.a = (fragZ <= texZ) ? 1.0 : 0.0; rfZTexDepth = saturate(texZ); }\n";
@@ -748,7 +770,9 @@ std::string rfShaderGenFragmentShader(const RFShaderConfig& config,
     else fs << "RF_FS_MAIN_BEGIN_PLAIN\n";
 
     fs << "    float fragZ = RF_FRAG_Z;\n";
-    if (zTexDepth) fs << "    rfZTexDepth = fragZ;\n";
+    if (zTexDepth) {
+        fs << "    RF_Z_DEPTH_LOCAL_INIT(fragZ)\n";
+    }
     for (int i = 0; i < numTexCoords; i++) {
         bool is3x4 = (i < config.numTexGens && config.texGens[i].type == GX_TG_MTX3x4);
         if (is3x4) {
@@ -907,7 +931,7 @@ std::string rfShaderGenFragmentShader(const RFShaderConfig& config,
                    << ", samp" << (int)stage.texMapId << ", " << coordArg << ");\n";
             }
             if (config.zTexOp != GX_ZT_DISABLE) {
-                fs << "        texSample" << stageIdx << " = rfApplyZTexture(texSample" << stageIdx
+                fs << "        texSample" << stageIdx << " = RF_APPLY_ZTEX(texSample" << stageIdx
                    << ", fragZ, " << (int)config.zTexOp << "u, " << (int)config.zTexFmt << "u, "
                    << config.zTexBias << ".0);\n";
             }

@@ -53,8 +53,13 @@ static RFHostString s_customFSSource;
 
 static void injectCustomFragmentShader(std::string& fsSource, const char* customFSRaw) {
     if (!customFSRaw || !*customFSRaw) return;
+#ifdef __APPLE__
+    rainfall::shader::rfShaderGenInjectCustomFragment(fsSource, std::string(customFSRaw),
+                                                      RF_SHADER_LANG_MSL);
+#else
     rainfall::shader::rfShaderGenInjectCustomFragment(fsSource, std::string(customFSRaw),
                                                       RF_SHADER_LANG_HLSL);
+#endif
 }
 
 #include <vector>

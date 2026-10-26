@@ -252,7 +252,11 @@ static void rfSDLGPUInitDepthToIA8Shaders(void) {
     if (!s_gpuDevice || !s_depthIsSampleable) return;
 
     rainfall::shader::RFShaderGenDepthToIA8Target target;
+#ifdef __APPLE__
+    target.language = RF_SHADER_LANG_MSL;
+#else
     target.language = RF_SHADER_LANG_HLSL;
+#endif
     target.explicitBindings = false;
     target.flipDepth = true;
     std::string vsSource = rainfall::shader::rfShaderGenDepthToIA8Vertex(target);

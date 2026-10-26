@@ -7,6 +7,7 @@
 typedef enum RFShaderLang {
     RF_SHADER_LANG_GLSL,
     RF_SHADER_LANG_HLSL,
+    RF_SHADER_LANG_MSL,
 } RFShaderLang;
 
 namespace rainfall::shader {

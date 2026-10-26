@@ -245,6 +245,10 @@ static SDL_GPUShader* compileShaderDirect(SDL_GPUDevice* device, const char* sou
     size_t compiledSize = 0;
 
     {
+    if (s_targetFormat == SDL_GPU_SHADERFORMAT_MSL && strstr(source, "<metal_stdlib>")) {
+        compiledCode = SDL_strdup(source);
+        compiledSize = strlen(source);
+    } else {
     RFPhaseScope dxcScope(RF_PHASE_DXC_COMPILE, "dxc-compile");
     if (s_targetFormat == SDL_GPU_SHADERFORMAT_SPIRV) {
 #if PLATFORM_ANDROID
@@ -280,6 +284,7 @@ static SDL_GPUShader* compileShaderDirect(SDL_GPUDevice* device, const char* sou
             }
             SDL_free(spirvCode);
         }
+    }
     }
     }
 
@@ -2169,6 +2174,9 @@ extern "C" void rfGPUPrecompileArm(void) {
         return;
     RF_INFO("sdl", "Precompile armed: %u shaders, %u worker threads", total,
             s_buildThreadRunning ? (unsigned)s_buildThreads.size() : 0u);
+    if (s_buildThreadRunning) {
+        rfGPUPrebuildEnqueueShaderBatch();
+    }
     rfGPUPrecompileLogProgress(true);
 }
 
@@ -2628,7 +2636,11 @@ void rfGPUPipelineInit(SDL_GPUDevice* device, SDL_GPUTextureFormat swapchainForm
     rfGPUPipelinePrewarmFromDisk();
 
     rainfall::shader::RFShaderGenBootstrapTarget target;
+#ifdef __APPLE__
+    target.language = RF_SHADER_LANG_MSL;
+#else
     target.language = RF_SHADER_LANG_HLSL;
+#endif
     target.maxDrawInstances = RF_SDL_MAX_DRAW_INSTANCES;
     target.explicitBindings = false;
     target.boneWithPrev = false;
@@ -2816,7 +2828,10 @@ extern "C" bool rfGPUCompileHLSLToBytecode(const char* source, const char* entry
     void* compiledCode = nullptr;
     size_t compiledSize = 0;
 
-    if (s_targetFormat == SDL_GPU_SHADERFORMAT_SPIRV) {
+    if (s_targetFormat == SDL_GPU_SHADERFORMAT_MSL && strstr(source, "<metal_stdlib>")) {
+        compiledCode = SDL_strdup(source);
+        compiledSize = strlen(source);
+    } else if (s_targetFormat == SDL_GPU_SHADERFORMAT_SPIRV) {
 #if PLATFORM_ANDROID
         compiledCode = rfCompileSPIRVFromHLSLVKD3D(source, entrypoint, stage, &compiledSize);
 #else

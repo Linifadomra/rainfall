@@ -18,7 +18,11 @@
 
 static rainfall::shader::RFShaderGenTarget rfShaderGenMakeHLSLTarget() {
     rainfall::shader::RFShaderGenTarget target;
+#ifdef __APPLE__
+    target.language = RF_SHADER_LANG_MSL;
+#else
     target.language = RF_SHADER_LANG_HLSL;
+#endif
     target.explicitBindings = false;
     target.reversedDepth = true;
     target.maxDrawInstances = RF_HLSL_MAX_DRAW_INSTANCES;
