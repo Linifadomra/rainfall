@@ -227,7 +227,7 @@ Result MemcardBackend::flush(File& file)
 
     std::error_code ec;
     std::filesystem::rename(tmpPath, file.gciPath, ec);
-#if defined(__SWITCH__)
+#if defined(__SWITCH__) || defined(__vita__)
     if (ec) {
         std::remove(file.gciPath.c_str());
         ec.clear();

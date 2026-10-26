@@ -217,6 +217,7 @@ if(NOT RAINFALL_SWITCH_BUILD)
     target_link_libraries(rainfall PUBLIC SDL3::SDL3)
 endif()
 
+#target_compile_options(rainfall PRIVATE -ffunction-sections -fdata-sections)
 if(RAINFALL_VITA_BUILD)
     target_link_libraries(rainfall PRIVATE 
     -Wl,--whole-archive pthread -Wl,--no-whole-archive
