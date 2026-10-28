@@ -629,11 +629,7 @@ extern "C" bool sdlgpu_setVSync(void*, bool enabled) {
     SDL_Window* nativeWindow = static_cast<SDL_Window*>(rfRendererGetWindow().getNativeHandle());
     SDL_GPUPresentMode mode;
     if (enabled) {
-        if (SDL_WindowSupportsGPUPresentMode(s_gpuDevice, nativeWindow, SDL_GPU_PRESENTMODE_MAILBOX)) {
-            mode = SDL_GPU_PRESENTMODE_MAILBOX;
-        } else {
-            mode = SDL_GPU_PRESENTMODE_VSYNC;
-        }
+        mode = SDL_GPU_PRESENTMODE_VSYNC;
     } else {
         if (SDL_WindowSupportsGPUPresentMode(s_gpuDevice, nativeWindow, SDL_GPU_PRESENTMODE_IMMEDIATE)) {
             mode = SDL_GPU_PRESENTMODE_IMMEDIATE;
