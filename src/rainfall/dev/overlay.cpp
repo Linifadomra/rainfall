@@ -9,6 +9,9 @@
 #include "rainfall/render/texture/texture_pack.h"
 #include "rainfall/render/rf/renderer.h"
 #include "rainfall/log.h"
+#include "rainfall/input/hooks.h"
+#include "rainfall/input/gamepad.h"
+#include "dolphin/pad.h"
 
 #if RAINFALL_DEV_MODE
 
@@ -43,6 +46,8 @@ static bool s_showLog = false;
 static bool s_showGXState = false;
 static bool s_showShaders = false;
 static bool s_showTexturePacks = false;
+static bool s_showInputViewer = false;
+static bool s_pinInputViewer = false;
 static bool s_showFPSCounter    = false;
 static bool s_fpsCounterDetailed = true;
 
@@ -102,6 +107,8 @@ static void drawLogPanel(const RFDevPanel&);
 static void drawGXStatePanel(const RFDevPanel&);
 static void drawShaderPanel(const RFDevPanel&);
 static void drawTexturePackPanel(const RFDevPanel&);
+static void drawInputViewerPanel(const RFDevPanel&);
+static void drawPinnedInputViewer(void);
 static void drawFPSCounter(void);
 
 struct RFDevPanel {
@@ -126,6 +133,7 @@ static RFDevPanel s_panels[] = {
     { "GX State",   "GX State Inspector", &s_showGXState, ImVec2(670, 30),  ImVec2(400, 600), drawGXStatePanel },
     { "Shaders",    "Shader Cache",       &s_showShaders, ImVec2(670, 300), ImVec2(500, 400), drawShaderPanel },
     { "Texture Packs", "Texture Packs",   &s_showTexturePacks, ImVec2(340, 540), ImVec2(320, 220), drawTexturePackPanel },
+    { "Input Viewer", "Input Viewer",     &s_showInputViewer, ImVec2(10, 520),  ImVec2(380, 360), drawInputViewerPanel },
 };
 
 static void applyTheme(void) {
@@ -374,7 +382,7 @@ static void rfDevOverlayUpdateTiming(void) {
 }
 
 static void rfDevOverlayNewFrameForBackend(void) {
-    s_frameVisible = (s_visible || rfDevConsoleIsOpen() || s_showFPSCounter);
+    s_frameVisible = (s_visible || rfDevConsoleIsOpen() || s_showFPSCounter || (s_showInputViewer && s_pinInputViewer));
     if (!s_frameVisible) {
         s_frameStarted = false;
         return;
@@ -421,6 +429,7 @@ void* rfDevOverlayEndFrameUI(void) {
     }
 
     drawFPSCounter();
+    drawPinnedInputViewer();
 
     if (rfDevConsoleIsOpen()) {
         rfDevConsoleDrawImGui();
@@ -929,6 +938,206 @@ static void drawShaderPanel(const RFDevPanel& panel) {
         ImGui::EndChild();
     }
     ImGui::End();
+}
+
+static const ImU32 kInputColGrey   = IM_COL32(150, 150, 154, 255);
+static const ImU32 kInputColGreen  = IM_COL32(24, 150, 36, 255);
+static const ImU32 kInputColBlue   = IM_COL32(52, 52, 224, 255);
+static const ImU32 kInputColYellow = IM_COL32(214, 148, 10, 255);
+static const ImU32 kInputColRed    = IM_COL32(236, 22, 30, 255);
+static const ImU32 kInputColLit    = IM_COL32(255, 255, 255, 255);
+
+static ImU32 inputLit(ImU32 c) {
+    ImVec4 v = ImGui::ColorConvertU32ToFloat4(c);
+    return ImGui::ColorConvertFloat4ToU32(ImVec4(v.x * 0.55f + 0.45f, v.y * 0.55f + 0.45f, v.z * 0.55f + 0.45f, 1.0f));
+}
+
+static void drawInputRing(ImDrawList* dl, ImVec2 c, float r, ImU32 color, bool down) {
+    if (down) dl->AddCircleFilled(c, r, color, 28);
+    dl->AddCircle(c, r, down ? inputLit(color) : color, 28, 3.0f);
+}
+
+static void drawInputBar(ImDrawList* dl, ImVec2 a, float w, float h, ImU32 color, float amount) {
+    const bool fromRight = w < 0.0f;
+    if (fromRight) { a.x += w; w = -w; }
+    ImVec2 b(a.x + w, a.y + h);
+    if (amount > 0.01f) {
+        ImVec2 fa = fromRight ? ImVec2(b.x - w * amount, a.y) : a;
+        ImVec2 fb = fromRight ? b : ImVec2(a.x + w * amount, b.y);
+        dl->AddRectFilled(fa, fb, color, h * 0.5f);
+    }
+    dl->AddRect(a, b, amount > 0.01f ? inputLit(color) : color, h * 0.5f, 0, 3.0f);
+}
+
+static const float kInputScale = 0.6f;
+static ImVec2 s_inputDiagramPos = ImVec2(-1.0f, -1.0f);
+
+static void drawInputStickGate(ImDrawList* dl, ImVec2 c, float gate, float knob, float sx, float sy, ImU32 color, bool octagon) {
+    if (octagon) {
+        const int sides = 9;
+        ImVec2 pts[sides];
+        for (int i = 0; i < sides; i++) {
+            float ang = (float)i * 6.2831853f / (float)sides - 1.5707963f;
+            pts[i] = ImVec2(c.x + cosf(ang) * gate, c.y + sinf(ang) * gate);
+        }
+        dl->AddPolyline(pts, sides, color, ImDrawFlags_Closed, 2.5f);
+    } else {
+        dl->AddCircle(c, gate, color, 32, 2.5f);
+    }
+    ImVec2 k(c.x + sx * (gate - knob), c.y - sy * (gate - knob));
+    bool active = sx * sx + sy * sy > 0.01f;
+    if (active) dl->AddCircleFilled(k, knob, (color & 0x00FFFFFF) | 0x66000000, 32);
+    dl->AddCircle(k, knob, active ? inputLit(color) : color, 32, 2.5f);
+}
+
+static void drawInputArcButton(ImDrawList* dl, ImVec2 center, float radius, float thickness, float deg0, float deg1, ImU32 color, bool down) {
+    const int steps = 12, capSteps = 6;
+    const float rad = 0.0174532925f, half = thickness * 0.5f;
+    const float dir = deg1 > deg0 ? 1.0f : -1.0f;
+    ImVec2 pts[2 * (steps + 1) + 2 * (capSteps + 1)];
+    int n = 0;
+    auto onArc = [&](float a, float r) { return ImVec2(center.x + cosf(a * rad) * r, center.y + sinf(a * rad) * r); };
+
+    for (int i = 0; i <= steps; i++) pts[n++] = onArc(deg0 + (deg1 - deg0) * (float)i / (float)steps, radius + half);
+
+    {
+        float a = deg1 * rad;
+        ImVec2 m = onArc(deg1, radius);
+        ImVec2 r(cosf(a), sinf(a)), t(-sinf(a) * dir, cosf(a) * dir);
+        for (int i = 1; i < capSteps; i++) {
+            float phi = 3.1415927f * (float)i / (float)capSteps;
+            pts[n++] = ImVec2(m.x + (r.x * cosf(phi) + t.x * sinf(phi)) * half, m.y + (r.y * cosf(phi) + t.y * sinf(phi)) * half);
+        }
+    }
+
+    for (int i = steps; i >= 0; i--) pts[n++] = onArc(deg0 + (deg1 - deg0) * (float)i / (float)steps, radius - half);
+
+    {
+        float a = deg0 * rad;
+        ImVec2 m = onArc(deg0, radius);
+        ImVec2 r(cosf(a), sinf(a)), t(-sinf(a) * dir, cosf(a) * dir);
+        for (int i = 1; i < capSteps; i++) {
+            float phi = 3.1415927f * (float)i / (float)capSteps;
+            pts[n++] = ImVec2(m.x - (r.x * cosf(phi) + t.x * sinf(phi)) * half, m.y - (r.y * cosf(phi) + t.y * sinf(phi)) * half);
+        }
+    }
+
+    if (down) dl->AddConcavePolyFilled(pts, n, color);
+    dl->AddPolyline(pts, n, down ? inputLit(color) : color, ImDrawFlags_Closed, 2.5f);
+}
+
+static void drawInputDpad(ImDrawList* dl, ImVec2 c, u16 buttons) {
+    const float w = 13.0f * kInputScale, r = 38.0f * kInputScale;
+    const ImVec2 outline[12] = {
+        ImVec2(-w, -r), ImVec2(w, -r), ImVec2(w, -w), ImVec2(r, -w), ImVec2(r, w), ImVec2(w, w),
+        ImVec2(w, r), ImVec2(-w, r), ImVec2(-w, w), ImVec2(-r, w), ImVec2(-r, -w), ImVec2(-w, -w) };
+    ImVec2 pts[12];
+    for (int i = 0; i < 12; i++) pts[i] = ImVec2(c.x + outline[i].x, c.y + outline[i].y);
+
+    struct Arm { ImVec2 a, b; u16 mask; } arms[4] = {
+        { ImVec2(-w, -r), ImVec2(w, -w), PAD_BUTTON_UP },
+        { ImVec2(-w, w),  ImVec2(w, r),  PAD_BUTTON_DOWN },
+        { ImVec2(-r, -w), ImVec2(-w, w), PAD_BUTTON_LEFT },
+        { ImVec2(w, -w),  ImVec2(r, w),  PAD_BUTTON_RIGHT } };
+    for (const Arm& arm : arms) {
+        if (buttons & arm.mask) dl->AddRectFilled(ImVec2(c.x + arm.a.x, c.y + arm.a.y), ImVec2(c.x + arm.b.x, c.y + arm.b.y), kInputColGrey);
+    }
+    dl->AddPolyline(pts, 12, kInputColGrey, ImDrawFlags_Closed, 2.5f);
+}
+
+static void drawInputControllerDiagram(bool recordPosition) {
+    RFInputSnapshot snap;
+    rfInputHooks_GetSnapshot(&snap);
+
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    ImVec2 origin = ImGui::GetCursorScreenPos();
+    if (recordPosition) s_inputDiagramPos = origin;
+    const ImVec2 size(512.0f * kInputScale + 4.0f, 342.0f * kInputScale);
+    ImGui::Dummy(size);
+
+    const float k = kInputScale;
+    auto P = [&](float x, float y) { return ImVec2(origin.x + x * k, origin.y + (y + 40.0f) * k); };
+    auto held = [&](u16 mask) { return (snap.buttons & mask) != 0; };
+
+    const ImU32 zCol = IM_COL32(120, 92, 230, 255);
+    drawInputBar(dl, P(40.0f, -34.0f), 150.0f * k, 12.0f, kInputColGrey, snap.triggerL / 255.0f);
+    drawInputBar(dl, P(472.0f, -34.0f), -150.0f * k, 12.0f, kInputColGrey, snap.triggerR / 255.0f);
+    drawInputBar(dl, P(380.0f, -8.0f), 90.0f * k, 9.0f, zCol, held(PAD_TRIGGER_Z) ? 1.0f : 0.0f);
+
+    drawInputStickGate(dl, P(96.0f, 132.0f), 40.0f * k, 27.0f * k, snap.stickX, snap.stickY, kInputColGrey, true);
+    drawInputStickGate(dl, P(338.0f, 250.0f), 40.0f * k, 27.0f * k, snap.substickX, snap.substickY, kInputColYellow, true);
+    drawInputDpad(dl, P(172.0f, 252.0f), snap.buttons);
+
+    drawInputRing(dl, P(258.0f, 133.0f), 14.0f * k, kInputColGrey, held(PAD_BUTTON_START));
+    drawInputRing(dl, P(413.0f, 122.0f), 28.0f * k, kInputColGreen, held(PAD_BUTTON_A));
+    drawInputRing(dl, P(352.0f, 162.0f), 17.0f * k, kInputColRed, held(PAD_BUTTON_B));
+
+    ImVec2 ac = P(413.0f, 122.0f);
+    drawInputArcButton(dl, ac, 63.0f * k, 13.0f * k, 222.0f, 266.0f, kInputColGrey, held(PAD_BUTTON_Y));
+    drawInputArcButton(dl, ac, 61.0f * k, 13.0f * k, -21.0f, 23.0f, kInputColGrey, held(PAD_BUTTON_X));
+
+    if (snap.turbo) dl->AddText(ImVec2(origin.x + 4.0f, origin.y + size.y - ImGui::GetTextLineHeight()), IM_COL32(255, 160, 60, 255), "TURBO");
+}
+
+static void drawInputDeviceList(void) {
+    for (int i = 0; i < RF_INPUT_MAX_GAMEPADS; i++) {
+        bool connected = rfGamepadIsConnected(i);
+        ImGui::TextColored(connected ? ImVec4(0.45f, 0.9f, 0.55f, 1.0f) : ImVec4(0.55f, 0.55f, 0.58f, 1.0f),
+                           "Pad %d  %s", i, connected ? rfGamepadGetName(i) : "not connected");
+        if (!connected) continue;
+
+        ImGui::PushID(i);
+        if (ImGui::TreeNode("##raw", "Raw input")) {
+            for (int axis = 0; axis < 6; axis++) {
+                float v = rfInputGamepadAxisValue(i, axis);
+                ImGui::ProgressBar(v * 0.5f + 0.5f, ImVec2(90.0f, 8.0f), "");
+                ImGui::SameLine();
+                ImGui::TextDisabled("axis %d  %+.2f", axis, v);
+            }
+            char buttons[RF_INPUT_GAMEPAD_BUTTON_COUNT * 4 + 1] = {};
+            int len = 0;
+            for (int b = 0; b < RF_INPUT_GAMEPAD_BUTTON_COUNT; b++) {
+                if (rfInputGamepadButtonHeld(i, b)) len += snprintf(buttons + len, sizeof(buttons) - len, "%d ", b);
+            }
+            ImGui::TextDisabled("buttons held: %s", len ? buttons : "none");
+            ImGui::TreePop();
+        }
+        ImGui::PopID();
+    }
+}
+
+static void drawInputViewerPanel(const RFDevPanel& panel) {
+    if (BeginPanel(panel)) {
+        ImGui::Checkbox("Pin", &s_pinInputViewer);
+        ImGui::Separator();
+        drawInputControllerDiagram(true);
+        ImGui::Separator();
+        drawInputDeviceList();
+    }
+    ImGui::End();
+}
+
+static void drawPinnedInputViewer(void) {
+    if (s_visible || !s_showInputViewer || !s_pinInputViewer) return;
+
+    ImGui::SetNextWindowBgAlpha(0.55f);
+    ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration |
+                             ImGuiWindowFlags_NoInputs |
+                             ImGuiWindowFlags_NoNav |
+                             ImGuiWindowFlags_NoMove |
+                             ImGuiWindowFlags_NoBringToFrontOnFocus |
+                             ImGuiWindowFlags_AlwaysAutoResize;
+    ImVec2 pad = ImGui::GetStyle().WindowPadding;
+    if (s_inputDiagramPos.x >= 0.0f) ImGui::SetNextWindowPos(ImVec2(s_inputDiagramPos.x - pad.x, s_inputDiagramPos.y - pad.y), ImGuiCond_Always);
+    else ImGui::SetNextWindowPos(ImVec2(10.0f, 40.0f), ImGuiCond_FirstUseEver);
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.22f, 0.22f, 0.24f, 1.0f));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 6.0f);
+    if (ImGui::Begin("##input_viewer_pinned", nullptr, flags)) {
+        drawInputControllerDiagram(false);
+    }
+    ImGui::End();
+    ImGui::PopStyleVar();
+    ImGui::PopStyleColor();
 }
 
 static void drawFPSCounter(void) {
