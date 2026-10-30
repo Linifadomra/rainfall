@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <mutex>
 #include <rainfall/input/hooks.h>
 
 #include "dolphin/pad.h"
@@ -441,6 +442,9 @@ static void rfHooks_UpdateCStick(PADStatus* pad, RFInputLocalState* state) {
     pad->substickY = cstickY;
 }
 
+static std::mutex s_snapshotMutex;
+static RFInputSnapshot s_snapshot = {};
+
 static void rfHooks_SoftReset(RFInputLocalState* state, u16 buttons) {
     if ((buttons & state->resetComboMask) == state->resetComboMask) {
         if (state->resetHoldStart == 0) state->resetHoldStart = OSGetTime();
@@ -459,6 +463,7 @@ void rfInputHooks_ReadState(PADStatus* pad, RFInputLocalState* state) {
 
     mousePollInputs();
     rfInputMouseGyroTick();
+    rfGamepadRefreshDevices();
 
     if (rfInputIsMouseModeEnabled() && s_pauseQuery && rfInputIsWindowFocused() && state->mouseLocked)
         rfInputSetRelativeMouseMode(!s_pauseQuery());
@@ -480,8 +485,26 @@ void rfInputHooks_ReadState(PADStatus* pad, RFInputLocalState* state) {
     pad->triggerR = (buttons & PAD_TRIGGER_R) ? 255 : 0;
     pad->button   = buttons;
 
+    {
+        std::lock_guard<std::mutex> lock(s_snapshotMutex);
+        s_snapshot.buttons   = buttons;
+        s_snapshot.stickX    = pad->stickX;
+        s_snapshot.stickY    = pad->stickY;
+        s_snapshot.substickX = pad->substickX;
+        s_snapshot.substickY = pad->substickY;
+        s_snapshot.triggerL  = pad->triggerL;
+        s_snapshot.triggerR  = pad->triggerR;
+        s_snapshot.turbo     = s_turboInput;
+    }
+
     state->prevButtons = buttons;
     GyroAim_ConsumeAccumulator();
+}
+
+void rfInputHooks_GetSnapshot(RFInputSnapshot* out) {
+    if (!out) return;
+    std::lock_guard<std::mutex> lock(s_snapshotMutex);
+    *out = s_snapshot;
 }
 
 void rfInputHooks_Read(PADStatus* pad) {
