@@ -96,6 +96,7 @@ struct TexturePack {
     RFPackString name;
     RFPackString rootPath;
     int priority;
+    bool enabled;
     PackIndex index;
     UniqueByTexHashMap uniqueByTexHash;
 };
@@ -127,6 +128,8 @@ std::recursive_mutex s_mutex;
 IRFTexturePackBackend* s_backend = nullptr;
 
 std::vector<TexturePack, RFHostAllocator<TexturePack> > s_packs;
+std::vector<RFPackString, RFHostAllocator<RFPackString> > s_packOrder;
+std::vector<RFPackString, RFHostAllocator<RFPackString> > s_disabledPacks;
 std::unordered_map<PackKey, GPUEntry, PackKeyHash, std::equal_to<PackKey>,
                    RFHostAllocator<std::pair<const PackKey, GPUEntry> > >
     s_gpuCache;
@@ -603,6 +606,42 @@ void releaseGpuCacheLocked(void)
     s_gpuCache.clear();
 }
 
+int packOrder(const RFPackString& name)
+{
+    const auto found = std::find(s_packOrder.begin(), s_packOrder.end(), name);
+    return (int)(found - s_packOrder.begin());
+}
+
+bool packDisabled(const RFPackString& name)
+{
+    return std::find(s_disabledPacks.begin(), s_disabledPacks.end(), name) != s_disabledPacks.end();
+}
+
+void sortPacksLocked()
+{
+    for (TexturePack& pack : s_packs) {
+        pack.enabled = !packDisabled(pack.name);
+    }
+
+    std::stable_sort(s_packs.begin(), s_packs.end(), [](const TexturePack& a, const TexturePack& b) {
+        const int rankA = packOrder(a.name);
+        const int rankB = packOrder(b.name);
+        if (rankA != rankB) {
+            return rankA < rankB;
+        }
+        if (a.priority != b.priority) {
+            return a.priority > b.priority;
+        }
+        return naturalLess(a.name.c_str(), b.name.c_str());
+    });
+}
+
+void refreshOverridesLocked()
+{
+    g_rfTextureCache.invalidateRange(0, UINTPTR_MAX);
+    releaseGpuCacheLocked();
+}
+
 void* loadImageFile(const char* path, u32* outMipLevels, u16* outW, u16* outH)
 {
     size_t fileSize = 0;
@@ -783,6 +822,9 @@ void* overrideCallback(const void* imagePtr, u16 width, u16 height, u8 format,
     }
 
     for (TexturePack& pack : s_packs) {
+        if (!pack.enabled) {
+            continue;
+        }
         auto entryIt = pack.index.find(key);
         if (entryIt == pack.index.end() && tlutHash != 0) {
             entryIt = pack.index.find(fallbackKey);
@@ -912,19 +954,14 @@ extern "C" void rfTexPackRescan(void)
         }
         TexturePack pack;
         pack.priority = 0;
+        pack.enabled  = true;
         if (loadPackFromDir(pack, entry.path())) {
             found.push_back(std::move(pack));
         }
     }
 
-    std::sort(found.begin(), found.end(), [](const TexturePack& a, const TexturePack& b) {
-        if (a.priority != b.priority) {
-            return a.priority > b.priority;
-        }
-        return naturalLess(a.name.c_str(), b.name.c_str());
-    });
-
     s_packs = std::move(found);
+    sortPacksLocked();
 
     u32 total = 0;
     for (const TexturePack& p : s_packs) {
@@ -1055,6 +1092,48 @@ extern "C" void rfTexPackSetEnabled(int enabled)
 extern "C" int rfTexPackIsEnabled(void)
 {
     return s_enabled ? 1 : 0;
+}
+
+extern "C" void rfTexPackSetPackEnabled(const char* name, int enabled)
+{
+    std::lock_guard<std::recursive_mutex> lock(s_mutex);
+    if (!name) {
+        return;
+    }
+
+    const RFPackString key(name);
+    const auto found = std::find(s_disabledPacks.begin(), s_disabledPacks.end(), key);
+    const bool disabled = found != s_disabledPacks.end();
+    if (disabled != (enabled != 0)) {
+        return;
+    }
+
+    if (enabled) {
+        s_disabledPacks.erase(found);
+    } else {
+        s_disabledPacks.push_back(key);
+    }
+    sortPacksLocked();
+    refreshOverridesLocked();
+}
+
+extern "C" int rfTexPackIsPackEnabled(u32 index)
+{
+    std::lock_guard<std::recursive_mutex> lock(s_mutex);
+    return index < s_packs.size() && s_packs[index].enabled ? 1 : 0;
+}
+
+extern "C" void rfTexPackSetPackOrder(const char* const* names, u32 count)
+{
+    std::lock_guard<std::recursive_mutex> lock(s_mutex);
+    s_packOrder.clear();
+    for (u32 index = 0; index < count; ++index) {
+        if (names && names[index]) {
+            s_packOrder.emplace_back(names[index]);
+        }
+    }
+    sortPacksLocked();
+    refreshOverridesLocked();
 }
 
 extern "C" void rfTexPackSetDumpEnabled(int enabled)

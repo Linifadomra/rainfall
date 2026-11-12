@@ -28,6 +28,10 @@ const char* rfTexPackGetRootDir(void);
 void rfTexPackSetEnabled(int enabled);
 int rfTexPackIsEnabled(void);
 
+void rfTexPackSetPackEnabled(const char* name, int enabled);
+int rfTexPackIsPackEnabled(u32 index);
+void rfTexPackSetPackOrder(const char* const* names, u32 count);
+
 void rfTexPackSetDumpEnabled(int enabled);
 int rfTexPackIsDumpEnabled(void);
 const char* rfTexPackGetDumpDir(void);
