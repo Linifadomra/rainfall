@@ -65,10 +65,6 @@ These are the differences from Dolphin that `pluviometer` currently reports. The
 
 - On top of the edge shifts below, `GXSetTevIndWarp` with unsigned offsets in replace mode has a few blocks inside the shape that differ. See `tev/ind_warp`.
 
-### RGBX8 colors
-
-- A `GX_RGBX8` color sent with `GXColor1u32` comes out wrong, and the alpha byte isn't ignored. See `primitives/color_entry`.
-
 ### Per-vertex matrix index
 
 - `GXMatrixIndex1u8` with `GX_VA_PNMTXIDX` doesn't pick the matrix slot, so vertices end up where the wrong matrix puts them. See `primitives/matrix_index`.

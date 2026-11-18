@@ -1392,6 +1392,8 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
             GXAttrType clrType[2] = {state->vtxDesc[GX_VA_CLR0], state->vtxDesc[GX_VA_CLR1]};
             GXCompType clrCompType[2] = {state->vtxFmts[vtxfmt].attrs[GX_VA_CLR0].type,
                                          state->vtxFmts[vtxfmt].attrs[GX_VA_CLR1].type};
+            GXCompCnt clrCompCnt[2] = {state->vtxFmts[vtxfmt].attrs[GX_VA_CLR0].cnt,
+                                       state->vtxFmts[vtxfmt].attrs[GX_VA_CLR1].cnt};
 
             u8 numTexMtxSkip = 0;
             u8 texMtxIdxTexgen[8];
@@ -1761,6 +1763,8 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                             }
                         }
                     }
+                    if (gotColor && (clrCompCnt[c] == GX_CLR_RGB || clrCompType[c] == GX_RGBX8))
+                        ca = 255;
                     if (out) {
                         u32 coff = (c == 0) ? 24 : 28;
                         if (gotColor) {

@@ -406,12 +406,20 @@ void Device::GXNormal1x16(u16 idx) {
     ImmAttrWritten();
 }
 
+static bool ImmColorOpaqueAlpha(const RFGXState& st, u8 vtxFmt, u8 ch) {
+    if (vtxFmt >= GX_MAX_VTXFMT) return false;
+    const auto& attr = st.vtxFmts[vtxFmt].attrs[GX_VA_CLR0 + ch];
+    return attr.cnt == GX_CLR_RGB || attr.type == GX_RGBX8;
+}
+
 void Device::GXColor4u8(u8 r, u8 g, u8 b, u8 a) {
     if (GXIsDLRecording()) { GXParam1u8(r); GXParam1u8(g); GXParam1u8(b); GXParam1u8(a); return; }
     u8* v = ImmCurVtx();
     if (!v) return;
     u8 ch = m_imm.curColorChannel;
     if (ch > 1) ch = 1;
+    if (ImmColorOpaqueAlpha(m_submitState, m_imm.vtxFmt, ch))
+        a = 255;
     u32 off = (ch == 0) ? 24 : 28;
     v[off] = r; v[off+1] = g; v[off+2] = b; v[off+3] = a;
     m_imm.curColorChannel++;
