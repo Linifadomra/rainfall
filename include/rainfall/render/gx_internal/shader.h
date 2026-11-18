@@ -139,6 +139,8 @@ typedef struct RFShaderConfig {
     u32 zTexBias;
     u8 zCompLoc;
 
+    u8 pixelFmt;
+
     u8 preTransformedPos;
     u8 useBones;
     u8 texMtxIdxMask;

@@ -37,7 +37,7 @@ public:
     void GXSetColorUpdate(GXBool update_enable);
     void GXSetAlphaUpdate(GXBool update_enable);
     void GXSetDstAlpha(GXBool enable, u8 alpha);
-    void GXSetDither(GXBool dither);
+    void GXSetDither(GXBool enable);
     void GXSetPixelFmt(GXPixelFmt pix_fmt, GXZFmt16 z_fmt);
     void GXSetFieldMask(GXBool odd_mask, GXBool even_mask);
     void GXSetFieldMode(GXBool field_mode, GXBool half_aspect_ratio);

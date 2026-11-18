@@ -33,6 +33,7 @@ typedef enum RFDirtyFlags {
     RF_DIRTY_INDIRECT   = 1 << 12,
     RF_DIRTY_POSMTX     = 1 << 13,
     RF_DIRTY_ZTEX       = 1 << 14,
+    RF_DIRTY_PIXELFMT   = 1 << 15,
     RF_DIRTY_ALL        = 0xFFFFFFFF
 } RFDirtyFlags;
 
@@ -199,6 +200,12 @@ typedef struct RFZTextureState {
     u32 bias;
 } RFZTextureState;
 
+typedef struct RFPixelState {
+    u8 fmt;
+    u8 zFmt;
+    GXBool dither;
+} RFPixelState;
+
 typedef struct RFTexObjState {
     GXBool valid;
     const void* data;
@@ -299,6 +306,8 @@ typedef struct RFGXState {
 
     GXColor clearColor;
     u32 clearZ;
+
+    RFPixelState pixel;
 
     u32 dirtyFlags;
 } RFGXState;

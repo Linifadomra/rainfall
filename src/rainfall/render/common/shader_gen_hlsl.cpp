@@ -1147,6 +1147,8 @@ std::string rfShaderGenFragmentHLSL(const RFShaderConfig& config, int* outNumSam
         fs << "    prev.a = " << (config.dstAlphaValue / 255.0f) << ";\n";
     }
 
+    rfShaderGenEmitPixelFmt(fs, RFShaderDialect::HLSL, config.pixelFmt);
+
     fs << "    // INJECT_BEFORE_RETURN\n";
     if (velocityMRT || zTexDepth) {
         fs << "    PSOutput o;\n";

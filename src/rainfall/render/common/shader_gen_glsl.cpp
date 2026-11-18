@@ -1123,6 +1123,8 @@ std::string rfShaderGenFragmentGLSL(const RFShaderConfig& config, const RFShader
         fs << "    prev.a = " << (config.dstAlphaValue / 255.0f) << ";\n";
     }
 
+    rfShaderGenEmitPixelFmt(fs, RFShaderDialect::GLSL, config.pixelFmt);
+
     fs << "    // INJECT_BEFORE_RETURN\n";
     fs << "    fragColor = prev;\n";
     if (config.zTexOp != GX_ZT_DISABLE) {
