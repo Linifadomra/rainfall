@@ -1,12 +1,14 @@
 #pragma once
 
+#include "rainfall/render/gx_internal/shader.h"
+
 #include <sstream>
 
-enum class RFShaderFogDialect { HLSL, GLSL };
+enum class RFShaderDialect { HLSL, GLSL };
 
-inline void rfShaderGenEmitFogRangeAdj(std::ostringstream& fs, RFShaderFogDialect dialect,
+inline void rfShaderGenEmitFogRangeAdj(std::ostringstream& fs, RFShaderDialect dialect,
                                        const char* screenXExpr) {
-    const bool hlsl = dialect == RFShaderFogDialect::HLSL;
+    const bool hlsl = dialect == RFShaderDialect::HLSL;
     const char* lerp = hlsl ? "lerp" : "mix";
     const char* frac = hlsl ? "frac" : "fract";
 

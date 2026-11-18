@@ -1,5 +1,5 @@
 #include "shader_gen_glsl.h"
-#include "rainfall/render/common/shader_gen_fog.h"
+#include "rainfall/render/common/shader_gen_common.h"
 
 #include "dolphin/gx.h"
 #include "rainfall/render/gx_internal/internal.h"
@@ -1100,7 +1100,7 @@ std::string rfShaderGenFragmentGLSL(const RFShaderConfig& config, const RFShader
         else
             fs << "    float fogZe = u_fogParams.x / (u_fogParams.y - z_gx);\n";
         if (config.fogRangeAdj)
-            rfShaderGenEmitFogRangeAdj(fs, RFShaderFogDialect::GLSL, "gl_FragCoord.x");
+            rfShaderGenEmitFogRangeAdj(fs, RFShaderDialect::GLSL, "gl_FragCoord.x");
         fs << "    float fogF = clamp(fogZe - u_fogParams.z, 0.0, 1.0);\n";
         switch (config.fogType) {
             case GX_FOG_PERSP_LIN: case GX_FOG_ORTHO_LIN:

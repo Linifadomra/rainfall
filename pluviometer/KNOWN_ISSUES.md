@@ -25,10 +25,6 @@ These are the differences from Dolphin that `pluviometer` currently reports. The
 
 - Field 0 of `GXSetViewportJitter` draws like a normal viewport. Dolphin shifts the image by a line. Field 1 matches. See `efb/viewport_jitter`.
 
-### Early depth compare
-
-- `GXSetZCompLoc(GX_TRUE)` acts like late compare. See `pixel/z_comp_loc`.
-
 ### RGBA6 and RGB565 pixel formats
 
 - `GX_PF_RGBA6_Z24` and `GX_PF_RGB565_Z16` get no 6-bit or 5-6-5 rounding and no dithering. See `pixel/format_rgba6` and `pixel/format_rgb565`.
