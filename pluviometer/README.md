@@ -35,9 +35,8 @@ These environment variables are read by `pluviometer`:
 - `GXT_ACTUAL_DIR=dir` writes rainfall's own frame for every scene.
 - `GXT_VERBOSE=1` keeps rainfall's startup logging.
 - `GXT_WARMUP=n` is the number of frames rendered before the capture. The default is 3. Use 0 to capture the first, uncached call.
-- `GXT_STRICT_DL=1` replays display lists without the workarounds below.
 
-Before a list is replayed, the runner resets the GX state through the API and binds a dummy position array. The reset is needed because rainfall's list parser doesn't handle scissor, viewport, projection, or line and point size. The dummy array is needed because the parser skips every draw when no position array is set, even for inline vertices.
+Before a list is replayed, the runner sets up the GX state through the API with `gxt_baseline()`, the same way the Dolphin side does.
 
 ## Adding a scene
 

@@ -117,12 +117,7 @@ static bool capture(const GxtTest* test, const unsigned char* list, unsigned siz
         }
         GXInvalidateTexAll();
         if (list) {
-            // The display-list parser skips every draw unless a position array is bound, even for inline vertices.
-            static float dummy[16];
             gxt_baseline();
-            if (!std::getenv("GXT_STRICT_DL")) {
-                GXSetArray(GX_VA_POS, dummy, 12);
-            }
             GXCallDisplayList(list, size);
         } else {
             gxt_run(test);

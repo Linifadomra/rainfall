@@ -828,6 +828,71 @@ static u32 DL_CalcVertexSize(const RFGXState* state, GXVtxFmt vtxfmt) {
     return size;
 }
 
+static inline f32 DL_WordToFloat(u32 w) {
+    f32 f;
+    memcpy(&f, &w, sizeof(f32));
+    return f;
+}
+
+static void DL_ApplyViewportWords(RFGXState* state, const u32 words[6]) {
+    rainfall::gx::Device& device = rainfall::gx::GetDevice();
+    if (state != device.SubmitState())
+        return;
+    const f32 sx = DL_WordToFloat(words[0]);
+    const f32 sy = DL_WordToFloat(words[1]);
+    const f32 sz = DL_WordToFloat(words[2]);
+    const f32 ox = DL_WordToFloat(words[3]);
+    const f32 oy = DL_WordToFloat(words[4]);
+    const f32 oz = DL_WordToFloat(words[5]);
+    const f32 zScale = 16777215.0f;
+    const f32 farZ = oz / zScale;
+    device.GXSetViewport(ox - 342.0f - sx, oy - 342.0f + sy, sx * 2.0f, -sy * 2.0f, farZ - sz / zScale, farZ);
+}
+
+static void DL_ApplyProjectionWords(RFGXState* state, const u32 words[7]) {
+    rainfall::gx::Device& device = rainfall::gx::GetDevice();
+    if (state != device.SubmitState())
+        return;
+    const GXProjectionType type = words[6] ? GX_ORTHOGRAPHIC : GX_PERSPECTIVE;
+    f32 mtx[4][4] = {};
+    mtx[0][0] = DL_WordToFloat(words[0]);
+    mtx[1][1] = DL_WordToFloat(words[2]);
+    mtx[2][2] = DL_WordToFloat(words[4]);
+    mtx[2][3] = DL_WordToFloat(words[5]);
+    if (type == GX_ORTHOGRAPHIC) {
+        mtx[0][3] = DL_WordToFloat(words[1]);
+        mtx[1][3] = DL_WordToFloat(words[3]);
+        mtx[3][3] = 1.0f;
+    } else {
+        mtx[0][2] = DL_WordToFloat(words[1]);
+        mtx[1][2] = DL_WordToFloat(words[3]);
+        mtx[3][2] = -1.0f;
+    }
+    device.GXSetProjection(mtx, type);
+}
+
+static void DL_ApplyScissorReg(RFGXState* state, u8 bpReg, u32 bpData) {
+    rainfall::gx::Device& device = rainfall::gx::GetDevice();
+    if (state != device.SubmitState())
+        return;
+    u32 left, top, width, height;
+    device.GXGetScissor(&left, &top, &width, &height);
+    const s32 x = (s32)((bpData >> 12) & 0x7FF) - 342;
+    const s32 y = (s32)(bpData & 0x7FF) - 342;
+    if (bpReg == 0x20) {
+        const s32 right = (s32)(left + width);
+        const s32 bottom = (s32)(top + height);
+        left = (u32)(x < 0 ? 0 : x);
+        top = (u32)(y < 0 ? 0 : y);
+        width = (right > (s32)left) ? (u32)(right - (s32)left) : 0;
+        height = (bottom > (s32)top) ? (u32)(bottom - (s32)top) : 0;
+    } else {
+        width = (x + 1 > (s32)left) ? (u32)(x + 1 - (s32)left) : 0;
+        height = (y + 1 > (s32)top) ? (u32)(y + 1 - (s32)top) : 0;
+    }
+    device.GXSetScissor(left, top, width, height);
+}
+
 static void DL_ProcessCPCommand(RFGXState* state, u8 cpAddr, u32 cpVal) {
     if (cpAddr == 0x30) {
         state->texCoordGens[0].mtx = (GXTexMtx)(((cpVal >> 6) & 0x3F));
@@ -1162,7 +1227,8 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
             const u8* posArray = (const u8*)state->vtxArrays[GX_VA_POS].data;
             u8 posStride = state->vtxArrays[GX_VA_POS].stride;
 
-            if (!posArray || posStride == 0) {
+            const GXAttrType posAttrType = state->vtxDesc[GX_VA_POS];
+            if ((posAttrType == GX_INDEX8 || posAttrType == GX_INDEX16) && (!posArray || posStride == 0)) {
                 if (captureTarget) {
                     s_dlCaptureInvalid = true;
                 }
@@ -1864,6 +1930,18 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
             const u8* xfData = data + pos;
 
             u32 xfDirty = 0;
+            if (xfAddr <= 0x101A && xfAddr + count > 0x101F) {
+                u32 words[6];
+                for (u32 i = 0; i < 6; i++)
+                    words[i] = DL_ReadU32(xfData + (0x101A + i - xfAddr) * 4);
+                DL_ApplyViewportWords(state, words);
+            }
+            if (xfAddr <= 0x1020 && xfAddr + count > 0x1026) {
+                u32 words[7];
+                for (u32 i = 0; i < 7; i++)
+                    words[i] = DL_ReadU32(xfData + (0x1020 + i - xfAddr) * 4);
+                DL_ApplyProjectionWords(state, words);
+            }
             for (u32 i = 0; i < count; i++) {
                 u32 addr = xfAddr + i;
                 u32 val = DL_ReadU32(xfData + i * 4);
@@ -2122,6 +2200,18 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                     state->blend.mode = GX_BM_NONE;
                 }
                 setDirty(state, RF_DIRTY_BLEND);
+            } else if (bpReg == 0x20 || bpReg == 0x21) {
+                DL_ApplyScissorReg(state, bpReg, bpData);
+            } else if (bpReg == 0x59) {
+                if (state == rainfall::gx::GetDevice().SubmitState()) {
+                    rainfall::gx::GetDevice().GXSetScissorBoxOffset((s32)((bpData & 0x3FF) << 1) - 342,
+                                                                    (s32)(((bpData >> 10) & 0x3FF) << 1) - 342);
+                }
+            } else if (bpReg == 0x22) {
+                state->lineWidth6 = bpData & 0xFF;
+                state->pointSize6 = (bpData >> 8) & 0xFF;
+                state->lineTexOffset = (bpData >> 16) & 0x7;
+                state->pointTexOffset = (bpData >> 19) & 0x7;
             } else if (bpReg == 0xF3) {
                 state->alphaCompare.ref0 = bpData & 0xFF;
                 state->alphaCompare.ref1 = (bpData >> 8) & 0xFF;
@@ -2515,7 +2605,8 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
             goto done;
         }
         stateChanged = true;
-        if (captureTarget && drawCommandIndex > 0) captureTarget->interDrawState = true;
+        if (captureTarget && (drawCommandIndex > 0 || cmd == GX_LOAD_BP_REG || cmd == GX_LOAD_XF_REG))
+            captureTarget->interDrawState = true;
     }
 
 done:

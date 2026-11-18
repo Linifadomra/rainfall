@@ -41,10 +41,6 @@ These are the differences from Dolphin that `pluviometer` currently reports. The
 
 - `GXPokeZ` doesn't write depth, so a depth-tested draw after it ignores it, and `GXPeekZ` doesn't return the poked value. See `efb/poke_z`. `GXPokeARGB` isn't declared at all and `GXPeekARGB` is a stub.
 
-### Scissor box offset
-
-- `GXSetScissorBoxOffset` is ignored. Dolphin subtracts the offset from the scissor box. See `efb/scissor_offset`.
-
 ### Viewport jitter
 
 - Field 0 of `GXSetViewportJitter` draws like a normal viewport. Dolphin shifts the image by a line. Field 1 matches. See `efb/viewport_jitter`.
@@ -150,14 +146,9 @@ Shapes are shifted by a pixel at polygon or texel edges and the insides match. P
 
 ## Display lists
 
-### State the parser skips
+### Wide lines and points
 
-- The list parser doesn't handle scissor, viewport (including depth range), projection, or line and point size. Lists that set them replay with whatever was set before. This is behind the `@dl` failures in `viewport/scissor_viewport`, `viewport/depth_range`, `pixel/fog_perspective`, `pixel/depth_precision`, `primitives/near_clip`, `texture/perspective`, `primitives/prim_types`, `primitives/line_point_sizes`, `pixel/fog_color`, `pixel/clip_coplanar` and `efb/scissor_offset`.
-
-### No draws without a position array
-
-- The parser skips every draw if no position array is bound, even with inline vertices. The runner binds a dummy array to get around it.
-- A list recorded inside the scene with `GXBeginDisplayList` hits the same thing. `primitives/display_list_record` is 110 px off in a full run, where an earlier scene left an array bound, and 86,400 px off (all six quads missing) when run alone.
+- The list parser reads the line and point size, but only the direct draw path widens lines and points. Lists draw them one pixel wide. This is behind `primitives/line_point_sizes@dl` and `primitives/prim_types@dl`.
 
 ### Lists are cached by address
 

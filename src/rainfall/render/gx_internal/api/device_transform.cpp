@@ -225,8 +225,8 @@ void Device::GXGetViewportv(f32* viewport) {
 }
 
 void Device::ApplyScissor() {
-    s32 effLeft = (s32)m_rawScissorLeft + m_scissorBoxOffsetX;
-    s32 effTop = (s32)m_rawScissorTop + m_scissorBoxOffsetY;
+    s32 effLeft = (s32)m_rawScissorLeft - m_scissorBoxOffsetX;
+    s32 effTop = (s32)m_rawScissorTop - m_scissorBoxOffsetY;
     s32 effWd = (s32)m_rawScissorWidth;
     s32 effHt = (s32)m_rawScissorHeight;
     if (effLeft < 0) {
