@@ -760,113 +760,120 @@ std::string rfShaderGenFragmentGLSL(const RFShaderConfig& config, const RFShader
         else if (stage.channelId == GX_COLOR1A1 || stage.channelId == GX_COLOR1)
             fs << "        rasColor = v_color1;\n";
 
-        bool hasIndirect = (stage.indTexMtxId != GX_ITM_OFF) && (config.numIndStages > 0);
+        bool hasIndirect = (config.numIndStages > 0) &&
+                           ((stage.indTexMtxId != GX_ITM_OFF) || stage.indTexAddPrev);
         bool indOffsetGenerated = false;
         if (hasIndirect) {
-            int indStageIdx = stage.indTexStage;
-            if (indStageIdx < config.numIndStages) {
-                int indTexMap = config.indStages[indStageIdx].texMapId;
-                int indTexCoord = config.indStages[indStageIdx].texCoordId;
-                if (indTexMap < 8 && (int)indTexMap < numSamplers && indTexCoord < numTexCoords) {
-                    indOffsetGenerated = true;
-                    int tcIdx = (stage.texCoordId < numTexCoords) ? stage.texCoordId : 0;
-                    bool regTexValid = (stage.texMapId != 0xFF && stage.texMapId < 8 &&
-                                        (int)stage.texMapId < numSamplers);
-                    int indScaleS = 1 << (config.indStages[indStageIdx].scaleS & 7);
-                    int indScaleT = 1 << (config.indStages[indStageIdx].scaleT & 7);
-                    fs << "        vec2 indMapDims = vec2(textureSize(tex" << indTexMap << ", 0));\n";
-                    fs << "        vec2 indDims = vec2(1.0, 1.0);\n";
-                    if (regTexValid) {
-                        fs << "        indDims = vec2(textureSize(tex" << (int)stage.texMapId << ", 0));\n";
-                    }
-                    fs << "        vec2 indScaledTC;\n";
-                    if (tcIdx == 0) {
-                        fs << "        if (u_texCoordManual.x > 0.5) {\n";
-                        fs << "            indScaledTC = texUV" << tcIdx << " * u_texCoordManual.yz;\n";
-                        fs << "            indScaledTC += vec2(mod(u_texCoordManual.w, 2.0), "
-                              "floor(u_texCoordManual.w / 2.0)) * 0.5;\n";
-                        fs << "        } else\n";
-                        fs << "            indScaledTC = texUV" << tcIdx << " * indDims;\n";
-                    } else {
-                        fs << "        indScaledTC = texUV" << tcIdx << " * indDims;\n";
-                    }
-                    fs << "        vec2 indMapTC;\n";
-                    if (indTexCoord == 0) {
-                        fs << "        if (u_texCoordManual.x > 0.5) {\n";
-                        fs << "            indMapTC = texUV" << indTexCoord << " * u_texCoordManual.yz;\n";
-                        fs << "            indMapTC += vec2(mod(u_texCoordManual.w, 2.0), "
-                              "floor(u_texCoordManual.w / 2.0)) * 0.5;\n";
-                        fs << "        } else\n";
-                        fs << "            indMapTC = texUV" << indTexCoord << " * indMapDims;\n";
-                    } else {
-                        fs << "        indMapTC = texUV" << indTexCoord << " * indMapDims;\n";
-                    }
-                    fs << "        vec2 indMapUV = indMapTC / vec2(" << indScaleS << ".0, " << indScaleT
-                       << ".0) / max(indMapDims, vec2(1.0, 1.0));\n";
-
-                    fs << "        vec3 indTexVal = 255.0 * texture(tex" << indTexMap
-                       << ", indMapUV).abg;\n";
-
-                    int formatShift = 0;
-                    switch (stage.indTexFormat) {
-                        case GX_ITF_8: formatShift = 0; break;
-                        case GX_ITF_5: formatShift = 3; break;
-                        case GX_ITF_4: formatShift = 4; break;
-                        case GX_ITF_3: formatShift = 5; break;
-                    }
-                    if (formatShift > 0) {
-                        float divisor = (float)(1 << formatShift);
-                        fs << "        indTexVal = floor(indTexVal / " << divisor << ".0);\n";
-                    }
-
-                    const char* indBiasVal = (stage.indTexFormat == GX_ITF_8) ? "-128.0" : "1.0";
-                    fs << "        vec3 indBias = vec3(0.0, 0.0, 0.0);\n";
-                    if (stage.indTexBiasSel & 1) fs << "        indBias.x = " << indBiasVal << ";\n";
-                    if (stage.indTexBiasSel & 2) fs << "        indBias.y = " << indBiasVal << ";\n";
-                    if (stage.indTexBiasSel & 4) fs << "        indBias.z = " << indBiasVal << ";\n";
-                    fs << "        vec3 indCoord = indTexVal + indBias;\n";
-                    fs << "        vec2 indBase = indScaledTC;\n";
-
-                    int mtxId = stage.indTexMtxId;
-                    if (mtxId >= GX_ITM_0 && mtxId <= GX_ITM_2) {
-                        int idx = mtxId - GX_ITM_0;
-                        fs << "        float indScale = u_indTexMtxScale[" << idx << "].w;\n";
-                        fs << "        vec2 indMtxOffset = vec2(\n";
-                        fs << "            dot(u_indTexMtx[" << idx << "].xyz, indCoord),\n";
-                        fs << "            dot(u_indTexMtxScale[" << idx << "].xyz, indCoord)\n";
-                        fs << "        ) * indScale;\n";
-                    } else if (mtxId >= GX_ITM_S0 && mtxId <= GX_ITM_S2) {
-                        int idx = mtxId - GX_ITM_S0;
-                        fs << "        float indScale = u_indTexMtxScale[" << idx << "].w;\n";
-                        fs << "        vec2 indMtxOffset = indBase * indCoord.x * indScale / 256.0;\n";
-                    } else if (mtxId >= GX_ITM_T0 && mtxId <= GX_ITM_T2) {
-                        int idx = mtxId - GX_ITM_T0;
-                        fs << "        float indScale = u_indTexMtxScale[" << idx << "].w;\n";
-                        fs << "        vec2 indMtxOffset = indBase * indCoord.y * indScale / 256.0;\n";
-                    } else {
-                        fs << "        vec2 indMtxOffset = indCoord.xy;\n";
-                    }
-
-                    auto emitWrapGLSL = [&](const char* comp, u8 wrap) {
-                        switch (wrap) {
-                            case GX_ITW_256: fs << "        indBase." << comp << " = mod(indBase." << comp << ", 256.0);\n"; break;
-                            case GX_ITW_128: fs << "        indBase." << comp << " = mod(indBase." << comp << ", 128.0);\n"; break;
-                            case GX_ITW_64:  fs << "        indBase." << comp << " = mod(indBase." << comp << ", 64.0);\n";  break;
-                            case GX_ITW_32:  fs << "        indBase." << comp << " = mod(indBase." << comp << ", 32.0);\n";  break;
-                            case GX_ITW_16:  fs << "        indBase." << comp << " = mod(indBase." << comp << ", 16.0);\n";  break;
-                            case GX_ITW_0:   fs << "        indBase." << comp << " = 0.0;\n"; break;
-                            default: break;
+            bool regTexValid = (stage.texMapId != 0xFF && stage.texMapId < 8 &&
+                                (int)stage.texMapId < numSamplers);
+            fs << "        vec2 indDims = vec2(1.0, 1.0);\n";
+            if (regTexValid) {
+                fs << "        indDims = vec2(textureSize(tex" << (int)stage.texMapId << ", 0));\n";
+            }
+            if (stage.indTexMtxId == GX_ITM_OFF && stage.indTexAddPrev) {
+                indOffsetGenerated = true;
+                fs << "        vec2 indTexelCoord = indPrevOffset;\n";
+                fs << "        vec2 indOffset = indTexelCoord / max(indDims, vec2(1.0, 1.0));\n";
+            } else {
+                int indStageIdx = stage.indTexStage;
+                if (indStageIdx < config.numIndStages) {
+                    int indTexMap = config.indStages[indStageIdx].texMapId;
+                    int indTexCoord = config.indStages[indStageIdx].texCoordId;
+                    if (indTexMap < 8 && (int)indTexMap < numSamplers && indTexCoord < numTexCoords) {
+                        indOffsetGenerated = true;
+                        int tcIdx = (stage.texCoordId < numTexCoords) ? stage.texCoordId : 0;
+                        int indScaleS = 1 << (config.indStages[indStageIdx].scaleS & 7);
+                        int indScaleT = 1 << (config.indStages[indStageIdx].scaleT & 7);
+                        fs << "        vec2 indMapDims = vec2(textureSize(tex" << indTexMap << ", 0));\n";
+                        fs << "        vec2 indScaledTC;\n";
+                        if (tcIdx == 0) {
+                            fs << "        if (u_texCoordManual.x > 0.5) {\n";
+                            fs << "            indScaledTC = texUV" << tcIdx << " * u_texCoordManual.yz;\n";
+                            fs << "            indScaledTC += vec2(mod(u_texCoordManual.w, 2.0), "
+                                  "floor(u_texCoordManual.w / 2.0)) * 0.5;\n";
+                            fs << "        } else\n";
+                            fs << "            indScaledTC = texUV" << tcIdx << " * indDims;\n";
+                        } else {
+                            fs << "        indScaledTC = texUV" << tcIdx << " * indDims;\n";
                         }
-                    };
-                    emitWrapGLSL("x", stage.indTexWrapS);
-                    emitWrapGLSL("y", stage.indTexWrapT);
-                    fs << "        vec2 indTexelCoord = indBase + indMtxOffset;\n";
+                        fs << "        vec2 indMapTC;\n";
+                        if (indTexCoord == 0) {
+                            fs << "        if (u_texCoordManual.x > 0.5) {\n";
+                            fs << "            indMapTC = texUV" << indTexCoord << " * u_texCoordManual.yz;\n";
+                            fs << "            indMapTC += vec2(mod(u_texCoordManual.w, 2.0), "
+                                  "floor(u_texCoordManual.w / 2.0)) * 0.5;\n";
+                            fs << "        } else\n";
+                            fs << "            indMapTC = texUV" << indTexCoord << " * indMapDims;\n";
+                        } else {
+                            fs << "        indMapTC = texUV" << indTexCoord << " * indMapDims;\n";
+                        }
+                        fs << "        vec2 indMapUV = indMapTC / vec2(" << indScaleS << ".0, " << indScaleT
+                           << ".0) / max(indMapDims, vec2(1.0, 1.0));\n";
 
-                    if (stage.indTexAddPrev) {
-                        fs << "        indTexelCoord += indPrevOffset;\n";
+                        fs << "        vec3 indTexVal = 255.0 * texture(tex" << indTexMap
+                           << ", indMapUV).abg;\n";
+
+                        int formatShift = 0;
+                        switch (stage.indTexFormat) {
+                            case GX_ITF_8: formatShift = 0; break;
+                            case GX_ITF_5: formatShift = 3; break;
+                            case GX_ITF_4: formatShift = 4; break;
+                            case GX_ITF_3: formatShift = 5; break;
+                        }
+                        if (formatShift > 0) {
+                            float divisor = (float)(1 << formatShift);
+                            fs << "        indTexVal = floor(indTexVal / " << divisor << ".0);\n";
+                        }
+
+                        const char* indBiasVal = (stage.indTexFormat == GX_ITF_8) ? "-128.0" : "1.0";
+                        fs << "        vec3 indBias = vec3(0.0, 0.0, 0.0);\n";
+                        if (stage.indTexBiasSel & 1) fs << "        indBias.x = " << indBiasVal << ";\n";
+                        if (stage.indTexBiasSel & 2) fs << "        indBias.y = " << indBiasVal << ";\n";
+                        if (stage.indTexBiasSel & 4) fs << "        indBias.z = " << indBiasVal << ";\n";
+                        fs << "        vec3 indCoord = indTexVal + indBias;\n";
+                        fs << "        vec2 indBase = indScaledTC;\n";
+
+                        int mtxId = stage.indTexMtxId;
+                        if (mtxId >= GX_ITM_0 && mtxId <= GX_ITM_2) {
+                            int idx = mtxId - GX_ITM_0;
+                            fs << "        float indScale = u_indTexMtxScale[" << idx << "].w;\n";
+                            fs << "        vec2 indMtxOffset = vec2(\n";
+                            fs << "            dot(u_indTexMtx[" << idx << "].xyz, indCoord),\n";
+                            fs << "            dot(u_indTexMtxScale[" << idx << "].xyz, indCoord)\n";
+                            fs << "        ) * indScale;\n";
+                        } else if (mtxId >= GX_ITM_S0 && mtxId <= GX_ITM_S2) {
+                            int idx = mtxId - GX_ITM_S0;
+                            fs << "        float indScale = u_indTexMtxScale[" << idx << "].w;\n";
+                            fs << "        vec2 indMtxOffset = indBase * indCoord.x * indScale / 256.0;\n";
+                        } else if (mtxId >= GX_ITM_T0 && mtxId <= GX_ITM_T2) {
+                            int idx = mtxId - GX_ITM_T0;
+                            fs << "        float indScale = u_indTexMtxScale[" << idx << "].w;\n";
+                            fs << "        vec2 indMtxOffset = indBase * indCoord.y * indScale / 256.0;\n";
+                        } else {
+                            fs << "        vec2 indMtxOffset = indCoord.xy;\n";
+                        }
+
+                        auto emitWrapGLSL = [&](const char* comp, u8 wrap) {
+                            switch (wrap) {
+                                case GX_ITW_256: fs << "        indBase." << comp << " = mod(indBase." << comp << ", 256.0);\n"; break;
+                                case GX_ITW_128: fs << "        indBase." << comp << " = mod(indBase." << comp << ", 128.0);\n"; break;
+                                case GX_ITW_64:  fs << "        indBase." << comp << " = mod(indBase." << comp << ", 64.0);\n";  break;
+                                case GX_ITW_32:  fs << "        indBase." << comp << " = mod(indBase." << comp << ", 32.0);\n";  break;
+                                case GX_ITW_16:  fs << "        indBase." << comp << " = mod(indBase." << comp << ", 16.0);\n";  break;
+                                case GX_ITW_0:   fs << "        indBase." << comp << " = 0.0;\n"; break;
+                                default: break;
+                            }
+                        };
+                        emitWrapGLSL("x", stage.indTexWrapS);
+                        emitWrapGLSL("y", stage.indTexWrapT);
+                        fs << "        vec2 indTexelCoord = indBase + indMtxOffset;\n";
+
+                        if (stage.indTexAddPrev) {
+                            fs << "        indTexelCoord += indPrevOffset;\n";
+                        }
+                        fs << "        indPrevOffset = indTexelCoord;\n";
+                        fs << "        vec2 indOffset = indTexelCoord / max(indDims, vec2(1.0, 1.0));\n";
                     }
-                    fs << "        indPrevOffset = indTexelCoord;\n";
-                    fs << "        vec2 indOffset = indTexelCoord / max(indDims, vec2(1.0, 1.0));\n";
                 }
             }
         }

@@ -33,10 +33,6 @@ do not fix, make game bad :D
 
 - Dolphin doesn't downscale when the copy destination is smaller than the source here: it uses the destination size only as the row stride, so the picture is cropped and scrambled. Rainfall scales it down. Dolphin's reference comes from libogc, which may program the copy differently from the SDK the game was built with, so this scene may not reflect what the game does. Copies with mipmap generation differ too. Same-size, region and clear-on-copy copies match. See `efb/copy_modes`.
 
-### Two-stage indirect texturing
-
-- With an indirect first stage and a textured second stage (`GXSetTevIndRepeat` or `GXSetTevDirect`), rainfall draws solid white. Dolphin multiplies the two textures. Probably the second stage's texture isn't sampled. See `tev/ind_repeat`.
-
 ### Indirect warp in replace mode
 
 - On top of the edge shifts below, `GXSetTevIndWarp` with unsigned offsets in replace mode has a few blocks inside the shape that differ. See `tev/ind_warp`.
