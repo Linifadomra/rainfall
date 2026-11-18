@@ -7,25 +7,25 @@ static int built;
 static u16 level0(int x, int y) {
     (void)x;
     (void)y;
-    return 0xF800;
+    return GXT_MIP_COLOR(0);
 }
 
 static u16 level1(int x, int y) {
     (void)x;
     (void)y;
-    return 0x07E0;
+    return GXT_MIP_COLOR(1);
 }
 
 static u16 level2(int x, int y) {
     (void)x;
     (void)y;
-    return 0x001F;
+    return GXT_MIP_COLOR(2);
 }
 
 static u16 level3(int x, int y) {
     (void)x;
     (void)y;
-    return 0xFFFF;
+    return GXT_MIP_COLOR(3);
 }
 
 static void init(GXTexObj* obj) {
