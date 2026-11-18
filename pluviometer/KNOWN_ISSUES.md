@@ -5,9 +5,9 @@ These are the differences from Dolphin that `pluviometer` currently reports. The
 
 ## Wrong output
 
-### Logic-op blending does nothing
+### Logic-op blending does nothing (Dont fix)
 
-- `GX_BM_LOGIC` isn't applied. See `pixel/blend_modes`.
+- `GX_BM_LOGIC` isn't applied. See `pixel/blend_modes`. DO NOT FIX
 
 ### GXInitTexObjFilterMode has no definition
 
@@ -29,9 +29,9 @@ These are the differences from Dolphin that `pluviometer` currently reports. The
 
 - `GX_PF_RGBA6_Z24` and `GX_PF_RGB565_Z16` get no 6-bit or 5-6-5 rounding and no dithering. See `pixel/format_rgba6` and `pixel/format_rgb565`.
 
-### Destination alpha
+### Destination alpha (do not fix yet)
 
-- `GXSetDstAlpha` has no effect on blending that reads destination alpha. See `pixel/dst_alpha`.
+do not fix, make game bad :D
 
 ### EFB copies sampled from display lists
 
@@ -62,10 +62,6 @@ Shapes are off by a pixel at polygon or texel edges and the insides match. Rainf
 ### Lists are cached by address
 
 - If a host frees a list and reuses the address for another list of the same size, rainfall draws the old one. The runner keeps every list alive to avoid it.
-
-### Failures that match the direct run
-
-- The `@dl` run of `pixel/blend_modes` fails by the same pixel count as the direct run, so it has the same cause.
 
 ## Not covered yet
 
