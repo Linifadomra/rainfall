@@ -381,71 +381,83 @@ std::string rfShaderGenVertexGLSL(const RFShaderConfig& config, const RFShaderGe
 
             vs << "    {\n";
 
-            auto emitLightLoop = [&](const auto& cc, const char* attnVar, const char* diffVar, const char* lightVar, bool isAlpha) {
+            auto emitLightLoop = [&](const auto& cc, const char* lightVar, bool isAlpha) {
+                bool needSpot = (cc.attnFn == GX_AF_SPOT);
+                bool needSpec = (cc.attnFn == GX_AF_SPEC);
+                bool needDiff = (cc.diffFn == GX_DF_SIGN || cc.diffFn == GX_DF_CLAMP);
+                bool needLDir = needSpot || needSpec || needDiff;
+
                 for (int li = 0; li < 8; li++) {
                     if (!(cc.lightMask & (1 << li))) continue;
                     vs << "        {\n";
                     vs << "            Light lt = u_lights[" << li << "];\n";
-                    vs << "            vec3 ldir = lt.pos.xyz - mvPos;\n";
-                    vs << "            float dist2 = dot(ldir, ldir);\n";
-                    vs << "            float dist = sqrt(dist2);\n";
-                    vs << "            ldir = ldir / max(dist, 0.0001);\n";
-                    vs << "            float " << attnVar << ";\n";
 
-                    switch (cc.attnFn) {
-                        case GX_AF_SPEC:
-                            vs << "            " << attnVar << " = (dot(mvNrm, ldir) >= 0.0) ? max(0.0, dot(mvNrm, lt.dir.xyz)) : 0.0;\n";
-                            vs << "            float cosAttn = dot(lt.cosAtt.xyz, vec3(1.0, " << attnVar << ", " << attnVar << " * " << attnVar << "));\n";
-                            vs << "            float distAttn = dot(lt.distAtt.xyz, vec3(1.0, " << attnVar << ", " << attnVar << " * " << attnVar << "));\n";
-                            vs << "            " << attnVar << " = max(0.0, cosAttn / max(distAttn, 0.0001));\n";
-                            break;
-                        case GX_AF_SPOT:
-                            vs << "            float cosine = max(0.0, dot(ldir, lt.dir.xyz));\n";
-                            vs << "            float cosAttn = dot(lt.cosAtt.xyz, vec3(1.0, cosine, cosine * cosine));\n";
-                            vs << "            float distAttn = dot(lt.distAtt.xyz, vec3(1.0, dist, dist2));\n";
-                            vs << "            " << attnVar << " = max(0.0, cosAttn / max(distAttn, 0.0001));\n";
-                            break;
-                        default:
-                            vs << "            " << attnVar << " = 1.0;\n";
-                            break;
+                    if (needSpot) {
+                        vs << "            vec3 ldir = lt.pos.xyz - mvPos;\n";
+                        vs << "            float dist2 = dot(ldir, ldir);\n";
+                        vs << "            float dist = sqrt(dist2);\n";
+                        vs << "            ldir = ldir / max(dist, 0.0001);\n";
+                    } else if (needLDir) {
+                        vs << "            vec3 ldir = normalize(lt.pos.xyz - mvPos);\n";
                     }
 
-                    switch (cc.diffFn) {
-                        case GX_DF_SIGN:
-                            vs << "            float " << diffVar << " = dot(ldir, mvNrm);\n";
-                            break;
-                        case GX_DF_CLAMP:
-                            vs << "            float " << diffVar << " = max(0.0, dot(ldir, mvNrm));\n";
-                            break;
-                        default:
-                            vs << "            float " << diffVar << " = 1.0;\n";
-                            break;
+                    std::string attnExpr;
+                    if (needSpec) {
+                        vs << "            float specAngle = (dot(mvNrm, ldir) >= 0.0) ? max(0.0, dot(mvNrm, lt.dir.xyz)) : 0.0;\n";
+                        vs << "            float cosAttn = dot(lt.cosAtt.xyz, vec3(1.0, specAngle, specAngle * specAngle));\n";
+                        vs << "            float distAttn = dot(lt.distAtt.xyz, vec3(1.0, specAngle, specAngle * specAngle));\n";
+                        attnExpr = "max(0.0, cosAttn / max(distAttn, 0.0001))";
+                    } else if (needSpot) {
+                        vs << "            float cosine = max(0.0, dot(ldir, lt.dir.xyz));\n";
+                        vs << "            float cosAttn = dot(lt.cosAtt.xyz, vec3(1.0, cosine, cosine * cosine));\n";
+                        vs << "            float distAttn = dot(lt.distAtt.xyz, vec3(1.0, dist, dist2));\n";
+                        attnExpr = "max(0.0, cosAttn / max(distAttn, 0.0001))";
                     }
 
-                    if (isAlpha)
-                        vs << "            " << lightVar << " += " << attnVar << " * " << diffVar << " * lt.color.a;\n";
-                    else
-                        vs << "            " << lightVar << " += " << attnVar << " * " << diffVar << " * lt.color;\n";
+                    std::string diffExpr;
+                    if (cc.diffFn == GX_DF_SIGN) {
+                        diffExpr = "dot(ldir, mvNrm)";
+                    } else if (cc.diffFn == GX_DF_CLAMP) {
+                        diffExpr = "max(0.0, dot(ldir, mvNrm))";
+                    }
+
+                    std::string factorExpr;
+                    if (!attnExpr.empty() && !diffExpr.empty()) {
+                        factorExpr = "(" + attnExpr + ") * (" + diffExpr + ")";
+                    } else if (!attnExpr.empty()) {
+                        factorExpr = attnExpr;
+                    } else if (!diffExpr.empty()) {
+                        factorExpr = diffExpr;
+                    }
+
+                    std::string colExpr = isAlpha ? "lt.color.a" : "lt.color.rgb";
+                    if (!factorExpr.empty()) {
+                        vs << "            " << lightVar << " += round((" << factorExpr << ") * (" << colExpr << " * 255.0));\n";
+                    } else {
+                        vs << "            " << lightVar << " += round(" << colExpr << " * 255.0);\n";
+                    }
                     vs << "        }\n";
                 }
             };
 
             if (ccColor.lightingEnabled) {
-                vs << "        vec4 matC = " << colorMatSrc << ";\n";
-                vs << "        vec4 lighting = " << colorAmbSrc << ";\n";
+                vs << "        ivec3 matC = ivec3(round(" << colorMatSrc << ".rgb * 255.0));\n";
+                vs << "        vec3 lighting = round(" << colorAmbSrc << ".rgb * 255.0);\n";
                 if (ccColor.lightMask != 0)
-                    emitLightLoop(ccColor, "attn", "diff", "lighting", false);
-                vs << "        vec3 litRGB = (matC * clamp(lighting, 0.0, 1.0)).rgb;\n";
+                    emitLightLoop(ccColor, "lighting", false);
+                vs << "        ivec3 laccRGB = clamp(ivec3(lighting), 0, 255);\n";
+                vs << "        vec3 litRGB = vec3((matC * (laccRGB + (laccRGB >> 7))) >> 8) * (1.0 / 255.0);\n";
             } else {
                 vs << "        vec3 litRGB = " << colorMatSrc << ".rgb;\n";
             }
 
             if (ccAlpha.lightingEnabled) {
-                vs << "        float aMatC = " << alphaMatSrc << ";\n";
-                vs << "        float aLighting = " << alphaAmbSrc << ";\n";
+                vs << "        int aMatC = int(round(" << alphaMatSrc << " * 255.0));\n";
+                vs << "        float aLighting = round(" << alphaAmbSrc << " * 255.0);\n";
                 if (ccAlpha.lightMask != 0)
-                    emitLightLoop(ccAlpha, "aAttn", "aDiff", "aLighting", true);
-                vs << "        float litA = aMatC * clamp(aLighting, 0.0, 1.0);\n";
+                    emitLightLoop(ccAlpha, "aLighting", true);
+                vs << "        int aLacc = clamp(int(aLighting), 0, 255);\n";
+                vs << "        float litA = float((aMatC * (aLacc + (aLacc >> 7))) >> 8) * (1.0 / 255.0);\n";
             } else {
                 vs << "        float litA = " << alphaMatSrc << ";\n";
             }
