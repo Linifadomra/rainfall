@@ -1,4 +1,5 @@
 #include "rainfall/render/common/shader_gen_hlsl.h"
+#include "rainfall/render/common/shader_gen_fog.h"
 
 #include "dolphin/gx.h"
 #include "rainfall/render/gpu/gpu.h"
@@ -671,6 +672,7 @@ std::string rfShaderGenFragmentHLSL(const RFShaderConfig& config, int* outNumSam
     fs << "    float  u_time;\n";
     fs << "    float3 _timePad;\n";
     fs << "    float4 u_texCoordScale[8];\n";
+    fs << "    float4 u_fogRangeK[3];\n";
     fs << "};\n\n";
 
     if (config.texIndexedSampling != 0) {
@@ -1118,9 +1120,12 @@ std::string rfShaderGenFragmentHLSL(const RFShaderConfig& config, int* outNumSam
     fs << "    // INJECT_BEFORE_FOG\n";
     if (config.fogType != GX_FOG_NONE) {
         if (config.fogType & 8)
-            fs << "    float fogF = clamp(u_fogParams.x * fragZ - u_fogParams.z, 0.0, 1.0);\n";
+            fs << "    float fogZe = u_fogParams.x * fragZ;\n";
         else
-            fs << "    float fogF = clamp((u_fogParams.x / (u_fogParams.y - fragZ)) - u_fogParams.z, 0.0, 1.0);\n";
+            fs << "    float fogZe = u_fogParams.x / (u_fogParams.y - fragZ);\n";
+        if (config.fogRangeAdj)
+            rfShaderGenEmitFogRangeAdj(fs, RFShaderFogDialect::HLSL, "input.position.x");
+        fs << "    float fogF = clamp(fogZe - u_fogParams.z, 0.0, 1.0);\n";
         switch (config.fogType) {
             case GX_FOG_PERSP_LIN: case GX_FOG_ORTHO_LIN:
                 fs << "    float fogZ = fogF;\n"; break;

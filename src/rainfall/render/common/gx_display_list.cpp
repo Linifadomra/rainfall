@@ -2601,6 +2601,17 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                     }
                 }
                 setDirty(state, RF_DIRTY_TEV);
+            } else if (bpReg >= 0xE8 && bpReg <= 0xED) {
+                if (bpReg == 0xE8) {
+                    const u16 hwCenter = (u16)(bpData & 0x3FF);
+                    state->fog.rangeAdjCenter = hwCenter >= 342 ? (u16)(hwCenter - 342) : 0;
+                    state->fog.rangeAdjEnable = ((bpData >> 10) & 1) ? GX_TRUE : GX_FALSE;
+                } else {
+                    const u32 pairIdx = bpReg - 0xE9;
+                    state->fog.rangeAdjTable[pairIdx * 2] = (u16)(bpData & 0xFFF);
+                    state->fog.rangeAdjTable[pairIdx * 2 + 1] = (u16)((bpData >> 12) & 0xFFF);
+                }
+                setDirty(state, RF_DIRTY_FOG);
             } else if (bpReg >= 0xEE && bpReg <= 0xF2) {
                 static u32 fogHW_a = 0, fogHW_bm = 0, fogHW_bexp = 0;
                 switch (bpReg) {

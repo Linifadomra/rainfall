@@ -1,4 +1,5 @@
 #include "shader_gen_glsl.h"
+#include "rainfall/render/common/shader_gen_fog.h"
 
 #include "dolphin/gx.h"
 #include "rainfall/render/gx_internal/internal.h"
@@ -618,6 +619,7 @@ std::string rfShaderGenFragmentGLSL(const RFShaderConfig& config, const RFShader
     fs << "    vec4 u_texSize[8];\n";
     fs << "    vec4 u_timeVec;\n";
     fs << "    vec4 u_texCoordScale[8];\n";
+    fs << "    vec4 u_fogRangeK[3];\n";
     fs << "};\n";
     fs << "#define u_time u_timeVec.x\n";
     fs << "#define _timePad u_timeVec.yzw\n\n";
@@ -1094,9 +1096,12 @@ std::string rfShaderGenFragmentGLSL(const RFShaderConfig& config, const RFShader
             fs << "    float z_gx = 2.0 * gl_FragCoord.z - 1.0;\n";
         }
         if (config.fogType & 8)
-            fs << "    float fogF = clamp(u_fogParams.x * z_gx - u_fogParams.z, 0.0, 1.0);\n";
+            fs << "    float fogZe = u_fogParams.x * z_gx;\n";
         else
-            fs << "    float fogF = clamp((u_fogParams.x / (u_fogParams.y - z_gx)) - u_fogParams.z, 0.0, 1.0);\n";
+            fs << "    float fogZe = u_fogParams.x / (u_fogParams.y - z_gx);\n";
+        if (config.fogRangeAdj)
+            rfShaderGenEmitFogRangeAdj(fs, RFShaderFogDialect::GLSL, "gl_FragCoord.x");
+        fs << "    float fogF = clamp(fogZe - u_fogParams.z, 0.0, 1.0);\n";
         switch (config.fogType) {
             case GX_FOG_PERSP_LIN: case GX_FOG_ORTHO_LIN:
                 fs << "    float fogZ = fogF;\n"; break;

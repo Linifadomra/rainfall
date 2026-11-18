@@ -17,12 +17,6 @@ These are the differences from Dolphin that `pluviometer` currently reports. The
 
 - With clamping off, 6 of the 48 combinations differ. See `tev/color_ops`.
 
-### Fog range adjustment
-
-- `GXSetFogRangeAdj` with a table from `GXInitFogAdjTable` does nothing. Dolphin gets darker fog toward the edges of the screen and moves it with the center value. Rainfall draws flat bands. See `pixel/fog_range_adj`.
-
-### Z textures
-
 ### EFB pokes and peeks
 
 - `GXPokeZ` doesn't write depth, so a depth-tested draw after it ignores it, and `GXPeekZ` doesn't return the poked value. See `efb/poke_z`. `GXPokeARGB` isn't declared at all and `GXPeekARGB` is a stub.

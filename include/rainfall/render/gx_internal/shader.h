@@ -110,6 +110,7 @@ typedef struct RFShaderConfig {
     u8 alphaCompareEnabled;
 
     u8 fogType;
+    u8 fogRangeAdj;
 
     u8 dstAlphaEnabled;
     u8 dstAlphaValue;

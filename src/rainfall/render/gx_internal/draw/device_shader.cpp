@@ -141,6 +141,8 @@ void Device::GetShaderConfig(RFShaderConfig* config, int uniformMtx) {
     }
 
     config->fogType = (u8)m_submitState.fog.type;
+    config->fogRangeAdj =
+        (m_submitState.fog.type != GX_FOG_NONE && m_submitState.fog.rangeAdjEnable) ? 1 : 0;
 
     config->dstAlphaEnabled = state::dstAlphaOverrideActive(&m_submitState) ? 1 : 0;
     config->dstAlphaValue = m_submitState.dstAlpha;

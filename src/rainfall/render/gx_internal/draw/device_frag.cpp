@@ -61,7 +61,16 @@ void Device::GetFragUniforms(RFGPUFragUniforms* frag, u32 dirty, bool dlFogCoefV
                     frag->fogParams[2] = 0.0f;
                 }
             }
-            frag->fogParams[3] = 0.0f;
+            if (m_submitState.fog.rangeAdjEnable) {
+                const f32 vpW = m_submitState.vpWidth > 0.0f ? m_submitState.vpWidth : 640.0f;
+                frag->fogParams[3] =
+                    ((f32)m_submitState.fog.rangeAdjCenter / vpW) * 2.0f - 1.0f;
+                float* k = &frag->fogRangeK[0][0];
+                for (int i = 0; i < 10; i++)
+                    k[i] = (f32)m_submitState.fog.rangeAdjTable[i] * (1.0f / 64.0f);
+            } else {
+                frag->fogParams[3] = 0.0f;
+            }
         } else {
             frag->fogColor[0] = frag->fogColor[1] = frag->fogColor[2] = frag->fogColor[3] = 0.0f;
             frag->fogParams[0] = frag->fogParams[1] = frag->fogParams[2] = frag->fogParams[3] = 0.0f;
