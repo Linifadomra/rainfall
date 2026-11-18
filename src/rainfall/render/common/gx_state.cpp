@@ -225,6 +225,8 @@ void init(RFGXState* state) {
     state->pointSize6 = 6;
     state->lineTexOffset = 0;
     state->pointTexOffset = 0;
+    state->lineTexOffsetEnable = 0;
+    state->pointTexOffsetEnable = 0;
     state->usePreTransformedPos = 0;
 
     state->colorUpdate = GX_TRUE;

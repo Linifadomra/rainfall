@@ -268,6 +268,8 @@ typedef struct RFGXState {
     u8 pointSize6;
     u8 lineTexOffset;
     u8 pointTexOffset;
+    u8 lineTexOffsetEnable;
+    u8 pointTexOffsetEnable;
     u8 usePreTransformedPos;
 
     RFBlendState blend;

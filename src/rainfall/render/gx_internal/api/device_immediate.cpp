@@ -95,27 +95,22 @@ void ImmEmitProjectedTex(u8* dst, const u8* srcVtx,
 }
 
 float ImmTexOffsetRange(u8 enumVal) {
-    switch (enumVal) {
-        case 1: return 1.0f/16.0f;
-        case 2: return 1.0f/8.0f;
-        case 3: return 1.0f/4.0f;
-        case 4: return 1.0f/2.0f;
-        case 5: return 1.0f;
-        default: return 0.0f;
-    }
+    static const float kRange[] = {0.f, 1.f/16.f, 1.f/8.f, 1.f/4.f, 1.f/2.f, 1.f};
+    return (enumVal < 6) ? kRange[enumVal] : 0.f;
 }
 
-void ImmPerpOffset(float ax, float ay, float bx, float by,
-                    float halfWidthPx, float vpW, float vpH,
-                    float* ox, float* oy) {
-    float dxPx = (bx - ax) * vpW * 0.5f;
-    float dyPx = (by - ay) * vpH * 0.5f;
-    float lenPx = sqrtf(dxPx*dxPx + dyPx*dyPx);
-    if (lenPx < 1e-6f) { lenPx = 1e-6f; }
-    float pxPx = -dyPx / lenPx;
-    float pyPx =  dxPx / lenPx;
-    *ox = pxPx * halfWidthPx * 2.0f / vpW;
-    *oy = pyPx * halfWidthPx * 2.0f / vpH;
+void ImmLineHalfOffset(float ax, float ay, float bx, float by,
+                       float halfWidthPx, float vpW, float vpH,
+                       float* ox, float* oy) {
+    const float dx = (bx - ax) * vpW * 0.5f;
+    const float dy = (ay - by) * vpH * 0.5f;
+    if (fabsf(dx) > fabsf(dy)) {
+        *ox = 0.0f;
+        *oy = ((dx > 0.0f) ? 1.0f : -1.0f) * halfWidthPx * 2.0f / vpH;
+    } else {
+        *ox = ((dy > 0.0f) ? 1.0f : -1.0f) * halfWidthPx * 2.0f / vpW;
+        *oy = 0.0f;
+    }
 }
 
 } // anonymous namespace
@@ -128,7 +123,8 @@ void Device::ImmFlushWideLines(u32 srcCount, float widthPx) {
     float vpW = m_submitState.vpWidth  > 0 ? m_submitState.vpWidth  : 1.0f;
     float vpH = m_submitState.vpHeight > 0 ? m_submitState.vpHeight : 1.0f;
     float halfW = widthPx * 0.5f;
-    float texRange = ImmTexOffsetRange(m_submitState.lineTexOffset);
+    const float texS = (m_submitState.lineTexOffsetEnable & 1)
+                           ? ImmTexOffsetRange(m_submitState.lineTexOffset) : 0.0f;
 
     u32 outCount = segCount * 6;
     u32 offset = 0;
@@ -147,15 +143,15 @@ void Device::ImmFlushWideLines(u32 srcCount, float widthPx) {
         if (!ImmProjectVertex(m_submitState, sb, nb)) continue;
 
         float ox, oy;
-        ImmPerpOffset(na[0], na[1], nb[0], nb[1], halfW, vpW, vpH, &ox, &oy);
+        ImmLineHalfOffset(na[0], na[1], nb[0], nb[1], halfW, vpW, vpH, &ox, &oy);
 
         u8* p = dst + emitted * RF_GPU_FIXED_VERTEX_STRIDE;
-        ImmEmitProjectedTex(p + 0*RF_GPU_FIXED_VERTEX_STRIDE, sa, na[0] - ox, na[1] - oy, na[2], 0.0f, 0.0f);
-        ImmEmitProjectedTex(p + 1*RF_GPU_FIXED_VERTEX_STRIDE, sa, na[0] + ox, na[1] + oy, na[2], 0.0f, texRange);
-        ImmEmitProjectedTex(p + 2*RF_GPU_FIXED_VERTEX_STRIDE, sb, nb[0] + ox, nb[1] + oy, nb[2], 0.0f, texRange);
-        ImmEmitProjectedTex(p + 3*RF_GPU_FIXED_VERTEX_STRIDE, sa, na[0] - ox, na[1] - oy, na[2], 0.0f, 0.0f);
-        ImmEmitProjectedTex(p + 4*RF_GPU_FIXED_VERTEX_STRIDE, sb, nb[0] + ox, nb[1] + oy, nb[2], 0.0f, texRange);
-        ImmEmitProjectedTex(p + 5*RF_GPU_FIXED_VERTEX_STRIDE, sb, nb[0] - ox, nb[1] - oy, nb[2], 0.0f, 0.0f);
+        ImmEmitProjectedTex(p + 0*RF_GPU_FIXED_VERTEX_STRIDE, sa, na[0] + ox, na[1] + oy, na[2], 0.0f, 0.0f);
+        ImmEmitProjectedTex(p + 1*RF_GPU_FIXED_VERTEX_STRIDE, sa, na[0] - ox, na[1] - oy, na[2], texS, 0.0f);
+        ImmEmitProjectedTex(p + 2*RF_GPU_FIXED_VERTEX_STRIDE, sb, nb[0] - ox, nb[1] - oy, nb[2], texS, 0.0f);
+        ImmEmitProjectedTex(p + 3*RF_GPU_FIXED_VERTEX_STRIDE, sa, na[0] + ox, na[1] + oy, na[2], 0.0f, 0.0f);
+        ImmEmitProjectedTex(p + 4*RF_GPU_FIXED_VERTEX_STRIDE, sb, nb[0] - ox, nb[1] - oy, nb[2], texS, 0.0f);
+        ImmEmitProjectedTex(p + 5*RF_GPU_FIXED_VERTEX_STRIDE, sb, nb[0] + ox, nb[1] + oy, nb[2], 0.0f, 0.0f);
         emitted += 6;
     }
 
@@ -176,7 +172,8 @@ void Device::ImmFlushWidePoints(u32 srcCount, float widthPx) {
     float halfW = widthPx * 0.5f;
     float ox = halfW * 2.0f / vpW;
     float oy = halfW * 2.0f / vpH;
-    float texRange = ImmTexOffsetRange(m_submitState.pointTexOffset);
+    const float texRange = (m_submitState.pointTexOffsetEnable & 1)
+                               ? ImmTexOffsetRange(m_submitState.pointTexOffset) : 0.0f;
 
     u32 outCount = srcCount * 6;
     u32 offset = 0;
@@ -215,11 +212,11 @@ void Device::ImmFlush() {
 
     const bool isLine  = (m_imm.primitive == GX_LINES || m_imm.primitive == GX_LINESTRIP);
     const bool isPoint = (m_imm.primitive == GX_POINTS);
-    if (isLine && m_submitState.lineWidth6 > 6) {
+    if (isLine && m_submitState.lineWidth6 >= 6) {
         ImmFlushWideLines(srcCount, m_submitState.lineWidth6 / 6.0f);
         return;
     }
-    if (isPoint && m_submitState.pointSize6 > 6) {
+    if (isPoint && m_submitState.pointSize6 >= 6) {
         ImmFlushWidePoints(srcCount, m_submitState.pointSize6 / 6.0f);
         return;
     }
