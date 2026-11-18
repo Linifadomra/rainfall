@@ -19,7 +19,7 @@ These are the differences from Dolphin that `pluviometer` currently reports. The
 
 ### EFB pokes and peeks
 
-- `GXPokeZ` doesn't write depth, so a depth-tested draw after it ignores it, and `GXPeekZ` doesn't return the poked value. See `efb/poke_z`. `GXPokeARGB` isn't declared at all and `GXPeekARGB` is a stub.
+- `GXPokeARGB` isn't declared at all and `GXPeekARGB` is a stub.
 
 ### Viewport jitter
 

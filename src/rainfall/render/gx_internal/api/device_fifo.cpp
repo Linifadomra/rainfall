@@ -1,5 +1,6 @@
 #include "rainfall/render/gx_internal/device.hpp"
 #include "rainfall/log.h"
+#include "rainfall/render/common/efb_poke_z.h"
 #include "rainfall/render/rf/renderer.h"
 
 namespace rainfall::gx {
@@ -90,13 +91,19 @@ void Device::GXRestoreWriteGatherPipe(void) { RF_STUB(); }
 void Device::__GXCalculateVLim(void) { RF_STUB(); }
 
 void Device::GXPeekZ(u16 x, u16 y, u32* z) {
-    if (z) {
-        bool hit = false;
-        float depth = rfRendererReadDepth(x, y, &hit);
-        if (hit) *z = (u32)(depth * 16777215.0f);
-    }
+    if (!z)
+        return;
+    rfEfbPokeZInit();
+    if (rfEfbPokeZTryPeek(x, y, z))
+        return;
+    bool hit = false;
+    float depth = rfRendererReadDepth(x, y, &hit);
+    *z = hit ? (u32)(depth * 16777215.0f) : 0x00FFFFFFu;
 }
-void Device::GXPokeZ(u16 x, u16 y, u32 z) { RF_STUB(); (void)x; (void)y; (void)z; }
+void Device::GXPokeZ(u16 x, u16 y, u32 z) {
+    rfEfbPokeZInit();
+    rfEfbPokeZ(x, y, z);
+}
 void Device::GXSetAlphaReadMode(GXAlphaReadMode mode) { RF_STUB(); (void)mode; }
 void Device::GXPokeAlphaMode(GXCompare func, u8 threshold) { RF_STUB(); (void)func; (void)threshold; }
 void Device::GXPokeAlphaRead(GXAlphaReadMode mode) { RF_STUB(); (void)mode; }
@@ -105,7 +112,10 @@ void Device::GXPokeBlendMode(GXBlendMode type, GXBlendFactor src_factor, GXBlend
 void Device::GXPokeColorUpdate(GXBool update_enable) { RF_STUB(); (void)update_enable; }
 void Device::GXPokeDstAlpha(GXBool enable, u8 alpha) { RF_STUB(); (void)enable; (void)alpha; }
 void Device::GXPokeDither(GXBool dither) { RF_STUB(); (void)dither; }
-void Device::GXPokeZMode(GXBool compare_enable, GXCompare func, GXBool update_enable) { RF_STUB(); (void)compare_enable; (void)func; (void)update_enable; }
+void Device::GXPokeZMode(GXBool compare_enable, GXCompare func, GXBool update_enable) {
+    rfEfbPokeZInit();
+    rfEfbPokeZMode(compare_enable, func, update_enable);
+}
 
 void Device::GXSetGPMetric(GXPerf0 perf0, GXPerf1 perf1) { RF_STUB(); (void)perf0; (void)perf1; }
 void Device::GXReadGPMetric(u32* cnt0, u32* cnt1) { RF_STUB(); if (cnt0) *cnt0 = 0; if (cnt1) *cnt1 = 0; }
