@@ -57,10 +57,6 @@ These are the differences from Dolphin that `pluviometer` currently reports. The
 
 - Dolphin doesn't downscale when the copy destination is smaller than the source here: it uses the destination size only as the row stride, so the picture is cropped and scrambled. Rainfall scales it down. Dolphin's reference comes from libogc, which may program the copy differently from the SDK the game was built with, so this scene may not reflect what the game does. Copies with mipmap generation differ too. Same-size, region and clear-on-copy copies match. See `efb/copy_modes`.
 
-### Texgen normalize with a post-transform matrix
-
-- Wrong coordinates with the normalize flag set. Without it they match. See `texgen/sources`.
-
 ### Manual texcoord scale and cylindrical wrap
 
 - `GXSetTexCoordScaleManually` and `GXSetTexCoordCylWrap` do nothing. I couldn't separate `GXSetTexCoordBias` from the scale in the same scene. Dolphin repeats the texture and wraps coordinates the short way around. See `texgen/coord_modes`.

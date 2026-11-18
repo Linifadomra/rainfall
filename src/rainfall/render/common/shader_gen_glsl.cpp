@@ -562,24 +562,25 @@ std::string rfShaderGenVertexGLSL(const RFShaderConfig& config, const RFShaderGe
             coordDim = need3 ? 3 : 2;
         }
 
-        if (tcg.postMtx != GX_PTIDENTITY) {
-            int postIdx = (tcg.postMtx - GX_PTTEXMTX0) / 3;
-            if (postIdx >= 0 && postIdx < 10) {
-                vs << "    {\n";
-                if (coordDim == 3) {
-                    vs << "        vec4 prePost = vec4(" << coordExpr << ", 1.0);\n";
-                } else {
-                    vs << "        vec4 prePost = vec4(" << coordExpr << ", 0.0, 1.0);\n";
-                }
-                if (tcg.normalize) {
-                    vs << "        prePost.xy = normalize(prePost.xy);\n";
-                }
-                std::string swiz = (tcg.type == GX_TG_MTX3x4) ? ".xyz" : ".xy";
-                vs << "        v_texCoord" << i << " = (u_ptTexMtx[" << postIdx << "] * prePost)" << swiz << ";\n";
-                vs << "    }\n";
+        const int postIdx = (tcg.postMtx != GX_PTIDENTITY) ? (tcg.postMtx - GX_PTTEXMTX0) / 3 : -1;
+        const bool hasPost = postIdx >= 0 && postIdx < 10;
+        if (hasPost || tcg.normalize) {
+            vs << "    {\n";
+            if (coordDim == 3) {
+                vs << "        vec3 preCoord = " << coordExpr << ";\n";
             } else {
-                vs << "    v_texCoord" << i << " = " << coordExpr << ";\n";
+                vs << "        vec3 preCoord = vec3(" << coordExpr << ", 1.0);\n";
             }
+            if (tcg.normalize) {
+                vs << "        preCoord = normalize(preCoord);\n";
+            }
+            std::string swiz = (tcg.type == GX_TG_MTX3x4) ? ".xyz" : ".xy";
+            if (hasPost) {
+                vs << "        v_texCoord" << i << " = (u_ptTexMtx[" << postIdx << "] * vec4(preCoord, 1.0))" << swiz << ";\n";
+            } else {
+                vs << "        v_texCoord" << i << " = preCoord" << swiz << ";\n";
+            }
+            vs << "    }\n";
         } else {
             vs << "    v_texCoord" << i << " = " << coordExpr << ";\n";
         }

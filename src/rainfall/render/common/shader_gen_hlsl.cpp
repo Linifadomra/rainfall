@@ -604,24 +604,25 @@ std::string rfShaderGenVertexHLSL(const RFShaderConfig& config) {
             coordDim = need3 ? 3 : 2;
         }
 
-        if (tcg.postMtx != GX_PTIDENTITY) {
-            int postIdx = (tcg.postMtx - GX_PTTEXMTX0) / 3;
-            if (postIdx >= 0 && postIdx < 10) {
-                vs << "    {\n";
-                if (coordDim == 3) {
-                    vs << "        float4 prePost = float4(" << coordExpr << ", 1.0);\n";
-                } else {
-                    vs << "        float4 prePost = float4(" << coordExpr << ", 0.0, 1.0);\n";
-                }
-                if (tcg.normalize) {
-                    vs << "        prePost.xy = normalize(prePost.xy);\n";
-                }
-                std::string swiz = (tcg.type == GX_TG_MTX3x4) ? ".xyz" : ".xy";
-                vs << "        output.texCoord" << i << " = mul(u_ptTexMtx[" << postIdx << "], prePost)" << swiz << ";\n";
-                vs << "    }\n";
+        const int postIdx = (tcg.postMtx != GX_PTIDENTITY) ? (tcg.postMtx - GX_PTTEXMTX0) / 3 : -1;
+        const bool hasPost = postIdx >= 0 && postIdx < 10;
+        if (hasPost || tcg.normalize) {
+            vs << "    {\n";
+            if (coordDim == 3) {
+                vs << "        float3 preCoord = " << coordExpr << ";\n";
             } else {
-                vs << "    output.texCoord" << i << " = " << coordExpr << ";\n";
+                vs << "        float3 preCoord = float3(" << coordExpr << ", 1.0);\n";
             }
+            if (tcg.normalize) {
+                vs << "        preCoord = normalize(preCoord);\n";
+            }
+            std::string swiz = (tcg.type == GX_TG_MTX3x4) ? ".xyz" : ".xy";
+            if (hasPost) {
+                vs << "        output.texCoord" << i << " = mul(u_ptTexMtx[" << postIdx << "], float4(preCoord, 1.0))" << swiz << ";\n";
+            } else {
+                vs << "        output.texCoord" << i << " = preCoord" << swiz << ";\n";
+            }
+            vs << "    }\n";
         } else {
             vs << "    output.texCoord" << i << " = " << coordExpr << ";\n";
         }
