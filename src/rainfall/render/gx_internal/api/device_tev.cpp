@@ -5,34 +5,37 @@ namespace rainfall::gx {
 
 void Device::GXSetTevOp(GXTevStageID id, GXTevMode mode) {
     if (id >= GX_MAX_TEVSTAGE) return;
-    GXSetTevColorOp(id, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
-    GXSetTevAlphaOp(id, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
+    GXTevColorArg defcolor = (id == GX_TEVSTAGE0) ? GX_CC_RASC : GX_CC_CPREV;
+    GXTevAlphaArg defalpha = (id == GX_TEVSTAGE0) ? GX_CA_RASA : GX_CA_APREV;
+
     switch (mode) {
         case GX_MODULATE:
-            GXSetTevColorIn(id, GX_CC_ZERO, GX_CC_TEXC, GX_CC_RASC, GX_CC_ZERO);
-            GXSetTevAlphaIn(id, GX_CA_ZERO, GX_CA_TEXA, GX_CA_RASA, GX_CA_ZERO);
+            GXSetTevColorIn(id, GX_CC_ZERO, GX_CC_TEXC, defcolor, GX_CC_ZERO);
+            GXSetTevAlphaIn(id, GX_CA_ZERO, GX_CA_TEXA, defalpha, GX_CA_ZERO);
             break;
         case GX_DECAL:
-            GXSetTevColorIn(id, GX_CC_TEXC, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO);
-            GXSetTevAlphaIn(id, GX_CA_TEXA, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO);
+            GXSetTevColorIn(id, defcolor, GX_CC_TEXC, GX_CC_TEXA, GX_CC_ZERO);
+            GXSetTevAlphaIn(id, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, defalpha);
             break;
         case GX_BLEND:
-            GXSetTevColorIn(id, GX_CC_RASC, GX_CC_TEXC, GX_CC_TEXA, GX_CC_ZERO);
-            GXSetTevAlphaIn(id, GX_CA_RASA, GX_CA_TEXA, GX_CA_TEXA, GX_CA_ZERO);
+            GXSetTevColorIn(id, defcolor, GX_CC_ONE, GX_CC_TEXC, GX_CC_ZERO);
+            GXSetTevAlphaIn(id, GX_CA_ZERO, GX_CA_TEXA, defalpha, GX_CA_RASA);
             break;
         case GX_REPLACE:
-            GXSetTevColorIn(id, GX_CC_TEXC, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO);
-            GXSetTevAlphaIn(id, GX_CA_TEXA, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO);
+            GXSetTevColorIn(id, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO, GX_CC_TEXC);
+            GXSetTevAlphaIn(id, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_TEXA);
             break;
         case GX_PASSCLR:
-            GXSetTevColorIn(id, GX_CC_RASC, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO);
-            GXSetTevAlphaIn(id, GX_CA_RASA, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO);
+            GXSetTevColorIn(id, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO, defcolor);
+            GXSetTevAlphaIn(id, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, defalpha);
             break;
         default:
-            GXSetTevColorIn(id, GX_CC_ZERO, GX_CC_TEXC, GX_CC_RASC, GX_CC_ZERO);
-            GXSetTevAlphaIn(id, GX_CA_ZERO, GX_CA_TEXA, GX_CA_RASA, GX_CA_ZERO);
+            GXSetTevColorIn(id, GX_CC_ZERO, GX_CC_TEXC, defcolor, GX_CC_ZERO);
+            GXSetTevAlphaIn(id, GX_CA_ZERO, GX_CA_TEXA, defalpha, GX_CA_ZERO);
             break;
     }
+    GXSetTevColorOp(id, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
+    GXSetTevAlphaOp(id, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
 }
 
 void Device::GXSetTevColorIn(GXTevStageID stage, GXTevColorArg a, GXTevColorArg b, GXTevColorArg c, GXTevColorArg d) {
