@@ -1219,7 +1219,9 @@ static void rfGLDecodeRenderCommands(const RFGPUFrameData* frame) {
                 {
                     f32 depthRange = g_gxState.fog.farZ - g_gxState.fog.nearZ;
                     f32 fogRange = g_gxState.fog.endZ - g_gxState.fog.startZ;
-                    if (depthRange != 0.0f && fogRange != 0.0f) {
+                    if (depthRange != 0.0f && fogRange != 0.0f && (g_gxState.fog.type & 8)) {
+                        rfDLSetFogCoefs(depthRange / fogRange, 0.0f, (g_gxState.fog.startZ - g_gxState.fog.nearZ) / fogRange);
+                    } else if (depthRange != 0.0f && fogRange != 0.0f) {
                         rfDLSetFogCoefs((g_gxState.fog.farZ * g_gxState.fog.nearZ) / (depthRange * fogRange),
                                         g_gxState.fog.farZ / depthRange,
                                         g_gxState.fog.startZ / fogRange);

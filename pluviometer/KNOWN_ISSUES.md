@@ -41,10 +41,6 @@ These are the differences from Dolphin that `pluviometer` currently reports. The
 
 - `GXEnableTexOffsets` moves a few edge pixels compared to Dolphin. See `primitives/tex_offsets`.
 
-### Orthographic fog
-
-- The `GX_FOG_ORTHO_*` types do nothing. Perspective fog matches. See `pixel/fog`.
-
 ### Early depth compare
 
 - `GXSetZCompLoc(GX_TRUE)` acts like late compare. See `pixel/z_comp_loc`.
@@ -124,7 +120,7 @@ Shapes are off by a pixel at polygon or texel edges and the insides match. Rainf
 
 ### Failures that match the direct run
 
-- The `@dl` runs of `pixel/fog`, `pixel/blend_modes` and `tev/color_ops` fail by the same pixel counts as the direct runs, so they have the same causes.
+- The `@dl` run of `pixel/blend_modes` fails by the same pixel count as the direct run, so it has the same cause.
 - `primitives/vertex_formats@dl` fails differently (50,000 px against 232,772) and I haven't looked at it.
 
 ## Not covered yet

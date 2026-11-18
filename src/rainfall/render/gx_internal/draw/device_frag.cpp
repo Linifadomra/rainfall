@@ -47,7 +47,11 @@ void Device::GetFragUniforms(RFGPUFragUniforms* frag, u32 dirty, bool dlFogCoefV
                 float nearZ = m_submitState.fog.nearZ, farZ = m_submitState.fog.farZ;
                 float depthRange = farZ - nearZ;
                 float fogRange = endZ - startZ;
-                if (depthRange != 0.0f && fogRange != 0.0f) {
+                if (depthRange != 0.0f && fogRange != 0.0f && (m_submitState.fog.type & 8)) {
+                    frag->fogParams[0] = depthRange / fogRange;
+                    frag->fogParams[1] = 0.0f;
+                    frag->fogParams[2] = (startZ - nearZ) / fogRange;
+                } else if (depthRange != 0.0f && fogRange != 0.0f) {
                     frag->fogParams[0] = (farZ * nearZ) / (depthRange * fogRange);
                     frag->fogParams[1] = farZ / depthRange;
                     frag->fogParams[2] = startZ / fogRange;

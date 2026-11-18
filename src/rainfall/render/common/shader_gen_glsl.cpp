@@ -1085,7 +1085,10 @@ std::string rfShaderGenFragmentGLSL(const RFShaderConfig& config, const RFShader
         } else {
             fs << "    float z_gx = 2.0 * gl_FragCoord.z - 1.0;\n";
         }
-        fs << "    float fogF = clamp((u_fogParams.x / (u_fogParams.y - z_gx)) - u_fogParams.z, 0.0, 1.0);\n";
+        if (config.fogType & 8)
+            fs << "    float fogF = clamp(u_fogParams.x * z_gx - u_fogParams.z, 0.0, 1.0);\n";
+        else
+            fs << "    float fogF = clamp((u_fogParams.x / (u_fogParams.y - z_gx)) - u_fogParams.z, 0.0, 1.0);\n";
         switch (config.fogType) {
             case GX_FOG_PERSP_LIN: case GX_FOG_ORTHO_LIN:
                 fs << "    float fogZ = fogF;\n"; break;

@@ -2478,7 +2478,8 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                 case 0xF1: {
                     u32 fogHW_c = bpData & 0xFFFFF;
                     u8 fsel = (bpData >> 21) & 0x7;
-                    state->fog.type = (GXFogType)fsel;
+                    const bool fogOrtho = ((bpData >> 20) & 1) != 0;
+                    state->fog.type = (GXFogType)(fsel != 0 && fogOrtho ? (fsel | 8) : fsel);
                     u32 a_hex = (fogHW_a & 0xFFFFF) << 12;
                     u32 c_hex = (fogHW_c & 0xFFFFF) << 12;
                     f32 A_f, C_f;
@@ -2487,7 +2488,10 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                     f32 B_mant = (f32)fogHW_bm / 8388638.0f;
                     f32 scaleA = (f32)(1u << (fogHW_bexp & 0x1F));
                     f32 scaleB = (fogHW_bexp > 0) ? (f32)(1u << ((fogHW_bexp - 1) & 0x1F)) : 0.5f;
-                    rfDLSetFogCoefs(A_f * scaleA, B_mant * scaleB, C_f);
+                    if (fogOrtho)
+                        rfDLSetFogCoefs(A_f, 0.0f, C_f);
+                    else
+                        rfDLSetFogCoefs(A_f * scaleA, B_mant * scaleB, C_f);
                     setDirty(state, RF_DIRTY_FOG);
                     break;
                 }

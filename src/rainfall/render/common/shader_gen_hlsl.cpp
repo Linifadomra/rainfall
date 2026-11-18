@@ -1108,7 +1108,10 @@ std::string rfShaderGenFragmentHLSL(const RFShaderConfig& config, int* outNumSam
 
     fs << "    // INJECT_BEFORE_FOG\n";
     if (config.fogType != GX_FOG_NONE) {
-        fs << "    float fogF = clamp((u_fogParams.x / (u_fogParams.y - fragZ)) - u_fogParams.z, 0.0, 1.0);\n";
+        if (config.fogType & 8)
+            fs << "    float fogF = clamp(u_fogParams.x * fragZ - u_fogParams.z, 0.0, 1.0);\n";
+        else
+            fs << "    float fogF = clamp((u_fogParams.x / (u_fogParams.y - fragZ)) - u_fogParams.z, 0.0, 1.0);\n";
         switch (config.fogType) {
             case GX_FOG_PERSP_LIN: case GX_FOG_ORTHO_LIN:
                 fs << "    float fogZ = fogF;\n"; break;

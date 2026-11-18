@@ -242,7 +242,9 @@ void Device::GXSetFog(GXFogType type, f32 startz, f32 endz, f32 nearz, f32 farz,
     m_submitState.fog.color.a = color.a / 255.0f;
     f32 depthRange = farz - nearz;
     f32 fogRange = endz - startz;
-    if (depthRange != 0.0f && fogRange != 0.0f) {
+    if (depthRange != 0.0f && fogRange != 0.0f && (type & 8)) {
+        rfDLSetFogCoefs(depthRange / fogRange, 0.0f, (startz - nearz) / fogRange);
+    } else if (depthRange != 0.0f && fogRange != 0.0f) {
         rfDLSetFogCoefs((farz * nearz) / (depthRange * fogRange), farz / depthRange, startz / fogRange);
     } else {
         rfDLSetFogCoefs(0.0f, 0.5f, 0.0f);
