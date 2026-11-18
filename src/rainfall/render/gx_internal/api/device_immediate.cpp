@@ -24,6 +24,7 @@ u8* Device::ImmCurVtx() {
 u8 Device::ImmCalcAttrsPerVertex() {
     RFGXState* st = &m_submitState;
     u8 count = 0;
+    if (st->vtxDesc[GX_VA_PNMTXIDX] != GX_NONE) count++;
     if (st->vtxDesc[GX_VA_POS] != GX_NONE) count++;
     if (st->vtxDesc[GX_VA_NRM] != GX_NONE) count++;
     if (st->vtxDesc[GX_VA_CLR0] != GX_NONE) count++;
@@ -183,6 +184,7 @@ void Device::GXBegin(GXPrimitive type, GXVtxFmt vtxfmt, u16 nverts) {
     m_imm.inBegin = true;
     m_imm.curTexCoordChannel = 0;
     m_imm.curColorChannel = 0;
+    m_imm.curMatrixIndex = (u8)m_submitState.currentPnMtx;
     m_imm.attrsPerVertex = ImmCalcAttrsPerVertex();
     m_imm.attrsSoFar = 0;
     for (int i = 0; i < 8; i++) {
@@ -244,6 +246,8 @@ void Device::GXPosition3f32(f32 x, f32 y, f32 z) {
     fp[0] = x; fp[1] = y; fp[2] = z;
     v[24] = 255; v[25] = 255; v[26] = 255; v[27] = 255;
     v[28] = 255; v[29] = 255; v[30] = 255; v[31] = 255;
+    u32 boneIdx = (u32)m_imm.curMatrixIndex | 0xFFFFFF00u;
+    memcpy(v + 48, &boneIdx, sizeof(u32));
     ImmAttrWritten();
 }
 void Device::GXPosition3u8(u8 x, u8 y, u8 z) {
@@ -547,7 +551,18 @@ void Device::GXTexCoord1x16(u16 idx) {
 }
 
 void Device::GXMatrixIndex1u8(u8 x) {
-    (void)x;
+    if (GXIsDLRecording()) { GXParam1u8(x); return; }
+    u8 slot = x / 3;
+    if (x % 3 != 0 || slot >= RF_MAX_PNMTX)
+        slot = 0;
+    m_imm.curMatrixIndex = slot;
+    u8* v = ImmCurVtx();
+    if (v) {
+        u32 boneIdx = (u32)slot | 0xFFFFFF00u;
+        memcpy(v + 48, &boneIdx, sizeof(u32));
+    }
+    if (m_submitState.vtxDesc[GX_VA_PNMTXIDX] != GX_NONE)
+        ImmAttrWritten();
 }
 
 } // namespace rainfall::gx
