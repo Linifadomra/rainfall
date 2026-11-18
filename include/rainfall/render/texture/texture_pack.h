@@ -38,8 +38,6 @@ void rfTexPackNoteTlutData(u32 tlutIdx, const void* data, u32 byteSize, const u8
 void rfTexPackNoteTlutIndex(u32 tlutIdx, u8 format);
 void rfTexPackNotePaletteHash(u64 paletteContentHash);
 
-void rfTexPackInvalidateRange(uintptr_t start, uintptr_t end);
-
 void rfTexPackDumpTexture(const void* imagePtr, u16 width, u16 height, u8 format,
                           u32 tlutIdx, int hasMips,
                           const u8* paletteRGBA, u8 paletteFormat, u16 paletteEntries);
