@@ -253,13 +253,13 @@ static void decodeCMPRBlock(const u8* src, u8* dst, u32 dstStride, u32 dstX, u32
     palette[1][3] = 255;
 
     if (c0 > c1) {
-        palette[2][0] = (2 * palette[0][0] + palette[1][0]) / 3;
-        palette[2][1] = (2 * palette[0][1] + palette[1][1]) / 3;
-        palette[2][2] = (2 * palette[0][2] + palette[1][2]) / 3;
+        palette[2][0] = (5 * palette[0][0] + 3 * palette[1][0]) >> 3;
+        palette[2][1] = (5 * palette[0][1] + 3 * palette[1][1]) >> 3;
+        palette[2][2] = (5 * palette[0][2] + 3 * palette[1][2]) >> 3;
         palette[2][3] = 255;
-        palette[3][0] = (palette[0][0] + 2 * palette[1][0]) / 3;
-        palette[3][1] = (palette[0][1] + 2 * palette[1][1]) / 3;
-        palette[3][2] = (palette[0][2] + 2 * palette[1][2]) / 3;
+        palette[3][0] = (3 * palette[0][0] + 5 * palette[1][0]) >> 3;
+        palette[3][1] = (3 * palette[0][1] + 5 * palette[1][1]) >> 3;
+        palette[3][2] = (3 * palette[0][2] + 5 * palette[1][2]) >> 3;
         palette[3][3] = 255;
     } else {
         palette[2][0] = (palette[0][0] + palette[1][0]) / 2;
