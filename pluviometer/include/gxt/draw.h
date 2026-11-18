@@ -3,6 +3,8 @@
 
 #include "api.h"
 
+#define GXT_ATTRFMT(attr, cnt, type, frac) {attr, cnt, type, frac}
+
 static inline void gxt_ortho(f32 p[4][4]) {
     for (int r = 0; r < 4; r++)
         for (int c = 0; c < 4; c++)
@@ -115,8 +117,7 @@ static inline void gxt_tex_rect_st(f32 x0, f32 y0, f32 x1, f32 y1, f32 z, f32 s0
 
 #define GXT_FOCAL 415.69f
 
-static inline void gxt_use_perspective(void) {
-    f32 p[4][4];
+static inline void gxt_perspective_matrix(f32 p[4][4]) {
     for (int r = 0; r < 4; r++)
         for (int c = 0; c < 4; c++)
             p[r][c] = 0.0f;
@@ -125,6 +126,11 @@ static inline void gxt_use_perspective(void) {
     p[2][2] = -0.010101f;
     p[2][3] = -10.10101f;
     p[3][2] = -1.0f;
+}
+
+static inline void gxt_use_perspective(void) {
+    f32 p[4][4];
+    gxt_perspective_matrix(p);
     GXSetProjection(p, GX_PERSPECTIVE);
 }
 

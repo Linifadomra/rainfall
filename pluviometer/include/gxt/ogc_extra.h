@@ -38,6 +38,12 @@ typedef u8 GXTevStageID;
 typedef u8 GXTevKColorSel;
 typedef u8 GXTevKAlphaSel;
 typedef u8 GXBool;
+typedef u8 GXTexCacheSize;
+typedef GXVtxDesc GXVtxDescList;
+typedef GXVtxAttrFmt GXVtxAttrFmtList;
+typedef u8 GXZTexOp;
+typedef u8 GXClipMode;
+typedef GXFogAdjTbl GXFogAdjTable;
 typedef u8 GXPosNrmMtx;
 
 
@@ -55,6 +61,13 @@ typedef u8 GXPosNrmMtx;
 #define GXEnd() ((void)0)
 
 #define GXMatrixIndex1u8 GX_MatrixIndex1x8
+#define GXBeginDisplayList GX_BeginDispList
+#define GXEndDisplayList GX_EndDispList
+#define GXCallDisplayList GX_CallDispList
+#define GXReadDrawSync GX_GetDrawSync
+#define GXInitTexPreLoadRegion GX_InitTexPreloadRegion
+#define GXPreLoadEntireTexture GX_PreloadEntireTexture
+#define GXLoadTexObjPreLoaded GX_LoadTexObjPreloaded
 #define GXInitTexObjFilter GX_InitTexObjFilterMode
 #define GX_VA_PNMTXIDX GX_VA_PTNMTXIDX
 

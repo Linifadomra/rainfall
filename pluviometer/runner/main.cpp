@@ -100,7 +100,17 @@ static int warmupFrames() {
 static bool capture(const GxtTest* test, const unsigned char* list, unsigned size, Shot& shot) {
     shot.done.store(false, std::memory_order_release);
     bool requested = false;
-    for (int frame = 0; frame < 600 && !shot.done.load(std::memory_order_acquire); frame++) {
+    const bool settle = !std::getenv("GXT_WARMUP");
+    std::vector<unsigned char> previous;
+    for (int frame = 0; frame < 600; frame++) {
+        if (shot.done.load(std::memory_order_acquire)) {
+            if (!settle || (!previous.empty() && previous == shot.rgba)) {
+                return true;
+            }
+            previous = shot.rgba;
+            shot.done.store(false, std::memory_order_release);
+            requested = false;
+        }
         rfRendererProcessEvents();
         if (!rfRendererBeginFrame()) {
             continue;
@@ -122,7 +132,7 @@ static bool capture(const GxtTest* test, const unsigned char* list, unsigned siz
         }
         rfRendererEndFrame();
     }
-    return shot.done.load(std::memory_order_acquire);
+    return !shot.rgba.empty();
 }
 
 static int channelError(const unsigned char* a, const unsigned char* b) {

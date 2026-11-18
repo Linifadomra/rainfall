@@ -21,7 +21,37 @@ Verbosity = 1
 [Logs]
 OSREPORT = True
 EOF
-timeout 240 dolphin-emu -b -u "$user" -e "$dol" -v Software >/dev/null 2>&1 || true
+log="$user/Logs/dolphin.log"
+dolphin-emu -b -u "$user" -e "$dol" -v Software >/dev/null 2>&1 &
+pid=$!
+limit="${GXT_DOLPHIN_TIMEOUT:-120}"
+stall="${GXT_DOLPHIN_STALL:-20}"
+waited=0
+quiet=0
+last=-1
+while kill -0 "$pid" 2>/dev/null; do
+    sleep 0.5
+    waited=$((waited + 1))
+    size=$(wc -c < "$log" 2>/dev/null || echo 0)
+    if [ "$size" != "$last" ]; then
+        last="$size"
+        quiet=0
+    else
+        quiet=$((quiet + 1))
+    fi
+    if grep -aq "FRAMES_DONE" "$log" 2>/dev/null; then
+        break
+    fi
+    if [ "$quiet" -ge $((stall * 2)) ]; then
+        echo "dolphin stalled after: $(grep -aE 'OSREPORT\]: F ' "$log" | sed 's/.*OSREPORT\]: //' | awk '{n=$2} END{print n}')" >&2
+        break
+    fi
+    if [ "$waited" -ge $((limit * 2)) ]; then
+        echo "dolphin timed out" >&2
+        break
+    fi
+done
+kill "$pid" 2>/dev/null || true
 pkill -x dolphin-emu 2>/dev/null || true
 grep -aE "OSREPORT\]: (F |FEND |D |DEND |FRAMES_DONE)" "$user/Logs/dolphin.log" | sed 's/.*OSREPORT\]: //' | tr -d '\r'
 rm -rf "$user"

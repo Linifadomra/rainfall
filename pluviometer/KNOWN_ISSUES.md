@@ -29,6 +29,50 @@ These are the differences from Dolphin that `pluviometer` currently reports. The
 
 - With clamping off and a large scale or bias, 6 of the 48 combinations differ. See `tev/color_ops`.
 
+### Fog range adjustment does nothing
+
+- `GXSetFogRangeAdj` with a table from `GXInitFogAdjTable` has no effect. Dolphin darkens the fog toward the screen edges and shifts it with the center value; rainfall draws flat bands. See `pixel/fog_range_adj`.
+
+### Z textures
+
+- `GXSetZTexture` in replace mode gives a different depth result from Dolphin for Z8 and Z16 textures. Add mode and the disabled case match. See `pixel/z_texture`.
+
+### EFB pokes and peeks
+
+- `GXPokeZ` doesn't write depth, so a later depth-tested draw ignores it, and `GXPeekZ` doesn't return the poked value. See `efb/poke_z`. `GXPokeARGB` isn't declared at all, and `GXPeekARGB` is a stub.
+
+### Scissor box offset
+
+- `GXSetScissorBoxOffset` is ignored. Dolphin subtracts the offset from the scissor box. See `efb/scissor_offset`.
+
+### Viewport jitter
+
+- `GXSetViewportJitter` with field 0 draws like a plain viewport, where Dolphin shifts the image by a line. Field 1 matches. See `efb/viewport_jitter`.
+
+### Small lighting differences
+
+- Attenuation with `GXInitLightAttnA`/`K` and specular with `GXInitSpecularDirHA` look the same as Dolphin but differ by up to 4 per channel inside shapes, probably in how the light math rounds. See `lighting/attn_coeffs` and `lighting/specular_ha`.
+
+### GXSetVtxAttrFmtv ignores the fraction
+
+- A fixed-point position format given through `GXSetVtxAttrFmtv` is drawn as if it had no fractional bits, where the same format set one attribute at a time works. Probably the list version drops the `frac` field. The display-list run passes. See `primitives/vtx_lists`.
+
+### Preloaded textures
+
+- Textures loaded with `GXPreLoadEntireTexture` and `GXLoadTexObjPreLoaded` come out different from Dolphin. I haven't looked into why. See `texture/tex_preload`.
+
+### Draw sync token
+
+- `GXReadDrawSync` doesn't return the token set with `GXSetDrawSync`. `GXGetDrawSync` is declared in `gx.h` but never defined. See `efb/sync_calls`.
+
+### Texture buffer size with mipmaps
+
+- `GXGetTexBufferSize` returns a different size from Dolphin for mipmapped textures (`128x32 RGB565` with 7 levels, `256x256 CMPR` with 8). Sizes without mipmaps match. See `texture/buffer_size`.
+
+### Texture offsets on points and lines
+
+- `GXEnableTexOffsets` changes a few edge pixels compared to Dolphin. See `primitives/tex_offsets`.
+
 ### Orthographic fog does nothing
 
 - The `GX_FOG_ORTHO_*` types have no effect. Perspective fog matches. See `pixel/fog`.
@@ -108,7 +152,7 @@ The shapes are shifted by one pixel at polygon or texel boundaries, and the inte
 
 ### The parser ignores some state
 
-- The list parser has no handler for scissor, viewport (including depth range), projection, or line and point size, so lists that set them replay with whatever state was already set. This causes the `@dl` failures in `viewport/scissor_viewport`, `viewport/depth_range`, `pixel/fog_perspective`, `pixel/depth_precision`, `primitives/near_clip`, `texture/perspective`, `primitives/prim_types` and `primitives/line_point_sizes`.
+- The list parser has no handler for scissor, viewport (including depth range), projection, or line and point size, so lists that set them replay with whatever state was already set. This causes the `@dl` failures in `viewport/scissor_viewport`, `viewport/depth_range`, `pixel/fog_perspective`, `pixel/depth_precision`, `primitives/near_clip`, `texture/perspective`, `primitives/prim_types`, `primitives/line_point_sizes`, `pixel/fog_color`, `pixel/clip_coplanar` and `efb/scissor_offset`.
 
 ### Draws are skipped without a position array
 
@@ -130,10 +174,8 @@ The shapes are shifted by one pixel at polygon or texel boundaries, and the inte
 ## Not covered yet
 
 - Alpha output. The Dolphin side runs RGB8, so alpha isn't compared.
+- The copy filter and clamp on display (XFB) copies. Dolphin ignores them for EFB-to-texture copies, so `efb/copy_filter` only checks that rainfall doesn't apply them there.
 - Texture anisotropy.
 - Bump texgen.
-- Z textures.
-- Copy filters.
-- Viewport jitter.
 - `GXSetTevIndBumpST` and `GXSetTevIndBumpXYZ`, which need bump texgen with normal, binormal and tangent vertex data.
 - The more exotic indirect-texture formats.

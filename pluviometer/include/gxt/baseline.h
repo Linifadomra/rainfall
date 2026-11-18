@@ -4,6 +4,8 @@
 #include "draw.h"
 
 static inline void gxt_baseline(void) {
+    u8 samples[12][2] = {{6, 6}, {6, 6}, {6, 6}, {6, 6}, {6, 6}, {6, 6}, {6, 6}, {6, 6}, {6, 6}, {6, 6}, {6, 6}, {6, 6}};
+    u8 passThrough[7] = {0, 0, 0, 64, 0, 0, 0};
     f32 proj[4][4];
     f32 id[3][4];
     GXColor black = {0, 0, 0, 255};
@@ -11,7 +13,9 @@ static inline void gxt_baseline(void) {
     gxt_identity(id);
 
     GXSetViewport(0.0f, 0.0f, GXT_WIDTH, GXT_HEIGHT, 0.0f, 1.0f);
+    GXSetScissorBoxOffset(0, 0);
     GXSetScissor(0, 0, GXT_WIDTH, GXT_HEIGHT);
+    GXSetCopyFilter(GX_FALSE, samples, GX_FALSE, passThrough);
     GXSetCullMode(GX_CULL_NONE);
     GXSetZMode(GX_FALSE, GX_ALWAYS, GX_FALSE);
     GXSetBlendMode(GX_BM_NONE, GX_BL_ONE, GX_BL_ZERO, GX_LO_CLEAR);
@@ -19,6 +23,10 @@ static inline void gxt_baseline(void) {
     GXSetColorUpdate(GX_TRUE);
     GXSetAlphaUpdate(GX_TRUE);
     GXSetFog(GX_FOG_NONE, 0.0f, 1.0f, 0.0f, 1.0f, black);
+    GXSetZTexture(GX_ZT_DISABLE, GX_TF_Z8, 0);
+    GXSetFogRangeAdj(GX_FALSE, 0, NULL);
+    GXSetClipMode(GX_CLIP_ENABLE);
+    GXSetCoPlanar(GX_FALSE);
     GXSetProjection(proj, GX_ORTHOGRAPHIC);
     GXLoadPosMtxImm(id, GX_PNMTX0);
     GXSetCurrentMtx(GX_PNMTX0);
