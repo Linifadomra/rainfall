@@ -44,6 +44,8 @@ Shapes are off by a pixel at polygon or texel edges and the insides match. Rainf
 - `texture/perspective` (32 px)
 - `texture/formats_filtered` (173 px, off by 3 or 4, tolerance is 2). Moving the geometry also moves where textures are sampled, and it passed before the shift. Moving the texcoords back with screen-space derivatives made the other texture scenes much worse.
 - `texgen/matrices` (264 px)
+- `tev/ind_repeat` (0 inside shapes, edge pixels only)
+- `tev/indirect` (0 inside shapes, edge pixels only)
 
 ## Display lists
 
