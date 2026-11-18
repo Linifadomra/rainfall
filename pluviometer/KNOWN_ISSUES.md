@@ -129,6 +129,7 @@ Shapes are off by a pixel at polygon or texel edges and the insides match. Rainf
 
 ## Not covered yet
 
+- The `GXPoke*` state functions (`GXPokeBlendMode`, `GXPokeZMode` and the rest) are stubs. `efb/poke_state` only checks that setting them doesn't change normal draws, so it can't catch a real implementation going wrong. It needs `GXPokeARGB`, which isn't declared yet.
 - Alpha output. The Dolphin side runs RGB8, so alpha isn't compared.
 - Copy filter and clamp on display (XFB) copies. Dolphin ignores them for EFB-to-texture copies, so `efb/copy_filter` only checks that rainfall doesn't apply them there.
 - Texture anisotropy.
