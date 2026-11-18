@@ -11,7 +11,15 @@ These are the differences from Dolphin that `pluviometer` currently reports. The
 
 ### Only the top mip level is sampled
 
-- Rainfall always samples level 0, so LOD bias and LOD clamps have no effect either. See `texture/mipmaps` and `texture/lod_bias`.
+- Rainfall always samples level 0, so LOD bias and LOD clamps have no effect either. See `texture/mipmaps`, `texture/lod_bias` and `texture/texobj_lod`.
+
+### GXGetTexObjUserData
+
+- It doesn't return the pointer set with `GXInitTexObjUserData`. The other getters (width, height, format, wraps, mipmap flag) match. See `texture/texobj_getters`.
+
+### GXInitTexObjFilterMode isn't defined
+
+- `gx.h` declares it but nothing defines it, so a program that calls it fails to link. The SDK's name is `GXInitTexObjFilter`, which works; `FilterMode` is libogc's name.
 
 ### TEV DECAL and BLEND give wrong colors
 
@@ -53,9 +61,29 @@ These are the differences from Dolphin that `pluviometer` currently reports. The
 
 - Coordinates are wrong when the normalize flag is set. Without it they match. See `texgen/sources`.
 
+### Manual texcoord scale and cylindrical wrapping
+
+- `GXSetTexCoordScaleManually` and `GXSetTexCoordCylWrap` have no effect, and `GXSetTexCoordBias` couldn't be told apart from the scale in the same scene. Dolphin repeats the texture and wraps coordinates the short way around. See `texgen/coord_modes`.
+
+### Two-stage indirect texturing
+
+- With an indirect first stage and a second textured stage (`GXSetTevIndRepeat` or `GXSetTevDirect`), the output is solid white where Dolphin shows the two textures multiplied. Probably the second stage's texture isn't sampled. See `tev/ind_repeat`.
+
+### Indirect warp in replace mode
+
+- Besides the edge shifts below, `GXSetTevIndWarp` with unsigned offsets in replace mode has a few blocks inside the shape that differ. See `tev/ind_warp`.
+
 ### Integer positions and packed colors in immediate mode
 
-- Vertices with `S16`, `U16`, `U8` or `S8` positions, or packed colors, are drawn wrong, probably because the fractional bits and the color layout are ignored. Only float positions with `RGBA8` colors are right. See `primitives/vertex_formats`.
+- Vertices with `S16`, `U16`, `U8` or `S8` positions, or packed colors, are drawn wrong, probably because the fractional bits and the color layout are ignored. Only float positions with `RGBA8` colors are right. The same happens with 2-component positions (`GXPosition2*`). See `primitives/vertex_formats` and `primitives/position_2d`.
+
+### RGBX8 colors
+
+- A `GX_RGBX8` color sent with `GXColor1u32` comes out wrong, and the alpha byte isn't ignored. See `primitives/color_entry`.
+
+### Per-vertex matrix index
+
+- `GXMatrixIndex1u8` with `GX_VA_PNMTXIDX` doesn't select the matrix slot. Vertices land where the wrong matrix puts them. See `primitives/matrix_index`.
 
 ## Edge pixels only
 
@@ -72,6 +100,9 @@ The shapes are shifted by one pixel at polygon or texel boundaries, and the inte
 - `texture/perspective`
 - `texture/multi_texture`
 - `tev/indirect`
+- `texture/texobj_setters`
+- `tev/ind_warp`
+- `tev/ind_tile`
 
 ## Display lists
 
@@ -87,6 +118,10 @@ The shapes are shifted by one pixel at polygon or texel boundaries, and the inte
 
 - A host that frees a list and reuses the address for another list of the same size gets the old list's draws. The runner keeps every list alive to avoid this.
 
+### Texcoord formats in lists
+
+- `texture/texcoord_entry` passes when drawn directly and fails from a display list (24,300 px), so the list parser handles one-component or small-integer texcoords differently.
+
 ### Failures shared with the immediate runs
 
 - The `@dl` runs of `pixel/fog`, `pixel/blend_modes` and `tev/color_ops` fail with the same pixel counts as their immediate runs, so they share those causes.
@@ -100,4 +135,5 @@ The shapes are shifted by one pixel at polygon or texel boundaries, and the inte
 - Z textures.
 - Copy filters.
 - Viewport jitter.
-- The more exotic indirect-texture formats and warps.
+- `GXSetTevIndBumpST` and `GXSetTevIndBumpXYZ`, which need bump texgen with normal, binormal and tangent vertex data.
+- The more exotic indirect-texture formats.

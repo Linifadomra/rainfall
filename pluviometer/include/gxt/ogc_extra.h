@@ -38,6 +38,7 @@ typedef u8 GXTevStageID;
 typedef u8 GXTevKColorSel;
 typedef u8 GXTevKAlphaSel;
 typedef u8 GXBool;
+typedef u8 GXPosNrmMtx;
 
 
 #undef GXLoadLightObjImm
@@ -52,6 +53,10 @@ typedef u8 GXBool;
 #define GXSetProjection GX_LoadProjectionMtx
 #undef GXEnd
 #define GXEnd() ((void)0)
+
+#define GXMatrixIndex1u8 GX_MatrixIndex1x8
+#define GXInitTexObjFilter GX_InitTexObjFilterMode
+#define GX_VA_PNMTXIDX GX_VA_PTNMTXIDX
 
 #define GX_TEXCOORD_NULL GX_TEXCOORDNULL
 #define GX_COLOR_NULL GX_COLORNULL

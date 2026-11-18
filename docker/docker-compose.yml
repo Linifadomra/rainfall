@@ -37,7 +37,7 @@ services:
         cmake -S /src -B /build/pluviometer -G Ninja \
           -DCMAKE_BUILD_TYPE=Release \
           -DRAINFALL_BUILD_PLUVIOMETER=ON \
-          -DRAINFALL_INCLUDE_GX_API=OFF \
+          -DRAINFALL_INCLUDE_GX_API=ON \
           -DCMAKE_PREFIX_PATH=/opt/sdl3/linux-x64 \
           -DCMAKE_C_COMPILER_LAUNCHER=ccache \
           -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
