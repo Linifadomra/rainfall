@@ -21,10 +21,6 @@ These are the differences from Dolphin that `pluviometer` currently reports. The
 
 - `GXPokeARGB` isn't declared at all and `GXPeekARGB` is a stub.
 
-### Viewport jitter
-
-- Field 0 of `GXSetViewportJitter` draws like a normal viewport. Dolphin shifts the image by a line. Field 1 matches. See `efb/viewport_jitter`.
-
 ### Destination alpha (do not fix yet)
 
 do not fix, make game bad :D

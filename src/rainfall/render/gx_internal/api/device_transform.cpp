@@ -209,7 +209,9 @@ void Device::GXSetViewport(f32 left, f32 top, f32 wd, f32 ht, f32 nearz, f32 far
 }
 
 void Device::GXSetViewportJitter(f32 left, f32 top, f32 wd, f32 ht, f32 nearz, f32 farz, u32 field) {
-    (void)field;
+    if (field == 0) {
+        top -= 0.5f;
+    }
     GXSetViewport(left, top, wd, ht, nearz, farz);
 }
 
