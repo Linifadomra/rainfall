@@ -717,7 +717,9 @@ std::string rfShaderGenFragmentHLSL(const RFShaderConfig& config, int* outNumSam
     fs << "float3 tev_overflow3(float3 v) { return float3(tev_overflow(v.r), tev_overflow(v.g), tev_overflow(v.b)); }\n\n";
     if (config.zTexOp != GX_ZT_DISABLE) {
         fs << "float rfDecodeZTex(float4 sample, uint fmt) {\n";
-        fs << "    if (fmt == " << (int)GX_TF_Z8 << ") return sample.r;\n";
+        fs << "    if (fmt == " << (int)GX_TF_Z8 << ") {\n";
+        fs << "        return floor(sample.a * 255.0 + 0.5) / 16777215.0;\n";
+        fs << "    }\n";
         fs << "    if (fmt == " << (int)GX_TF_Z24X8 << ") {\n";
         fs << "        float z24 = floor(sample.r * 255.0 + 0.5) * 65536.0\n";
         fs << "                  + floor(sample.g * 255.0 + 0.5) * 256.0\n";
@@ -725,17 +727,15 @@ std::string rfShaderGenFragmentHLSL(const RFShaderConfig& config, int* outNumSam
         fs << "        return z24 / 16777215.0;\n";
         fs << "    }\n";
         fs << "    float z16 = floor(sample.a * 255.0 + 0.5) * 256.0 + floor(sample.r * 255.0 + 0.5);\n";
-        fs << "    return z16 / 65535.0;\n";
+        fs << "    return z16 / 16777215.0;\n";
         fs << "}\n";
         fs << "static float rfZTexDepth;\n";
         fs << "float4 rfApplyZTexture(float4 texSample, float fragZ, uint zOp, uint zFmt, float zBias) {\n";
         fs << "    if (zOp == " << (int)GX_ZT_DISABLE << ") return texSample;\n";
         fs << "    float texZ = rfDecodeZTex(texSample, zFmt) + zBias / 16777215.0;\n";
         fs << "    if (zOp == " << (int)GX_ZT_REPLACE << ") {\n";
-        fs << "        texSample.a = (fragZ <= texZ) ? 1.0 : 0.0;\n";
         fs << "        rfZTexDepth = saturate(texZ);\n";
         fs << "    } else if (zOp == " << (int)GX_ZT_ADD << ") {\n";
-        fs << "        texSample.a = saturate(texSample.a + texZ);\n";
         fs << "        rfZTexDepth = saturate(fragZ + texZ);\n";
         fs << "    }\n";
         fs << "    return texSample;\n";

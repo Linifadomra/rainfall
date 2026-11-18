@@ -23,8 +23,6 @@ These are the differences from Dolphin that `pluviometer` currently reports. The
 
 ### Z textures
 
-- Replace mode (`GXSetZTexture`) gives a different depth result than Dolphin for Z8 and Z16. Add mode and the disabled case match. See `pixel/z_texture`.
-
 ### EFB pokes and peeks
 
 - `GXPokeZ` doesn't write depth, so a depth-tested draw after it ignores it, and `GXPeekZ` doesn't return the poked value. See `efb/poke_z`. `GXPokeARGB` isn't declared at all and `GXPeekARGB` is a stub.
