@@ -302,6 +302,28 @@ static void report(const std::vector<SceneResult>& scenes, bool details) {
     }
 }
 
+static void writeJson(const char* path, const std::vector<SceneResult>& scenes) {
+    std::FILE* f = std::fopen(path, "w");
+    if (!f) {
+        return;
+    }
+    std::fprintf(f, "{\n");
+    bool first = true;
+    for (const SceneResult& s : scenes) {
+        const std::pair<const char*, const Result*> runs[] = {{"", &s.immediate}, {"@dl", &s.displayList}};
+        for (const auto& [suffix, r] : runs) {
+            if (!r->ran) {
+                continue;
+            }
+            std::fprintf(f, "%s  \"%s%s\": {\"ok\": %s, \"bad\": %d}", first ? "" : ",\n", s.name.c_str(), suffix,
+                         r->ok ? "true" : "false", r->ok ? 0 : r->diff.bad);
+            first = false;
+        }
+    }
+    std::fprintf(f, "\n}\n");
+    std::fclose(f);
+}
+
 int main(int argc, char** argv) {
     if (!std::getenv("GXT_WINDOWED")) {
         setenv("SDL_VIDEO_DRIVER", "offscreen", 0);
@@ -386,6 +408,9 @@ int main(int argc, char** argv) {
     }
 
     rfRendererShutdown();
+    if (const char* path = std::getenv("GXT_JSON")) {
+        writeJson(path, scenes);
+    }
     report(scenes, argc > 1 || std::getenv("GXT_DETAILS"));
 
     bool failed = scenes.empty();

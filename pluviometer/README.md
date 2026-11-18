@@ -12,7 +12,7 @@ The frames and lists from Dolphin are saved in `expected/`, so running the tests
 From the rainfall repo's root
 
 ```bash
-cmake -S . -B build -G Ninja -DRAINFALL_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Release
+cmake -S . -B build -G Ninja -DRAINFALL_BUILD_PLUVIOMETER=ON -DCMAKE_BUILD_TYPE=Release
 ninja -C build pluviometer
 build/pluviometer
 ```
@@ -22,6 +22,10 @@ To run less, pass a scene or an area: `build/pluviometer pixel/zmode` or `build/
 The output is a table with one row per scene. The details of each failure (pixel counts, region, diff image path) are only printed when you name a scene or area, or set `GXT_DETAILS=1`. `pluviometer` exits with 1 if any scene fails. It renders headless by default. Set `GXT_WINDOWED=1` if you want a window.
 
 A scene fails if any pixel is more than 2 off from Dolphin in one of its RGB channels. Alpha isn't compared, because the Dolphin side runs in RGB8 and has no framebuffer alpha. Pixels that are off get sorted into "inside shapes" and "along edges". The first kind is almost always a real bug. The second may only be a rasterization rule, but it still fails.
+
+## On pull requests
+
+`.github/workflows/pluviometer.yml` runs the suite on every pull request, on both the head and the base commit, and comments with what changed: runs passing, newly failing and newly passing. The job fails only if a run that passed on the base now fails, so the known failures don't turn it red. `GXT_JSON=file` is what writes the results the report reads.
 
 ## Debugging a failure
 
