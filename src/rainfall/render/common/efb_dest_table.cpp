@@ -161,8 +161,8 @@ RFEfbTexHandle rfEfbDestTableLookup(RFEfbDestTable* table, const void* destPtr, 
 
     for (int i = 0; i < table->count; i++) {
         RFEfbDestSlot* slot = &table->entries[i];
-        if (slot->destPtr == destPtr && slot->texture != RF_EFB_TEX_NULL && slot->width == w &&
-            slot->height == h) {
+        if (slot->destPtr == destPtr && slot->texture != RF_EFB_TEX_NULL && slot->logicalW == w &&
+            slot->logicalH == h) {
             slot->lastUsedFrame = table->currentFrame;
             return slot->texture;
         }

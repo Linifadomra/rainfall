@@ -1658,7 +1658,10 @@ static void executeColorCopyBlit(const RFGPUEFBCopyCmd& efb, GLuint destTexture)
                       0, (int)dstH, (int)dstW, 0,
                       GL_COLOR_BUFFER_BIT, filter);
 
-    const int bloomRadius = rfEfbCopyBloomBlurRadius(rfRendererIsBloomBlurEnabled(), efb.isCtf, efb.dstW, efb.dstH, dstW);
+    int bloomRadius = rfEfbCopyBloomBlurRadius(rfRendererIsBloomBlurEnabled(), efb.isCtf, efb.dstW, efb.dstH, dstW);
+    const int softRadius = rfEfbCopySoftBlurRadius(efb.softBlur, efb.dstW, dstW);
+    if (softRadius > bloomRadius)
+        bloomRadius = softRadius;
     if (bloomRadius > 0) {
         rfEfbBloomBlurGL((unsigned int)destTexture, dstW, dstH, bloomRadius);
     }

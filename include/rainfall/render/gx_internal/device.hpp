@@ -304,8 +304,11 @@ public:
     void GXDrawSphere1(u8 depth);
     u32  GXGenNormalTable(u8 depth, f32* table);
 
+    void SetTexCopySoftBlur(GXBool enable) { m_copySoftBlur = enable ? 1 : 0; }
+
 private:
     u8 m_copyFilterDisabled = 0;
+    u8 m_copySoftBlur = 0;
 
     struct {
         u16 srcLeft, srcTop, srcWd, srcHt;

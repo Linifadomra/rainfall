@@ -1441,7 +1441,12 @@ static void rfSDLGPUProcessFrame(RFGPUFrameData* frameData) {
                         SDL_BlitGPUTexture(s_cmdBuf, &blit);
                         const int bloomRadius =
                             rfEfbCopyBloomBlurRadius(rfRendererIsBloomBlurEnabled(), efb.isCtf, efb.dstW, efb.dstH, efbCapW);
-                        if (bloomRadius > 0) {
+                        const int softRadius = rfEfbCopySoftBlurRadius(efb.softBlur, efb.dstW, efbCapW);
+                        if (softRadius > 0) {
+                            SDL_GPUTexture* sceneDepth = s_depthIsSampleable ? s_depthTextureSlots[s_curSlot] : nullptr;
+                            rfEfbDepthAwareBlurSDL3(s_gpuDevice, s_cmdBuf, s_colorFormat, efbTex, efbCapW, efbCapH, softRadius,
+                                                    sceneDepth, src.x, src.yTop, src.w, src.h);
+                        } else if (bloomRadius > 0) {
                             rfEfbBloomBlurSDL3(s_gpuDevice, s_cmdBuf, s_colorFormat, efbTex, efbCapW, efbCapH, bloomRadius);
                         }
                         rfGPUEFBNoteIsCtf(efb.destPtr, efb.isCtf);

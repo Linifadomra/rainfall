@@ -161,6 +161,7 @@ void Device::GXCopyTex(void* dest, GXBool clear) {
     cmd.isDepth = isDepth;
     cmd.nearestFilter = m_copyFilterDisabled;
     cmd.isCtf = isCtf;
+    cmd.softBlur = isDepth ? 0 : m_copySoftBlur;
     cmd.clearR = m_copyClearParams.color.r;
     cmd.clearG = m_copyClearParams.color.g;
     cmd.clearB = m_copyClearParams.color.b;

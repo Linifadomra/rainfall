@@ -19,6 +19,13 @@ static inline int rfEfbCopyBloomBlurRadius(int enabled, u8 isCtf, u16 dstW, u16 
     return radius > 32 ? 32 : radius;
 }
 
+static inline int rfEfbCopySoftBlurRadius(u8 softBlur, u16 dstW, u16 capW) {
+    if (!softBlur || dstW == 0)
+        return 0;
+    int radius = (int)lroundf((float)capW / (float)dstW);
+    return radius > 32 ? 32 : radius;
+}
+
 typedef struct RFEfbScaledSrcRect {
     int x;
     int yTop;
@@ -116,7 +123,8 @@ static inline void rfEfbCopyComputeExtentScaled(u8 isDepth, u16 logicalW, u16 lo
                                                 int maxDim, u16* outW, u16* outH) {
     if (!outW || !outH)
         return;
-    if (isDepth || renderW <= 0 || renderH <= 0) {
+    (void)isDepth;
+    if (renderW <= 0 || renderH <= 0) {
         *outW = logicalW;
         *outH = logicalH;
         return;

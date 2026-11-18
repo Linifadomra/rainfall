@@ -127,6 +127,7 @@ void GXGetTexObjLODAll(const GXTexObj* obj, GXTexFilter* min_filt, GXTexFilter* 
 void GXSetTexCoordScaleManually(GXTexCoordID texCoordID, GXBool enable, u16 s, u16 t);
 void GXSetTexCopySrc(u16 left, u16 top, u16 width, u16 height);
 void GXSetTexCopyDst(u16 width, u16 height, GXTexFmt fmt, GXBool mipmap);
+void rfGXSetTexCopySoftBlur(GXBool enable);
 void GXCopyTex(void* dest, GXBool clear);
 
 void GXInitLightAttn(GXLightObj* obj, f32 aa, f32 ab, f32 ac, f32 ka, f32 kb, f32 kc);

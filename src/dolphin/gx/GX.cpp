@@ -62,6 +62,10 @@ void GXSetCopyFilter(GXBool aa, const u8 sample_pattern[12][2], GXBool vf, const
     GetDevice().GXSetCopyFilter(aa, sample_pattern, vf, vfilter);
 }
 
+void rfGXSetTexCopySoftBlur(GXBool enable) {
+    GetDevice().SetTexCopySoftBlur(enable);
+}
+
 void GXSetTexCopySrc(u16 left, u16 top, u16 wd, u16 ht) {
     GetDevice().GXSetTexCopySrc(left, top, wd, ht);
 }
