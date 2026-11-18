@@ -104,27 +104,6 @@ static const char* tevArgFmt(const char* fmt, ...) {
     return buf;
 }
 
-static bool tevColorArgIsUnitRange(u8 arg) {
-    switch (arg) {
-        case GX_CC_CPREV: case GX_CC_APREV:
-        case GX_CC_C0: case GX_CC_A0:
-        case GX_CC_C1: case GX_CC_A1:
-        case GX_CC_C2: case GX_CC_A2:
-            return false;
-        default:
-            return true;
-    }
-}
-
-static bool tevAlphaArgIsUnitRange(u8 arg) {
-    switch (arg) {
-        case GX_CA_APREV: case GX_CA_A0: case GX_CA_A1: case GX_CA_A2:
-            return false;
-        default:
-            return true;
-    }
-}
-
 static const char* glslTevColorArg(u8 arg, int stageIdx, const RFShaderConfig& config,
                                     const RFShaderTevStageConfig& stage) {
     const auto& texSwap = config.swapTable[stage.texSwapSel & 3];
@@ -194,21 +173,16 @@ static const char* glslTevAlphaArg(u8 arg, int stageIdx, const RFShaderConfig& c
     }
 }
 
-static const char* glslTevBias(u8 bias) {
-    switch (bias) {
-        case GX_TB_ADDHALF: return " + 0.5";
-        case GX_TB_SUBHALF: return " - 0.5";
-        default:            return "";
-    }
-}
-
-static const char* glslTevScale(u8 scale) {
-    switch (scale) {
-        case GX_CS_SCALE_2:  return " * 2.0";
-        case GX_CS_SCALE_4:  return " * 4.0";
-        case GX_CS_DIVIDE_2: return " * 0.5";
-        default:             return "";
-    }
+static void writeTevRegular(std::ostringstream& fs, const char* d, const char* a, const char* b,
+                            const char* c, u8 bias, u8 op, u8 scale) {
+    const char* dBias = (bias == GX_TB_ADDHALF) ? " + 128" : (bias == GX_TB_SUBHALF) ? " - 128" : "";
+    const char* scaleL = (scale == GX_CS_SCALE_2) ? " << 1" : (scale == GX_CS_SCALE_4) ? " << 2" : "";
+    const char* scaleR = (scale == GX_CS_DIVIDE_2) ? " >> 1" : "";
+    const char* opCh = (op == GX_TEV_SUB) ? "-" : "+";
+    const char* roundBias = (scale == GX_CS_DIVIDE_2) ? "" : (op == GX_TEV_SUB) ? " + 127" : " + 128";
+    fs << "((((" << d << dBias << ")" << scaleL << ") " << opCh << " ((((((" << a << " << 8) + ("
+       << b << " - " << a << ") * (" << c << " + (" << c << " >> 7)))" << scaleL << ")" << roundBias
+       << ") >> 8))" << scaleR << ")";
 }
 
 } // namespace
@@ -687,7 +661,7 @@ std::string rfShaderGenFragmentGLSL(const RFShaderConfig& config, const RFShader
 
     fs << "out vec4 fragColor;\n\n";
 
-    fs << "float tev_overflow(float v) { return float(int(v * 255.0) & 255) / 255.0; }\n";
+    fs << "float tev_overflow(float v) { return float(int(round(v * 255.0)) & 255) / 255.0; }\n";
     fs << "vec3 tev_overflow3(vec3 v) { return vec3(tev_overflow(v.r), tev_overflow(v.g), tev_overflow(v.b)); }\n\n";
     if ((config.texIndexedSampling & config.texIndexedLinear) != 0) {
         fs << "vec4 rfPaletteBilinear(sampler2D t, vec2 uv) {\n";
@@ -958,6 +932,15 @@ std::string rfShaderGenFragmentGLSL(const RFShaderConfig& config, const RFShader
         fs << "        vec3 cC = " << cC << ";\n";
         fs << "        vec3 cD = " << cD << ";\n";
 
+        const char* colorOut;
+        switch (stage.color.outReg) {
+            case GX_TEVPREV: colorOut = "prev.rgb"; break;
+            case GX_TEVREG0: colorOut = "tevReg0.rgb"; break;
+            case GX_TEVREG1: colorOut = "tevReg1.rgb"; break;
+            case GX_TEVREG2: colorOut = "tevReg2.rgb"; break;
+            default:         colorOut = "prev.rgb"; break;
+        }
+
         bool isColorComp = (stage.color.op >= GX_TEV_COMP_R8_GT);
         if (isColorComp) {
             switch (stage.color.op) {
@@ -980,29 +963,23 @@ std::string rfShaderGenFragmentGLSL(const RFShaderConfig& config, const RFShader
                 default:
                     fs << "        vec3 colorResult = cD;\n"; break;
             }
+            if (stage.color.clamp)
+                fs << "        " << colorOut << " = clamp(colorResult, 0.0, 1.0);\n";
+            else
+                fs << "        " << colorOut << " = clamp(colorResult, -1024.0 / 255.0, 1023.0 / 255.0);\n";
         } else {
-            const char* opSign = (stage.color.op == GX_TEV_SUB) ? "-" : "+";
-            const char* bias = glslTevBias(stage.color.bias);
-            const char* scale = glslTevScale(stage.color.scale);
-            fs  << "        vec3 cMix = mix("
-                << (tevColorArgIsUnitRange(stage.color.a) ? "cA" : "tev_overflow3(cA)") << ", "
-                << (tevColorArgIsUnitRange(stage.color.b) ? "cB" : "tev_overflow3(cB)") << ", "
-                << (tevColorArgIsUnitRange(stage.color.c) ? "cC" : "tev_overflow3(cC)") << ");\n";
-            fs << "        vec3 colorResult = ((cD " << opSign << " cMix)" << bias << ")" << scale << ";\n";
+            fs << "        ivec3 iA = ivec3(round(cA * 255.0)) & ivec3(255);\n";
+            fs << "        ivec3 iB = ivec3(round(cB * 255.0)) & ivec3(255);\n";
+            fs << "        ivec3 iC = ivec3(round(cC * 255.0)) & ivec3(255);\n";
+            fs << "        ivec3 iD = ivec3(round(cD * 255.0));\n";
+            fs << "        ivec3 colorResult = ";
+            writeTevRegular(fs, "iD", "iA", "iB", "iC", stage.color.bias, stage.color.op, stage.color.scale);
+            fs << ";\n";
+            if (stage.color.clamp)
+                fs << "        " << colorOut << " = vec3(clamp(colorResult, 0, 255)) / 255.0;\n";
+            else
+                fs << "        " << colorOut << " = vec3(clamp(colorResult, -1024, 1023)) / 255.0;\n";
         }
-
-        const char* colorOut;
-        switch (stage.color.outReg) {
-            case GX_TEVPREV: colorOut = "prev.rgb"; break;
-            case GX_TEVREG0: colorOut = "tevReg0.rgb"; break;
-            case GX_TEVREG1: colorOut = "tevReg1.rgb"; break;
-            case GX_TEVREG2: colorOut = "tevReg2.rgb"; break;
-            default:         colorOut = "prev.rgb"; break;
-        }
-        if (stage.color.clamp)
-            fs << "        " << colorOut << " = clamp(colorResult, 0.0, 1.0);\n";
-        else
-            fs << "        " << colorOut << " = clamp(colorResult, -4.0, 4.0);\n";
 
         const char* aA = glslTevAlphaArg(stage.alpha.a, stageIdx, config, stage);
         const char* aB = glslTevAlphaArg(stage.alpha.b, stageIdx, config, stage);
@@ -1013,6 +990,15 @@ std::string rfShaderGenFragmentGLSL(const RFShaderConfig& config, const RFShader
         fs << "        float aB = " << aB << ";\n";
         fs << "        float aC = " << aC << ";\n";
         fs << "        float aD = " << aD << ";\n";
+
+        const char* alphaOut;
+        switch (stage.alpha.outReg) {
+            case GX_TEVPREV: alphaOut = "prev.a"; break;
+            case GX_TEVREG0: alphaOut = "tevReg0.a"; break;
+            case GX_TEVREG1: alphaOut = "tevReg1.a"; break;
+            case GX_TEVREG2: alphaOut = "tevReg2.a"; break;
+            default:         alphaOut = "prev.a"; break;
+        }
 
         bool isAlphaComp = (stage.alpha.op >= GX_TEV_COMP_R8_GT);
         if (isAlphaComp) {
@@ -1026,29 +1012,23 @@ std::string rfShaderGenFragmentGLSL(const RFShaderConfig& config, const RFShader
                 default:
                     fs << "        float alphaResult = aD;\n"; break;
             }
+            if (stage.alpha.clamp)
+                fs << "        " << alphaOut << " = clamp(alphaResult, 0.0, 1.0);\n";
+            else
+                fs << "        " << alphaOut << " = clamp(alphaResult, -1024.0 / 255.0, 1023.0 / 255.0);\n";
         } else {
-            const char* aOpSign = (stage.alpha.op == GX_TEV_SUB) ? "-" : "+";
-            const char* aBias = glslTevBias(stage.alpha.bias);
-            const char* aScale = glslTevScale(stage.alpha.scale);
-            fs  << "        float aMix = mix("
-                << (tevAlphaArgIsUnitRange(stage.alpha.a) ? "aA" : "tev_overflow(aA)") << ", "
-                << (tevAlphaArgIsUnitRange(stage.alpha.b) ? "aB" : "tev_overflow(aB)") << ", "
-                << (tevAlphaArgIsUnitRange(stage.alpha.c) ? "aC" : "tev_overflow(aC)") << ");\n";
-            fs << "        float alphaResult = ((aD " << aOpSign << " aMix)" << aBias << ")" << aScale << ";\n";
+            fs << "        int iAa = int(round(aA * 255.0)) & 255;\n";
+            fs << "        int iAb = int(round(aB * 255.0)) & 255;\n";
+            fs << "        int iAc = int(round(aC * 255.0)) & 255;\n";
+            fs << "        int iAd = int(round(aD * 255.0));\n";
+            fs << "        int alphaResult = ";
+            writeTevRegular(fs, "iAd", "iAa", "iAb", "iAc", stage.alpha.bias, stage.alpha.op, stage.alpha.scale);
+            fs << ";\n";
+            if (stage.alpha.clamp)
+                fs << "        " << alphaOut << " = float(clamp(alphaResult, 0, 255)) / 255.0;\n";
+            else
+                fs << "        " << alphaOut << " = float(clamp(alphaResult, -1024, 1023)) / 255.0;\n";
         }
-
-        const char* alphaOut;
-        switch (stage.alpha.outReg) {
-            case GX_TEVPREV: alphaOut = "prev.a"; break;
-            case GX_TEVREG0: alphaOut = "tevReg0.a"; break;
-            case GX_TEVREG1: alphaOut = "tevReg1.a"; break;
-            case GX_TEVREG2: alphaOut = "tevReg2.a"; break;
-            default:         alphaOut = "prev.a"; break;
-        }
-        if (stage.alpha.clamp)
-            fs << "        " << alphaOut << " = clamp(alphaResult, 0.0, 1.0);\n";
-        else
-            fs << "        " << alphaOut << " = clamp(alphaResult, -4.0, 4.0);\n";
 
         fs << "    }\n\n";
     }
