@@ -202,6 +202,7 @@ endif()
 if(RAINFALL_BUILD_TESTS)
     enable_testing()
     add_subdirectory(test)
+    add_subdirectory(pluviometer pluviometer-obj)
 endif()
 
 if(RAINFALL_USE_INICPP)
