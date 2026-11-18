@@ -189,7 +189,7 @@ void Device::GXEnableTexOffsets(GXTexCoordID coord, u8 line_enable, u8 point_ena
 u32 Device::GXGetTexBufferSize(u16 width, u16 height, u32 format, u8 mipmap, u8 max_lod) {
     if (width == 0 || height == 0) return 0;
     u32 totalSize = 0;
-    u32 numLevels = mipmap ? ((u32)max_lod + 1) : 1;
+    u32 numLevels = mipmap ? (u32)max_lod : 1;
     u16 w = width;
     u16 h = height;
     for (u32 i = 0; i < numLevels; i++) {

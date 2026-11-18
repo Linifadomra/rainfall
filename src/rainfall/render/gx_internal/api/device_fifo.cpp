@@ -5,15 +5,17 @@
 namespace rainfall::gx {
 
 static GXDrawSyncCallback s_drawSyncCallback = NULL;
+static u16 s_drawSyncToken = 0;
 
 void Device::GXSetMisc(GXMiscToken token, u32 val) { RF_STUB(); (void)token; (void)val; }
 void Device::GXFlush(void) { RF_STUB(); }
 void Device::GXResetWriteGatherPipe(void) { RF_STUB(); }
 void Device::GXAbortFrame(void) { RF_STUB(); }
 void Device::GXSetDrawSync(u16 token) {
+    s_drawSyncToken = token;
     if (s_drawSyncCallback) s_drawSyncCallback(token);
 }
-u16  Device::GXReadDrawSync(void) { RF_STUB(); return 0; }
+u16  Device::GXReadDrawSync(void) { return s_drawSyncToken; }
 void Device::GXSetDrawDone(void) { RF_STUB(); }
 void Device::GXWaitDrawDone(void) { RF_STUB(); }
 void Device::GXDrawDone(void) { RF_STUB(); }

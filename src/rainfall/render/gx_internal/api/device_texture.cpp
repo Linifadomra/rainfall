@@ -34,6 +34,7 @@ struct PCTexObjData {
     void* cachedGpuTexture;
     u32   cachedDataHash;
     u32   cachedGeneration;
+    void* userData;
 };
 
 static_assert(sizeof(PCTexObjData) <= sizeof(GXTexObj),
@@ -237,8 +238,13 @@ void Device::GXInitTexObjTlut(GXTexObj* obj, u32 tlut_name) {
     pcData->tlutIdx = tlut_name;
 }
 
-void Device::GXInitTexObjUserData(GXTexObj* obj, void* user_data) { RF_STUB(); (void)obj; (void)user_data; }
-void* Device::GXGetTexObjUserData(const GXTexObj* obj) { RF_STUB(); (void)obj; return NULL; }
+void Device::GXInitTexObjUserData(GXTexObj* obj, void* user_data) {
+    if (!obj) return;
+    ((PCTexObjData*)obj)->userData = user_data;
+}
+void* Device::GXGetTexObjUserData(const GXTexObj* obj) {
+    return obj ? ((const PCTexObjData*)obj)->userData : NULL;
+}
 
 u16 Device::GXGetTexObjWidth(const GXTexObj* obj) {
     if (!obj) return 0;
@@ -459,7 +465,10 @@ void Device::GXLoadTexObj(const GXTexObj* obj, GXTexMapID id) {
     state::setDirty(&m_submitState, RF_DIRTY_TEXTURE);
 }
 
-void Device::GXLoadTexObjPreLoaded(GXTexObj* obj, GXTexRegion* region, GXTexMapID id) { RF_STUB(); (void)obj; (void)region; (void)id; }
+void Device::GXLoadTexObjPreLoaded(GXTexObj* obj, GXTexRegion* region, GXTexMapID id) {
+    (void)region;
+    GXLoadTexObj(obj, id);
+}
 
 void Device::GXInitTlutObj(GXTlutObj* tlut_obj, const void* data, GXTlutFmt fmt, u16 entries) {
     memset(tlut_obj, 0, sizeof(PCTlutObjData));

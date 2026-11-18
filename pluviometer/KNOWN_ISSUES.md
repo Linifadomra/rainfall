@@ -9,21 +9,9 @@ These are the differences from Dolphin that `pluviometer` currently reports. The
 
 - `GX_BM_LOGIC` isn't applied. See `pixel/blend_modes`.
 
-### Authored mip levels can be replaced
-
-- If a texture's mip levels are far from a downscale of level 0 (more than about 10% RMS), rainfall drops them and rebuilds every level from level 0. This is on purpose, to hide corrupted game textures (commit `8a5ac08`). Real hardware just samples what's there. The mip scenes use levels a few shades apart so this doesn't kick in.
-
-### GXGetTexObjUserData returns the wrong pointer
-
-- It doesn't give back what `GXInitTexObjUserData` set. The other getters (width, height, format, wraps, mipmap flag) are fine. See `texture/texobj_getters`.
-
 ### GXInitTexObjFilterMode has no definition
 
 - `gx.h` declares it but nothing defines it, so calling it fails to link. The SDK name is `GXInitTexObjFilter`, which works. `FilterMode` is libogc's name.
-
-### TEV DECAL and BLEND
-
-- Wrong colors. `GX_MODULATE`, `GX_REPLACE` and `GX_PASSCLR` are fine. See `tev/texture_modes`.
 
 ### TEV stages with a large scale or bias
 
@@ -49,22 +37,6 @@ These are the differences from Dolphin that `pluviometer` currently reports. The
 
 - Attenuation (`GXInitLightAttnA`/`K`) and specular (`GXInitSpecularDirHA`) look right but are off by up to 4 per channel, probably rounding in the light math. See `lighting/attn_coeffs` and `lighting/specular_ha`.
 
-### GXSetVtxAttrFmtv drops the fraction
-
-- A fixed-point position format set through `GXSetVtxAttrFmtv` is drawn as if it had no fractional bits. Setting the same format one attribute at a time works. Probably the list version ignores `frac`. The display-list run passes. See `primitives/vtx_lists`.
-
-### Preloaded textures
-
-- `GXLoadTexObjPreLoaded` is an empty stub, so the texture never gets loaded. See `texture/tex_preload`.
-
-### Draw sync token
-
-- `GXReadDrawSync` doesn't return what `GXSetDrawSync` set. `GXGetDrawSync` is declared in `gx.h` and never defined. See `efb/sync_calls`.
-
-### Texture buffer size with mipmaps
-
-- `GXGetTexBufferSize` is wrong for mipmapped textures (`128x32 RGB565` with 7 levels, `256x256 CMPR` with 8). Without mipmaps it matches. See `texture/buffer_size`.
-
 ### Texture offsets on points and lines
 
 - `GXEnableTexOffsets` moves a few edge pixels compared to Dolphin. See `primitives/tex_offsets`.
@@ -76,10 +48,6 @@ These are the differences from Dolphin that `pluviometer` currently reports. The
 ### Early depth compare
 
 - `GXSetZCompLoc(GX_TRUE)` acts like late compare. See `pixel/z_comp_loc`.
-
-### CMPR interpolated colors
-
-- Blocks with two different endpoint colors get slightly different in-between colors, probably rounding. Shows with nearest and bilinear. See `texture/cmpr` and `texture/formats_filtered`.
 
 ### RGBA6 and RGB565 pixel formats
 
@@ -113,9 +81,9 @@ These are the differences from Dolphin that `pluviometer` currently reports. The
 
 - On top of the edge shifts below, `GXSetTevIndWarp` with unsigned offsets in replace mode has a few blocks inside the shape that differ. See `tev/ind_warp`.
 
-### Integer positions and packed colors
+### Packed colors
 
-- Immediate vertices with `S16`, `U16`, `U8` or `S8` positions, or packed colors, are drawn wrong, probably because the fractional bits and color layout are ignored. Only float positions with `RGBA8` colors are right. Same for `GXPosition2*`. See `primitives/vertex_formats` and `primitives/position_2d`.
+- Immediate vertices with a packed 16-bit color (`GXColor1u16` in `RGBA4`) are drawn wrong. See `primitives/vertex_formats`.
 
 ### RGBX8 colors
 
@@ -153,6 +121,10 @@ Shapes are shifted by a pixel at polygon or texel edges and the insides match. P
 ### Lists are cached by address
 
 - If a host frees a list and reuses the address for another list of the same size, rainfall draws the old one. The runner keeps every list alive to avoid it.
+
+### Vertex formats 2 to 7 in lists
+
+- A recorded list that uses vertex format 2 or higher draws nothing for those draws, while format 0 and 1 are fine. This is why `primitives/position_2d@dl` and `primitives/vertex_formats@dl` fail. Not looked into yet.
 
 ### Texcoord formats in lists
 

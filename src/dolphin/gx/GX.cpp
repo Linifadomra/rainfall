@@ -794,6 +794,10 @@ u16 GXReadDrawSync(void) {
     return GetDevice().GXReadDrawSync();
 }
 
+u16 GXGetDrawSync(void) {
+    return GetDevice().GXReadDrawSync();
+}
+
 void GXSetDrawDone(void) {
     GetDevice().GXSetDrawDone();
 }

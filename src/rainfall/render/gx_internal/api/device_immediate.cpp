@@ -350,6 +350,17 @@ void Device::GXEnd(void) {
     ImmFlush();
 }
 
+namespace {
+
+f32 ImmPosFracScale(const RFGXState& state, u8 vtxFmt) {
+    if (vtxFmt >= GX_MAX_VTXFMT)
+        return 1.0f;
+    const u8 frac = state.vtxFmts[vtxFmt].attrs[GX_VA_POS].frac;
+    return frac > 0 ? 1.0f / (f32)(1u << frac) : 1.0f;
+}
+
+} // anonymous namespace
+
 void Device::GXPosition3f32(f32 x, f32 y, f32 z) {
     if (GXIsDLRecording()) { GXParam3f32(x, y, z); return; }
     u8* v = ImmCurVtx();
@@ -360,15 +371,47 @@ void Device::GXPosition3f32(f32 x, f32 y, f32 z) {
     v[28] = 255; v[29] = 255; v[30] = 255; v[31] = 255;
     ImmAttrWritten();
 }
-void Device::GXPosition3u8(u8 x, u8 y, u8 z) { GXPosition3f32((f32)x, (f32)y, (f32)z); }
-void Device::GXPosition3s8(s8 x, s8 y, s8 z) { GXPosition3f32((f32)x, (f32)y, (f32)z); }
-void Device::GXPosition3u16(u16 x, u16 y, u16 z) { GXPosition3f32((f32)x, (f32)y, (f32)z); }
-void Device::GXPosition3s16(s16 x, s16 y, s16 z) { GXPosition3f32((f32)x, (f32)y, (f32)z); }
+void Device::GXPosition3u8(u8 x, u8 y, u8 z) {
+    if (GXIsDLRecording()) { GXParam1u8(x); GXParam1u8(y); GXParam1u8(z); return; }
+    const f32 s = ImmPosFracScale(m_submitState, m_imm.vtxFmt);
+    GXPosition3f32((f32)x * s, (f32)y * s, (f32)z * s);
+}
+void Device::GXPosition3s8(s8 x, s8 y, s8 z) {
+    if (GXIsDLRecording()) { GXParam1s8(x); GXParam1s8(y); GXParam1s8(z); return; }
+    const f32 s = ImmPosFracScale(m_submitState, m_imm.vtxFmt);
+    GXPosition3f32((f32)x * s, (f32)y * s, (f32)z * s);
+}
+void Device::GXPosition3u16(u16 x, u16 y, u16 z) {
+    if (GXIsDLRecording()) { GXParam1u16(x); GXParam1u16(y); GXParam1u16(z); return; }
+    const f32 s = ImmPosFracScale(m_submitState, m_imm.vtxFmt);
+    GXPosition3f32((f32)x * s, (f32)y * s, (f32)z * s);
+}
+void Device::GXPosition3s16(s16 x, s16 y, s16 z) {
+    if (GXIsDLRecording()) { GXParam1s16(x); GXParam1s16(y); GXParam1s16(z); return; }
+    const f32 s = ImmPosFracScale(m_submitState, m_imm.vtxFmt);
+    GXPosition3f32((f32)x * s, (f32)y * s, (f32)z * s);
+}
 void Device::GXPosition2f32(f32 x, f32 y) { GXPosition3f32(x, y, 0.0f); }
-void Device::GXPosition2u8(u8 x, u8 y) { GXPosition3f32((f32)x, (f32)y, 0.0f); }
-void Device::GXPosition2s8(s8 x, s8 y) { GXPosition3f32((f32)x, (f32)y, 0.0f); }
-void Device::GXPosition2u16(u16 x, u16 y) { GXPosition3f32((f32)x, (f32)y, 0.0f); }
-void Device::GXPosition2s16(s16 x, s16 y) { GXPosition3f32((f32)x, (f32)y, 0.0f); }
+void Device::GXPosition2u8(u8 x, u8 y) {
+    if (GXIsDLRecording()) { GXParam1u8(x); GXParam1u8(y); return; }
+    const f32 s = ImmPosFracScale(m_submitState, m_imm.vtxFmt);
+    GXPosition3f32((f32)x * s, (f32)y * s, 0.0f);
+}
+void Device::GXPosition2s8(s8 x, s8 y) {
+    if (GXIsDLRecording()) { GXParam1s8(x); GXParam1s8(y); return; }
+    const f32 s = ImmPosFracScale(m_submitState, m_imm.vtxFmt);
+    GXPosition3f32((f32)x * s, (f32)y * s, 0.0f);
+}
+void Device::GXPosition2u16(u16 x, u16 y) {
+    if (GXIsDLRecording()) { GXParam1u16(x); GXParam1u16(y); return; }
+    const f32 s = ImmPosFracScale(m_submitState, m_imm.vtxFmt);
+    GXPosition3f32((f32)x * s, (f32)y * s, 0.0f);
+}
+void Device::GXPosition2s16(s16 x, s16 y) {
+    if (GXIsDLRecording()) { GXParam1s16(x); GXParam1s16(y); return; }
+    const f32 s = ImmPosFracScale(m_submitState, m_imm.vtxFmt);
+    GXPosition3f32((f32)x * s, (f32)y * s, 0.0f);
+}
 
 void Device::GXPosition1x8(u8 idx) {
     if (GXIsDLRecording()) { GXParam1u8(idx); return; }
