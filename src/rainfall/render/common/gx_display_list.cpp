@@ -791,7 +791,7 @@ static u32 DL_CalcVertexSize(const RFGXState* state, GXVtxFmt vtxfmt) {
         case GX_DIRECT:
             if (clrType == GX_RGBA8 || clrType == GX_RGBX8)
                 size += 4;
-            else if (clrType == GX_RGB8)
+            else if (clrType == GX_RGB8 || clrType == GX_RGBA6)
                 size += 3;
             else
                 size += 2;
@@ -1474,11 +1474,15 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                         px = (f32)pb[0] / s;
                         py = (f32)pb[1] / s;
                         pz = isXYZ ? (f32)pb[2] / s : 0.0f;
-                    } else if (posCompType == GX_S16) {
+                    } else if (posCompType == GX_S16 || posCompType == GX_U16) {
                         f32 s = (f32)(1 << posFrac);
-                        px = (f32)rfReadS16(pb,     _posNativeEndian) / s;
-                        py = (f32)rfReadS16(pb + 2, _posNativeEndian) / s;
-                        pz = isXYZ ? (f32)rfReadS16(pb + 4, _posNativeEndian) / s : 0.0f;
+                        const bool isU16 = (posCompType == GX_U16);
+                        const s16 rx = rfReadS16(pb, _posNativeEndian);
+                        const s16 ry = rfReadS16(pb + 2, _posNativeEndian);
+                        const s16 rz = isXYZ ? rfReadS16(pb + 4, _posNativeEndian) : 0;
+                        px = (isU16 ? (f32)(u16)rx : (f32)rx) / s;
+                        py = (isU16 ? (f32)(u16)ry : (f32)ry) / s;
+                        pz = isXYZ ? (isU16 ? (f32)(u16)rz : (f32)rz) / s : 0.0f;
                     } else {
                         px = rfReadF32(pb,     _posNativeEndian);
                         py = rfReadF32(pb + 4, _posNativeEndian);
@@ -1501,15 +1505,20 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                                     pz = (f32)data[pos++] / scale;
                             }
                         }
-                    } else if (posCompType == GX_S16) {
+                    } else if (posCompType == GX_S16 || posCompType == GX_U16) {
                         int nc = isXYZ ? 3 : 2;
                         if (pos + nc * 2 <= nbytes) {
-                            px = (f32)(s16)DL_ReadU16(data + pos) / (f32)(1 << posFrac);
+                            const bool isU16 = (posCompType == GX_U16);
+                            const f32 scale = (f32)(1 << posFrac);
+                            u16 raw = DL_ReadU16(data + pos);
+                            px = (isU16 ? (f32)raw : (f32)(s16)raw) / scale;
                             pos += 2;
-                            py = (f32)(s16)DL_ReadU16(data + pos) / (f32)(1 << posFrac);
+                            raw = DL_ReadU16(data + pos);
+                            py = (isU16 ? (f32)raw : (f32)(s16)raw) / scale;
                             pos += 2;
                             if (isXYZ) {
-                                pz = (f32)(s16)DL_ReadU16(data + pos) / (f32)(1 << posFrac);
+                                raw = DL_ReadU16(data + pos);
+                                pz = (isU16 ? (f32)raw : (f32)(s16)raw) / scale;
                                 pos += 2;
                             }
                         }
@@ -1670,13 +1679,36 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                                 cb = data[pos++];
                                 gotColor = true;
                             }
-                        } else if (ct == GX_RGB565 || ct == GX_RGBA4 || ct == GX_RGBA6) {
+                        } else if (ct == GX_RGB565) {
                             if (pos + 2 <= nbytes) {
                                 u16 v16 = DL_ReadU16(data + pos);
                                 pos += 2;
-                                cr = ((v16 >> 11) & 0x1F) << 3;
-                                cg = ((v16 >> 5) & 0x3F) << 2;
-                                cb = (v16 & 0x1F) << 3;
+                                const u8 r5 = (v16 >> 11) & 0x1F, g6 = (v16 >> 5) & 0x3F, b5 = v16 & 0x1F;
+                                cr = (u8)((r5 << 3) | (r5 >> 2));
+                                cg = (u8)((g6 << 2) | (g6 >> 4));
+                                cb = (u8)((b5 << 3) | (b5 >> 2));
+                                gotColor = true;
+                            }
+                        } else if (ct == GX_RGBA4) {
+                            if (pos + 2 <= nbytes) {
+                                u16 v16 = DL_ReadU16(data + pos);
+                                pos += 2;
+                                cr = (u8)(((v16 >> 12) & 0xF) * 17);
+                                cg = (u8)(((v16 >> 8) & 0xF) * 17);
+                                cb = (u8)(((v16 >> 4) & 0xF) * 17);
+                                ca = (u8)((v16 & 0xF) * 17);
+                                gotColor = true;
+                            }
+                        } else if (ct == GX_RGBA6) {
+                            if (pos + 3 <= nbytes) {
+                                u32 v24 = ((u32)data[pos] << 16) | ((u32)data[pos + 1] << 8) | data[pos + 2];
+                                pos += 3;
+                                const u8 r6 = (v24 >> 18) & 0x3F, g6 = (v24 >> 12) & 0x3F, b6 = (v24 >> 6) & 0x3F,
+                                         a6 = v24 & 0x3F;
+                                cr = (u8)((r6 << 2) | (r6 >> 4));
+                                cg = (u8)((g6 << 2) | (g6 >> 4));
+                                cb = (u8)((b6 << 2) | (b6 >> 4));
+                                ca = (u8)((a6 << 2) | (a6 >> 4));
                                 gotColor = true;
                             }
                         }

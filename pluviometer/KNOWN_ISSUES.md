@@ -77,10 +77,6 @@ These are the differences from Dolphin that `pluviometer` currently reports. The
 
 - On top of the edge shifts below, `GXSetTevIndWarp` with unsigned offsets in replace mode has a few blocks inside the shape that differ. See `tev/ind_warp`.
 
-### Packed colors
-
-- Immediate vertices with a packed 16-bit color (`GXColor1u16` in `RGBA4`) are drawn wrong. See `primitives/vertex_formats`.
-
 ### RGBX8 colors
 
 - A `GX_RGBX8` color sent with `GXColor1u32` comes out wrong, and the alpha byte isn't ignored. See `primitives/color_entry`.
@@ -110,10 +106,6 @@ Shapes are off by a pixel at polygon or texel edges and the insides match. Rainf
 
 - If a host frees a list and reuses the address for another list of the same size, rainfall draws the old one. The runner keeps every list alive to avoid it.
 
-### Vertex formats 2 to 7 in lists
-
-- A recorded list that uses vertex format 2 or higher draws nothing for those draws, while format 0 and 1 are fine. This is why `primitives/position_2d@dl` and `primitives/vertex_formats@dl` fail. Not looked into yet.
-
 ### Texcoord formats in lists
 
 - `texture/texcoord_entry` passes drawn directly and fails from a display list (24,300 px), so the parser handles one-component or small-integer texcoords differently.
@@ -121,7 +113,6 @@ Shapes are off by a pixel at polygon or texel edges and the insides match. Rainf
 ### Failures that match the direct run
 
 - The `@dl` run of `pixel/blend_modes` fails by the same pixel count as the direct run, so it has the same cause.
-- `primitives/vertex_formats@dl` fails differently (50,000 px against 232,772) and I haven't looked at it.
 
 ## Not covered yet
 

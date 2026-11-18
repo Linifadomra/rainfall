@@ -537,7 +537,20 @@ void Device::GXColor4u8(u8 r, u8 g, u8 b, u8 a) {
 }
 void Device::GXColor1u32(u32 c) { GXColor4u8((c>>24)&0xFF, (c>>16)&0xFF, (c>>8)&0xFF, c&0xFF); }
 void Device::GXColor3u8(u8 r, u8 g, u8 b) { GXColor4u8(r, g, b, 255); }
-void Device::GXColor1u16(u16 c) { GXColor4u8(((c>>11)&0x1F)*255/31, ((c>>5)&0x3F)*255/63, (c&0x1F)*255/31, 255); }
+void Device::GXColor1u16(u16 c) {
+    if (GXIsDLRecording()) { GXParam1u16(c); return; }
+    u8 ch = m_imm.curColorChannel;
+    if (ch > 1) ch = 1;
+    GXCompType type = GX_RGB565;
+    if (m_imm.vtxFmt < GX_MAX_VTXFMT)
+        type = m_submitState.vtxFmts[m_imm.vtxFmt].attrs[GX_VA_CLR0 + ch].type;
+    if (type == GX_RGBA4) {
+        GXColor4u8(((c >> 12) & 0xF) * 17, ((c >> 8) & 0xF) * 17, ((c >> 4) & 0xF) * 17, (c & 0xF) * 17);
+        return;
+    }
+    const u8 r5 = (c >> 11) & 0x1F, g6 = (c >> 5) & 0x3F, b5 = c & 0x1F;
+    GXColor4u8((r5 << 3) | (r5 >> 2), (g6 << 2) | (g6 >> 4), (b5 << 3) | (b5 >> 2), 255);
+}
 void Device::GXColor1x8(u8 idx) {
     if (GXIsDLRecording()) { GXParam1u8(idx); return; }
     u8 ch = m_imm.curColorChannel;
