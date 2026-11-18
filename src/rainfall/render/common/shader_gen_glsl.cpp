@@ -377,12 +377,12 @@ std::string rfShaderGenVertexGLSL(const RFShaderConfig& config, const RFShaderGe
 
                     std::string attnExpr;
                     if (needSpec) {
-                        vs << "            float specAngle = (dot(mvNrm, ldir) >= 0.0) ? max(0.0, dot(mvNrm, lt.dir.xyz)) : 0.0;\n";
+                        vs << "            float specAngle = (dot(mvNrm, ldir) >= 0.0) ? max(0.0, dot(mvNrm, lt.dir.xyz / max(length(lt.dir.xyz), 1.0e-6))) : 0.0;\n";
                         vs << "            float cosAttn = dot(lt.cosAtt.xyz, vec3(1.0, specAngle, specAngle * specAngle));\n";
                         vs << "            float distAttn = dot(lt.distAtt.xyz, vec3(1.0, specAngle, specAngle * specAngle));\n";
                         attnExpr = "max(0.0, cosAttn / max(distAttn, 0.0001))";
                     } else if (needSpot) {
-                        vs << "            float cosine = max(0.0, dot(ldir, lt.dir.xyz));\n";
+                        vs << "            float cosine = max(0.0, dot(ldir, lt.dir.xyz / max(length(lt.dir.xyz), 1.0e-6)));\n";
                         vs << "            float cosAttn = dot(lt.cosAtt.xyz, vec3(1.0, cosine, cosine * cosine));\n";
                         vs << "            float distAttn = dot(lt.distAtt.xyz, vec3(1.0, dist, dist2));\n";
                         attnExpr = "max(0.0, cosAttn / max(distAttn, 0.0001))";

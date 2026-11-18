@@ -33,10 +33,6 @@ These are the differences from Dolphin that `pluviometer` currently reports. The
 
 - Field 0 of `GXSetViewportJitter` draws like a normal viewport. Dolphin shifts the image by a line. Field 1 matches. See `efb/viewport_jitter`.
 
-### Lighting is slightly off
-
-- Attenuation (`GXInitLightAttnA`/`K`) and specular (`GXInitSpecularDirHA`) look right but are off by up to 4 per channel, probably rounding in the light math. See `lighting/attn_coeffs` and `lighting/specular_ha`.
-
 ### Early depth compare
 
 - `GXSetZCompLoc(GX_TRUE)` acts like late compare. See `pixel/z_comp_loc`.
@@ -64,10 +60,6 @@ These are the differences from Dolphin that `pluviometer` currently reports. The
 ### Indirect warp in replace mode
 
 - On top of the edge shifts below, `GXSetTevIndWarp` with unsigned offsets in replace mode has a few blocks inside the shape that differ. See `tev/ind_warp`.
-
-### Per-vertex matrix index
-
-- `GXMatrixIndex1u8` with `GX_VA_PNMTXIDX` doesn't pick the matrix slot, so vertices end up where the wrong matrix puts them. See `primitives/matrix_index`.
 
 ## Edge pixels only
 
