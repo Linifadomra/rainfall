@@ -105,13 +105,6 @@ struct GPUEntry {
     u32 mipLevels;
 };
 
-struct ImageHashEntry {
-    u64 hash;
-    u16 width;
-    u16 height;
-    u8 format;
-};
-
 struct DDSImage {
     const u8* levelData[16];
     u32 levelSize[16];
@@ -130,9 +123,6 @@ std::vector<TexturePack, RFHostAllocator<TexturePack> > s_packs;
 std::unordered_map<PackKey, GPUEntry, PackKeyHash, std::equal_to<PackKey>,
                    RFHostAllocator<std::pair<const PackKey, GPUEntry> > >
     s_gpuCache;
-std::unordered_map<uintptr_t, ImageHashEntry, std::hash<uintptr_t>, std::equal_to<uintptr_t>,
-                   RFHostAllocator<std::pair<const uintptr_t, ImageHashEntry> > >
-    s_imageHashes;
 std::unordered_set<u64, std::hash<u64>, std::equal_to<u64>, RFHostAllocator<u64> > s_dumped;
 
 RFPackString s_rootDir;
@@ -742,25 +732,9 @@ void* overrideCallback(const void* imagePtr, u16 width, u16 height, u8 format,
         return nullptr;
     }
 
-    u64 texHash = 0;
-    {
-        const uintptr_t key = (uintptr_t)imagePtr;
-        auto it = s_imageHashes.find(key);
-        if (it != s_imageHashes.end() && it->second.width == width &&
-            it->second.height == height && it->second.format == format) {
-            texHash = it->second.hash;
-        } else {
-            texHash = rfTexPackHashImage(imagePtr, width, height, format);
-            if (texHash == 0) {
-                return nullptr;
-            }
-            ImageHashEntry e;
-            e.hash            = texHash;
-            e.width           = width;
-            e.height          = height;
-            e.format          = format;
-            s_imageHashes[key] = e;
-        }
+    const u64 texHash = rfTexPackHashImage(imagePtr, width, height, format);
+    if (texHash == 0) {
+        return nullptr;
     }
 
     u64 tlutHash = 0;
@@ -893,7 +867,6 @@ extern "C" void rfTexPackRescan(void)
     releaseGpuCacheLocked();
     s_packs.clear();
     s_hasPacks = false;
-    s_imageHashes.clear();
 
     std::error_code ec;
     const fs::path root(s_rootDir.c_str());
@@ -1007,7 +980,6 @@ extern "C" void rfTexPackShutdown(void)
     releaseGpuCacheLocked();
     s_packs.clear();
     s_hasPacks = false;
-    s_imageHashes.clear();
     s_dumped.clear();
     s_initialized = false;
 }
@@ -1080,28 +1052,6 @@ extern "C" int rfTexPackIsDumpEnabled(void)
 extern "C" const char* rfTexPackGetDumpDir(void)
 {
     return s_dumpDir.c_str();
-}
-
-extern "C" void rfTexPackInvalidateRange(uintptr_t start, uintptr_t end)
-{
-    if (!s_initialized || end <= start || (!s_hasPacks && !s_dumpEnabled)) {
-        return;
-    }
-    std::lock_guard<std::recursive_mutex> lock(s_mutex);
-    if (s_imageHashes.empty()) {
-        return;
-    }
-    if (end - start == 1) {
-        s_imageHashes.erase(start);
-        return;
-    }
-    for (auto it = s_imageHashes.begin(); it != s_imageHashes.end();) {
-        if (it->first >= start && it->first < end) {
-            it = s_imageHashes.erase(it);
-        } else {
-            ++it;
-        }
-    }
 }
 
 extern "C" void rfTexPackDumpTexture(const void* imagePtr, u16 width, u16 height, u8 format,
