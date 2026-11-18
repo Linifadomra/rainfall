@@ -1,10 +1,8 @@
 #define TP_NO_MATH_OVERRIDE
 #include "rainfall/render/gx_internal/device.hpp"
 #include "dolphin/gx/GXVert.h"
-#include <math.h>
 #include "../../common/cpu_track.h"
-#include "rainfall/render/backend.h"
-#include "rainfall/render/rf/renderer.h"
+#include "../../common/wide_prim.h"
 
 namespace rainfall::gx {
 
@@ -37,172 +35,52 @@ u8 Device::ImmCalcAttrsPerVertex() {
     return count;
 }
 
-namespace {
-
-void ImmMul34(const float m[3][4], const float in[3], float out[3]) {
-    out[0] = m[0][0]*in[0] + m[0][1]*in[1] + m[0][2]*in[2] + m[0][3];
-    out[1] = m[1][0]*in[0] + m[1][1]*in[1] + m[1][2]*in[2] + m[1][3];
-    out[2] = m[2][0]*in[0] + m[2][1]*in[1] + m[2][2]*in[2] + m[2][3];
+static void submitPreTransformed(RFGXState& state, u32 offset, u32 count) {
+    state.usePreTransformedPos = 1;
+    state::setDirty(&state, RF_DIRTY_TEV);
+    rfSubmitDraw(offset, count, 0);
+    state.usePreTransformedPos = 0;
+    state::setDirty(&state, RF_DIRTY_TEV);
 }
-
-void ImmMul44v3(const float m[4][4], const float view[3], float out[4]) {
-    out[0] = m[0][0]*view[0] + m[0][1]*view[1] + m[0][2]*view[2] + m[0][3];
-    out[1] = m[1][0]*view[0] + m[1][1]*view[1] + m[1][2]*view[2] + m[1][3];
-    out[2] = m[2][0]*view[0] + m[2][1]*view[1] + m[2][2]*view[2] + m[2][3];
-    out[3] = m[3][0]*view[0] + m[3][1]*view[1] + m[3][2]*view[2] + m[3][3];
-}
-
-bool ImmProjectVertex(const RFGXState& state, const u8* srcVtx, float ndc[3]) {
-    const float* obj = (const float*)srcVtx;
-    float view[3];
-    ImmMul34(state.pnMtx[state.currentPnMtx].pos, obj, view);
-    float clip[4];
-    ImmMul44v3(state.projection, view, clip);
-    float w = clip[3];
-    if (!(w > 1e-6f)) return false;
-    if (rfRendererClipDepthRemapEnabled()) {
-        const bool glClipDepth = (g_rfBackend != nullptr &&
-                                  g_rfBackend->kind == RF_BACKEND_KIND_OPENGL &&
-                                  !g_rfBackend->reversedDepth);
-        clip[2] = glClipDepth ? 2.0f * clip[2] + clip[3] : clip[2] + clip[3];
-    }
-    float inv = 1.0f / w;
-    ndc[0] = clip[0] * inv;
-    ndc[1] = clip[1] * inv;
-    ndc[2] = clip[2] * inv;
-    return true;
-}
-
-void ImmEmitProjected(u8* dst, const u8* srcVtx, float x, float y, float z) {
-    memcpy(dst, srcVtx, RF_GPU_FIXED_VERTEX_STRIDE);
-    float* fp = (float*)dst;
-    fp[0] = x;
-    fp[1] = y;
-    fp[2] = z;
-}
-
-void ImmEmitProjectedTex(u8* dst, const u8* srcVtx,
-                         float x, float y, float z,
-                         float texDS, float texDT) {
-    memcpy(dst, srcVtx, RF_GPU_FIXED_VERTEX_STRIDE);
-    float* fp = (float*)dst;
-    fp[0] = x;
-    fp[1] = y;
-    fp[2] = z;
-    float* tp = (float*)(dst + 32);
-    tp[0] += texDS;
-    tp[1] += texDT;
-}
-
-float ImmTexOffsetRange(u8 enumVal) {
-    static const float kRange[] = {0.f, 1.f/16.f, 1.f/8.f, 1.f/4.f, 1.f/2.f, 1.f};
-    return (enumVal < 6) ? kRange[enumVal] : 0.f;
-}
-
-void ImmLineHalfOffset(float ax, float ay, float bx, float by,
-                       float halfWidthPx, float vpW, float vpH,
-                       float* ox, float* oy) {
-    const float dx = (bx - ax) * vpW * 0.5f;
-    const float dy = (ay - by) * vpH * 0.5f;
-    if (fabsf(dx) > fabsf(dy)) {
-        *ox = 0.0f;
-        *oy = ((dx > 0.0f) ? 1.0f : -1.0f) * halfWidthPx * 2.0f / vpH;
-    } else {
-        *ox = ((dy > 0.0f) ? 1.0f : -1.0f) * halfWidthPx * 2.0f / vpW;
-        *oy = 0.0f;
-    }
-}
-
-} // anonymous namespace
 
 void Device::ImmFlushWideLines(u32 srcCount, float widthPx) {
-    bool isList = (m_imm.primitive == GX_LINES);
-    u32 segCount = isList ? (srcCount / 2) : (srcCount >= 2 ? srcCount - 1 : 0);
-    if (segCount == 0) return;
+    const bool isList = (m_imm.primitive == GX_LINES);
+    const u32 outCount = rainfall::rfWidenLineOutCount(srcCount, isList);
+    if (outCount == 0) return;
 
-    float vpW = m_submitState.vpWidth  > 0 ? m_submitState.vpWidth  : 1.0f;
-    float vpH = m_submitState.vpHeight > 0 ? m_submitState.vpHeight : 1.0f;
-    float halfW = widthPx * 0.5f;
-    const float texS = (m_submitState.lineTexOffsetEnable & 1)
-                           ? ImmTexOffsetRange(m_submitState.lineTexOffset) : 0.0f;
-
-    u32 outCount = segCount * 6;
     u32 offset = 0;
     u8* dst = rainfall::frame::allocVertices(m_gpuFrameData, outCount, &offset);
     if (!dst) return;
 
-    u32 emitted = 0;
-    for (u32 i = 0; i < segCount; i++) {
-        u32 a = isList ? i*2     : i;
-        u32 b = isList ? i*2 + 1 : i + 1;
-        const u8* sa = m_imm.buffer + a * RF_GPU_FIXED_VERTEX_STRIDE;
-        const u8* sb = m_imm.buffer + b * RF_GPU_FIXED_VERTEX_STRIDE;
-
-        float na[3], nb[3];
-        if (!ImmProjectVertex(m_submitState, sa, na)) continue;
-        if (!ImmProjectVertex(m_submitState, sb, nb)) continue;
-
-        float ox, oy;
-        ImmLineHalfOffset(na[0], na[1], nb[0], nb[1], halfW, vpW, vpH, &ox, &oy);
-
-        u8* p = dst + emitted * RF_GPU_FIXED_VERTEX_STRIDE;
-        ImmEmitProjectedTex(p + 0*RF_GPU_FIXED_VERTEX_STRIDE, sa, na[0] + ox, na[1] + oy, na[2], 0.0f, 0.0f);
-        ImmEmitProjectedTex(p + 1*RF_GPU_FIXED_VERTEX_STRIDE, sa, na[0] - ox, na[1] - oy, na[2], texS, 0.0f);
-        ImmEmitProjectedTex(p + 2*RF_GPU_FIXED_VERTEX_STRIDE, sb, nb[0] - ox, nb[1] - oy, nb[2], texS, 0.0f);
-        ImmEmitProjectedTex(p + 3*RF_GPU_FIXED_VERTEX_STRIDE, sa, na[0] + ox, na[1] + oy, na[2], 0.0f, 0.0f);
-        ImmEmitProjectedTex(p + 4*RF_GPU_FIXED_VERTEX_STRIDE, sb, nb[0] - ox, nb[1] - oy, nb[2], texS, 0.0f);
-        ImmEmitProjectedTex(p + 5*RF_GPU_FIXED_VERTEX_STRIDE, sb, nb[0] + ox, nb[1] + oy, nb[2], 0.0f, 0.0f);
-        emitted += 6;
+    const u32 emitted =
+        rainfall::rfWidenLines(m_submitState, m_imm.buffer, srcCount, isList, widthPx, dst);
+    if (emitted == 0) {
+        rainfall::frame::trimVertices(m_gpuFrameData, outCount, 0);
+        return;
     }
+    if (emitted < outCount)
+        rainfall::frame::trimVertices(m_gpuFrameData, outCount, emitted);
 
-    if (emitted == 0) return;
-
-    m_submitState.usePreTransformedPos = 1;
-    state::setDirty(&m_submitState, RF_DIRTY_TEV);
-    rfSubmitDraw(offset, emitted, 0);
-    m_submitState.usePreTransformedPos = 0;
-    state::setDirty(&m_submitState, RF_DIRTY_TEV);
+    submitPreTransformed(m_submitState, offset, emitted);
 }
 
 void Device::ImmFlushWidePoints(u32 srcCount, float widthPx) {
-    if (srcCount == 0) return;
+    const u32 outCount = rainfall::rfWidenPointOutCount(srcCount);
+    if (outCount == 0) return;
 
-    float vpW = m_submitState.vpWidth  > 0 ? m_submitState.vpWidth  : 1.0f;
-    float vpH = m_submitState.vpHeight > 0 ? m_submitState.vpHeight : 1.0f;
-    float halfW = widthPx * 0.5f;
-    float ox = halfW * 2.0f / vpW;
-    float oy = halfW * 2.0f / vpH;
-    const float texRange = (m_submitState.pointTexOffsetEnable & 1)
-                               ? ImmTexOffsetRange(m_submitState.pointTexOffset) : 0.0f;
-
-    u32 outCount = srcCount * 6;
     u32 offset = 0;
     u8* dst = rainfall::frame::allocVertices(m_gpuFrameData, outCount, &offset);
     if (!dst) return;
 
-    u32 emitted = 0;
-    for (u32 i = 0; i < srcCount; i++) {
-        const u8* sv = m_imm.buffer + i * RF_GPU_FIXED_VERTEX_STRIDE;
-        float n[3];
-        if (!ImmProjectVertex(m_submitState, sv, n)) continue;
-
-        u8* p = dst + emitted * RF_GPU_FIXED_VERTEX_STRIDE;
-        ImmEmitProjectedTex(p + 0*RF_GPU_FIXED_VERTEX_STRIDE, sv, n[0] - ox, n[1] - oy, n[2], 0.0f, 0.0f);
-        ImmEmitProjectedTex(p + 1*RF_GPU_FIXED_VERTEX_STRIDE, sv, n[0] + ox, n[1] - oy, n[2], texRange, 0.0f);
-        ImmEmitProjectedTex(p + 2*RF_GPU_FIXED_VERTEX_STRIDE, sv, n[0] + ox, n[1] + oy, n[2], texRange, texRange);
-        ImmEmitProjectedTex(p + 3*RF_GPU_FIXED_VERTEX_STRIDE, sv, n[0] - ox, n[1] - oy, n[2], 0.0f, 0.0f);
-        ImmEmitProjectedTex(p + 4*RF_GPU_FIXED_VERTEX_STRIDE, sv, n[0] + ox, n[1] + oy, n[2], texRange, texRange);
-        ImmEmitProjectedTex(p + 5*RF_GPU_FIXED_VERTEX_STRIDE, sv, n[0] - ox, n[1] + oy, n[2], 0.0f, texRange);
-        emitted += 6;
+    const u32 emitted = rainfall::rfWidenPoints(m_submitState, m_imm.buffer, srcCount, widthPx, dst);
+    if (emitted == 0) {
+        rainfall::frame::trimVertices(m_gpuFrameData, outCount, 0);
+        return;
     }
+    if (emitted < outCount)
+        rainfall::frame::trimVertices(m_gpuFrameData, outCount, emitted);
 
-    if (emitted == 0) return;
-
-    m_submitState.usePreTransformedPos = 1;
-    state::setDirty(&m_submitState, RF_DIRTY_TEV);
-    rfSubmitDraw(offset, emitted, 0);
-    m_submitState.usePreTransformedPos = 0;
-    state::setDirty(&m_submitState, RF_DIRTY_TEV);
+    submitPreTransformed(m_submitState, offset, emitted);
 }
 
 void Device::ImmFlush() {

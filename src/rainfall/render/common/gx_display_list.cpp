@@ -8,6 +8,7 @@
 #include "rainfall/heap_diag.h"
 #include "rainfall/phase.h"
 #include "cpu_track.h"
+#include "wide_prim.h"
 
 #include <mutex>
 #include <vector>
@@ -94,6 +95,7 @@ struct RFDLCachedDraw {
     u32     drawCommandIndex    = 0;
     u32     vertCount           = 0;
     u8      sdlPrim             = 0;
+    u8      preTransformed      = 0;
     u32     vertexDataOffset    = 0;
     u32     vertexDataSize      = 0;
     u32     indexDataOffset     = 0;
@@ -104,6 +106,7 @@ struct RFDLCmdInfo {
     u32 skipBytes     = 0;
     u32 outVertCount  = 0;
     u8  sdlPrim       = 0;
+    u8  preTransformed = 0;
     u8  valid         = 0;
 };
 
@@ -1107,10 +1110,22 @@ static void rfGXDLReplayCachedDraw(const RFDLCachedList* replayList, const RFDLC
     u32 vtxByteOff = replayBaseOffset + d.vertexDataOffset;
     u64 handle = usePersistent ? replayBaseHandle : 0;
     g_rfDLUniformMtx = d.uniformMtx;
+
+    RFGXState* state = DL_GetState();
+    const u8 savedPre = state->usePreTransformedPos;
+    if (d.preTransformed) {
+        state->usePreTransformedPos = 1;
+        setDirty(state, RF_DIRTY_TEV);
+    }
+
     if (d.indexCount > 0 && rainfall::gx::GetDevice().GPUFrameData()) {
         u32 idxOff = 0;
         u32* dst = allocIndices(rainfall::gx::GetDevice().GPUFrameData(), d.indexCount, &idxOff);
         if (!dst) {
+            if (d.preTransformed) {
+                state->usePreTransformedPos = savedPre;
+                setDirty(state, RF_DIRTY_TEV);
+            }
             g_rfDLUniformMtx = -1;
             return;
         }
@@ -1124,6 +1139,11 @@ static void rfGXDLReplayCachedDraw(const RFDLCachedList* replayList, const RFDLC
         rfSubmitDrawWithVertexBuffer(replayBaseHandle, vtxByteOff, d.vertCount, d.sdlPrim);
     } else {
         rfSubmitDraw(vtxByteOff, d.vertCount, d.sdlPrim);
+    }
+
+    if (d.preTransformed) {
+        state->usePreTransformedPos = savedPre;
+        setDirty(state, RF_DIRTY_TEV);
     }
     g_rfDLUniformMtx = -1;
 }
@@ -1164,7 +1184,8 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                 const RFDLCmdInfo& ci = replayList->cmds[thisDrawCommandIndex];
                 pos += ci.skipBytes;
                 if (ci.outVertCount > 0) {
-                    const bool directCanBatch = (ci.sdlPrim == 0) && !stateChanged;
+                    const bool directCanBatch =
+                        (ci.sdlPrim == 0) && !ci.preTransformed && !stateChanged;
                     if (!directCanBatch || (s_dlBatchVertCount > 0 && s_dlBatchSdlPrim != ci.sdlPrim)) {
                         if (s_dlBatchVertCount > 0 && replayDrawIdx < replayList->draws.size()) {
                             const RFDLCachedDraw& d = replayList->draws[replayDrawIdx++];
@@ -1262,6 +1283,8 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
             u32 outVertCount = vertexCount;
             bool needsQuadConvert = false;
             bool needsFanConvert = false;
+            bool needWiden = false;
+            bool widenLineList = false;
             switch (primType) {
             case GX_TRIANGLES:
                 sdlPrim = 0;
@@ -1293,6 +1316,17 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                 break;
             }
 
+            if ((primType == GX_LINES || primType == GX_LINESTRIP) && state->lineWidth6 >= 6) {
+                needWiden = true;
+                widenLineList = (primType == GX_LINES);
+                outVertCount = rainfall::rfWidenLineOutCount(vertexCount, widenLineList);
+                sdlPrim = 0;
+            } else if (primType == GX_POINTS && state->pointSize6 >= 6) {
+                needWiden = true;
+                outVertCount = rainfall::rfWidenPointOutCount(vertexCount);
+                sdlPrim = 0;
+            }
+
             if (captureTarget && outVertCount > 0)
                 s_dlCaptureSawDraw = true;
 
@@ -1300,6 +1334,7 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                 RFDLCmdInfo& ci = captureTarget->cmds[thisDrawCommandIndex];
                 ci.outVertCount = outVertCount;
                 ci.sdlPrim = sdlPrim;
+                ci.preTransformed = needWiden ? 1 : 0;
                 ci.valid = 1;
             }
 
@@ -1307,7 +1342,7 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                 pos += (u32)vertexCount * vtxSize;
 
                 if (outVertCount > 0) {
-                    bool directCanBatch = (sdlPrim == 0) && !stateChanged;
+                    bool directCanBatch = (sdlPrim == 0) && !needWiden && !stateChanged;
 
                     if (!directCanBatch || (s_dlBatchVertCount > 0 && s_dlBatchSdlPrim != sdlPrim)) {
                         if (s_dlBatchVertCount > 0 && replayDrawIdx < replayList->draws.size()) {
@@ -1378,20 +1413,31 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                 texInfo[t].cnt = state->vtxFmts[vtxfmt].attrs[GX_VA_TEX0 + t].cnt;
             }
 
-            const u32 idxCount = (sdlPrim == 0) ? outVertCount : 0;
-            const u32 vertsToWrite = (sdlPrim == 0) ? vertexCount : outVertCount;
+            const u32 idxCount = (sdlPrim == 0 && !needWiden) ? outVertCount : 0;
+            const u32 vertsToWrite = needWiden ? vertexCount : ((sdlPrim == 0) ? vertexCount : outVertCount);
 
             u8* directWriteBuf = nullptr;
             u32 directRingOffset = 0;
             bool directIsDirect = false;
             bool directCanBatch = false;
+            u32 widenReserve = 0;
+            u8* widenOutBuf = nullptr;
             if (emitDraws && rainfall::gx::GetDevice().GPUFrameData() && outVertCount > 0) {
-                directCanBatch = (sdlPrim == 0) && !stateChanged;
+                directCanBatch = (sdlPrim == 0) && !needWiden && !stateChanged;
 
                 if (!directCanBatch || (s_dlBatchVertCount > 0 && s_dlBatchSdlPrim != sdlPrim))
                     rfGXDLFlushBatch(captureTarget, thisDrawCommandIndex);
 
-                if (directCanBatch) {
+                if (needWiden) {
+                    widenReserve = outVertCount + vertexCount;
+                    widenOutBuf = allocVertices(rainfall::gx::GetDevice().GPUFrameData(), widenReserve,
+                                                &directRingOffset);
+                    if (widenOutBuf) {
+                        directWriteBuf = widenOutBuf + outVertCount * RF_GPU_FIXED_VERTEX_STRIDE;
+                        directIsDirect = true;
+                    }
+                    g_dlStatDrawsNonTri++;
+                } else if (directCanBatch) {
                     if (s_dlBatchVertCount + vertsToWrite > s_dlBatchRingReserved ||
                         s_dlBatchIndexCount + idxCount > s_dlBatchIndexReserved) {
                         rfGXDLFlushBatch(captureTarget, thisDrawCommandIndex);
@@ -1420,14 +1466,16 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                         s_dlBatchSdlPrim = sdlPrim;
                     }
                 }
-                if (!directCanBatch) {
+                if (!needWiden && !directCanBatch) {
                     directWriteBuf = allocVertices(rainfall::gx::GetDevice().GPUFrameData(), vertsToWrite, &directRingOffset);
                     directIsDirect = true;
                 }
 
-                if (directCanBatch)     g_dlStatDrawsBatched++;
-                else if (stateChanged)  g_dlStatDrawsStateChange++;
-                else                    g_dlStatDrawsNonTri++;
+                if (!needWiden) {
+                    if (directCanBatch)     g_dlStatDrawsBatched++;
+                    else if (stateChanged)  g_dlStatDrawsStateChange++;
+                    else                    g_dlStatDrawsNonTri++;
+                }
             }
 
             for (u16 vi = 0; vi < vertexCount && pos < nbytes; vi++) {
@@ -1803,7 +1851,44 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
             }
 
             if (emitDraws && rainfall::gx::GetDevice().GPUFrameData() && outVertCount > 0 && directWriteBuf) {
-                if (directCanBatch) {
+                if (needWiden && widenOutBuf) {
+                    const u8* srcVerts = widenOutBuf + outVertCount * RF_GPU_FIXED_VERTEX_STRIDE;
+                    u32 emitted = 0;
+                    if (primType == GX_POINTS) {
+                        emitted = rainfall::rfWidenPoints(*state, srcVerts, vertexCount,
+                                                          state->pointSize6 / 6.0f, widenOutBuf);
+                    } else {
+                        emitted = rainfall::rfWidenLines(*state, srcVerts, vertexCount, widenLineList,
+                                                         state->lineWidth6 / 6.0f, widenOutBuf);
+                    }
+                    trimVertices(rainfall::gx::GetDevice().GPUFrameData(), widenReserve, emitted);
+
+                    if (emitted >= 3) {
+                        const u8 savedPre = state->usePreTransformedPos;
+                        state->usePreTransformedPos = 1;
+                        setDirty(state, RF_DIRTY_TEV);
+
+                        const u32 outSize = emitted * RF_GPU_FIXED_VERTEX_STRIDE;
+                        if (captureTarget) {
+                            if (directRingOffset < captureBaseOffset) {
+                                s_dlCaptureInvalid = true;
+                            } else {
+                                RFDLCachedDraw& draw = captureTarget->draws.emplace_back();
+                                draw.drawCommandIndex = thisDrawCommandIndex;
+                                draw.vertCount = emitted;
+                                draw.sdlPrim = 0;
+                                draw.preTransformed = 1;
+                                draw.vertexDataOffset = directRingOffset - captureBaseOffset;
+                                draw.vertexDataSize = outSize;
+                                captureTarget->vertexDataSize = draw.vertexDataOffset + outSize;
+                            }
+                        }
+                        rfSubmitDraw(directRingOffset, emitted, 0);
+
+                        state->usePreTransformedPos = savedPre;
+                        setDirty(state, RF_DIRTY_TEV);
+                    }
+                } else if (directCanBatch) {
                     u32* idst = (u32*)(rainfall::gx::GetDevice().GPUFrameData()->cpuIndexBuffer + s_dlBatchIndexOffset) +
                                 s_dlBatchIndexCount;
                     rfGXDLEmitIndices(idst, primType, vertexCount,

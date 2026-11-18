@@ -87,10 +87,6 @@ Shapes are off by a pixel at polygon or texel edges and the insides match. Rainf
 
 ## Display lists
 
-### Wide lines and points
-
-- The list parser reads the line and point size, but only the direct draw path widens lines and points. Lists draw them one pixel wide. This is behind `primitives/line_point_sizes@dl` and `primitives/prim_types@dl`.
-
 ### Lists are cached by address
 
 - If a host frees a list and reuses the address for another list of the same size, rainfall draws the old one. The runner keeps every list alive to avoid it.

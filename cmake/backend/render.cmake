@@ -24,6 +24,7 @@ if(RAINFALL_INCLUDE_GX_API)
     list(APPEND RAINFALL_COMMON_RENDER_SOURCES
         src/rainfall/render/common/gx_globals.cpp
         src/rainfall/render/common/gx_display_list.cpp
+        src/rainfall/render/common/wide_prim.cpp
         src/rainfall/render/common/draw_submit.cpp
         src/rainfall/render/common/gf.cpp
         src/rainfall/render/gx_internal/device.cpp
