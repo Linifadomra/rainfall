@@ -51,11 +51,16 @@ def write_png(path, pixels):
         return c + struct.pack('>I', zlib.crc32(tag + body) & 0xffffffff)
 
     rows = b''.join(b'\x00' + pixels[y * WIDTH * 3:(y + 1) * WIDTH * 3] for y in range(HEIGHT))
+    new_data = b'\x89PNG\r\n\x1a\n' + \
+               chunk(b'IHDR', struct.pack('>IIBBBBB', WIDTH, HEIGHT, 8, 2, 0, 0, 0)) + \
+               chunk(b'IDAT', zlib.compress(rows, 9)) + \
+               chunk(b'IEND', b'')
+    if os.path.exists(path):
+        with open(path, 'rb') as f:
+            if f.read() == new_data:
+                return
     with open(path, 'wb') as f:
-        f.write(b'\x89PNG\r\n\x1a\n')
-        f.write(chunk(b'IHDR', struct.pack('>IIBBBBB', WIDTH, HEIGHT, 8, 2, 0, 0, 0)))
-        f.write(chunk(b'IDAT', zlib.compress(rows, 9)))
-        f.write(chunk(b'IEND', b''))
+        f.write(new_data)
 
 
 bad = 0
@@ -73,8 +78,16 @@ for name in chunks:
     os.makedirs(os.path.dirname(path), exist_ok=True)
     write_png(path, frame)
     if name in lists:
-        with open(os.path.join(out_dir, name + '.dl'), 'wb') as f:
-            f.write(bytes.fromhex(''.join(lists[name])))
+        dl_path = os.path.join(out_dir, name + '.dl')
+        new_dl = bytes.fromhex(''.join(lists[name]))
+        write_dl = True
+        if os.path.exists(dl_path):
+            with open(dl_path, 'rb') as f:
+                if f.read() == new_dl:
+                    write_dl = False
+        if write_dl:
+            with open(dl_path, 'wb') as f:
+                f.write(new_dl)
     print('%s: %d bytes' % (name, os.path.getsize(path)))
 
 if bad:
