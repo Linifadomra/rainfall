@@ -7,8 +7,6 @@ typedef u16 (*GxtTexel16)(int x, int y);
 typedef u8 (*GxtTexel8)(int x, int y);
 typedef void (*GxtTexelRgba)(int x, int y, u8 rgba[4]);
 
-#define GXT_MIP_COLOR(level) ((u16)(((24 + (level)) << 11) | ((20 + (level) * 2) << 5) | (8 + (level))))
-
 static inline int gxt_tiles(int size, int tile) {
     return (size + tile - 1) / tile;
 }

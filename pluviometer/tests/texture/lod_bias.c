@@ -7,25 +7,25 @@ static int built;
 static u16 red(int x, int y) {
     (void)x;
     (void)y;
-    return GXT_MIP_COLOR(0);
+    return 0xF800;
 }
 
 static u16 green(int x, int y) {
     (void)x;
     (void)y;
-    return GXT_MIP_COLOR(1);
+    return 0x07E0;
 }
 
 static u16 blue(int x, int y) {
     (void)x;
     (void)y;
-    return GXT_MIP_COLOR(2);
+    return 0x001F;
 }
 
 static u16 white(int x, int y) {
     (void)x;
     (void)y;
-    return GXT_MIP_COLOR(3);
+    return 0xFFFF;
 }
 
 static void cell(int index, GXTexFilter filter, f32 minLod, f32 maxLod, f32 bias) {

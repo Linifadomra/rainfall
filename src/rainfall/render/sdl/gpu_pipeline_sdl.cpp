@@ -991,8 +991,8 @@ SDL_GPUSampler* rfGPUSamplerGetOrCreate(u8 wrapS, u8 wrapT, u8 minFilter, u8 mag
             ci.mipmap_mode = SDL_GPU_SAMPLERMIPMAPMODE_LINEAR;
             break;
         }
-        ci.min_lod = minLOD;
-        ci.max_lod = (maxLOD > minLOD) ? maxLOD : minLOD;
+        ci.min_lod = 0.0f;
+        ci.max_lod = 16.0f;
         ci.mip_lod_bias = lodBias;
     } else {
         ci.min_filter = gxToSDLFilter(minFilter);

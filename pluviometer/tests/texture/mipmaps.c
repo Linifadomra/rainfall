@@ -7,25 +7,25 @@ static int built;
 static u16 level0(int x, int y) {
     (void)x;
     (void)y;
-    return GXT_MIP_COLOR(0);
+    return 0xF800;
 }
 
 static u16 level1(int x, int y) {
     (void)x;
     (void)y;
-    return GXT_MIP_COLOR(1);
+    return 0x07E0;
 }
 
 static u16 level2(int x, int y) {
     (void)x;
     (void)y;
-    return GXT_MIP_COLOR(2);
+    return 0x001F;
 }
 
 static u16 level3(int x, int y) {
     (void)x;
     (void)y;
-    return GXT_MIP_COLOR(3);
+    return 0xFFFF;
 }
 
 static void quad(f32 x, f32 y, f32 repeat, GXTexFilter minFilter) {
