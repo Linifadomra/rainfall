@@ -57,13 +57,13 @@ These are the differences from Dolphin that `pluviometer` currently reports. The
 
 - `GXSetDstAlpha` has no effect on blending that reads destination alpha. See `pixel/dst_alpha`.
 
-### EFB copies to I8 and IA8
+### EFB copies sampled from display lists
 
-- These don't match. `RGBA8`, `RGB565` and `RGB5A3` do. See `efb/copy_tex`.
+- `I8`, `IA8`, `I4` and `IA4` copies are converted to luma like Dolphin when sampled, but only for direct draws. A texture bound inside a display list stays full color. Same limit as paletted EFB textures. `efb/copy_tex` still fails on 360 edge pixels.
 
 ### Scaled and mipmapped EFB copies
 
-- Scaling down (128 to 64) and generating mipmaps don't match. Same-size, region and clear-on-copy copies do. See `efb/copy_modes`.
+- Dolphin doesn't downscale when the copy destination is smaller than the source here: it uses the destination size only as the row stride, so the picture is cropped and scrambled. Rainfall scales it down. Dolphin's reference comes from libogc, which may program the copy differently from the SDK the game was built with, so this scene may not reflect what the game does. Copies with mipmap generation differ too. Same-size, region and clear-on-copy copies match. See `efb/copy_modes`.
 
 ### Texgen normalize with a post-transform matrix
 
@@ -95,22 +95,14 @@ These are the differences from Dolphin that `pluviometer` currently reports. The
 
 ## Edge pixels only
 
-Shapes are shifted by a pixel at polygon or texel edges and the insides match. Probably a sub-pixel rounding rule.
+Shapes are off by a pixel at polygon or texel edges and the insides match. Rainfall shifts every draw 1/12 px up and left to match how Dolphin's software renderer covers pixels. The 1/12 was fitted to these scenes, so a pixel here and there can still land on the other side.
 
-- `primitives/vertex_color_triangle`
-- `viewport/scissor_viewport`
-- `primitives/near_clip`
-- `primitives/indexed`
-- `primitives/line_point_sizes`
-- `lighting/channel_sources`
-- `texgen/matrices`
-- `texture/wrap_filter`
-- `texture/perspective`
-- `texture/multi_texture`
-- `tev/indirect`
-- `texture/texobj_setters`
-- `tev/ind_warp`
-- `tev/ind_tile`
+- `primitives/line_point_sizes` (2 px)
+- `efb/copy_tex` (16 px)
+- `texture/perspective` (32 px)
+- `primitives/tex_offsets` (160 px)
+- `texture/formats_filtered` (173 px, off by 3 or 4, tolerance is 2). Moving the geometry also moves where textures are sampled, and it passed before the shift. Moving the texcoords back with screen-space derivatives made the other texture scenes much worse.
+- `texgen/matrices` (264 px)
 
 ## Display lists
 

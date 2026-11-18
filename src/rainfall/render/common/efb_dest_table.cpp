@@ -198,6 +198,16 @@ int rfEfbDestTableIsCtfDest(const RFEfbDestTable* table, const void* destPtr) {
     return 0;
 }
 
+int rfEfbDestTableIsColorCopy(const RFEfbDestTable* table, const void* destPtr) {
+    if (!table)
+        return 0;
+    for (int i = 0; i < table->count; i++) {
+        if (table->entries[i].destPtr == destPtr)
+            return (!table->entries[i].isDepth && !table->entries[i].isCtf) ? 1 : 0;
+    }
+    return 0;
+}
+
 int rfEfbDestTableIsKnownDest(const RFEfbDestTable* table, const void* destPtr) {
     if (!table)
         return 0;

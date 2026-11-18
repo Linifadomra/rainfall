@@ -130,6 +130,7 @@ void rfGPUDeviceLock(void);
 void rfGPUDeviceUnlock(void);
 void rfGPUEFBNoteIsCtf(const void* destPtr, u8 isCtf);
 int  rfGPUEFBIsCtfDest(const void* destPtr);
+int  rfGPUEFBIsColorCopyDest(const void* destPtr);
 void rfGPUEFBInvalidateRange(uintptr_t start, uintptr_t end);
 void rfGPUEFBSetContentLostCallback(void (*cb)(const void* destPtr));
 

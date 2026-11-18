@@ -120,6 +120,9 @@ typedef struct RFShaderConfig {
     u8 texEnabled;
     u8 texIndexedSampling;
     u8 texIndexedLinear;
+    u8 texEfbLuma;
+    u8 texEfbLumaAlpha;
+    u8 texEfbLuma4;
 
     u8 numIndStages;
     struct {

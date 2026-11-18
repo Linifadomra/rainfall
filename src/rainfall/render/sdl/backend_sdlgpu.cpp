@@ -66,6 +66,9 @@ public:
     int efbIsKnownDest(const void* destPtr) override {
         return rfGPUEFBIsKnownDest(destPtr);
     }
+    int efbIsColorCopy(const void* destPtr) override {
+        return rfGPUEFBIsColorCopyDest(destPtr);
+    }
     void efbCopyCleanup() override { rfGPUEFBCopyCleanup(); }
     void efbFlushDeferredDestroy() override { rfGPUEFBFlushDeferredDestroy(); }
 

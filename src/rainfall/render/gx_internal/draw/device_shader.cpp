@@ -52,7 +52,19 @@ void Device::GetShaderConfig(RFShaderConfig* config, int uniformMtx) {
 
     config->texIndexedSampling = 0;
     config->texIndexedLinear = 0;
+    config->texEfbLuma = 0;
+    config->texEfbLumaAlpha = 0;
+    config->texEfbLuma4 = 0;
     for (int i = 0; i < 8; i++) {
+        if (m_submitState.textures[i].valid || m_submitState.textures[i].gpuTexture) {
+            const u8 lumaMode = m_submitState.textures[i].efbLumaMode;
+            if (lumaMode == 1 || lumaMode == 3)
+                config->texEfbLuma |= (1 << i);
+            else if (lumaMode == 2 || lumaMode == 4)
+                config->texEfbLumaAlpha |= (1 << i);
+            if (lumaMode >= 3)
+                config->texEfbLuma4 |= (1 << i);
+        }
         if (m_submitState.textures[i].valid && m_submitState.textures[i].useIndexedSampling) {
             config->texIndexedSampling |= (1 << i);
             if (m_submitState.textures[i].indexedLinear)

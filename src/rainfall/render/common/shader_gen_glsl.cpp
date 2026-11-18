@@ -924,6 +924,21 @@ std::string rfShaderGenFragmentGLSL(const RFShaderConfig& config, const RFShader
                 fs << "        vec4 texSample" << stageIdx << " = texture(tex" << (int)stage.texMapId
                    << ", texUV" << tcId << ");\n";
             }
+            if (((config.texEfbLuma | config.texEfbLumaAlpha) >> stage.texMapId) & 1) {
+                const bool keepAlpha = ((config.texEfbLumaAlpha >> stage.texMapId) & 1) != 0;
+                const bool quant4 = ((config.texEfbLuma4 >> stage.texMapId) & 1) != 0;
+                const std::string t = "texSample" + std::to_string(stageIdx);
+                const std::string y = "efbLuma" + std::to_string(stageIdx);
+                fs << "        float " << y << " = dot(" << t
+                   << ".rgb, vec3(66.0, 129.0, 25.0)) / 256.0 + 16.0 / 255.0;\n";
+                if (quant4) {
+                    fs << "        " << y << " = floor(floor(" << y << " * 255.0 + 0.5) / 16.0) * 17.0 / 255.0;\n";
+                    if (keepAlpha)
+                        fs << "        " << t << ".a = floor(floor(" << t
+                           << ".a * 255.0 + 0.5) / 16.0) * 17.0 / 255.0;\n";
+                }
+                fs << "        " << t << " = vec4(vec3(" << y << "), " << (keepAlpha ? t + ".a" : y) << ");\n";
+            }
             if (config.zTexOp != GX_ZT_DISABLE) {
                 fs << "        texSample" << stageIdx << " = rfApplyZTexture(texSample" << stageIdx
                    << ", fragZ, " << (int)config.zTexOp << "u, " << (int)config.zTexFmt << "u, "

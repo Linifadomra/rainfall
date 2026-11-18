@@ -102,6 +102,7 @@ public:
                                        u16 w, u16 h, u8 isDepth) = 0;
     virtual RFGPUHandle efbLookup(const void* destPtr, u16 w, u16 h) = 0;
     virtual int  efbIsKnownDest(const void* destPtr) = 0;
+    virtual int  efbIsColorCopy(const void* destPtr) { (void)destPtr; return 1; }
     virtual void efbCopyCleanup() = 0;
     virtual void efbFlushDeferredDestroy() = 0;
 

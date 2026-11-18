@@ -296,6 +296,7 @@ void init(RFGXState* state) {
         state->textures[i].height = 0;
         state->textures[i].maxAniso = 0;
         state->textures[i].useIndexedSampling = 0;
+        state->textures[i].efbLumaMode = 0;
         state->textures[i].indexedLinear = 0;
         state->textures[i].minLOD = 0.0f;
         state->textures[i].maxLOD = 0.0f;

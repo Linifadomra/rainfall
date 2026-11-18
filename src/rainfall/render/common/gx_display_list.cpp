@@ -51,6 +51,7 @@ static void rfResolveDisplayListTexture(RFGXState* state, u32 texIdx,
             state->textures[texIdx].data = s_dlTextureTable[idx];
             state->textures[texIdx].gpuTexture = nullptr;
             state->textures[texIdx].useIndexedSampling = 0;
+            state->textures[texIdx].efbLumaMode = 0;
             state->textures[texIdx].valid =
                 state->textures[texIdx].width > 0 && state->textures[texIdx].height > 0
                     ? GX_TRUE
@@ -77,6 +78,7 @@ static void rfResolveDisplayListTexture(RFGXState* state, u32 texIdx,
     state->textures[texIdx].tlutName = binding.tlutName;
     state->textures[texIdx].gpuTexture = nullptr;
     state->textures[texIdx].useIndexedSampling = 0;
+    state->textures[texIdx].efbLumaMode = 0;
     state->textures[texIdx].valid =
         state->textures[texIdx].width > 0 && state->textures[texIdx].height > 0
             ? GX_TRUE

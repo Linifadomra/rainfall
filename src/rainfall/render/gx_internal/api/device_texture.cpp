@@ -393,6 +393,7 @@ void Device::GXLoadTexObj(const GXTexObj* obj, GXTexMapID id) {
     m_submitState.textures[id].maxLOD = pcData->maxLOD;
     m_submitState.textures[id].useIndexedSampling = 0;
     m_submitState.textures[id].indexedLinear = 0;
+    m_submitState.textures[id].efbLumaMode = 0;
 
     {
         void* efbTex = NULL;
@@ -408,6 +409,16 @@ void Device::GXLoadTexObj(const GXTexObj* obj, GXTexMapID id) {
             m_submitState.textures[id].gpuTexture = efbTex;
             m_submitState.textures[id].wrapS = GX_CLAMP;
             m_submitState.textures[id].wrapT = GX_CLAMP;
+            if (g_rfBackend && g_rfBackend->efbIsColorCopy(dataPtr)) {
+                if (pcData->format == GX_TF_I8)
+                    m_submitState.textures[id].efbLumaMode = 1;
+                else if (pcData->format == GX_TF_IA8)
+                    m_submitState.textures[id].efbLumaMode = 2;
+                else if (pcData->format == GX_TF_I4)
+                    m_submitState.textures[id].efbLumaMode = 3;
+                else if (pcData->format == GX_TF_IA4)
+                    m_submitState.textures[id].efbLumaMode = 4;
+            }
             bool isCI = texFormatIsPaletted(pcData->format);
             if (isCI && pcData->tlutIdx < GX_MAX_PALETTES && g_palettes[pcData->tlutIdx].valid) {
                 m_submitState.textures[id].useIndexedSampling = 1;
