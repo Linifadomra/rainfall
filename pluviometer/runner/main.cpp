@@ -333,7 +333,12 @@ int main(int argc, char** argv) {
     if (!std::getenv("GXT_WINDOWED")) {
         setenv("SDL_VIDEO_DRIVER", "offscreen", 0);
     }
-    const char* cacheDir = "/tmp/pluviometer_shader_cache";
+    struct stat exeStat = {};
+    stat("/proc/self/exe", &exeStat);
+    static char cacheDirBuf[96];
+    snprintf(cacheDirBuf, sizeof(cacheDirBuf), "/tmp/pluviometer_shader_cache_%llx_%llx",
+             (unsigned long long)exeStat.st_mtime, (unsigned long long)exeStat.st_size);
+    const char* cacheDir = cacheDirBuf;
     mkdir(cacheDir, 0755);
 
     RFRendererConfig config = {};

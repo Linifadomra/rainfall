@@ -197,8 +197,8 @@ static void writeTevRegular(std::ostringstream& fs, const char* d, const char* a
     const char* scaleR = (scale == GX_CS_DIVIDE_2) ? " >> 1" : "";
     const char* opCh = (op == GX_TEV_SUB) ? "-" : "+";
     const char* roundBias = (scale == GX_CS_DIVIDE_2) ? "" : (op == GX_TEV_SUB) ? " + 127" : " + 128";
-    fs << "((((" << d << dBias << ")" << scaleL << ") " << opCh << " ((((((" << a << " << 8) + ("
-       << b << " - " << a << ") * (" << c << " + (" << c << " >> 7)))" << scaleL << ")" << roundBias
+    fs << "((((" << d << dBias << ")" << scaleL << ") " << opCh << " (((((" << a << " << 8) + (("
+       << b << " - " << a << ") * (" << c << " + (" << c << " >> 7))))" << scaleL << ")" << roundBias
        << ") >> 8))" << scaleR << ")";
 }
 
