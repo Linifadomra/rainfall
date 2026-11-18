@@ -37,10 +37,6 @@ These are the differences from Dolphin that `pluviometer` currently reports. The
 
 - Attenuation (`GXInitLightAttnA`/`K`) and specular (`GXInitSpecularDirHA`) look right but are off by up to 4 per channel, probably rounding in the light math. See `lighting/attn_coeffs` and `lighting/specular_ha`.
 
-### Texture offsets on points and lines
-
-- `GXEnableTexOffsets` moves a few edge pixels compared to Dolphin. See `primitives/tex_offsets`.
-
 ### Early depth compare
 
 - `GXSetZCompLoc(GX_TRUE)` acts like late compare. See `pixel/z_comp_loc`.
@@ -55,7 +51,7 @@ These are the differences from Dolphin that `pluviometer` currently reports. The
 
 ### EFB copies sampled from display lists
 
-- `I8`, `IA8`, `I4` and `IA4` copies are converted to luma like Dolphin when sampled, but only for direct draws. A texture bound inside a display list stays full color. Same limit as paletted EFB textures. `efb/copy_tex` still fails on 360 edge pixels.
+- `I8`, `IA8`, `I4` and `IA4` copies are converted to luma like Dolphin when sampled, but only for direct draws. A texture bound inside a display list stays full color. Same limit as paletted EFB textures.
 
 ### Scaled and mipmapped EFB copies
 
@@ -89,10 +85,7 @@ These are the differences from Dolphin that `pluviometer` currently reports. The
 
 Shapes are off by a pixel at polygon or texel edges and the insides match. Rainfall shifts every draw 1/12 px up and left to match how Dolphin's software renderer covers pixels. The 1/12 was fitted to these scenes, so a pixel here and there can still land on the other side.
 
-- `primitives/line_point_sizes` (2 px)
-- `efb/copy_tex` (16 px)
 - `texture/perspective` (32 px)
-- `primitives/tex_offsets` (160 px)
 - `texture/formats_filtered` (173 px, off by 3 or 4, tolerance is 2). Moving the geometry also moves where textures are sampled, and it passed before the shift. Moving the texcoords back with screen-space derivatives made the other texture scenes much worse.
 - `texgen/matrices` (264 px)
 
@@ -105,10 +98,6 @@ Shapes are off by a pixel at polygon or texel edges and the insides match. Rainf
 ### Lists are cached by address
 
 - If a host frees a list and reuses the address for another list of the same size, rainfall draws the old one. The runner keeps every list alive to avoid it.
-
-### Texcoord formats in lists
-
-- `texture/texcoord_entry` passes drawn directly and fails from a display list (24,300 px), so the parser handles one-component or small-integer texcoords differently.
 
 ### Failures that match the direct run
 

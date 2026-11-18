@@ -1759,20 +1759,27 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                         GXCompCnt tc = texInfo[t].cnt;
                         u8 tf = texInfo[t].frac;
                         int nc = (tc == GX_TEX_ST) ? 2 : 1;
+                        const f32 tscale = (f32)(1 << tf);
                         if (ct == GX_S16 || ct == GX_U16) {
                             if (pos + nc * 2 <= nbytes) {
-                                tu = (f32)(s16)DL_ReadU16(data + pos) / (f32)(1 << tf);
+                                const bool isU16 = (ct == GX_U16);
+                                u16 raw = DL_ReadU16(data + pos);
+                                tu = (isU16 ? (f32)raw : (f32)(s16)raw) / tscale;
                                 pos += 2;
                                 if (nc == 2) {
-                                    tv = (f32)(s16)DL_ReadU16(data + pos) / (f32)(1 << tf);
+                                    raw = DL_ReadU16(data + pos);
+                                    tv = (isU16 ? (f32)raw : (f32)(s16)raw) / tscale;
                                     pos += 2;
                                 }
                             }
                         } else if (ct == GX_S8 || ct == GX_U8) {
                             if (pos + nc <= nbytes) {
-                                tu = (f32)(s8)data[pos++] / (f32)(1 << tf);
+                                const bool isU8 = (ct == GX_U8);
+                                tu = (isU8 ? (f32)data[pos] : (f32)(s8)data[pos]) / tscale;
+                                pos++;
                                 if (nc == 2) {
-                                    tv = (f32)(s8)data[pos++] / (f32)(1 << tf);
+                                    tv = (isU8 ? (f32)data[pos] : (f32)(s8)data[pos]) / tscale;
+                                    pos++;
                                 }
                             }
                         } else {
