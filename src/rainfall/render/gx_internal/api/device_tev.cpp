@@ -207,6 +207,7 @@ void Device::GXSetTevOrder(GXTevStageID stage, GXTexCoordID coord, GXTexMapID ma
         m_submitState.tevStages[stage].texCoordId = coord;
         m_submitState.tevStages[stage].texMapId = map;
         m_submitState.tevStages[stage].channelId = color;
+        RefreshTexCoordScaleRegs();
         state::setDirty(&m_submitState, RF_DIRTY_TEV);
     }
 }
@@ -261,6 +262,7 @@ void Device::GXSetIndTexOrder(GXIndTexStageID ind_stage, GXTexCoordID tex_coord,
     rfGXCmdWriteU8((u8)tex_map);
     m_submitState.indStages[ind_stage].texCoordId = tex_coord;
     m_submitState.indStages[ind_stage].texMapId = tex_map;
+    RefreshTexCoordScaleRegs();
     state::setDirty(&m_submitState, RF_DIRTY_INDIRECT);
 }
 

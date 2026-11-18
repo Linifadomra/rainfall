@@ -2461,6 +2461,16 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                 state->numIndStages = numIndStages;
                 setDirty(state, RF_DIRTY_TEV | RF_DIRTY_TEXGEN | RF_DIRTY_LIGHTING |
                                         RF_DIRTY_CULL | RF_DIRTY_INDIRECT);
+            } else if (bpReg >= 0x30 && bpReg <= 0x3F) {
+                const u32 coord = (bpReg - 0x30) >> 1;
+                RFTexCoordScale& sc = state->texCoordScales[coord];
+                const u16 size = (u16)((bpData & 0xFFFF) + 1);
+                if (bpReg & 1)
+                    sc.scaleT = size;
+                else
+                    sc.scaleS = size;
+                sc.hwActive = 1;
+                setDirty(state, RF_DIRTY_INDIRECT | RF_DIRTY_TEXGEN);
             } else if (bpReg >= 0x28 && bpReg <= 0x2F) {
                 u32 trefIdx = bpReg - 0x28;
                 u32 evenStage = trefIdx * 2;

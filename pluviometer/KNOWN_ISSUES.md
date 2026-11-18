@@ -57,10 +57,6 @@ These are the differences from Dolphin that `pluviometer` currently reports. The
 
 - Dolphin doesn't downscale when the copy destination is smaller than the source here: it uses the destination size only as the row stride, so the picture is cropped and scrambled. Rainfall scales it down. Dolphin's reference comes from libogc, which may program the copy differently from the SDK the game was built with, so this scene may not reflect what the game does. Copies with mipmap generation differ too. Same-size, region and clear-on-copy copies match. See `efb/copy_modes`.
 
-### Manual texcoord scale and cylindrical wrap
-
-- `GXSetTexCoordScaleManually` and `GXSetTexCoordCylWrap` do nothing. I couldn't separate `GXSetTexCoordBias` from the scale in the same scene. Dolphin repeats the texture and wraps coordinates the short way around. See `texgen/coord_modes`.
-
 ### Two-stage indirect texturing
 
 - With an indirect first stage and a textured second stage (`GXSetTevIndRepeat` or `GXSetTevDirect`), rainfall draws solid white. Dolphin multiplies the two textures. Probably the second stage's texture isn't sampled. See `tev/ind_repeat`.
@@ -97,6 +93,7 @@ Shapes are off by a pixel at polygon or texel edges and the insides match. Rainf
 
 ## Not covered yet
 
+- `GXSetTexCoordCylWrap` and `GXSetTexCoordBias` have no effect. `texgen/coord_modes` doesn't exercise them: the SDK only writes those bits to the hardware while a manual scale is on, and the scene turns it off first. `GXSetTexCoordScaleManually` works, including the hardware keeping the old scale after it's turned off until a texture or TEV order call refreshes it.
 - The `GXPoke*` state functions (`GXPokeBlendMode`, `GXPokeZMode` and the rest) are stubs. `efb/poke_state` only checks that setting them doesn't change normal draws, so it can't catch a real implementation going wrong. It needs `GXPokeARGB`, which isn't declared yet.
 - Alpha output. The Dolphin side runs RGB8, so alpha isn't compared.
 - Copy filter and clamp on display (XFB) copies. Dolphin ignores them for EFB-to-texture copies, so `efb/copy_filter` only checks that rainfall doesn't apply them there.

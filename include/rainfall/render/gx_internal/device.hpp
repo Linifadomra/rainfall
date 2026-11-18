@@ -28,6 +28,7 @@ public:
     void GetStateVtxUniformsTexMtx(RFGPUStateVtxUniforms* out);
     void GetStateVtxUniformsLighting(RFGPUStateVtxUniforms* out);
     void GetTexBinding(RFGPUTexBinding* out, const RFTexObjState* src);
+    void RefreshTexCoordScaleRegs();
     void GetViewportScissor(RFGPUViewport* viewport, RFGPUScissor* scissor);
 
     void GXSetZMode(GXBool compare_enable, GXCompare func, GXBool update_enable);

@@ -349,8 +349,22 @@ void Device::GXInitTexObjMaxAniso(GXTexObj* obj, GXAnisotropy max_aniso) {
     ((PCTexObjData*)obj)->maxAniso = (u8)max_aniso;
 }
 
+void Device::RefreshTexCoordScaleRegs() {
+    bool changed = false;
+    for (int i = 0; i < GX_MAX_TEXCOORD; i++) {
+        RFTexCoordScale& sc = m_submitState.texCoordScales[i];
+        if (!sc.enable && sc.hwActive) {
+            sc.hwActive = 0;
+            changed = true;
+        }
+    }
+    if (changed)
+        state::setDirty(&m_submitState, RF_DIRTY_INDIRECT | RF_DIRTY_TEXGEN);
+}
+
 void Device::GXLoadTexObj(const GXTexObj* obj, GXTexMapID id) {
     if (!obj || id >= GX_MAX_TEXMAP) return;
+    RefreshTexCoordScaleRegs();
     const PCTexObjData* pcData = (const PCTexObjData*)obj;
 
     const void* dataPtr = texObjGetDataPtr(pcData);
@@ -532,8 +546,11 @@ void Device::GXPreLoadEntireTexture(GXTexObj* tex_obj, GXTexRegion* region) { RF
 void Device::GXSetTexCoordScaleManually(GXTexCoordID coord, u8 enable, u16 ss, u16 ts) {
     if (coord >= GX_MAX_TEXCOORD) return;
     m_submitState.texCoordScales[coord].enable = enable ? GX_TRUE : GX_FALSE;
-    m_submitState.texCoordScales[coord].scaleS = ss;
-    m_submitState.texCoordScales[coord].scaleT = ts;
+    if (enable) {
+        m_submitState.texCoordScales[coord].hwActive = 1;
+        m_submitState.texCoordScales[coord].scaleS = ss;
+        m_submitState.texCoordScales[coord].scaleT = ts;
+    }
     state::setDirty(&m_submitState, RF_DIRTY_INDIRECT | RF_DIRTY_TEXGEN);
 }
 

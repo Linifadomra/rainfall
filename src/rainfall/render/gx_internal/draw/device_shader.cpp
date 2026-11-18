@@ -55,6 +55,17 @@ void Device::GetShaderConfig(RFShaderConfig* config, int uniformMtx) {
     config->texEfbLuma = 0;
     config->texEfbLumaAlpha = 0;
     config->texEfbLuma4 = 0;
+    config->texCoordManualMask = 0;
+    for (int i = 0; i < m_submitState.numTevStages && i < GX_MAX_TEVSTAGE; i++) {
+        const u8 tm = (u8)m_submitState.tevStages[i].texMapId;
+        const u8 tc = (u8)m_submitState.tevStages[i].texCoordId;
+        if (tm >= 8 || tc >= 8)
+            continue;
+        const RFTexCoordScale& sc = m_submitState.texCoordScales[tc];
+        const RFTexObjState& tex = m_submitState.textures[tm];
+        if (sc.hwActive && tex.valid && (sc.scaleS != tex.width || sc.scaleT != tex.height))
+            config->texCoordManualMask |= (u8)(1u << tc);
+    }
     for (int i = 0; i < 8; i++) {
         if (m_submitState.textures[i].valid || m_submitState.textures[i].gpuTexture) {
             const u8 lumaMode = m_submitState.textures[i].efbLumaMode;

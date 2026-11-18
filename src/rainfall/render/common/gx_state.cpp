@@ -117,6 +117,7 @@ void init(RFGXState* state) {
         state->texCoordGens[i].postMtx = GX_PTIDENTITY;
         state->texCoordGens[i].normalize = GX_FALSE;
         state->texCoordScales[i].enable = GX_FALSE;
+        state->texCoordScales[i].hwActive = 0;
         state->texCoordScales[i].scaleS = 0;
         state->texCoordScales[i].scaleT = 0;
         state->texCoordScales[i].biasS = 0;

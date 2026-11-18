@@ -103,6 +103,7 @@ typedef struct RFTexCoordGen {
 
 typedef struct RFTexCoordScale {
     GXBool enable;
+    u8 hwActive;
     u16 scaleS;
     u16 scaleT;
     u8 biasS;

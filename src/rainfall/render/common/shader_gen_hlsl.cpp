@@ -670,6 +670,7 @@ std::string rfShaderGenFragmentHLSL(const RFShaderConfig& config, int* outNumSam
     fs << "    float4 u_texSize[8];\n";
     fs << "    float  u_time;\n";
     fs << "    float3 _timePad;\n";
+    fs << "    float4 u_texCoordScale[8];\n";
     fs << "};\n\n";
 
     if (config.texIndexedSampling != 0) {
@@ -906,13 +907,20 @@ std::string rfShaderGenFragmentHLSL(const RFShaderConfig& config, int* outNumSam
         if (stage.texMapId != 0xFF && stage.texMapId < 8 && (int)stage.texMapId < numSamplers) {
             int tcId = (stage.texCoordId < numTexCoords) ? stage.texCoordId : 0;
             bool indexedSamp = ((config.texIndexedSampling >> stage.texMapId) & 1) != 0;
+            std::string uvName = "texUV" + std::to_string(tcId);
+            if ((config.texCoordManualMask >> tcId) & 1) {
+                uvName = "scUV" + std::to_string(stageIdx);
+                fs << "        float2 " << uvName << " = texUV" << tcId << ";\n";
+                fs << "        { uint __sw, __sh; tex" << (int)stage.texMapId << ".GetDimensions(__sw, __sh); " << uvName
+                   << " = texUV" << tcId << " * (u_texCoordScale[" << tcId << "].yz / float2(__sw, __sh)); }\n";
+            }
             if (indexedSamp) {
                 if (indOffsetGenerated) {
                     fs << "        float __idxR" << stageIdx << " = tex" << (int)stage.texMapId
                        << ".Sample(samp" << (int)stage.texMapId << ", indOffset).r;\n";
                 } else {
                     fs << "        float __idxR" << stageIdx << " = tex" << (int)stage.texMapId
-                       << ".Sample(samp" << (int)stage.texMapId << ", texUV" << tcId << ").r;\n";
+                       << ".Sample(samp" << (int)stage.texMapId << ", " << uvName << ").r;\n";
                 }
                 fs << "        int __palIdx" << stageIdx << " = clamp(int(__idxR" << stageIdx << " * 255.0 + 0.5), 0, 255);\n";
                 fs << "        float4 texSample" << stageIdx << " = u_palette[__palIdx" << stageIdx << "];\n";
@@ -921,7 +929,7 @@ std::string rfShaderGenFragmentHLSL(const RFShaderConfig& config, int* outNumSam
                    << ".Sample(samp" << (int)stage.texMapId << ", indOffset);\n";
             } else {
                 fs << "        float4 texSample" << stageIdx << " = tex" << (int)stage.texMapId
-                   << ".Sample(samp" << (int)stage.texMapId << ", texUV" << tcId << ");\n";
+                   << ".Sample(samp" << (int)stage.texMapId << ", " << uvName << ");\n";
             }
             if (((config.texEfbLuma | config.texEfbLumaAlpha) >> stage.texMapId) & 1) {
                 const bool keepAlpha = ((config.texEfbLumaAlpha >> stage.texMapId) & 1) != 0;
