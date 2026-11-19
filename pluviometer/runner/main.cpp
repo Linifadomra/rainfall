@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -20,6 +21,10 @@
 #include <sys/wait.h>
 #include <unistd.h>
 #include <vector>
+
+#if defined(__APPLE__)
+#include <mach-o/dyld.h>
+#endif
 
 constexpr int kTolerance = 2;
 
@@ -318,6 +323,18 @@ constexpr Backend kBackends[] = {
     {"opengl", RF_BACKEND_CHOICE_OPENGL},
 };
 
+static const char* selfExePath(char* buf, uint32_t buflen) {
+#if defined(__APPLE__)
+    if (_NSGetExecutablePath(buf, &buflen) != 0)
+        return nullptr;
+    return buf;
+#else
+    (void)buf;
+    (void)buflen;
+    return "/proc/self/exe";
+#endif
+}
+
 static const Backend* findBackend(const char* name) {
     for (const Backend& b : kBackends) {
         if (std::strcmp(b.name, name) == 0) {
@@ -387,7 +404,10 @@ static int runAllBackends(int argc, char** argv) {
             if (jsonPath) {
                 setenv("GXT_JSON", part.c_str(), 1);
             }
-            execv("/proc/self/exe", argv);
+            char exeBuf[4096];
+            const char* exe = selfExePath(exeBuf, sizeof(exeBuf));
+            if (exe)
+                execv(exe, argv);
             _exit(127);
         }
         int wstatus = 0;
@@ -456,8 +476,10 @@ int main(int argc, char** argv) {
     if (!std::getenv("GXT_WINDOWED")) {
         setenv("SDL_VIDEO_DRIVER", "offscreen", 0);
     }
+    char exeBuf[4096];
     struct stat exeStat = {};
-    stat("/proc/self/exe", &exeStat);
+    if (const char* exe = selfExePath(exeBuf, sizeof(exeBuf)))
+        stat(exe, &exeStat);
     static char cacheDirBuf[96];
     snprintf(cacheDirBuf, sizeof(cacheDirBuf), "/tmp/pluviometer_shader_cache_%llx_%llx",
              (unsigned long long)exeStat.st_mtime, (unsigned long long)exeStat.st_size);
