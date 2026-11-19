@@ -27,7 +27,7 @@ If your still not fully sure how to use rainfall after this guide feel free to l
 * [Part 4: Input](#part-4-input)
 * [Part 5: Endianness](#part-5-endianness)
   * [Let Rainfall Swap](#let-rainfall-swap)
-  * [Swap Assets Ahead of Time](#swap-assets-ahead-of-time)
+  * [Swap Assets statically](#swap-assets-statically)
     * [Using gcesfa](#using-gcesfa)
     * [Tell GX the Assets Are Native](#tell-gx-the-assets-are-native)
 * [Part 6: Saves](#part-6-saves)
@@ -229,13 +229,13 @@ This is the default. If you leave your assets big endian, Rainfall reads the ver
 
 Your game's own data is separate. When game code reads a big endian field, you handle that in your code. 
 
-## Swap Assets Ahead of Time
+## Swap Assets statically
 
 You can also swap your assets once, so the game reads them as native with no swapping at runtime. Use gcesfa.
 
 ### Using gcesfa
 
-[gcesfa](https://github.com/Linifadomra/gcesfa) is a library that swaps GameCube and Wii asset formats ahead of time, so your game code reads them without any byte swapping at runtime. See its README and documentation for how to use it.
+[gcesfa](https://github.com/Linifadomra/gcesfa) is a library that swaps GameCube and Wii asset formats statically, so your game code reads them without any byte swapping at runtime. See its README and documentation for how to use it.
 
 ### Tell GX the Assets Are Native
 

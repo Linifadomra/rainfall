@@ -75,7 +75,7 @@ rainfall/
 
 Rainfall builds with CMake. Your host normally builds it for you, and you can also build it on its own.
 
-- CMake 3.20 or newer and a compiler with C++20 and C11 support. Ninja is optional.
+- CMake 3.20 or newer and a compiler with C++20 and C11 support.
 - SDL3 and SDL3_shadercross. Install them with vcpkg, which reads `vcpkg.json`, or point `SDL3_DIR` or `CMAKE_PREFIX_PATH` at an existing SDL3 install. If SDL_shadercross is not installed, CMake builds the copy in `external/SDL_shadercross`.
 - The submodules: `git submodule update --init --recursive`.
 
@@ -111,9 +111,9 @@ Set these with `-D<name>=ON` or `-D<name>=OFF`.
 
 ## Working on Rainfall
 
-Make your changes in the Rainfall checkout inside your host, and build and run the host to try them. If your host sets `RAINFALL_DEV_MODE` and `RAINFALL_DEV_IMGUI`, you get the debug overlay, capture and crash dump tools.
+Make your changes in the Rainfall checkout inside your host, and build and run the host to try them. If your host sets `RAINFALL_DEV_MODE` and `RAINFALL_DEV_IMGUI`.
 
-Before you open a pull request, build every platform your change touches. If you change the Switch backend, build with `RAINFALL_SWITCH_BUILD=ON`.
+Before you open a pull request, build every platform your change touches.
 
 # Part 2: Issues
 
