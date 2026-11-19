@@ -411,9 +411,10 @@ void Device::GXLoadTexObj(const GXTexObj* obj, GXTexMapID id) {
 
     {
         void* efbTex = NULL;
+        int isColorCopy = 0;
         if (g_rfBackend) {
-            RFGPUHandle h = g_rfBackend->efbLookup(
-                dataPtr, pcData->width, pcData->height);
+            RFGPUHandle h = g_rfBackend->efbLookupEx(
+                dataPtr, pcData->width, pcData->height, &isColorCopy);
             if (h != RF_GPU_HANDLE_NULL)
                 efbTex = (void*)(uintptr_t)h;
         }
@@ -423,7 +424,7 @@ void Device::GXLoadTexObj(const GXTexObj* obj, GXTexMapID id) {
             m_submitState.textures[id].gpuTexture = efbTex;
             m_submitState.textures[id].wrapS = GX_CLAMP;
             m_submitState.textures[id].wrapT = GX_CLAMP;
-            if (g_rfBackend && g_rfBackend->efbIsColorCopy(dataPtr)) {
+            if (isColorCopy) {
                 if (pcData->format == GX_TF_I8)
                     m_submitState.textures[id].efbLumaMode = 1;
                 else if (pcData->format == GX_TF_IA8)
