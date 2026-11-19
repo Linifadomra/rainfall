@@ -9,12 +9,14 @@
 #include "rainfall/phase.h"
 #include "cpu_track.h"
 #include "wide_prim.h"
+#include "rainfall/render/common/vtx_decode.h"
 
 #include <mutex>
 #include <vector>
 
 using namespace rainfall::gx::state;
 using namespace rainfall::frame;
+namespace vtx = rainfall::render::vtx;
 
 static RFGXDisplayListTextureResolver s_dlTextureResolver = nullptr;
 static void* s_dlTextureResolverUserData = nullptr;
@@ -532,20 +534,17 @@ static inline f32 DL_ReadPosFloat(const u8* array, u32 index, u32 stride, int co
 
 static inline f32 DL_ReadPosS16(const u8* array, u32 index, u32 stride, int component, u8 frac, bool isNativeEndian) {
     const u8* p = array + index * stride + component * 2;
-    s16 val = rfReadS16(p, isNativeEndian);
-    return (f32)val / (f32)(1 << frac);
+    return vtx::compToFloat(rfReadS16(p, isNativeEndian), frac);
 }
 
 static inline f32 DL_ReadPosS8(const u8* array, u32 index, u32 stride, int component, u8 frac) {
     const u8* p = array + index * stride + component;
-    s8 val = (s8)p[0];
-    return (f32)val / (frac > 0 ? (f32)(1 << frac) : 1.0f);
+    return vtx::compToFloat((s8)p[0], frac);
 }
 
 static inline f32 DL_ReadPosU8(const u8* array, u32 index, u32 stride, int component, u8 frac) {
     const u8* p = array + index * stride + component;
-    u8 val = p[0];
-    return (f32)val / (frac > 0 ? (f32)(1 << frac) : 1.0f);
+    return vtx::compToFloat(p[0], frac);
 }
 
 static inline void DL_ReadColor(const u8* array, u32 index, u32 stride, GXCompType type, bool isNativeEndian, u8* outR, u8* outG, u8* outB, u8* outA) {
@@ -553,9 +552,9 @@ static inline void DL_ReadColor(const u8* array, u32 index, u32 stride, GXCompTy
     switch (type) {
     case GX_RGB565: {
         u16 val = isNativeEndian ? rfReadNativeU16(p) : (u16)((p[0] << 8) | p[1]);
-        *outR = ((val >> 11) & 0x1F) * 255 / 31;
-        *outG = ((val >> 5) & 0x3F) * 255 / 63;
-        *outB = (val & 0x1F) * 255 / 31;
+        *outR = vtx::expand5to8((val >> 11) & 0x1F);
+        *outG = vtx::expand6to8((val >> 5) & 0x3F);
+        *outB = vtx::expand5to8(val & 0x1F);
         *outA = 255;
         break;
     }
@@ -575,18 +574,18 @@ static inline void DL_ReadColor(const u8* array, u32 index, u32 stride, GXCompTy
     }
     case GX_RGBA4: {
         u16 val = isNativeEndian ? rfReadNativeU16(p) : (u16)((p[0] << 8) | p[1]);
-        *outR = ((val >> 12) & 0xF) * 255 / 15;
-        *outG = ((val >> 8) & 0xF) * 255 / 15;
-        *outB = ((val >> 4) & 0xF) * 255 / 15;
-        *outA = (val & 0xF) * 255 / 15;
+        *outR = vtx::expand4to8((val >> 12) & 0xF);
+        *outG = vtx::expand4to8((val >> 8) & 0xF);
+        *outB = vtx::expand4to8((val >> 4) & 0xF);
+        *outA = vtx::expand4to8(val & 0xF);
         break;
     }
     case GX_RGBA6: {
         u32 val = (p[0] << 16) | (p[1] << 8) | p[2];
-        *outR = ((val >> 18) & 0x3F) * 255 / 63;
-        *outG = ((val >> 12) & 0x3F) * 255 / 63;
-        *outB = ((val >> 6) & 0x3F) * 255 / 63;
-        *outA = (val & 0x3F) * 255 / 63;
+        *outR = vtx::expand6to8((val >> 18) & 0x3F);
+        *outG = vtx::expand6to8((val >> 12) & 0x3F);
+        *outB = vtx::expand6to8((val >> 6) & 0x3F);
+        *outA = vtx::expand6to8(val & 0x3F);
         break;
     }
     case GX_RGBA8:
@@ -1316,12 +1315,14 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                 break;
             }
 
-            if ((primType == GX_LINES || primType == GX_LINESTRIP) && state->lineWidth6 >= 6) {
+            if ((primType == GX_LINES || primType == GX_LINESTRIP) &&
+                (state->lineWidth6 >= 6 || (state->lineTexOffsetEnable & 1))) {
                 needWiden = true;
                 widenLineList = (primType == GX_LINES);
                 outVertCount = rainfall::rfWidenLineOutCount(vertexCount, widenLineList);
                 sdlPrim = 0;
-            } else if (primType == GX_POINTS && state->pointSize6 >= 6) {
+            } else if (primType == GX_POINTS &&
+                       (state->pointSize6 >= 6 || (state->pointTexOffsetEnable & 1))) {
                 needWiden = true;
                 outVertCount = rainfall::rfWidenPointOutCount(vertexCount);
                 sdlPrim = 0;
@@ -1734,9 +1735,9 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                                 u16 v16 = DL_ReadU16(data + pos);
                                 pos += 2;
                                 const u8 r5 = (v16 >> 11) & 0x1F, g6 = (v16 >> 5) & 0x3F, b5 = v16 & 0x1F;
-                                cr = (u8)((r5 << 3) | (r5 >> 2));
-                                cg = (u8)((g6 << 2) | (g6 >> 4));
-                                cb = (u8)((b5 << 3) | (b5 >> 2));
+                                cr = vtx::expand5to8(r5);
+                                cg = vtx::expand6to8(g6);
+                                cb = vtx::expand5to8(b5);
                                 gotColor = true;
                             }
                         } else if (ct == GX_RGBA4) {

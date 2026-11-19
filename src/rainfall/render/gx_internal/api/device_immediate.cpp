@@ -3,8 +3,10 @@
 #include "dolphin/gx/GXVert.h"
 #include "../../common/cpu_track.h"
 #include "../../common/wide_prim.h"
+#include "rainfall/render/common/vtx_decode.h"
 
 namespace rainfall::gx {
+namespace vtx = rainfall::render::vtx;
 
 Device::~Device() {
     free(m_imm.buffer);
@@ -91,11 +93,11 @@ void Device::ImmFlush() {
 
     const bool isLine  = (m_imm.primitive == GX_LINES || m_imm.primitive == GX_LINESTRIP);
     const bool isPoint = (m_imm.primitive == GX_POINTS);
-    if (isLine && m_submitState.lineWidth6 >= 6) {
+    if (isLine && (m_submitState.lineWidth6 >= 6 || (m_submitState.lineTexOffsetEnable & 1))) {
         ImmFlushWideLines(srcCount, m_submitState.lineWidth6 / 6.0f);
         return;
     }
-    if (isPoint && m_submitState.pointSize6 >= 6) {
+    if (isPoint && (m_submitState.pointSize6 >= 6 || (m_submitState.pointTexOffsetEnable & 1))) {
         ImmFlushWidePoints(srcCount, m_submitState.pointSize6 / 6.0f);
         return;
     }
@@ -233,7 +235,7 @@ f32 ImmPosFracScale(const RFGXState& state, u8 vtxFmt) {
     if (vtxFmt >= GX_MAX_VTXFMT)
         return 1.0f;
     const u8 frac = state.vtxFmts[vtxFmt].attrs[GX_VA_POS].frac;
-    return frac > 0 ? 1.0f / (f32)(1u << frac) : 1.0f;
+    return frac > 0 ? ldexpf(1.0f, -(int)frac) : 1.0f;
 }
 
 } // anonymous namespace
@@ -439,7 +441,7 @@ void Device::GXColor1u16(u16 c) {
         return;
     }
     const u8 r5 = (c >> 11) & 0x1F, g6 = (c >> 5) & 0x3F, b5 = c & 0x1F;
-    GXColor4u8((r5 << 3) | (r5 >> 2), (g6 << 2) | (g6 >> 4), (b5 << 3) | (b5 >> 2), 255);
+    GXColor4u8(vtx::expand5to8(r5), vtx::expand6to8(g6), vtx::expand5to8(b5), 255);
 }
 void Device::GXColor1x8(u8 idx) {
     if (GXIsDLRecording()) { GXParam1u8(idx); return; }

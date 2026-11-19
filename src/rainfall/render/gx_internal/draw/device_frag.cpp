@@ -1,14 +1,11 @@
 #include "rainfall/render/gx_internal/device.hpp"
 #include "rainfall/render/gpu/gpu.h"
 #include "rainfall/render/backend.h"
+#include "rainfall/render/common/fog_coefs.h"
 
 #include <string.h>
 
 namespace rainfall::gx {
-
-static bool samplerIgnoresLodBias() {
-    return strcmp(g_rfRenderState.backendName, "metal") == 0;
-}
 
 void Device::GetFragUniforms(RFGPUFragUniforms* frag, u32 dirty, bool dlFogCoefValid, f32 dlFogA, f32 dlFogB, f32 dlFogC) {
     if (dirty & RF_DIRTY_TEV) {
@@ -50,23 +47,9 @@ void Device::GetFragUniforms(RFGPUFragUniforms* frag, u32 dirty, bool dlFogCoefV
                 frag->fogParams[1] = dlFogB;
                 frag->fogParams[2] = dlFogC;
             } else {
-                float startZ = m_submitState.fog.startZ, endZ = m_submitState.fog.endZ;
-                float nearZ = m_submitState.fog.nearZ, farZ = m_submitState.fog.farZ;
-                float depthRange = farZ - nearZ;
-                float fogRange = endZ - startZ;
-                if (depthRange != 0.0f && fogRange != 0.0f && (m_submitState.fog.type & 8)) {
-                    frag->fogParams[0] = depthRange / fogRange;
-                    frag->fogParams[1] = 0.0f;
-                    frag->fogParams[2] = (startZ - nearZ) / fogRange;
-                } else if (depthRange != 0.0f && fogRange != 0.0f) {
-                    frag->fogParams[0] = (farZ * nearZ) / (depthRange * fogRange);
-                    frag->fogParams[1] = farZ / depthRange;
-                    frag->fogParams[2] = startZ / fogRange;
-                } else {
-                    frag->fogParams[0] = 0.0f;
-                    frag->fogParams[1] = 0.5f;
-                    frag->fogParams[2] = 0.0f;
-                }
+                rainfall::render::fog::computeCoefs(
+                    m_submitState.fog.type, m_submitState.fog.startZ, m_submitState.fog.endZ,
+                    m_submitState.fog.nearZ, m_submitState.fog.farZ, frag->fogParams);
             }
             if (m_submitState.fog.rangeAdjEnable) {
                 const f32 vpW = m_submitState.vpWidth > 0.0f ? m_submitState.vpWidth : 640.0f;
@@ -121,13 +104,14 @@ void Device::GetFragUniforms(RFGPUFragUniforms* frag, u32 dirty, bool dlFogCoefV
     }
 
     if (dirty & RF_DIRTY_TEXTURE) {
+        const bool lodInShader = g_rfBackend && g_rfBackend->lodBiasInShader;
         for (int i = 0; i < 8; i++) {
             const RFTexObjState& tex = m_submitState.textures[i];
             const float w = (tex.valid && tex.width > 0) ? (float)tex.width : 1.0f;
             const float h = (tex.valid && tex.height > 0) ? (float)tex.height : 1.0f;
             frag->texSize[i][0] = w;
             frag->texSize[i][1] = h;
-            frag->texSize[i][2] = (tex.valid && samplerIgnoresLodBias()) ? tex.lodBias : 0.0f;
+            frag->texSize[i][2] = (tex.valid && lodInShader) ? tex.lodBias : 0.0f;
             frag->texSize[i][3] = 1.0f / h;
         }
     }

@@ -1,5 +1,6 @@
 #define TP_NO_MATH_OVERRIDE
 #include "rainfall/render/gx_internal/device.hpp"
+#include "rainfall/render/common/fog_coefs.h"
 
 namespace rainfall::gx {
 
@@ -240,15 +241,9 @@ void Device::GXSetFog(GXFogType type, f32 startz, f32 endz, f32 nearz, f32 farz,
     m_submitState.fog.color.g = color.g / 255.0f;
     m_submitState.fog.color.b = color.b / 255.0f;
     m_submitState.fog.color.a = color.a / 255.0f;
-    f32 depthRange = farz - nearz;
-    f32 fogRange = endz - startz;
-    if (depthRange != 0.0f && fogRange != 0.0f && (type & 8)) {
-        rfDLSetFogCoefs(depthRange / fogRange, 0.0f, (startz - nearz) / fogRange);
-    } else if (depthRange != 0.0f && fogRange != 0.0f) {
-        rfDLSetFogCoefs((farz * nearz) / (depthRange * fogRange), farz / depthRange, startz / fogRange);
-    } else {
-        rfDLSetFogCoefs(0.0f, 0.5f, 0.0f);
-    }
+    f32 coef[3];
+    rainfall::render::fog::computeCoefs((u8)type, startz, endz, nearz, farz, coef);
+    rfDLSetFogCoefs(coef[0], coef[1], coef[2]);
     state::setDirty(&m_submitState, RF_DIRTY_FOG);
 }
 

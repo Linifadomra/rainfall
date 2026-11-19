@@ -4,6 +4,7 @@
 #include "rainfall/render/common/efb_copy_policy.h"
 #include "rainfall/render/common/efb_poke_z.h"
 #include "rainfall/render/common/efb_frame_split.h"
+#include "rainfall/render/common/fog_coefs.h"
 #include "rainfall/render/texture/texture_cache.h"
 #include "rainfall/window.h"
 #include "rainfall/platform.h"
@@ -1272,17 +1273,11 @@ static void rfGLDecodeRenderCommands(const RFGPUFrameData* frame) {
                 g_gxState.fog.color.b = color.b * (1.0f / 255.0f);
                 g_gxState.fog.color.a = color.a * (1.0f / 255.0f);
                 {
-                    f32 depthRange = g_gxState.fog.farZ - g_gxState.fog.nearZ;
-                    f32 fogRange = g_gxState.fog.endZ - g_gxState.fog.startZ;
-                    if (depthRange != 0.0f && fogRange != 0.0f && (g_gxState.fog.type & 8)) {
-                        rfDLSetFogCoefs(depthRange / fogRange, 0.0f, (g_gxState.fog.startZ - g_gxState.fog.nearZ) / fogRange);
-                    } else if (depthRange != 0.0f && fogRange != 0.0f) {
-                        rfDLSetFogCoefs((g_gxState.fog.farZ * g_gxState.fog.nearZ) / (depthRange * fogRange),
-                                        g_gxState.fog.farZ / depthRange,
-                                        g_gxState.fog.startZ / fogRange);
-                    } else {
-                        rfDLSetFogCoefs(0.0f, 0.5f, 0.0f);
-                    }
+                    f32 coef[3];
+                    rainfall::render::fog::computeCoefs(
+                        (u8)g_gxState.fog.type, g_gxState.fog.startZ, g_gxState.fog.endZ,
+                        g_gxState.fog.nearZ, g_gxState.fog.farZ, coef);
+                    rfDLSetFogCoefs(coef[0], coef[1], coef[2]);
                 }
                 setDirty(&g_gxState, RF_DIRTY_FOG);
                 break;
@@ -1861,7 +1856,9 @@ static bool rfGLCreatePokeZProgram(void) {
 
 static void rfGLApplyPokeZ(bool willClearDepth) {
     rainfall::render::efb::pokeZInit();
-    if (s_pokeZDirtyZ24.empty()) s_pokeZDirtyZ24.resize(RF_EFB_POKE_Z_WIDTH * RF_EFB_POKE_Z_HEIGHT);
+    if (s_pokeZDirtyZ24.empty())
+        s_pokeZDirtyZ24.resize((size_t)rainfall::render::efb::kPokeZWidth *
+                               (size_t)rainfall::render::efb::kPokeZHeight);
 
     rainfall::render::efb::PokeZDirtyRect dirty = {};
     if (!rainfall::render::efb::pokeZTakeDirty(&dirty, s_pokeZDirtyZ24.data(),
@@ -1884,7 +1881,7 @@ static void rfGLApplyPokeZ(bool willClearDepth) {
     s_pokeZDepth.resize(count);
     const bool reversed = rfGLReversedDepthActive();
     for (u32 i = 0; i < count; i++) {
-        const float rev = rfGxZ24ToReversedDepth(s_pokeZDirtyZ24[i]);
+        const float rev = rainfall::render::efb::gxZ24ToReversedDepth(s_pokeZDirtyZ24[i]);
         s_pokeZDepth[i] = reversed ? rev : 1.0f - rev;
     }
 
