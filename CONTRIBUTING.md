@@ -38,12 +38,38 @@ See [INTEGRATION.md](INTEGRATION.md).
 
 ## Project Layout
 
-- `src/rainfall` and `include/rainfall` hold Rainfall's own code: rendering, audio, input, window, movie playback, saves and the dev tools.
-- `src/dolphin`, `src/revolution`, `include/dolphin` and `include/revolution` implement the GameCube and Wii SDK APIs that game code calls.
-- `pluviometer` holds the test suite that compares Rainfall's GX output against hardware.
-- `docker` holds the build stuff CI uses.
-- `docs` holds the Sphinx setup. `Doxyfile` reads the headers in `include`.
-- `external` holds bundled third party code.
+project layout (built [here](https://tree.nathanfriend.com/?s=(%27opUs!(%27fancy!true~fullPath!fQse~MilBgSlash!true~rootDot!fQse)~O(%27O%274Zk7-CI%20buil8filesZs-SphBxLetup.ext7nQ-thir8party%20code.BcludeFN*45NpluvJmet7-GX%20tests.srcF-GameCube6*40audJ-AudJ%20backends0dev-ov7lay2console2Mck7s2crash%20handl70dyn-dynamic%20modulVexMs-ExM%22s%20like%20Discor8RPC0Bput-PAD%20an8WPAD0mem-CARDLavVmovie-THP%20playback0rend70*common-GXLtate2shad7%20gen7aU2cachV*deko3d9*gl9*gx_Bt7nQ9*sdl9wBdow5-Wii6DoxyfileY%27)~v7sJn!%271%27)*%20%20-%2F%20%E2%86%90%20.Y*0.**2%2C%204raBfQl5N*revoluU6%20SDK%20APIs.7er8d%209%2F0BinF.*dolphBJioL%20sMtraN%2F.Osource!QalUtJnVes0Y%5CnZ.doc%01ZYVUQONMLJFB98765420.-*))
+
+```
+rainfall/
+├── docker/ ← CI build files
+├── docs/ ← Sphinx setup
+├── external/ ← third party code
+├── include/
+│   ├── dolphin/
+│   ├── rainfall/
+│   └── revolution/
+├── pluviometer/ ← GX tests
+├── src/
+│   ├── dolphin/ ← GameCube SDK APIs
+│   ├── rainfall/
+│   │   ├── audio/ ← Audio backends
+│   │   ├── dev/ ← overlay, console, trackers, crash handler
+│   │   ├── dyn/ ← dynamic modules
+│   │   ├── extras/ ← Extra's like Discord RPC
+│   │   ├── input/ ← PAD and WPAD
+│   │   ├── mem/ ← CARD saves
+│   │   ├── movie/ ← THP playback
+│   │   ├── render/
+│   │   │   ├── common/ ← GX state, shader generation, caches
+│   │   │   ├── deko3d/
+│   │   │   ├── gl/
+│   │   │   ├── gx_internal/
+│   │   │   └── sdl/
+│   │   └── window/
+│   └── revolution/ ← Wii SDK APIs
+└── Doxyfile
+```
 
 ## Requirements
 
