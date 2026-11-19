@@ -3,11 +3,12 @@
 #include <stdlib.h>
 #include <string.h>
 
+namespace rainfall::render::efb {
 namespace {
 
 constexpr u32 kZ24Mask = 0x00FFFFFFu;
 constexpr u32 kFarZ24 = 0x00FFFFFFu;
-constexpr u32 kPixelCount = RF_EFB_POKE_Z_WIDTH * RF_EFB_POKE_Z_HEIGHT;
+constexpr u32 kPixelCount = (u32)kPokeZWidth * (u32)kPokeZHeight;
 
 u32* s_depth = nullptr;
 u8* s_poked = nullptr;
@@ -45,8 +46,6 @@ void expandDirty(u16 x, u16 y) {
 }
 
 } // namespace
-
-namespace rainfall::render::efb {
 
 void pokeZInit() {
     if (s_depth)
@@ -90,13 +89,13 @@ void pokeZMode(GXBool compare_enable, GXCompare func, GXBool update_enable) {
 }
 
 void pokeZ(u16 x, u16 y, u32 z) {
-    if (!s_depth || x >= RF_EFB_POKE_Z_WIDTH || y >= RF_EFB_POKE_Z_HEIGHT)
+    if (!s_depth || x >= kPokeZWidth || y >= kPokeZHeight)
         return;
     if (!s_compareEnable)
         return;
 
     const u32 z24 = z & kZ24Mask;
-    const u32 index = (u32)y * RF_EFB_POKE_Z_WIDTH + x;
+    const u32 index = (u32)y * kPokeZWidth + x;
     if (!compareZ(z24, s_depth[index], s_compareFunc))
         return;
     if (!s_updateEnable)
@@ -110,9 +109,9 @@ void pokeZ(u16 x, u16 y, u32 z) {
 bool pokeZTryPeek(u16 x, u16 y, u32* outZ) {
     if (!s_depth || !s_poked || !outZ)
         return false;
-    if (x >= RF_EFB_POKE_Z_WIDTH || y >= RF_EFB_POKE_Z_HEIGHT)
+    if (x >= kPokeZWidth || y >= kPokeZHeight)
         return false;
-    const u32 index = (u32)y * RF_EFB_POKE_Z_WIDTH + x;
+    const u32 index = (u32)y * kPokeZWidth + x;
     if (!s_poked[index])
         return false;
     *outZ = s_depth[index];
@@ -135,7 +134,7 @@ bool pokeZTakeDirty(PokeZDirtyRect* outRect, u32* outZ24, u32 outCapacity) {
 
     u32* dst = outZ24;
     for (u32 y = s_dirtyY0; y <= s_dirtyY1; y++) {
-        const u32* row = s_depth + y * RF_EFB_POKE_Z_WIDTH + s_dirtyX0;
+        const u32* row = s_depth + y * kPokeZWidth + s_dirtyX0;
         memcpy(dst, row, width * sizeof(u32));
         dst += width;
     }

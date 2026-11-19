@@ -151,12 +151,13 @@ void rfEfbPokeZSDLInit(SDL_GPUDevice* device, SDL_GPUTextureFormat colorFormat,
         return;
     }
 
-    s_dirtyZ24 = (u32*)malloc(RF_EFB_POKE_Z_WIDTH * RF_EFB_POKE_Z_HEIGHT * sizeof(u32));
+    namespace efb = rainfall::render::efb;
+    s_dirtyZ24 = (u32*)malloc((size_t)efb::kPokeZWidth * efb::kPokeZHeight * sizeof(u32));
     if (!s_dirtyZ24) {
         rfEfbPokeZSDLShutdown();
         return;
     }
-    rfEfbPokeZInit();
+    efb::pokeZInit();
 }
 
 void rfEfbPokeZSDLShutdown(void) {
@@ -183,20 +184,21 @@ void rfEfbPokeZSDLShutdown(void) {
     s_uploadHeight = 0;
     s_transferBytes = 0;
     s_pending = false;
-    rfEfbPokeZShutdown();
+    rainfall::render::efb::pokeZShutdown();
 }
 
 bool rfEfbPokeZSDLPrepare(SDL_GPUCommandBuffer* cmdBuf, bool willClearDepth,
                           int renderWidth, int renderHeight, int gameWidth, int gameHeight) {
+    namespace efb = rainfall::render::efb;
     s_pending = false;
     if (!cmdBuf || !s_pipeline || !s_dirtyZ24)
         return false;
 
-    RFEfbPokeZDirtyRect dirtyRect = {};
-    if (!rfEfbPokeZTakeDirty(&dirtyRect, s_dirtyZ24,
-                             RF_EFB_POKE_Z_WIDTH * RF_EFB_POKE_Z_HEIGHT)) {
+    efb::PokeZDirtyRect dirtyRect = {};
+    if (!efb::pokeZTakeDirty(&dirtyRect, s_dirtyZ24,
+                             (u32)efb::kPokeZWidth * efb::kPokeZHeight)) {
         if (willClearDepth)
-            rfEfbPokeZOnDepthClear();
+            efb::pokeZOnDepthClear();
         return false;
     }
 
@@ -221,7 +223,7 @@ bool rfEfbPokeZSDLPrepare(SDL_GPUCommandBuffer* cmdBuf, bool willClearDepth,
         return false;
     const u32 count = width * height;
     for (u32 i = 0; i < count; i++)
-        mapped[i] = rfGxZ24ToReversedDepth(s_dirtyZ24[i]);
+        mapped[i] = efb::gxZ24ToReversedDepth(s_dirtyZ24[i]);
     SDL_UnmapGPUTransferBuffer(s_device, s_transferBuffer);
 
     SDL_GPUCopyPass* copyPass = SDL_BeginGPUCopyPass(cmdBuf);
