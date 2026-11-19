@@ -111,14 +111,16 @@ void Device::GetFragUniforms(RFGPUFragUniforms* frag, u32 dirty, bool dlFogCoefV
             frag->texCoordScale[i][2] = (float)sc.scaleT;
             frag->texCoordScale[i][3] = 0.0f;
         }
+    }
 
+    if (dirty & RF_DIRTY_TEXTURE) {
         for (int i = 0; i < 8; i++) {
             const RFTexObjState& tex = m_submitState.textures[i];
             const float w = (tex.valid && tex.width > 0) ? (float)tex.width : 1.0f;
             const float h = (tex.valid && tex.height > 0) ? (float)tex.height : 1.0f;
             frag->texSize[i][0] = w;
             frag->texSize[i][1] = h;
-            frag->texSize[i][2] = 1.0f / w;
+            frag->texSize[i][2] = tex.valid ? tex.lodBias : 0.0f;
             frag->texSize[i][3] = 1.0f / h;
         }
     }

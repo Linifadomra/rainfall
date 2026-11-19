@@ -926,19 +926,19 @@ std::string rfShaderGenFragmentHLSL(const RFShaderConfig& config, int* outNumSam
             if (indexedSamp) {
                 if (indOffsetGenerated) {
                     fs << "        float __idxR" << stageIdx << " = tex" << (int)stage.texMapId
-                       << ".Sample(samp" << (int)stage.texMapId << ", indOffset).r;\n";
+                       << ".SampleBias(samp" << (int)stage.texMapId << ", indOffset, u_texSize[" << (int)stage.texMapId << "].z).r;\n";
                 } else {
                     fs << "        float __idxR" << stageIdx << " = tex" << (int)stage.texMapId
-                       << ".Sample(samp" << (int)stage.texMapId << ", " << uvName << ").r;\n";
+                       << ".SampleBias(samp" << (int)stage.texMapId << ", " << uvName << ", u_texSize[" << (int)stage.texMapId << "].z).r;\n";
                 }
                 fs << "        int __palIdx" << stageIdx << " = clamp(int(__idxR" << stageIdx << " * 255.0 + 0.5), 0, 255);\n";
                 fs << "        float4 texSample" << stageIdx << " = u_palette[__palIdx" << stageIdx << "];\n";
             } else if (indOffsetGenerated) {
                 fs << "        float4 texSample" << stageIdx << " = tex" << (int)stage.texMapId
-                   << ".Sample(samp" << (int)stage.texMapId << ", indOffset);\n";
+                   << ".SampleBias(samp" << (int)stage.texMapId << ", indOffset, u_texSize[" << (int)stage.texMapId << "].z);\n";
             } else {
                 fs << "        float4 texSample" << stageIdx << " = tex" << (int)stage.texMapId
-                   << ".Sample(samp" << (int)stage.texMapId << ", " << uvName << ");\n";
+                   << ".SampleBias(samp" << (int)stage.texMapId << ", " << uvName << ", u_texSize[" << (int)stage.texMapId << "].z);\n";
             }
             if (((config.texEfbLuma | config.texEfbLumaAlpha) >> stage.texMapId) & 1) {
                 const bool keepAlpha = ((config.texEfbLumaAlpha >> stage.texMapId) & 1) != 0;

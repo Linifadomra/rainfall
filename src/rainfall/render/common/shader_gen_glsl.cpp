@@ -900,20 +900,20 @@ std::string rfShaderGenFragmentGLSL(const RFShaderConfig& config, const RFShader
             } else if (indexedSamp) {
                 if (indOffsetGenerated) {
                     fs << "        float idxR" << stageIdx << " = texture(tex" << (int)stage.texMapId
-                       << ", indOffset).r;\n";
+                       << ", indOffset, u_texSize[" << (int)stage.texMapId << "].z).r;\n";
                 } else {
                     fs << "        float idxR" << stageIdx << " = texture(tex" << (int)stage.texMapId
-                       << ", " << uvName << ").r;\n";
+                       << ", " << uvName << ", u_texSize[" << (int)stage.texMapId << "].z).r;\n";
                 }
                 fs << "        int palIdx" << stageIdx << " = clamp(int(idxR" << stageIdx
                    << " * 255.0 + 0.5), 0, 255);\n";
                 fs << "        vec4 texSample" << stageIdx << " = u_palette[palIdx" << stageIdx << "];\n";
             } else if (indOffsetGenerated) {
                 fs << "        vec4 texSample" << stageIdx << " = texture(tex" << (int)stage.texMapId
-                   << ", indOffset);\n";
+                   << ", indOffset, u_texSize[" << (int)stage.texMapId << "].z);\n";
             } else {
                 fs << "        vec4 texSample" << stageIdx << " = texture(tex" << (int)stage.texMapId
-                   << ", " << uvName << ");\n";
+                   << ", " << uvName << ", u_texSize[" << (int)stage.texMapId << "].z);\n";
             }
             if (((config.texEfbLuma | config.texEfbLumaAlpha) >> stage.texMapId) & 1) {
                 const bool keepAlpha = ((config.texEfbLumaAlpha >> stage.texMapId) & 1) != 0;
