@@ -2,6 +2,7 @@
 #include "rainfall/render/gx_internal/internal.h"
 #include "rainfall/render/gpu/viewport_math.h"
 #include "rainfall/render/common/efb_copy_policy.h"
+#include "rainfall/render/common/efb_poke_z.h"
 #include "rainfall/render/common/efb_frame_split.h"
 #include "rainfall/render/texture/texture_cache.h"
 #include "rainfall/window.h"
@@ -59,6 +60,15 @@ static void*         s_glctx = nullptr;
 
 static void* rfGLProcAddressLoader(const char* name) {
     return s_window ? s_window->getGLProcAddress(name) : nullptr;
+}
+
+typedef void (GLAD_API_PTR* RFGLViewportIndexedfProc)(GLuint index, GLfloat x, GLfloat y, GLfloat w, GLfloat h);
+static RFGLViewportIndexedfProc s_viewportIndexedf = nullptr;
+
+extern "C" bool rfGLSetViewportF(float x, float y, float w, float h) {
+    if (!s_viewportIndexedf) return false;
+    s_viewportIndexedf(0, x, y, w, h);
+    return true;
 }
 
 static bool rfGLParseVersionString(const char* version, int* outMajor, int* outMinor, bool* outGles) {
@@ -241,6 +251,8 @@ static u64 s_persistentVertexFrame = 0;
 static float* s_cpuDepthBuffer = nullptr;
 static u32    s_peekZWidth     = 0;
 static u32    s_peekZHeight    = 0;
+
+static void rfGLDestroyPokeZ(void);
 
 static GLuint s_depthToIA8Program    = 0;
 static GLuint s_depthToIA8Vao        = 0;
@@ -736,6 +748,7 @@ static void deleteOffscreenTargets(void) {
     glBindVertexArray(0);
     glBindBuffer(GL_ARRAY_BUFFER, 0);
 
+    rfGLDestroyPokeZ();
     if (s_depthToIA8Program) { glDeleteProgram(s_depthToIA8Program);      s_depthToIA8Program = 0; }
     if (s_depthToIA8Vao)     { glDeleteVertexArrays(1, &s_depthToIA8Vao); s_depthToIA8Vao     = 0; }
 
@@ -1792,6 +1805,143 @@ static void readBackDepthToCPU(const RFGPUFrameData* frameData) {
                                   frameData->peekZRequestY, depthSamples);
 }
 
+static GLuint s_pokeZProgram = 0;
+static GLint  s_pokeZ_uRect    = -1;
+static GLint  s_pokeZ_uRender  = -1;
+static GLint  s_pokeZ_uDepth   = -1;
+static GLuint s_pokeZVao       = 0;
+static GLuint s_pokeZTex       = 0;
+static u32    s_pokeZTexW      = 0;
+static u32    s_pokeZTexH      = 0;
+static std::vector<u32>   s_pokeZDirtyZ24;
+static std::vector<float> s_pokeZDepth;
+
+static void rfGLDestroyPokeZ(void) {
+    if (s_pokeZProgram) { glDeleteProgram(s_pokeZProgram);      s_pokeZProgram = 0; }
+    if (s_pokeZVao)     { glDeleteVertexArrays(1, &s_pokeZVao); s_pokeZVao     = 0; }
+    if (s_pokeZTex)     { glDeleteTextures(1, &s_pokeZTex);     s_pokeZTex     = 0; }
+    s_pokeZTexW = 0;
+    s_pokeZTexH = 0;
+}
+
+static bool rfGLCreatePokeZProgram(void) {
+    static const char* vsSrc =
+        RF_GL_GLSL_VERSION
+        "void main() {\n"
+        "    vec2 uv = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);\n"
+        "    gl_Position = vec4(uv * 2.0 - 1.0, 0.0, 1.0);\n"
+        "}\n";
+    static const char* fsSrc =
+        RF_GL_GLSL_VERSION
+        "uniform sampler2D uDepthTex;\n"
+        "uniform vec4 uRect;\n"
+        "uniform vec2 uRenderSize;\n"
+        "out vec4 fragColor;\n"
+        "void main() {\n"
+        "    vec2 pos = vec2(gl_FragCoord.x, uRenderSize.y - gl_FragCoord.y);\n"
+        "    gl_FragDepth = texelFetch(uDepthTex, ivec2(pos - uRect.xy), 0).r;\n"
+        "    fragColor = vec4(0.0);\n"
+        "}\n";
+
+    GLuint vs = compileStage(GL_VERTEX_SHADER,   vsSrc);
+    GLuint fs = compileStage(GL_FRAGMENT_SHADER, fsSrc);
+    if (!vs || !fs) { glDeleteShader(vs); glDeleteShader(fs); return false; }
+
+    s_pokeZProgram = linkSimple(vs, fs);
+    glDeleteShader(vs);
+    glDeleteShader(fs);
+    if (!s_pokeZProgram) return false;
+
+    s_pokeZ_uRect   = glGetUniformLocation(s_pokeZProgram, "uRect");
+    s_pokeZ_uRender = glGetUniformLocation(s_pokeZProgram, "uRenderSize");
+    s_pokeZ_uDepth  = glGetUniformLocation(s_pokeZProgram, "uDepthTex");
+    glGenVertexArrays(1, &s_pokeZVao);
+    return true;
+}
+
+static void rfGLApplyPokeZ(bool willClearDepth) {
+    rainfall::render::efb::pokeZInit();
+    if (s_pokeZDirtyZ24.empty()) s_pokeZDirtyZ24.resize(RF_EFB_POKE_Z_WIDTH * RF_EFB_POKE_Z_HEIGHT);
+
+    rainfall::render::efb::PokeZDirtyRect dirty = {};
+    if (!rainfall::render::efb::pokeZTakeDirty(&dirty, s_pokeZDirtyZ24.data(),
+                                               (u32)s_pokeZDirtyZ24.size())) {
+        if (willClearDepth) rainfall::render::efb::pokeZOnDepthClear();
+        return;
+    }
+    if (!s_pokeZProgram && !rfGLCreatePokeZProgram()) return;
+
+    const float gameW = s_initParams.gameWidth  > 0 ? (float)s_initParams.gameWidth  : 640.0f;
+    const float gameH = s_initParams.gameHeight > 0 ? (float)s_initParams.gameHeight : 480.0f;
+    const float scaleX = (float)s_renderWidth / gameW;
+    const float scaleY = (float)s_renderHeight / gameH;
+    float rect[4] = {(float)dirty.x * scaleX, (float)dirty.y * scaleY,
+                     (float)dirty.w * scaleX, (float)dirty.h * scaleY};
+    if (rect[2] < 1.0f) rect[2] = 1.0f;
+    if (rect[3] < 1.0f) rect[3] = 1.0f;
+
+    const u32 count = (u32)dirty.w * dirty.h;
+    s_pokeZDepth.resize(count);
+    const bool reversed = rfGLReversedDepthActive();
+    for (u32 i = 0; i < count; i++) {
+        const float rev = rfGxZ24ToReversedDepth(s_pokeZDirtyZ24[i]);
+        s_pokeZDepth[i] = reversed ? rev : 1.0f - rev;
+    }
+
+    if (!s_pokeZTex) glGenTextures(1, &s_pokeZTex);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, s_pokeZTex);
+    if (s_pokeZTexW != dirty.w || s_pokeZTexH != dirty.h) {
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, 0);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_R32F, dirty.w, dirty.h, 0, GL_RED, GL_FLOAT, nullptr);
+        s_pokeZTexW = dirty.w;
+        s_pokeZTexH = dirty.h;
+    }
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, dirty.w, dirty.h, GL_RED, GL_FLOAT, s_pokeZDepth.data());
+
+    GLint sx = (GLint)rect[0];
+    GLint sy = (GLint)rect[1];
+    GLint sw = (GLint)(rect[2] + 0.5f);
+    GLint sh = (GLint)(rect[3] + 0.5f);
+    if (sx < 0) { sw += sx; sx = 0; }
+    if (sy < 0) { sh += sy; sy = 0; }
+    if (sx + sw > s_renderWidth)  sw = s_renderWidth - sx;
+    if (sy + sh > s_renderHeight) sh = s_renderHeight - sy;
+
+    if (sw > 0 && sh > 0) {
+        glBindFramebuffer(GL_FRAMEBUFFER, s_offscreenFbo);
+        glViewport(0, 0, s_renderWidth, s_renderHeight);
+        glDepthRange(0.0, 1.0);
+        glEnable(GL_SCISSOR_TEST);
+        glScissor(sx, s_renderHeight - (sy + sh), sw, sh);
+        glDisable(GL_BLEND);
+        glDisable(GL_CULL_FACE);
+        glDisable(GL_STENCIL_TEST);
+        glEnable(GL_DEPTH_TEST);
+        glDepthFunc(GL_ALWAYS);
+        glDepthMask(GL_TRUE);
+        glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+
+        glUseProgram(s_pokeZProgram);
+        if (s_pokeZ_uDepth  >= 0) glUniform1i(s_pokeZ_uDepth, 0);
+        if (s_pokeZ_uRect   >= 0) glUniform4f(s_pokeZ_uRect, rect[0], rect[1], rect[2], rect[3]);
+        if (s_pokeZ_uRender >= 0) glUniform2f(s_pokeZ_uRender, (float)s_renderWidth, (float)s_renderHeight);
+        glBindVertexArray(s_pokeZVao);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+        glBindVertexArray(0);
+        glUseProgram(0);
+
+        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+        glDisable(GL_SCISSOR_TEST);
+    }
+    glBindTexture(GL_TEXTURE_2D, 0);
+    rfGLInvalidateCachedDrawState();
+}
+
 static void clearOffscreenWithColor(float r, float g, float b, float a) {
     glBindFramebuffer(GL_FRAMEBUFFER, s_offscreenFbo);
     glViewport(0, 0, s_renderWidth, s_renderHeight);
@@ -1802,6 +1952,7 @@ static void clearOffscreenWithColor(float r, float g, float b, float a) {
     glClearDepth(rfGLReversedDepthActive() ? 0.0 : 1.0);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     rfGLInvalidateCachedDrawState();
+    rfGLApplyPokeZ(true);
 }
 
 static void clearOffscreenEFBRegion(u16 srcX, u16 srcY, u16 srcW, u16 srcH,
@@ -1855,6 +2006,7 @@ static void rfGLFlushDrawRangeToOffscreen(RFGPUFrameData* frameData,
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
         rfGLInvalidateCachedDrawState();
     }
+    rfGLApplyPokeZ(clear);
     rfGLFlushDrawCommandRangeInternal(s_vertexBuffer, s_vao, frameData, startCmd, endCmd,
                                       0, 0, s_renderWidth, s_renderHeight);
 }
@@ -2372,6 +2524,11 @@ bool RFBackendGL::init(const RFBackendInitParams* params) {
     int glMinor = 0;
     bool glIsGles = false;
     rfGLParseVersionString(glVersionStr, &glMajor, &glMinor, &glIsGles);
+
+    s_viewportIndexedf = nullptr;
+    if (!glIsGles && (glMajor > 4 || (glMajor == 4 && glMinor >= 1) || rfGLHasExtension("GL_ARB_viewport_array"))) {
+        s_viewportIndexedf = (RFGLViewportIndexedfProc)rfGLProcAddressLoader("glViewportIndexedf");
+    }
     RF_INFO("gl", "GL version: %s", glVersionStr ? glVersionStr : "(unknown)");
     RF_INFO("gl", "GL renderer: %s", glGetString(GL_RENDERER));
     if (glMajor < 3 || (glMajor == 3 && glMinor < 3)) {

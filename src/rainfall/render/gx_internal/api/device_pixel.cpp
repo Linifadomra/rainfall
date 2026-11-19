@@ -151,7 +151,7 @@ void Device::GXCopyTex(void* dest, GXBool clear) {
                          RF_GPU_MAX_EFB_COPIES);
         return;
     }
-    if (g_rfBackend && g_rfBackend->kind != RF_BACKEND_KIND_OPENGL) {
+    if (g_rfBackend) {
         g_rfBackend->efbGetOrCreate(dest, dstWd, dstHt, isDepth);
     }
     RFGPUEFBCopyCmd& cmd = m_gpuFrameData->efbCopies[m_gpuFrameData->efbCopyCount++];

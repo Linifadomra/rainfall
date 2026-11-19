@@ -841,6 +841,7 @@ std::string rfShaderGenFragmentGLSL(const RFShaderConfig& config, const RFShader
                             fs << "            dot(u_indTexMtx[" << idx << "].xyz, indCoord),\n";
                             fs << "            dot(u_indTexMtxScale[" << idx << "].xyz, indCoord)\n";
                             fs << "        ) * indScale;\n";
+                            fs << "        indMtxOffset = floor(indMtxOffset * 128.0) / 128.0;\n";
                         } else if (mtxId >= GX_ITM_S0 && mtxId <= GX_ITM_S2) {
                             int idx = mtxId - GX_ITM_S0;
                             fs << "        float indScale = u_indTexMtxScale[" << idx << "].w;\n";
