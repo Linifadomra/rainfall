@@ -284,7 +284,12 @@ void Device::GXSetIndTexMtx(GXIndTexMtxID mtx_id, f32 offset[2][3], s8 scale_exp
     rfGXCmdWriteData(offset, sizeof(f32) * 6);
     rfGXCmdWriteS8(scale_exp);
     u32 idx = (u32)(mtx_id - GX_ITM_0);
-    memcpy(m_submitState.indTexMtx[idx].mtx, offset, sizeof(f32) * 6);
+    for (int r = 0; r < 2; r++) {
+        for (int c = 0; c < 3; c++) {
+            // quantized
+            m_submitState.indTexMtx[idx].mtx[r][c] = (f32)(int)(offset[r][c] * 1024.0f) * (1.0f / 1024.0f);
+        }
+    }
     m_submitState.indTexMtx[idx].scaleExp = (s8)((((s32)scale_exp + 17) & 0x1F) - 17);
     state::setDirty(&m_submitState, RF_DIRTY_INDIRECT);
 }
