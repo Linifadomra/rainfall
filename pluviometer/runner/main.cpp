@@ -507,6 +507,7 @@ int main(int argc, char** argv) {
         rfLogSetMinLevel(RF_LOG_ERROR);
     }
     rfRendererSetClipDepthRemapEnabled(1);
+    rfRendererSetPixelFormatEmulation(true);
     if (!rfRendererInit(&config)) {
         std::fprintf(stderr, "renderer init failed\n");
         return 2;

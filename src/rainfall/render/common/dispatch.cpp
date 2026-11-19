@@ -24,6 +24,7 @@ std::atomic<float> s_pendingRenderScale = -1.0f;
 static std::atomic<int> s_windowMode{RF_WINDOW_MODE_WINDOWED};
 static std::atomic<bool> s_mirrorMode{false};
 static std::atomic<bool> s_bloomBlur{false};
+static std::atomic<bool> s_pixelFmtEmulation{false};
 static std::atomic<bool> s_frameRecording{false};
 static std::mutex s_depthCacheMutex;
 
@@ -172,6 +173,14 @@ extern "C" void rfRendererSetBloomBlur(bool enabled) {
 
 extern "C" bool rfRendererIsBloomBlurEnabled(void) {
     return s_bloomBlur.load(std::memory_order_acquire);
+}
+
+extern "C" void rfRendererSetPixelFormatEmulation(bool enabled) {
+    s_pixelFmtEmulation.store(enabled, std::memory_order_release);
+}
+
+extern "C" bool rfRendererIsPixelFormatEmulationEnabled(void) {
+    return s_pixelFmtEmulation.load(std::memory_order_acquire);
 }
 
 extern "C" void rfRendererSetMirrorMode(bool enabled) {

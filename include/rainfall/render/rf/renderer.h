@@ -66,6 +66,11 @@ void rfRendererSetBloomBlur(bool enabled);
 
 bool rfRendererIsBloomBlurEnabled(void);
 
+// TODO, add to documentation
+void rfRendererSetPixelFormatEmulation(bool enabled);
+
+bool rfRendererIsPixelFormatEmulationEnabled(void);
+
 float rfRendererReadDepth(u16 x, u16 y, bool* hit);
 
 void* rfRendererGetDevice(void);
