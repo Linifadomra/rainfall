@@ -644,7 +644,6 @@ void* RFTextureCache::lookupCached(const void* imagePtr) const {
 
 void RFTextureCache::invalidate(const void* imagePtr) {
     uintptr_t key = reinterpret_cast<uintptr_t>(imagePtr);
-    rfTexPackInvalidateRange(key, key + 1);
     std::unique_lock<std::shared_mutex> lock(m_mutex);
     bool invalidated = false;
     for (auto it = m_cache.begin(); it != m_cache.end(); ++it) {
@@ -658,7 +657,6 @@ void RFTextureCache::invalidate(const void* imagePtr) {
 }
 
 void RFTextureCache::invalidateRange(uintptr_t start, uintptr_t end) {
-    rfTexPackInvalidateRange(start, end);
     if (s_hostInvalidateRange)
         s_hostInvalidateRange(start, end);
     void (*efbInvalidate)(uintptr_t, uintptr_t) = nullptr;
@@ -681,7 +679,6 @@ void RFTextureCache::invalidateRange(uintptr_t start, uintptr_t end) {
 }
 
 void RFTextureCache::invalidateDecodedAll() {
-    rfTexPackInvalidateRange(0, ~(uintptr_t)0);
     if (s_hostInvalidateRange)
         s_hostInvalidateRange(0, ~(uintptr_t)0);
     std::unique_lock<std::shared_mutex> lock(m_mutex);

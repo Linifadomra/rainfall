@@ -107,6 +107,19 @@ void rfInput_RegisterAimQuery(RF_AimQueryFn fn);
 void rfInput_RegisterResetCallback(RF_ResetCallbackFn fn);
 void rfInput_RegisterGyroConfig(bool enabled, float maxAngleRad, bool invertX, bool invertY, bool rollMode);
 
+typedef struct RFInputSnapshot {
+    u16   buttons;
+    float stickX;
+    float stickY;
+    float substickX;
+    float substickY;
+    u8    triggerL;
+    u8    triggerR;
+    bool  turbo;
+} RFInputSnapshot;
+
+void rfInputHooks_GetSnapshot(RFInputSnapshot* out);
+
 void rfInputHooks_ReadState(PADStatus* pad, RFInputLocalState* state);
 void rfInputHooks_LockMouse(RFInputLocalState* state);
 void rfInputHooks_UnlockMouse(RFInputLocalState* state);

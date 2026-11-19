@@ -62,6 +62,7 @@ bool rfInputGetAccelerationG(float* outX, float* outY, float* outZ);
 void rfInput_SetGyroUseMouse(bool enabled);
 bool rfInputMouseIsGyroSource(void);
 void rfInputMouseGyroTick(void);
+void rfGamepadRefreshDevices(void);
 
 void rfInputProcessEvent(void* event);
 

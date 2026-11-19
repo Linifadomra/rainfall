@@ -18,6 +18,7 @@ extern "C" void rfInputBackend_NoteAccel(float x, float y, float z);
 
 extern "C" bool rfInputMouseIsGyroSource(void) { return false; }
 extern "C" void rfInputMouseGyroTick(void) {}
+extern "C" void rfGamepadRefreshDevices(void) {}
 extern "C" void rfInput_SetGyroUseMouse(bool) {}
 extern "C" bool rfInputGetPointerOnScreen(float*, float*) { return false; }
 

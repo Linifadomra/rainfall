@@ -92,7 +92,10 @@ void openGamepad(SDL_JoystickID which) {
     applyGamepadOverride(which);
 
     SDL_Gamepad* pad = SDL_OpenGamepad(which);
-    if (!pad) return;
+    if (!pad) {
+        RF_DEBUG("input", "SDL_OpenGamepad failed for id %u (%s), will retry", (unsigned)which, SDL_GetError());
+        return;
+    }
 
     gamepads[slot] = pad;
     enableGamepadGyro(pad);
@@ -110,6 +113,9 @@ void closeGamepad(SDL_JoystickID which) {
 }
 
 u64 lastGyroMotionNs = 0;
+u64 lastRefreshNs  = 0;
+
+constexpr u64 kRefreshIntervalNs = 1000000000ull;
 
 void mouseMotion(float x, float y, float dx, float dy) {
     rfInputBackend_NoteActiveDevice(RF_INPUT_DEVICE_KEYBOARD_MOUSE);
@@ -206,6 +212,29 @@ extern "C" void rfGamepadInitAttached(void) {
     SDL_JoystickID* pads = SDL_GetGamepads(&count);
     if (pads) {
         for (int i = 0; i < count && i < RF_INPUT_MAX_GAMEPADS; i++) {
+            openGamepad(pads[i]);
+        }
+        SDL_free(pads);
+    }
+}
+
+extern "C" void rfGamepadRefreshDevices(void) {
+    const u64 nowNs = SDL_GetTicksNS();
+    if (nowNs - lastRefreshNs < kRefreshIntervalNs) return;
+    lastRefreshNs = nowNs;
+
+    for (int i = 0; i < RF_INPUT_MAX_GAMEPADS; i++) {
+        if (gamepads[i] && !SDL_GamepadConnected(gamepads[i])) {
+            SDL_CloseGamepad(gamepads[i]);
+            gamepads[i] = nullptr;
+            rfInputBackend_NoteGamepadConnected(i, false);
+        }
+    }
+
+    int count = 0;
+    SDL_JoystickID* pads = SDL_GetGamepads(&count);
+    if (pads) {
+        for (int i = 0; i < count; i++) {
             openGamepad(pads[i]);
         }
         SDL_free(pads);
