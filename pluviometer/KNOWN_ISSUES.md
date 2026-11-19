@@ -1,52 +1,16 @@
 Known issues
 ============
 
-These are the differences from Dolphin that `pluviometer` currently reports. The scene named at the end of each item reproduces it. Where the cause is a guess from the diff image and not something confirmed in the code, the item says "probably" because i might be fucking stupid and got it wrong.
+These are the last known issues
 
-## Wrong output
+### Logic-op blending does nothing (Dont fix?)
 
-### Logic-op blending does nothing (Dont fix)
-
-- `GX_BM_LOGIC` isn't applied. See `pixel/blend_modes`. DO NOT FIX
-
-### EFB pokes and peeks
-
-- `GXPokeARGB` isn't declared at all and `GXPeekARGB` is a stub.
+- `GX_BM_LOGIC` isn't applied. See `pixel/blend_modes`. DO NOT FIX? or do? idk
 
 ### Destination alpha (do not fix yet)
 
 do not fix, make game bad :D
 
-### EFB copies sampled from display lists
+### Blend modes
 
-- `I8`, `IA8`, `I4` and `IA4` copies are converted to luma like Dolphin when sampled, but only for direct draws. A texture bound inside a display list stays full color. Same limit as paletted EFB textures.
-
-### Scaled and mipmapped EFB copies
-
-- Dolphin doesn't downscale when the copy destination is smaller than the source here: it uses the destination size only as the row stride, so the picture is cropped and scrambled. Rainfall scales it down. Dolphin's reference comes from libogc, which may program the copy differently from the SDK the game was built with, so this scene may not reflect what the game does. Copies with mipmap generation differ too. Same-size, region and clear-on-copy copies match. See `efb/copy_modes`.
-
-## Edge pixels only
-
-Shapes are off by a pixel at polygon or texel edges and the insides match. Rainfall shifts every draw 1/12 px up and left to match how Dolphin's software renderer covers pixels. The 1/12 was fitted to these scenes, so a pixel here and there can still land on the other side.
-
-- `texture/perspective` (32 px)
-- `texture/formats_filtered` (173 px, off by 3 or 4, tolerance is 2). Moving the geometry also moves where textures are sampled, and it passed before the shift. Moving the texcoords back with screen-space derivatives made the other texture scenes much worse.
-- `texgen/matrices` (264 px)
-- `tev/ind_repeat` (0 inside shapes, edge pixels only)
-- `tev/indirect` (0 inside shapes, edge pixels only)
-
-## Display lists
-
-### Lists are cached by address
-
-- If a host frees a list and reuses the address for another list of the same size, rainfall draws the old one. The runner keeps every list alive to avoid it.
-
-## Not covered yet
-
-- `GXSetTexCoordCylWrap` and `GXSetTexCoordBias` have no effect. `texgen/coord_modes` doesn't exercise them: the SDK only writes those bits to the hardware while a manual scale is on, and the scene turns it off first. `GXSetTexCoordScaleManually` works, including the hardware keeping the old scale after it's turned off until a texture or TEV order call refreshes it.
-- The `GXPoke*` state functions (`GXPokeBlendMode`, `GXPokeZMode` and the rest) are stubs. `efb/poke_state` only checks that setting them doesn't change normal draws, so it can't catch a real implementation going wrong. It needs `GXPokeARGB`, which isn't declared yet.
-- Alpha output. The Dolphin side runs RGB8, so alpha isn't compared.
-- Copy filter and clamp on display (XFB) copies. Dolphin ignores them for EFB-to-texture copies, so `efb/copy_filter` only checks that rainfall doesn't apply them there.
-- Texture anisotropy.
-- `GXSetTevIndBumpST` and `GXSetTevIndBumpXYZ`. They need bump texgen with normal, binormal and tangent vertex data.
-- The more exotic indirect-texture formats.
+`pixel/blend_modes` this will impact fps ALOT if done wrong
