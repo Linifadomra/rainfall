@@ -9,14 +9,6 @@ These are the differences from Dolphin that `pluviometer` currently reports. The
 
 - `GX_BM_LOGIC` isn't applied. See `pixel/blend_modes`. DO NOT FIX
 
-### GXInitTexObjFilterMode has no definition
-
-- `gx.h` declares it but nothing defines it, so calling it fails to link. The SDK name is `GXInitTexObjFilter`, which works. `FilterMode` is libogc's name.
-
-### TEV stages with a large scale or bias
-
-- With clamping off, 6 of the 48 combinations differ. See `tev/color_ops`.
-
 ### EFB pokes and peeks
 
 - `GXPokeARGB` isn't declared at all and `GXPeekARGB` is a stub.
