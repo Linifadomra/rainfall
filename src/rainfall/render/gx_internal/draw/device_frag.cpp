@@ -1,7 +1,14 @@
 #include "rainfall/render/gx_internal/device.hpp"
 #include "rainfall/render/gpu/gpu.h"
+#include "rainfall/render/backend.h"
+
+#include <string.h>
 
 namespace rainfall::gx {
+
+static bool samplerIgnoresLodBias() {
+    return strcmp(g_rfRenderState.backendName, "metal") == 0;
+}
 
 void Device::GetFragUniforms(RFGPUFragUniforms* frag, u32 dirty, bool dlFogCoefValid, f32 dlFogA, f32 dlFogB, f32 dlFogC) {
     if (dirty & RF_DIRTY_TEV) {
@@ -120,7 +127,7 @@ void Device::GetFragUniforms(RFGPUFragUniforms* frag, u32 dirty, bool dlFogCoefV
             const float h = (tex.valid && tex.height > 0) ? (float)tex.height : 1.0f;
             frag->texSize[i][0] = w;
             frag->texSize[i][1] = h;
-            frag->texSize[i][2] = tex.valid ? tex.lodBias : 0.0f;
+            frag->texSize[i][2] = (tex.valid && samplerIgnoresLodBias()) ? tex.lodBias : 0.0f;
             frag->texSize[i][3] = 1.0f / h;
         }
     }
