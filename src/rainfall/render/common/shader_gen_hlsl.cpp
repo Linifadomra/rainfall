@@ -924,6 +924,14 @@ std::string rfShaderGenFragmentHLSL(const RFShaderConfig& config, int* outNumSam
                 fs << "        { uint __sw, __sh; tex" << (int)stage.texMapId << ".GetDimensions(__sw, __sh); " << uvName
                    << " = texUV" << tcId << " * (u_texCoordScale[" << tcId << "].yz / float2(__sw, __sh)); }\n";
             }
+            if (!indOffsetGenerated) {
+                const std::string quantUV = "qUV" + std::to_string(stageIdx);
+                fs << "        float2 " << quantUV << ";\n";
+                fs << "        { uint __qw, __qh; tex" << (int)stage.texMapId << ".GetDimensions(__qw, __qh); "
+                   << "float2 __qs = float2(__qw, __qh) * 128.0; " << quantUV << " = trunc(" << uvName
+                   << " * __qs) / __qs; }\n";
+                uvName = quantUV;
+            }
             if (indexedSamp) {
                 if (indOffsetGenerated) {
                     fs << "        float __idxR" << stageIdx << " = tex" << (int)stage.texMapId

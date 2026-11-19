@@ -888,6 +888,13 @@ std::string rfShaderGenFragmentGLSL(const RFShaderConfig& config, const RFShader
                 fs << "        vec2 " << uvName << " = texUV" << tcId << " * (u_texCoordScale[" << tcId
                    << "].yz / vec2(textureSize(tex" << (int)stage.texMapId << ", 0)));\n";
             }
+            if (!indOffsetGenerated) {
+                const std::string quantUV = "qUV" + std::to_string(stageIdx);
+                fs << "        vec2 " << quantUV << ";\n";
+                fs << "        { vec2 qSize = vec2(textureSize(tex" << (int)stage.texMapId << ", 0)) * 128.0; "
+                   << quantUV << " = trunc(" << uvName << " * qSize) / qSize; }\n";
+                uvName = quantUV;
+            }
             bool indexedLin = ((config.texIndexedLinear >> stage.texMapId) & 1) != 0;
             if (indexedSamp && indexedLin) {
                 fs << "        vec4 texSample" << stageIdx << " = rfPaletteBilinear(tex"
