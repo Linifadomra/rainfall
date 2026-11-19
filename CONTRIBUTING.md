@@ -34,7 +34,7 @@ Rainfall is the compatibility layer for PC ports of a GameCube or Wii decompilat
 
 ## Integration Guide
 
-Coming soon.
+See [INTEGRATION.md](INTEGRATION.md).
 
 ## Project Layout
 
