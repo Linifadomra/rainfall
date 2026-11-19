@@ -6,7 +6,7 @@
 #include "rainfall/input/wpad/wpad.h"
 #include "rainfall/input/wpad/backend.hpp"
 
-// Attribution: Thanks to Shibbo for the original implementation in Aurora https://github.com/shibbo/aurora
+// Attribution: WPAD implementation based on Aurora
 
 namespace {
 bool initialized = false;
