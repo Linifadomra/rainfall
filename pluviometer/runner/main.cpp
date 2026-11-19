@@ -103,17 +103,30 @@ static int warmupFrames() {
     return env ? std::atoi(env) : GXT_WARMUP_FRAMES;
 }
 
+static uint64_t hashRgba(const std::vector<unsigned char>& rgba) {
+    uint64_t h = 0xcbf29ce484222325ull;
+    const unsigned char* p = rgba.data();
+    for (size_t i = 0, n = rgba.size(); i < n; i++) {
+        h ^= p[i];
+        h *= 0x100000001b3ull;
+    }
+    return h;
+}
+
 static bool capture(const GxtTest* test, const unsigned char* list, unsigned size, Shot& shot) {
     shot.done.store(false, std::memory_order_release);
     bool requested = false;
     const bool settle = !std::getenv("GXT_WARMUP");
-    std::vector<unsigned char> previous;
+    bool havePrev = false;
+    uint64_t prevHash = 0;
     for (int frame = 0; frame < 600; frame++) {
         if (shot.done.load(std::memory_order_acquire)) {
-            if (!settle || (!previous.empty() && previous == shot.rgba)) {
+            const uint64_t h = hashRgba(shot.rgba);
+            if (!settle || (havePrev && h == prevHash)) {
                 return true;
             }
-            previous = shot.rgba;
+            prevHash = h;
+            havePrev = true;
             shot.done.store(false, std::memory_order_release);
             requested = false;
         }

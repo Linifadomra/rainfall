@@ -1394,14 +1394,22 @@ int RFBackendGL::efbIsKnownDest(const void* destPtr) {
     return gl_efbIsKnownDest(destPtr);
 }
 
-static RFGPUHandle gl_efbLookup(const void* destPtr, u16 w, u16 h) {
+static RFGPUHandle gl_efbLookupEx(const void* destPtr, u16 w, u16 h, int* outIsColorCopy) {
     std::lock_guard<std::recursive_mutex> tableLock(s_efbTableMutex);
     gl_efbTableEnsureInit();
-    return (RFGPUHandle)rfEfbDestTableLookup(&s_efbTable, destPtr, w, h);
+    return (RFGPUHandle)rfEfbDestTableLookupEx(&s_efbTable, destPtr, w, h, outIsColorCopy);
+}
+
+static RFGPUHandle gl_efbLookup(const void* destPtr, u16 w, u16 h) {
+    return gl_efbLookupEx(destPtr, w, h, nullptr);
 }
 
 RFGPUHandle RFBackendGL::efbLookup(const void* destPtr, u16 w, u16 h) {
     return gl_efbLookup(destPtr, w, h);
+}
+
+RFGPUHandle RFBackendGL::efbLookupEx(const void* destPtr, u16 w, u16 h, int* outIsColorCopy) {
+    return gl_efbLookupEx(destPtr, w, h, outIsColorCopy);
 }
 
 int RFBackendGL::efbIsColorCopy(const void* destPtr) {

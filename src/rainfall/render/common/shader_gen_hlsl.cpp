@@ -414,12 +414,12 @@ std::string rfShaderGenVertexHLSL(const RFShaderConfig& config) {
 
                     std::string attnExpr;
                     if (needSpec) {
-                        vs << "            float specAngle = (dot(mvNrm, ldir) >= 0.0) ? max(0.0, dot(mvNrm, (lt.dir.xyz / max(length(lt.dir.xyz), 1.0e-6)))) : 0.0;\n";
+                        vs << "            float specAngle = (dot(mvNrm, ldir) >= 0.0) ? max(0.0, dot(mvNrm, lt.dir.xyz)) : 0.0;\n";
                         vs << "            float cosAttn = dot(lt.cosAtt.xyz, float3(1.0, specAngle, specAngle * specAngle));\n";
                         vs << "            float distAttn = dot(lt.distAtt.xyz, float3(1.0, specAngle, specAngle * specAngle));\n";
                         attnExpr = "max(0.0, cosAttn / max(distAttn, 0.0001))";
                     } else if (needSpot) {
-                        vs << "            float cosine = max(0.0, dot(ldir, (lt.dir.xyz / max(length(lt.dir.xyz), 1.0e-6))));\n";
+                        vs << "            float cosine = max(0.0, dot(ldir, lt.dir.xyz));\n";
                         vs << "            float cosAttn = dot(lt.cosAtt.xyz, float3(1.0, cosine, cosine * cosine));\n";
                         vs << "            float distAttn = dot(lt.distAtt.xyz, float3(1.0, dist, dist2));\n";
                         attnExpr = "max(0.0, cosAttn / max(distAttn, 0.0001))";
@@ -798,8 +798,7 @@ std::string rfShaderGenFragmentHLSL(const RFShaderConfig& config, int* outNumSam
                                 (int)stage.texMapId < numSamplers);
             fs << "        float2 indDims = float2(1.0, 1.0);\n";
             if (regTexValid) {
-                fs << "        { uint __iw, __ih; tex" << (int)stage.texMapId
-                   << ".GetDimensions(__iw, __ih); indDims = float2(__iw, __ih); }\n";
+                fs << "        indDims = u_texSize[" << (int)stage.texMapId << "].xy;\n";
             }
             if (stage.indTexMtxId == GX_ITM_OFF && stage.indTexAddPrev) {
                 indOffsetGenerated = true;
@@ -816,9 +815,7 @@ std::string rfShaderGenFragmentHLSL(const RFShaderConfig& config, int* outNumSam
                         int indScaleS = 1 << (config.indStages[indStageIdx].scaleS & 7);
                         int indScaleT = 1 << (config.indStages[indStageIdx].scaleT & 7);
 
-                        fs << "        float2 indMapDims = float2(1.0, 1.0);\n";
-                        fs << "        { uint __mw, __mh; tex" << indTexMap
-                           << ".GetDimensions(__mw, __mh); indMapDims = float2(__mw, __mh); }\n";
+                        fs << "        float2 indMapDims = u_texSize[" << indTexMap << "].xy;\n";
                         fs << "        float2 indScaledTC;\n";
                         if (tcIdx == 0) {
                             fs << "        if (u_texCoordManual.x > 0.5) {\n";
@@ -920,15 +917,14 @@ std::string rfShaderGenFragmentHLSL(const RFShaderConfig& config, int* outNumSam
             std::string uvName = "texUV" + std::to_string(tcId);
             if ((config.texCoordManualMask >> tcId) & 1) {
                 uvName = "scUV" + std::to_string(stageIdx);
-                fs << "        float2 " << uvName << " = texUV" << tcId << ";\n";
-                fs << "        { uint __sw, __sh; tex" << (int)stage.texMapId << ".GetDimensions(__sw, __sh); " << uvName
-                   << " = texUV" << tcId << " * (u_texCoordScale[" << tcId << "].yz / float2(__sw, __sh)); }\n";
+                fs << "        float2 " << uvName << " = texUV" << tcId << " * (u_texCoordScale[" << tcId
+                   << "].yz / max(u_texSize[" << (int)stage.texMapId << "].xy, float2(1.0, 1.0)));\n";
             }
             if (!indOffsetGenerated) {
                 const std::string quantUV = "qUV" + std::to_string(stageIdx);
                 fs << "        float2 " << quantUV << ";\n";
-                fs << "        { uint __qw, __qh; tex" << (int)stage.texMapId << ".GetDimensions(__qw, __qh); "
-                   << "float2 __qs = float2(__qw, __qh) * 128.0; " << quantUV << " = trunc(" << uvName
+                fs << "        { float2 __qs = max(u_texSize[" << (int)stage.texMapId
+                   << "].xy, float2(1.0, 1.0)) * 128.0; " << quantUV << " = trunc(" << uvName
                    << " * __qs) / __qs; }\n";
                 uvName = quantUV;
             }

@@ -118,6 +118,7 @@ SDL_GPUTexture* rfGPUEFBGetOrCreateTexture(SDL_GPUDevice* device, const void* de
                                             u16 w, u16 h, u8 isDepth);
 void rfGPUEFBGetCopyExtent(u16 w, u16 h, u16* outW, u16* outH);
 SDL_GPUTexture* rfGPUEFBLookupTexture(const void* destPtr, u16 w, u16 h);
+SDL_GPUTexture* rfGPUEFBLookupTextureEx(const void* destPtr, u16 w, u16 h, int* outIsColorCopy);
 void rfGPUEFBMarkContent(const void* destPtr, u8 isDepth);
 int rfGPUEFBIsKnownDest(const void* ptr);
 void rfGPUEFBCopyCleanup(void);

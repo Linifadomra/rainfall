@@ -133,6 +133,17 @@ static u64 s_pipelineKey = 0;
 static u8  s_pipelineKeyPrim = 0xFF;
 static bool s_pipelineKeyValid = false;
 
+static u64 s_zCompBaseHash = 0;
+static u64 s_zCompDepthHash = 0;
+static u64 s_zCompDepthKey = 0;
+static u64 s_zCompColorKey = 0;
+static bool s_zCompKeysValid = false;
+
+static void rfInvalidatePipelineKeys() {
+    s_pipelineKeyValid = false;
+    s_zCompKeysValid = false;
+}
+
 static void rfBuildTexBinding(RFGPUTexBinding* dst, const RFTexObjState* src) {
     rainfall::gx::GetDevice().GetTexBinding(dst, src);
 }
@@ -296,7 +307,7 @@ void rfSubmitDrawWithVertexBuffer(u64 vertexBufferHandle, u32 ringOffset,
         u64 prevHash = s_shaderHash;
         s_shaderHash = rainfall::shader::configHash(&s_shaderConfig);
         if (s_shaderHash != prevHash) {
-            s_pipelineKeyValid = false;
+            rfInvalidatePipelineKeys();
 #if RAINFALL_DEV_MODE
             rfDevStatsRecordShaderSwitch();
 #endif
@@ -373,7 +384,7 @@ void rfSubmitDrawWithVertexBuffer(u64 vertexBufferHandle, u32 ringOffset,
     }
     if (dirty & RF_RSTATE_DIRTY) {
         rainfall::gx::GetDevice().GetRenderState(&s_renderState);
-        s_pipelineKeyValid = false;
+        rfInvalidatePipelineKeys();
     }
 
     static RFGPUFragPaletteUniforms s_palUniforms;
@@ -493,7 +504,6 @@ void rfSubmitDrawWithVertexBuffer(u64 vertexBufferHandle, u32 ringOffset,
     if (zCompLocPrepass) {
         RFShaderConfig depthCfg = s_shaderConfig;
         depthCfg.alphaCompareEnabled = 0;
-        const u64 depthHash = rainfall::shader::configHash(&depthCfg);
 
         RFGPURenderState depthRs = s_renderState;
         depthRs.colorWrite = 0;
@@ -503,10 +513,20 @@ void rfSubmitDrawWithVertexBuffer(u64 vertexBufferHandle, u32 ringOffset,
         colorRs.depthWrite = 0;
         colorRs.depthFunc = (u8)GX_EQUAL;
 
-        emitDraw(depthHash, &depthCfg, &depthRs, pipelineKeyFor(depthHash, &depthRs));
-        emitDraw(s_shaderHash, &s_shaderConfig, &colorRs, pipelineKeyFor(s_shaderHash, &colorRs));
-        s_pipelineKeyValid = false;
+        if (!s_zCompKeysValid || s_zCompBaseHash != s_shaderHash || s_pipelineKeyPrim != sdlPrim) {
+            s_zCompDepthHash = rainfall::shader::configHash(&depthCfg);
+            s_zCompDepthKey = pipelineKeyFor(s_zCompDepthHash, &depthRs);
+            s_zCompColorKey = pipelineKeyFor(s_shaderHash, &colorRs);
+            s_zCompBaseHash = s_shaderHash;
+            s_pipelineKeyPrim = sdlPrim;
+            s_zCompKeysValid = true;
+            s_pipelineKeyValid = false;
+        }
+
+        emitDraw(s_zCompDepthHash, &depthCfg, &depthRs, s_zCompDepthKey);
+        emitDraw(s_shaderHash, &s_shaderConfig, &colorRs, s_zCompColorKey);
     } else {
+        s_zCompKeysValid = false;
         if (!s_pipelineKeyValid || s_pipelineKeyPrim != sdlPrim) {
             s_pipelineKey = pipelineKeyFor(s_shaderHash, &s_renderState);
             s_pipelineKeyPrim = sdlPrim;

@@ -3300,11 +3300,16 @@ void rfGPUEFBMarkContent(const void* destPtr, u8 isDepth) {
     }
 }
 
-SDL_GPUTexture* rfGPUEFBLookupTexture(const void* destPtr, u16 w, u16 h) {
+SDL_GPUTexture* rfGPUEFBLookupTextureEx(const void* destPtr, u16 w, u16 h, int* outIsColorCopy) {
     std::lock_guard<std::mutex> tableLock(s_efbTableMutex);
     rfGPUEFBTableEnsureInit();
     rfGPUEFBTableSyncFrameLocked();
-    return (SDL_GPUTexture*)(uintptr_t)rfEfbDestTableLookup(&s_efbTable, destPtr, w, h);
+    return (SDL_GPUTexture*)(uintptr_t)rfEfbDestTableLookupEx(&s_efbTable, destPtr, w, h,
+                                                              outIsColorCopy);
+}
+
+SDL_GPUTexture* rfGPUEFBLookupTexture(const void* destPtr, u16 w, u16 h) {
+    return rfGPUEFBLookupTextureEx(destPtr, w, h, nullptr);
 }
 
 void rfGPUEFBCopyCleanup(void) {

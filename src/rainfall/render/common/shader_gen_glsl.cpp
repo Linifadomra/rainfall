@@ -378,12 +378,12 @@ std::string rfShaderGenVertexGLSL(const RFShaderConfig& config, const RFShaderGe
 
                     std::string attnExpr;
                     if (needSpec) {
-                        vs << "            float specAngle = (dot(mvNrm, ldir) >= 0.0) ? max(0.0, dot(mvNrm, lt.dir.xyz / max(length(lt.dir.xyz), 1.0e-6))) : 0.0;\n";
+                        vs << "            float specAngle = (dot(mvNrm, ldir) >= 0.0) ? max(0.0, dot(mvNrm, lt.dir.xyz)) : 0.0;\n";
                         vs << "            float cosAttn = dot(lt.cosAtt.xyz, vec3(1.0, specAngle, specAngle * specAngle));\n";
                         vs << "            float distAttn = dot(lt.distAtt.xyz, vec3(1.0, specAngle, specAngle * specAngle));\n";
                         attnExpr = "max(0.0, cosAttn / max(distAttn, 0.0001))";
                     } else if (needSpot) {
-                        vs << "            float cosine = max(0.0, dot(ldir, lt.dir.xyz / max(length(lt.dir.xyz), 1.0e-6)));\n";
+                        vs << "            float cosine = max(0.0, dot(ldir, lt.dir.xyz));\n";
                         vs << "            float cosAttn = dot(lt.cosAtt.xyz, vec3(1.0, cosine, cosine * cosine));\n";
                         vs << "            float distAttn = dot(lt.distAtt.xyz, vec3(1.0, dist, dist2));\n";
                         attnExpr = "max(0.0, cosAttn / max(distAttn, 0.0001))";
@@ -768,7 +768,7 @@ std::string rfShaderGenFragmentGLSL(const RFShaderConfig& config, const RFShader
                                 (int)stage.texMapId < numSamplers);
             fs << "        vec2 indDims = vec2(1.0, 1.0);\n";
             if (regTexValid) {
-                fs << "        indDims = vec2(textureSize(tex" << (int)stage.texMapId << ", 0));\n";
+                fs << "        indDims = u_texSize[" << (int)stage.texMapId << "].xy;\n";
             }
             if (stage.indTexMtxId == GX_ITM_OFF && stage.indTexAddPrev) {
                 indOffsetGenerated = true;
@@ -784,7 +784,7 @@ std::string rfShaderGenFragmentGLSL(const RFShaderConfig& config, const RFShader
                         int tcIdx = (stage.texCoordId < numTexCoords) ? stage.texCoordId : 0;
                         int indScaleS = 1 << (config.indStages[indStageIdx].scaleS & 7);
                         int indScaleT = 1 << (config.indStages[indStageIdx].scaleT & 7);
-                        fs << "        vec2 indMapDims = vec2(textureSize(tex" << indTexMap << ", 0));\n";
+                        fs << "        vec2 indMapDims = u_texSize[" << indTexMap << "].xy;\n";
                         fs << "        vec2 indScaledTC;\n";
                         if (tcIdx == 0) {
                             fs << "        if (u_texCoordManual.x > 0.5) {\n";
@@ -886,13 +886,14 @@ std::string rfShaderGenFragmentGLSL(const RFShaderConfig& config, const RFShader
             if ((config.texCoordManualMask >> tcId) & 1) {
                 uvName = "scUV" + std::to_string(stageIdx);
                 fs << "        vec2 " << uvName << " = texUV" << tcId << " * (u_texCoordScale[" << tcId
-                   << "].yz / vec2(textureSize(tex" << (int)stage.texMapId << ", 0)));\n";
+                   << "].yz / max(u_texSize[" << (int)stage.texMapId << "].xy, vec2(1.0)));\n";
             }
             if (!indOffsetGenerated) {
                 const std::string quantUV = "qUV" + std::to_string(stageIdx);
                 fs << "        vec2 " << quantUV << ";\n";
-                fs << "        { vec2 qSize = vec2(textureSize(tex" << (int)stage.texMapId << ", 0)) * 128.0; "
-                   << quantUV << " = trunc(" << uvName << " * qSize) / qSize; }\n";
+                fs << "        { vec2 qSize = max(u_texSize[" << (int)stage.texMapId
+                   << "].xy, vec2(1.0)) * 128.0; " << quantUV << " = trunc(" << uvName
+                   << " * qSize) / qSize; }\n";
                 uvName = quantUV;
             }
             bool indexedLin = ((config.texIndexedLinear >> stage.texMapId) & 1) != 0;

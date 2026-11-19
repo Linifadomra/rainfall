@@ -32,6 +32,7 @@ public:
     RFGPUHandle efbGetOrCreate(const void* destPtr,
                                u16 w, u16 h, u8 isDepth) override;
     RFGPUHandle efbLookup(const void* destPtr, u16 w, u16 h) override;
+    RFGPUHandle efbLookupEx(const void* destPtr, u16 w, u16 h, int* outIsColorCopy) override;
     int  efbIsKnownDest(const void* destPtr) override;
     int  efbIsColorCopy(const void* destPtr) override;
     void efbCopyCleanup() override;
