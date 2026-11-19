@@ -2481,7 +2481,7 @@ extern "C" void* rfRendererGetVertexBuffer(void)   { return s_vertexBuffer; }
 extern "C" int rfRendererGetDepthFormat(void)    { return (int)s_depthFormat; }
 extern "C" int rfRendererGetColorFormat(void)    { return (int)s_colorFormat; }
 
-extern "C" bool rfRendererRequestScreenshot(RFScreenshotCallback callback, void* user) {
+extern "C" bool sdlgpu_requestScreenshot(RFScreenshotCallback callback, void* user) {
     if (!s_initialized || !s_gpuDevice || !callback) return false;
     std::lock_guard<std::mutex> lock(s_screenshotMutex);
     if (s_screenshotRequested || s_screenshotPending) return false;

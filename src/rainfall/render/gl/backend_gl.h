@@ -58,6 +58,7 @@ public:
     void getStats(u32* drawCount, u32* preMergeCount, u32* vertexBytes) override;
     RFGPUHandle getNativeDevice() override;
     IRFTexturePackBackend* texturePackBackend() override;
+    bool requestScreenshot(RFScreenshotCallback callback, void* user) override;
 
     void setCustomHLSLSource(const char* source) override;
     void precompileCustomHLSL(const char* source) override;

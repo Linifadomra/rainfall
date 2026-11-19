@@ -18,6 +18,8 @@ class IRFTexturePackBackend;
 
 typedef u64 RFGPUHandle;
 
+typedef void (*RFScreenshotCallback)(const unsigned char* rgba, int width, int height, void* user);
+
 #define RF_GPU_HANDLE_NULL ((RFGPUHandle)0)
 
 typedef u8 RFPrimitiveType;
@@ -131,6 +133,11 @@ public:
     virtual RFGPUHandle getNativeDevice() = 0;
 
     virtual IRFTexturePackBackend* texturePackBackend() { return nullptr; }
+
+    virtual bool requestScreenshot(RFScreenshotCallback callback, void* user) {
+        (void)callback; (void)user;
+        return false;
+    }
 
     virtual void setCustomHLSLSource(const char* source) = 0;
     virtual void precompileCustomHLSL(const char* source) = 0;

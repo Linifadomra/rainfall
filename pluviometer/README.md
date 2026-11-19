@@ -17,6 +17,8 @@ ninja -C build pluviometer
 build/pluviometer
 ```
 
+By default every scene runs on both the SDL3 GPU and OpenGL backends, Set `GXT_BACKEND=sdl3gpu` or `GXT_BACKEND=opengl` to run only one.
+
 To run less, pass a scene or an area: `build/pluviometer pixel/zmode` or `build/pluviometer tev`. `ctest --test-dir build -R pluviometer` also works.
 
 The output is a table with one row per scene. The details of each failure (pixel counts, region, diff image path) are only printed when you name a scene or area, or set `GXT_DETAILS=1`. `pluviometer` exits with 1 if any scene fails. It renders headless by default. Set `GXT_WINDOWED=1` if you want a window.

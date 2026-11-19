@@ -76,7 +76,6 @@ void* rfRendererGetVertexBuffer(void);
 int   rfRendererGetDepthFormat(void);
 int   rfRendererGetColorFormat(void);
 
-typedef void (*RFScreenshotCallback)(const unsigned char* rgba, int width, int height, void* user);
 bool rfRendererRequestScreenshot(RFScreenshotCallback callback, void* user);
 
 int rfRendererGetRenderWidth(void);

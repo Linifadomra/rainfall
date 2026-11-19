@@ -301,6 +301,10 @@ extern "C" bool rfRendererProcessEvents(void) {
     return g_rfBackend->processEvents();
 }
 
+extern "C" bool rfRendererRequestScreenshot(RFScreenshotCallback callback, void* user) {
+    return g_rfBackend && callback && g_rfBackend->requestScreenshot(callback, user);
+}
+
 extern "C" int  rfRendererGetRenderWidth(void)  { return g_rfRenderState.renderWidth;  }
 extern "C" int  rfRendererGetRenderHeight(void) { return g_rfRenderState.renderHeight; }
 extern "C" int  rfRendererGetWindowWidth(void)  { return g_rfRenderState.windowWidth;  }

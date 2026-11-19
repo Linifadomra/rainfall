@@ -95,6 +95,10 @@ public:
         sdlgpu_setGameAspectRatio(aspect);
     }
 
+    bool requestScreenshot(RFScreenshotCallback callback, void* user) override {
+        return sdlgpu_requestScreenshot(callback, user);
+    }
+
     bool depthIsSampleable() override { return g_rfRenderState.depthIsSampleable; }
     bool hasStencil() override { return g_rfRenderState.hasStencil; }
 

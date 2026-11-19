@@ -21,6 +21,7 @@
 
 #include <stdio.h>
 #include <string.h>
+#include <vector>
 #include <algorithm>
 #include <chrono>
 #include <thread>
@@ -143,6 +144,45 @@ static GLuint s_resolveColorTex  = 0;
 static GLuint s_resolveDepthTex  = 0;
 
 static GLuint s_efbCopyFbo = 0;
+
+static std::mutex            s_screenshotMutex;
+static RFScreenshotCallback  s_screenshotCallback = nullptr;
+static void*                 s_screenshotUser     = nullptr;
+
+bool RFBackendGL::requestScreenshot(RFScreenshotCallback callback, void* user) {
+    if (!s_initialized || !callback) return false;
+    std::lock_guard<std::mutex> lock(s_screenshotMutex);
+    if (s_screenshotCallback) return false;
+    s_screenshotCallback = callback;
+    s_screenshotUser = user;
+    return true;
+}
+
+static void rfGLServiceScreenshot(void) {
+    RFScreenshotCallback callback = nullptr;
+    void* user = nullptr;
+    {
+        std::lock_guard<std::mutex> lock(s_screenshotMutex);
+        callback = s_screenshotCallback;
+        user = s_screenshotUser;
+        s_screenshotCallback = nullptr;
+        s_screenshotUser = nullptr;
+    }
+    if (!callback || s_renderWidth <= 0 || s_renderHeight <= 0) return;
+
+    const size_t rowBytes = (size_t)s_renderWidth * 4;
+    std::vector<unsigned char> raw(rowBytes * s_renderHeight);
+    std::vector<unsigned char> flipped(raw.size());
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, s_resolveFbo);
+    glReadBuffer(GL_COLOR_ATTACHMENT0);
+    glPixelStorei(GL_PACK_ALIGNMENT, 1);
+    glReadPixels(0, 0, s_renderWidth, s_renderHeight, GL_RGBA, GL_UNSIGNED_BYTE, raw.data());
+    glBindFramebuffer(GL_FRAMEBUFFER, s_offscreenFbo);
+    for (int y = 0; y < s_renderHeight; y++) {
+        memcpy(&flipped[(size_t)y * rowBytes], &raw[(size_t)(s_renderHeight - 1 - y) * rowBytes], rowBytes);
+    }
+    callback(flipped.data(), s_renderWidth, s_renderHeight, user);
+}
 
 static GLuint s_vertexBuffers[4] = {};
 static GLuint s_vaos[4]          = {};
@@ -714,7 +754,7 @@ static void deleteOffscreenTargets(void) {
 }
 
 static void uploadFrameVertices(const RFGPUFrameData* frame) {
-    if (!frame || frame->cpuWriteOffset == 0 || !s_vertexBuffers[0]) return;
+    if (!frame || (frame->cpuWriteOffset == 0 && frame->indexWriteOffset == 0) || !s_vertexBuffers[0]) return;
     u32 uploadSize = frame->cpuWriteOffset;
     if (uploadSize > RF_GPU_RING_BUFFER_SIZE) uploadSize = RF_GPU_RING_BUFFER_SIZE;
     s_vertexBufferIdx = (s_vertexBufferIdx + 1) & 3;
@@ -722,15 +762,17 @@ static void uploadFrameVertices(const RFGPUFrameData* frame) {
     s_vao = s_vaos[s_vertexBufferIdx];
     rfGLWaitAndClearVertexBufferFence(&s_vertexBufferFences[s_vertexBufferIdx]);
     glBindBuffer(GL_ARRAY_BUFFER, s_vertexBuffer);
-    void* mapped = glMapBufferRange(GL_ARRAY_BUFFER, 0, uploadSize,
-                                    GL_MAP_WRITE_BIT |
-                                    GL_MAP_INVALIDATE_BUFFER_BIT |
-                                    GL_MAP_UNSYNCHRONIZED_BIT);
-    if (mapped) {
-        memcpy(mapped, frame->cpuBuffer, uploadSize);
-        glUnmapBuffer(GL_ARRAY_BUFFER);
-    } else {
-        glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)uploadSize, frame->cpuBuffer, GL_STREAM_DRAW);
+    if (uploadSize > 0) {
+        void* mapped = glMapBufferRange(GL_ARRAY_BUFFER, 0, uploadSize,
+                                        GL_MAP_WRITE_BIT |
+                                        GL_MAP_INVALIDATE_BUFFER_BIT |
+                                        GL_MAP_UNSYNCHRONIZED_BIT);
+        if (mapped) {
+            memcpy(mapped, frame->cpuBuffer, uploadSize);
+            glUnmapBuffer(GL_ARRAY_BUFFER);
+        } else {
+            glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)uploadSize, frame->cpuBuffer, GL_STREAM_DRAW);
+        }
     }
 
     if (frame->indexWriteOffset > 0 && s_indexBufferGL) {
@@ -1967,7 +2009,7 @@ static void rfGLProcessFrame(RFGPUFrameData* frameData) {
     g_rfRenderState.lastPreMergeCount = s_lastPreMergeCount;
     g_rfRenderState.lastVertexBytes   = s_lastVertexBytes;
 
-    if (frameData->commandCount > 0 && frameData->cpuWriteOffset > 0) {
+    if (frameData->commandCount > 0 && (frameData->cpuWriteOffset > 0 || frameData->indexWriteOffset > 0)) {
         uploadFrameVertices(frameData);
     }
     rfGLFlushPersistentVertexUploads();
@@ -2081,6 +2123,7 @@ static void rfGLProcessFrame(RFGPUFrameData* frameData) {
     needDepthResolve = needDepthResolve || (rfPostProcessIsActive());
 #endif
     rfGLResolveOffscreen(needDepthResolve);
+    rfGLServiceScreenshot();
     if (frameData->peekZRequestCount > 0) {
         readBackDepthToCPU(frameData);
     }
