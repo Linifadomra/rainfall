@@ -5,34 +5,37 @@ namespace rainfall::gx {
 
 void Device::GXSetTevOp(GXTevStageID id, GXTevMode mode) {
     if (id >= GX_MAX_TEVSTAGE) return;
-    GXSetTevColorOp(id, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
-    GXSetTevAlphaOp(id, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
+    GXTevColorArg defcolor = (id == GX_TEVSTAGE0) ? GX_CC_RASC : GX_CC_CPREV;
+    GXTevAlphaArg defalpha = (id == GX_TEVSTAGE0) ? GX_CA_RASA : GX_CA_APREV;
+
     switch (mode) {
         case GX_MODULATE:
-            GXSetTevColorIn(id, GX_CC_ZERO, GX_CC_TEXC, GX_CC_RASC, GX_CC_ZERO);
-            GXSetTevAlphaIn(id, GX_CA_ZERO, GX_CA_TEXA, GX_CA_RASA, GX_CA_ZERO);
+            GXSetTevColorIn(id, GX_CC_ZERO, GX_CC_TEXC, defcolor, GX_CC_ZERO);
+            GXSetTevAlphaIn(id, GX_CA_ZERO, GX_CA_TEXA, defalpha, GX_CA_ZERO);
             break;
         case GX_DECAL:
-            GXSetTevColorIn(id, GX_CC_TEXC, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO);
-            GXSetTevAlphaIn(id, GX_CA_TEXA, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO);
+            GXSetTevColorIn(id, defcolor, GX_CC_TEXC, GX_CC_TEXA, GX_CC_ZERO);
+            GXSetTevAlphaIn(id, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, defalpha);
             break;
         case GX_BLEND:
-            GXSetTevColorIn(id, GX_CC_RASC, GX_CC_TEXC, GX_CC_TEXA, GX_CC_ZERO);
-            GXSetTevAlphaIn(id, GX_CA_RASA, GX_CA_TEXA, GX_CA_TEXA, GX_CA_ZERO);
+            GXSetTevColorIn(id, defcolor, GX_CC_ONE, GX_CC_TEXC, GX_CC_ZERO);
+            GXSetTevAlphaIn(id, GX_CA_ZERO, GX_CA_TEXA, defalpha, GX_CA_RASA);
             break;
         case GX_REPLACE:
-            GXSetTevColorIn(id, GX_CC_TEXC, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO);
-            GXSetTevAlphaIn(id, GX_CA_TEXA, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO);
+            GXSetTevColorIn(id, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO, GX_CC_TEXC);
+            GXSetTevAlphaIn(id, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_TEXA);
             break;
         case GX_PASSCLR:
-            GXSetTevColorIn(id, GX_CC_RASC, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO);
-            GXSetTevAlphaIn(id, GX_CA_RASA, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO);
+            GXSetTevColorIn(id, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO, defcolor);
+            GXSetTevAlphaIn(id, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, defalpha);
             break;
         default:
-            GXSetTevColorIn(id, GX_CC_ZERO, GX_CC_TEXC, GX_CC_RASC, GX_CC_ZERO);
-            GXSetTevAlphaIn(id, GX_CA_ZERO, GX_CA_TEXA, GX_CA_RASA, GX_CA_ZERO);
+            GXSetTevColorIn(id, GX_CC_ZERO, GX_CC_TEXC, defcolor, GX_CC_ZERO);
+            GXSetTevAlphaIn(id, GX_CA_ZERO, GX_CA_TEXA, defalpha, GX_CA_ZERO);
             break;
     }
+    GXSetTevColorOp(id, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
+    GXSetTevAlphaOp(id, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
 }
 
 void Device::GXSetTevColorIn(GXTevStageID stage, GXTevColorArg a, GXTevColorArg b, GXTevColorArg c, GXTevColorArg d) {
@@ -204,6 +207,7 @@ void Device::GXSetTevOrder(GXTevStageID stage, GXTexCoordID coord, GXTexMapID ma
         m_submitState.tevStages[stage].texCoordId = coord;
         m_submitState.tevStages[stage].texMapId = map;
         m_submitState.tevStages[stage].channelId = color;
+        RefreshTexCoordScaleRegs();
         state::setDirty(&m_submitState, RF_DIRTY_TEV);
     }
 }
@@ -258,6 +262,7 @@ void Device::GXSetIndTexOrder(GXIndTexStageID ind_stage, GXTexCoordID tex_coord,
     rfGXCmdWriteU8((u8)tex_map);
     m_submitState.indStages[ind_stage].texCoordId = tex_coord;
     m_submitState.indStages[ind_stage].texMapId = tex_map;
+    RefreshTexCoordScaleRegs();
     state::setDirty(&m_submitState, RF_DIRTY_INDIRECT);
 }
 
@@ -279,7 +284,12 @@ void Device::GXSetIndTexMtx(GXIndTexMtxID mtx_id, f32 offset[2][3], s8 scale_exp
     rfGXCmdWriteData(offset, sizeof(f32) * 6);
     rfGXCmdWriteS8(scale_exp);
     u32 idx = (u32)(mtx_id - GX_ITM_0);
-    memcpy(m_submitState.indTexMtx[idx].mtx, offset, sizeof(f32) * 6);
+    for (int r = 0; r < 2; r++) {
+        for (int c = 0; c < 3; c++) {
+            // quantized
+            m_submitState.indTexMtx[idx].mtx[r][c] = (f32)(int)(offset[r][c] * 1024.0f) * (1.0f / 1024.0f);
+        }
+    }
     m_submitState.indTexMtx[idx].scaleExp = (s8)((((s32)scale_exp + 17) & 0x1F) - 17);
     state::setDirty(&m_submitState, RF_DIRTY_INDIRECT);
 }

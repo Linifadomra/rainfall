@@ -32,7 +32,9 @@ public:
     RFGPUHandle efbGetOrCreate(const void* destPtr,
                                u16 w, u16 h, u8 isDepth) override;
     RFGPUHandle efbLookup(const void* destPtr, u16 w, u16 h) override;
+    RFGPUHandle efbLookupEx(const void* destPtr, u16 w, u16 h, int* outIsColorCopy) override;
     int  efbIsKnownDest(const void* destPtr) override;
+    int  efbIsColorCopy(const void* destPtr) override;
     void efbCopyCleanup() override;
     void efbFlushDeferredDestroy() override;
 
@@ -58,6 +60,7 @@ public:
     void getStats(u32* drawCount, u32* preMergeCount, u32* vertexBytes) override;
     RFGPUHandle getNativeDevice() override;
     IRFTexturePackBackend* texturePackBackend() override;
+    bool requestScreenshot(RFScreenshotCallback callback, void* user) override;
 
     void setCustomHLSLSource(const char* source) override;
     void precompileCustomHLSL(const char* source) override;

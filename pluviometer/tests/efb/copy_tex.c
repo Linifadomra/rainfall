@@ -5,6 +5,8 @@ static u8 rgb565[128 * 128 * 2] __attribute__((aligned(32)));
 static u8 rgb5a3[128 * 128 * 2] __attribute__((aligned(32)));
 static u8 ia8[128 * 128 * 2] __attribute__((aligned(32)));
 static u8 i8[128 * 128] __attribute__((aligned(32)));
+static u8 i4[128 * 128 / 2] __attribute__((aligned(32)));
+static u8 ia4[128 * 128] __attribute__((aligned(32)));
 
 static void pattern(void) {
     GXBegin(GX_TRIANGLES, GX_VTXFMT0, 3);
@@ -41,6 +43,8 @@ static void draw(void) {
     copy(rgb5a3, GX_TF_RGB5A3);
     copy(ia8, GX_TF_IA8);
     copy(i8, GX_TF_I8);
+    copy(i4, GX_TF_I4);
+    copy(ia4, GX_TF_IA4);
     GXPixModeSync();
 
     show(160.0f, 10.0f, rgba8, GX_TF_RGBA8);
@@ -48,6 +52,8 @@ static void draw(void) {
     show(480.0f, 10.0f, rgb5a3, GX_TF_RGB5A3);
     show(160.0f, 160.0f, ia8, GX_TF_IA8);
     show(320.0f, 160.0f, i8, GX_TF_I8);
+    show(480.0f, 160.0f, i4, GX_TF_I4);
+    show(160.0f, 310.0f, ia4, GX_TF_IA4);
 }
 
 GXT_TEST_NO_DISPLAY_LIST(efb, copy_tex);

@@ -118,6 +118,7 @@ SDL_GPUTexture* rfGPUEFBGetOrCreateTexture(SDL_GPUDevice* device, const void* de
                                             u16 w, u16 h, u8 isDepth);
 void rfGPUEFBGetCopyExtent(u16 w, u16 h, u16* outW, u16* outH);
 SDL_GPUTexture* rfGPUEFBLookupTexture(const void* destPtr, u16 w, u16 h);
+SDL_GPUTexture* rfGPUEFBLookupTextureEx(const void* destPtr, u16 w, u16 h, int* outIsColorCopy);
 void rfGPUEFBMarkContent(const void* destPtr, u8 isDepth);
 int rfGPUEFBIsKnownDest(const void* ptr);
 void rfGPUEFBCopyCleanup(void);
@@ -130,6 +131,7 @@ void rfGPUDeviceLock(void);
 void rfGPUDeviceUnlock(void);
 void rfGPUEFBNoteIsCtf(const void* destPtr, u8 isCtf);
 int  rfGPUEFBIsCtfDest(const void* destPtr);
+int  rfGPUEFBIsColorCopyDest(const void* destPtr);
 void rfGPUEFBInvalidateRange(uintptr_t start, uintptr_t end);
 void rfGPUEFBSetContentLostCallback(void (*cb)(const void* destPtr));
 

@@ -17,6 +17,8 @@ ninja -C build pluviometer
 build/pluviometer
 ```
 
+By default every scene runs on both the SDL3 GPU and OpenGL backends, Set `GXT_BACKEND=sdl3gpu` or `GXT_BACKEND=opengl` to run only one.
+
 To run less, pass a scene or an area: `build/pluviometer pixel/zmode` or `build/pluviometer tev`. `ctest --test-dir build -R pluviometer` also works.
 
 The output is a table with one row per scene. The details of each failure (pixel counts, region, diff image path) are only printed when you name a scene or area, or set `GXT_DETAILS=1`. `pluviometer` exits with 1 if any scene fails. It renders headless by default. Set `GXT_WINDOWED=1` if you want a window.
@@ -35,9 +37,8 @@ These environment variables are read by `pluviometer`:
 - `GXT_ACTUAL_DIR=dir` writes rainfall's own frame for every scene.
 - `GXT_VERBOSE=1` keeps rainfall's startup logging.
 - `GXT_WARMUP=n` is the number of frames rendered before the capture. The default is 3. Use 0 to capture the first, uncached call.
-- `GXT_STRICT_DL=1` replays display lists without the workarounds below.
 
-Before a list is replayed, the runner resets the GX state through the API and binds a dummy position array. The reset is needed because rainfall's list parser doesn't handle scissor, viewport, projection, or line and point size. The dummy array is needed because the parser skips every draw when no position array is set, even for inline vertices.
+Before a list is replayed, the runner sets up the GX state through the API with `gxt_baseline()`, the same way the Dolphin side does.
 
 ## Adding a scene
 

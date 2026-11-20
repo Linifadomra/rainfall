@@ -10,8 +10,8 @@ static void draw(void) {
             f32 x = 20.0f + i * 100.0f;
             f32 y = 20.0f + j * 110.0f;
             f32 d = depths[i];
-            gxt_view_rect(x, y, x + 70.0f, y + 90.0f, d, 255, 0, 0, 255);
             gxt_view_rect(x + 20.0f, y + 15.0f, x + 90.0f, y + 105.0f, d * (1.0f - gaps[j]), 0, 255, 0, 255);
+            gxt_view_rect(x, y, x + 70.0f, y + 90.0f, d, 255, 0, 0, 255);
         }
     }
 }

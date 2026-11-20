@@ -28,6 +28,7 @@ public:
     void GetStateVtxUniformsTexMtx(RFGPUStateVtxUniforms* out);
     void GetStateVtxUniformsLighting(RFGPUStateVtxUniforms* out);
     void GetTexBinding(RFGPUTexBinding* out, const RFTexObjState* src);
+    void RefreshTexCoordScaleRegs();
     void GetViewportScissor(RFGPUViewport* viewport, RFGPUScissor* scissor);
 
     void GXSetZMode(GXBool compare_enable, GXCompare func, GXBool update_enable);
@@ -36,7 +37,7 @@ public:
     void GXSetColorUpdate(GXBool update_enable);
     void GXSetAlphaUpdate(GXBool update_enable);
     void GXSetDstAlpha(GXBool enable, u8 alpha);
-    void GXSetDither(GXBool dither);
+    void GXSetDither(GXBool enable);
     void GXSetPixelFmt(GXPixelFmt pix_fmt, GXZFmt16 z_fmt);
     void GXSetFieldMask(GXBool odd_mask, GXBool even_mask);
     void GXSetFieldMode(GXBool field_mode, GXBool half_aspect_ratio);
@@ -347,6 +348,7 @@ private:
         u8 attrsPerVertex = 0;
         u8 attrsSoFar = 0;
         u8 vtxFmt = 0;
+        u8 curMatrixIndex = 0;
         f32 texScale[8] = {};
     } m_imm;
 

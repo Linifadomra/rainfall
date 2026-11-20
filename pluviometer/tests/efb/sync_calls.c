@@ -26,7 +26,6 @@ static void draw(void) {
     GXPixModeSync();
     gxt_rect(20.0f, 330.0f, 600.0f, 440.0f, -0.5f, 200, 80, 200, 255);
     GXDrawDone();
-    mark(2, 1);
 }
 
 GXT_TEST_NO_DISPLAY_LIST(efb, sync_calls);

@@ -18,6 +18,8 @@ class IRFTexturePackBackend;
 
 typedef u64 RFGPUHandle;
 
+typedef void (*RFScreenshotCallback)(const unsigned char* rgba, int width, int height, void* user);
+
 #define RF_GPU_HANDLE_NULL ((RFGPUHandle)0)
 
 typedef u8 RFPrimitiveType;
@@ -72,6 +74,7 @@ public:
     RFBackendKind kind;
     const char*   name;
     bool          reversedDepth = false;
+    bool          lodBiasInShader = false;
 
     virtual ~IRFBackend() = default;
 
@@ -101,7 +104,14 @@ public:
     virtual RFGPUHandle efbGetOrCreate(const void* destPtr,
                                        u16 w, u16 h, u8 isDepth) = 0;
     virtual RFGPUHandle efbLookup(const void* destPtr, u16 w, u16 h) = 0;
+    virtual RFGPUHandle efbLookupEx(const void* destPtr, u16 w, u16 h, int* outIsColorCopy) {
+        RFGPUHandle handle = efbLookup(destPtr, w, h);
+        if (outIsColorCopy)
+            *outIsColorCopy = (handle != RF_GPU_HANDLE_NULL) ? efbIsColorCopy(destPtr) : 0;
+        return handle;
+    }
     virtual int  efbIsKnownDest(const void* destPtr) = 0;
+    virtual int  efbIsColorCopy(const void* destPtr) { (void)destPtr; return 0; }
     virtual void efbCopyCleanup() = 0;
     virtual void efbFlushDeferredDestroy() = 0;
 
@@ -130,6 +140,11 @@ public:
     virtual RFGPUHandle getNativeDevice() = 0;
 
     virtual IRFTexturePackBackend* texturePackBackend() { return nullptr; }
+
+    virtual bool requestScreenshot(RFScreenshotCallback callback, void* user) {
+        (void)callback; (void)user;
+        return false;
+    }
 
     virtual void setCustomHLSLSource(const char* source) = 0;
     virtual void precompileCustomHLSL(const char* source) = 0;

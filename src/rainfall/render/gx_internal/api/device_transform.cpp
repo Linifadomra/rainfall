@@ -209,7 +209,9 @@ void Device::GXSetViewport(f32 left, f32 top, f32 wd, f32 ht, f32 nearz, f32 far
 }
 
 void Device::GXSetViewportJitter(f32 left, f32 top, f32 wd, f32 ht, f32 nearz, f32 farz, u32 field) {
-    (void)field;
+    if (field == 0) {
+        top -= 0.5f;
+    }
     GXSetViewport(left, top, wd, ht, nearz, farz);
 }
 
@@ -225,8 +227,8 @@ void Device::GXGetViewportv(f32* viewport) {
 }
 
 void Device::ApplyScissor() {
-    s32 effLeft = (s32)m_rawScissorLeft + m_scissorBoxOffsetX;
-    s32 effTop = (s32)m_rawScissorTop + m_scissorBoxOffsetY;
+    s32 effLeft = (s32)m_rawScissorLeft - m_scissorBoxOffsetX;
+    s32 effTop = (s32)m_rawScissorTop - m_scissorBoxOffsetY;
     s32 effWd = (s32)m_rawScissorWidth;
     s32 effHt = (s32)m_rawScissorHeight;
     if (effLeft < 0) {

@@ -61,9 +61,15 @@ void Device::GXSetDstAlpha(GXBool enable, u8 alpha) {
     state::setDirty(&m_submitState, RF_DIRTY_TEV | RF_DIRTY_BLEND);
 }
 
-/* Stubbed on PC */
-void Device::GXSetDither(GXBool dither) { (void)dither; }
-void Device::GXSetPixelFmt(GXPixelFmt pix_fmt, GXZFmt16 z_fmt) { (void)pix_fmt; (void)z_fmt; }
+void Device::GXSetDither(GXBool enable) {
+    m_submitState.pixel.dither = enable;
+}
+
+void Device::GXSetPixelFmt(GXPixelFmt pix_fmt, GXZFmt16 z_fmt) {
+    m_submitState.pixel.fmt = (u8)pix_fmt;
+    m_submitState.pixel.zFmt = (u8)z_fmt;
+    state::setDirty(&m_submitState, RF_DIRTY_PIXELFMT);
+}
 void Device::GXSetFieldMask(GXBool odd_mask, GXBool even_mask) { (void)odd_mask; (void)even_mask; }
 void Device::GXSetFieldMode(GXBool field_mode, GXBool half_aspect_ratio) { (void)field_mode; (void)half_aspect_ratio; }
 void Device::GXSetCoPlanar(GXBool enable) { (void)enable; }
@@ -145,7 +151,7 @@ void Device::GXCopyTex(void* dest, GXBool clear) {
                          RF_GPU_MAX_EFB_COPIES);
         return;
     }
-    if (g_rfBackend && g_rfBackend->kind != RF_BACKEND_KIND_OPENGL) {
+    if (g_rfBackend) {
         g_rfBackend->efbGetOrCreate(dest, dstWd, dstHt, isDepth);
     }
     RFGPUEFBCopyCmd& cmd = m_gpuFrameData->efbCopies[m_gpuFrameData->efbCopyCount++];

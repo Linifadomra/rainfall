@@ -12,13 +12,19 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <string>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <unistd.h>
 #include <vector>
+
+#if defined(__APPLE__)
+#include <mach-o/dyld.h>
+#endif
 
 constexpr int kTolerance = 2;
 
@@ -97,17 +103,30 @@ static int warmupFrames() {
     return env ? std::atoi(env) : GXT_WARMUP_FRAMES;
 }
 
+static uint64_t hashRgba(const std::vector<unsigned char>& rgba) {
+    uint64_t h = 0xcbf29ce484222325ull;
+    const unsigned char* p = rgba.data();
+    for (size_t i = 0, n = rgba.size(); i < n; i++) {
+        h ^= p[i];
+        h *= 0x100000001b3ull;
+    }
+    return h;
+}
+
 static bool capture(const GxtTest* test, const unsigned char* list, unsigned size, Shot& shot) {
     shot.done.store(false, std::memory_order_release);
     bool requested = false;
     const bool settle = !std::getenv("GXT_WARMUP");
-    std::vector<unsigned char> previous;
+    bool havePrev = false;
+    uint64_t prevHash = 0;
     for (int frame = 0; frame < 600; frame++) {
         if (shot.done.load(std::memory_order_acquire)) {
-            if (!settle || (!previous.empty() && previous == shot.rgba)) {
+            const uint64_t h = hashRgba(shot.rgba);
+            if (!settle || (havePrev && h == prevHash)) {
                 return true;
             }
-            previous = shot.rgba;
+            prevHash = h;
+            havePrev = true;
             shot.done.store(false, std::memory_order_release);
             requested = false;
         }
@@ -117,12 +136,7 @@ static bool capture(const GxtTest* test, const unsigned char* list, unsigned siz
         }
         GXInvalidateTexAll();
         if (list) {
-            // The display-list parser skips every draw unless a position array is bound, even for inline vertices.
-            static float dummy[16];
             gxt_baseline();
-            if (!std::getenv("GXT_STRICT_DL")) {
-                GXSetArray(GX_VA_POS, dummy, 12);
-            }
             GXCallDisplayList(list, size);
         } else {
             gxt_run(test);
@@ -312,6 +326,133 @@ static void report(const std::vector<SceneResult>& scenes, bool details) {
     }
 }
 
+struct Backend {
+    const char* name;
+    RFBackendChoice choice;
+};
+
+constexpr Backend kBackends[] = {
+    {"sdl3gpu", RF_BACKEND_CHOICE_SDL3GPU},
+    {"opengl", RF_BACKEND_CHOICE_OPENGL},
+};
+
+static const char* selfExePath(char* buf, uint32_t buflen) {
+#if defined(__APPLE__)
+    if (_NSGetExecutablePath(buf, &buflen) != 0)
+        return nullptr;
+    return buf;
+#else
+    (void)buf;
+    (void)buflen;
+    return "/proc/self/exe";
+#endif
+}
+
+static const Backend* findBackend(const char* name) {
+    for (const Backend& b : kBackends) {
+        if (std::strcmp(b.name, name) == 0) {
+            return &b;
+        }
+    }
+    return nullptr;
+}
+
+static std::string readFile(const std::string& path) {
+    std::string out;
+    if (std::FILE* f = std::fopen(path.c_str(), "r")) {
+        char buf[4096];
+        size_t n;
+        while ((n = std::fread(buf, 1, sizeof(buf), f)) > 0) {
+            out.append(buf, n);
+        }
+        std::fclose(f);
+    }
+    return out;
+}
+
+static void mergeJson(const char* path, const std::vector<std::string>& parts) {
+    std::FILE* f = std::fopen(path, "w");
+    if (!f) {
+        return;
+    }
+    std::fprintf(f, "{\n");
+    bool first = true;
+    for (const std::string& part : parts) {
+        const size_t open = part.find('{');
+        const size_t close = part.rfind('}');
+        if (open == std::string::npos || close == std::string::npos || close <= open) {
+            continue;
+        }
+        std::string body = part.substr(open + 1, close - open - 1);
+        const size_t begin = body.find_first_not_of(" \n");
+        const size_t end = body.find_last_not_of(" \n");
+        if (begin == std::string::npos) {
+            continue;
+        }
+        std::fprintf(f, "%s%s", first ? "" : ",\n", body.substr(begin, end - begin + 1).c_str());
+        first = false;
+    }
+    std::fprintf(f, "\n}\n");
+    std::fclose(f);
+}
+
+static int runAllBackends(int argc, char** argv) {
+    const char* only = std::getenv("GXT_BACKEND");
+    const char* jsonPath = std::getenv("GXT_JSON");
+    std::vector<std::string> parts;
+    int status = 0;
+    bool first = true;
+
+    for (const Backend& b : kBackends) {
+        if (only && std::strcmp(only, "all") != 0 && std::strcmp(only, b.name) != 0) {
+            continue;
+        }
+        std::printf("%s== %s ==\n", first ? "" : "\n", b.name);
+        std::fflush(stdout);
+
+        const std::string part = jsonPath ? std::string(jsonPath) + "." + b.name : "";
+        const pid_t pid = fork();
+        if (pid == 0) {
+            setenv("GXT_BACKEND", b.name, 1);
+            if (jsonPath) {
+                setenv("GXT_JSON", part.c_str(), 1);
+            }
+            char exeBuf[4096];
+            const char* exe = selfExePath(exeBuf, sizeof(exeBuf));
+            if (exe)
+                execv(exe, argv);
+            _exit(127);
+        }
+        int wstatus = 0;
+        if (pid < 0 || waitpid(pid, &wstatus, 0) < 0 || !WIFEXITED(wstatus)) {
+            status = 2;
+        } else if (WEXITSTATUS(wstatus) != 0) {
+            status = std::max(status, WEXITSTATUS(wstatus));
+        }
+        if (jsonPath) {
+            std::string text = readFile(part);
+            if (!first) {
+                std::string out;
+                for (size_t i = 0; i < text.size(); i++) {
+                    out += text[i];
+                    if (text.compare(i, 4, "\": {") == 0) {
+                        out.insert(out.size() - 1, std::string("[") + b.name + "]");
+                    }
+                }
+                text = out;
+            }
+            parts.push_back(text);
+            std::remove(part.c_str());
+        }
+        first = false;
+    }
+    if (jsonPath) {
+        mergeJson(jsonPath, parts);
+    }
+    (void)argc;
+    return status;
+}
+
 static void writeJson(const char* path, const std::vector<SceneResult>& scenes) {
     std::FILE* f = std::fopen(path, "w");
     if (!f) {
@@ -335,10 +476,27 @@ static void writeJson(const char* path, const std::vector<SceneResult>& scenes) 
 }
 
 int main(int argc, char** argv) {
+    const char* backendName = std::getenv("GXT_BACKEND");
+    const Backend* backend = backendName ? findBackend(backendName) : nullptr;
+    if (!backend) {
+        if (backendName && std::strcmp(backendName, "all") != 0) {
+            std::fprintf(stderr, "unknown GXT_BACKEND '%s' (use sdl3gpu, opengl or all)\n", backendName);
+            return 2;
+        }
+        return runAllBackends(argc, argv);
+    }
+
     if (!std::getenv("GXT_WINDOWED")) {
         setenv("SDL_VIDEO_DRIVER", "offscreen", 0);
     }
-    const char* cacheDir = "/tmp/pluviometer_shader_cache";
+    char exeBuf[4096];
+    struct stat exeStat = {};
+    if (const char* exe = selfExePath(exeBuf, sizeof(exeBuf)))
+        stat(exe, &exeStat);
+    static char cacheDirBuf[96];
+    snprintf(cacheDirBuf, sizeof(cacheDirBuf), "/tmp/pluviometer_shader_cache_%llx_%llx",
+             (unsigned long long)exeStat.st_mtime, (unsigned long long)exeStat.st_size);
+    const char* cacheDir = cacheDirBuf;
     mkdir(cacheDir, 0755);
 
     RFRendererConfig config = {};
@@ -350,7 +508,7 @@ int main(int argc, char** argv) {
     config.windowMode = RF_WINDOW_MODE_WINDOWED;
     config.windowTitle = "pluviometer";
     config.shaderCacheDir = cacheDir;
-    config.backendChoice = RF_BACKEND_CHOICE_SDL3GPU;
+    config.backendChoice = backend->choice;
     config.getClearColor = [](float* r, float* g, float* b, float* a) {
         *r = 0.0f;
         *g = 0.0f;
@@ -362,6 +520,7 @@ int main(int argc, char** argv) {
         rfLogSetMinLevel(RF_LOG_ERROR);
     }
     rfRendererSetClipDepthRemapEnabled(1);
+    rfRendererSetPixelFormatEmulation(true);
     if (!rfRendererInit(&config)) {
         std::fprintf(stderr, "renderer init failed\n");
         return 2;

@@ -127,6 +127,8 @@ typedef struct RFGPUFragUniforms {
     float texSize[8][4];
     float time;
     float _timePad[3];
+    float texCoordScale[8][4];
+    float fogRangeK[3][4];
 } RFGPUFragUniforms;
 
 typedef struct RFGPUFragPaletteUniforms {

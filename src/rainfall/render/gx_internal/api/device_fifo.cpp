@@ -1,19 +1,22 @@
 #include "rainfall/render/gx_internal/device.hpp"
 #include "rainfall/log.h"
+#include "rainfall/render/common/efb_poke_z.h"
 #include "rainfall/render/rf/renderer.h"
 
 namespace rainfall::gx {
 
 static GXDrawSyncCallback s_drawSyncCallback = NULL;
+static u16 s_drawSyncToken = 0;
 
 void Device::GXSetMisc(GXMiscToken token, u32 val) { RF_STUB(); (void)token; (void)val; }
 void Device::GXFlush(void) { RF_STUB(); }
 void Device::GXResetWriteGatherPipe(void) { RF_STUB(); }
 void Device::GXAbortFrame(void) { RF_STUB(); }
 void Device::GXSetDrawSync(u16 token) {
+    s_drawSyncToken = token;
     if (s_drawSyncCallback) s_drawSyncCallback(token);
 }
-u16  Device::GXReadDrawSync(void) { RF_STUB(); return 0; }
+u16  Device::GXReadDrawSync(void) { return s_drawSyncToken; }
 void Device::GXSetDrawDone(void) { RF_STUB(); }
 void Device::GXWaitDrawDone(void) { RF_STUB(); }
 void Device::GXDrawDone(void) { RF_STUB(); }
@@ -88,13 +91,21 @@ void Device::GXRestoreWriteGatherPipe(void) { RF_STUB(); }
 void Device::__GXCalculateVLim(void) { RF_STUB(); }
 
 void Device::GXPeekZ(u16 x, u16 y, u32* z) {
-    if (z) {
-        bool hit = false;
-        float depth = rfRendererReadDepth(x, y, &hit);
-        if (hit) *z = (u32)(depth * 16777215.0f);
-    }
+    if (!z)
+        return;
+    namespace efb = rainfall::render::efb;
+    efb::pokeZInit();
+    if (efb::pokeZTryPeek(x, y, z))
+        return;
+    bool hit = false;
+    float depth = rfRendererReadDepth(x, y, &hit);
+    *z = hit ? (u32)(depth * 16777215.0f) : 0x00FFFFFFu;
 }
-void Device::GXPokeZ(u16 x, u16 y, u32 z) { RF_STUB(); (void)x; (void)y; (void)z; }
+void Device::GXPokeZ(u16 x, u16 y, u32 z) {
+    namespace efb = rainfall::render::efb;
+    efb::pokeZInit();
+    efb::pokeZ(x, y, z);
+}
 void Device::GXSetAlphaReadMode(GXAlphaReadMode mode) { RF_STUB(); (void)mode; }
 void Device::GXPokeAlphaMode(GXCompare func, u8 threshold) { RF_STUB(); (void)func; (void)threshold; }
 void Device::GXPokeAlphaRead(GXAlphaReadMode mode) { RF_STUB(); (void)mode; }
@@ -103,7 +114,11 @@ void Device::GXPokeBlendMode(GXBlendMode type, GXBlendFactor src_factor, GXBlend
 void Device::GXPokeColorUpdate(GXBool update_enable) { RF_STUB(); (void)update_enable; }
 void Device::GXPokeDstAlpha(GXBool enable, u8 alpha) { RF_STUB(); (void)enable; (void)alpha; }
 void Device::GXPokeDither(GXBool dither) { RF_STUB(); (void)dither; }
-void Device::GXPokeZMode(GXBool compare_enable, GXCompare func, GXBool update_enable) { RF_STUB(); (void)compare_enable; (void)func; (void)update_enable; }
+void Device::GXPokeZMode(GXBool compare_enable, GXCompare func, GXBool update_enable) {
+    namespace efb = rainfall::render::efb;
+    efb::pokeZInit();
+    efb::pokeZMode(compare_enable, func, update_enable);
+}
 
 void Device::GXSetGPMetric(GXPerf0 perf0, GXPerf1 perf1) { RF_STUB(); (void)perf0; (void)perf1; }
 void Device::GXReadGPMetric(u32* cnt0, u32* cnt1) { RF_STUB(); if (cnt0) *cnt0 = 0; if (cnt1) *cnt1 = 0; }

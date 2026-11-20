@@ -115,9 +115,12 @@ void Device::GetStateVtxUniformsLighting(RFGPUStateVtxUniforms* su) {
         su->lights[i].pos[0] = ls.posX;
         su->lights[i].pos[1] = ls.posY;
         su->lights[i].pos[2] = ls.posZ;
-        su->lights[i].dir[0] = ls.dirX;
-        su->lights[i].dir[1] = ls.dirY;
-        su->lights[i].dir[2] = ls.dirZ;
+        f32 dx = ls.dirX, dy = ls.dirY, dz = ls.dirZ;
+        f32 mag = dx * dx + dy * dy + dz * dz;
+        if (mag != 0.0f) mag = 1.0f / sqrtf(mag);
+        su->lights[i].dir[0] = dx * mag;
+        su->lights[i].dir[1] = dy * mag;
+        su->lights[i].dir[2] = dz * mag;
         su->lights[i].color[0] = ls.color.r;
         su->lights[i].color[1] = ls.color.g;
         su->lights[i].color[2] = ls.color.b;

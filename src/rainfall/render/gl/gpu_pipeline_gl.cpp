@@ -1013,7 +1013,7 @@ static u64 rfGLSamplerGetOrCreateInternal(u8 wrapS, u8 wrapT,
         }
         glSamplerParameteri(sampler, GL_TEXTURE_MIN_FILTER, minF);
         glSamplerParameterf(sampler, GL_TEXTURE_MIN_LOD, minLOD);
-        glSamplerParameterf(sampler, GL_TEXTURE_MAX_LOD, (maxLOD > 0.0f || minLOD > 0.0f) ? maxLOD : 16.0f);
+        glSamplerParameterf(sampler, GL_TEXTURE_MAX_LOD, (maxLOD > minLOD) ? maxLOD : minLOD);
         glSamplerParameterf(sampler, GL_TEXTURE_LOD_BIAS, lodBias);
 
         int anisoLevel = 1;
@@ -1281,6 +1281,7 @@ static void createWhiteTexture(void) {
 
 namespace {
 static RFEfbDestTable s_efbTable;
+static std::recursive_mutex s_efbTableMutex;
 static GLuint s_efbDeferredDestroy[RF_GPU_MAX_EFB_COPIES];
 static int s_efbDeferredDestroyCount = 0;
 
@@ -1335,11 +1336,13 @@ static void gl_efbTableEnsureInit(void) {
 }
 
 void RFBackendGL::efbFlushDeferredDestroy() {
+    std::lock_guard<std::recursive_mutex> deferLock(s_efbTableMutex);
     for (int i = 0; i < s_efbDeferredDestroyCount; i++) {
         if (s_efbDeferredDestroy[i])
             glDeleteTextures(1, &s_efbDeferredDestroy[i]);
     }
     s_efbDeferredDestroyCount = 0;
+    std::lock_guard<std::recursive_mutex> tableLock(s_efbTableMutex);
     gl_efbTableEnsureInit();
     rfEfbDestTableAdvanceFrame(&s_efbTable);
 }
@@ -1355,10 +1358,14 @@ void gl_efbComputeCap(u8 isDepth, u16 w, u16 h, u16* uw, u16* uh) {
 }
 
 RFGPUHandle gl_efbGetOrCreate(const void* destPtr, u16 w, u16 h, u8 isDepth) {
+    const bool haveContext = rfGLAcquireContext();
+    std::lock_guard<std::recursive_mutex> tableLock(s_efbTableMutex);
     gl_efbTableEnsureInit();
     u16 uw, uh;
     gl_efbComputeCap(isDepth, w, h, &uw, &uh);
-    return (RFGPUHandle)rfEfbDestTableGetOrCreate(&s_efbTable, destPtr, w, h, uw, uh, isDepth);
+    RFGPUHandle handle = (RFGPUHandle)rfEfbDestTableGetOrCreate(&s_efbTable, destPtr, w, h, uw, uh, isDepth);
+    if (haveContext) rfGLReleaseContext();
+    return handle;
 }
 
 RFGPUHandle RFBackendGL::efbGetOrCreate(const void* destPtr, u16 w, u16 h, u8 isDepth) {
@@ -1366,16 +1373,19 @@ RFGPUHandle RFBackendGL::efbGetOrCreate(const void* destPtr, u16 w, u16 h, u8 is
 }
 
 void gl_efbNoteIsCtf(const void* destPtr, u8 isCtf) {
+    std::lock_guard<std::recursive_mutex> tableLock(s_efbTableMutex);
     gl_efbTableEnsureInit();
     rfEfbDestTableNoteIsCtf(&s_efbTable, destPtr, isCtf);
 }
 
 int gl_efbIsCtfDest(const void* destPtr) {
+    std::lock_guard<std::recursive_mutex> tableLock(s_efbTableMutex);
     gl_efbTableEnsureInit();
     return rfEfbDestTableIsCtfDest(&s_efbTable, destPtr);
 }
 
 static int gl_efbIsKnownDest(const void* destPtr) {
+    std::lock_guard<std::recursive_mutex> tableLock(s_efbTableMutex);
     gl_efbTableEnsureInit();
     return rfEfbDestTableIsKnownDest(&s_efbTable, destPtr);
 }
@@ -1384,21 +1394,38 @@ int RFBackendGL::efbIsKnownDest(const void* destPtr) {
     return gl_efbIsKnownDest(destPtr);
 }
 
-static RFGPUHandle gl_efbLookup(const void* destPtr, u16 w, u16 h) {
+static RFGPUHandle gl_efbLookupEx(const void* destPtr, u16 w, u16 h, int* outIsColorCopy) {
+    std::lock_guard<std::recursive_mutex> tableLock(s_efbTableMutex);
     gl_efbTableEnsureInit();
-    return (RFGPUHandle)rfEfbDestTableLookup(&s_efbTable, destPtr, w, h);
+    return (RFGPUHandle)rfEfbDestTableLookupEx(&s_efbTable, destPtr, w, h, outIsColorCopy);
+}
+
+static RFGPUHandle gl_efbLookup(const void* destPtr, u16 w, u16 h) {
+    return gl_efbLookupEx(destPtr, w, h, nullptr);
 }
 
 RFGPUHandle RFBackendGL::efbLookup(const void* destPtr, u16 w, u16 h) {
     return gl_efbLookup(destPtr, w, h);
 }
 
+RFGPUHandle RFBackendGL::efbLookupEx(const void* destPtr, u16 w, u16 h, int* outIsColorCopy) {
+    return gl_efbLookupEx(destPtr, w, h, outIsColorCopy);
+}
+
+int RFBackendGL::efbIsColorCopy(const void* destPtr) {
+    std::lock_guard<std::recursive_mutex> tableLock(s_efbTableMutex);
+    gl_efbTableEnsureInit();
+    return rfEfbDestTableIsColorCopy(&s_efbTable, destPtr);
+}
+
 void RFBackendGL::efbCopyCleanup() {
+    std::lock_guard<std::recursive_mutex> tableLock(s_efbTableMutex);
     gl_efbTableEnsureInit();
     rfEfbDestTableCleanup(&s_efbTable);
 }
 
 static void gl_efbInvalidateRange(uintptr_t start, uintptr_t end) {
+    std::lock_guard<std::recursive_mutex> tableLock(s_efbTableMutex);
     gl_efbTableEnsureInit();
     rfEfbDestTableInvalidateRange(&s_efbTable, start, end);
 }
@@ -1896,6 +1923,10 @@ extern "C" void rfGLPrepareDrawCommandRange(RFGPUFrameData* frame, u32 startCmd,
     if (!frame || startCmd >= endCmd) return;
     rfGLPrepareDrawResources(frame, startCmd, endCmd);
 }
+// TODO remove hack
+static const float kGxRasterOffset = 1.0f / 12.0f;
+
+extern "C" bool rfGLSetViewportF(float x, float y, float w, float h);
 
 extern "C" void rfGLFlushDrawCommandRangeInternal(unsigned int vertexBuffer,
                                                     unsigned int vertexArray,
@@ -2025,7 +2056,11 @@ extern "C" void rfGLFlushDrawCommandRangeInternal(unsigned int vertexBuffer,
                 GLint vy = winVpY + (GLint)winVpH - vBottom;
                 GLsizei vw = (GLsizei)(vRight - vLeft);
                 GLsizei vh = (GLsizei)(vBottom - vTop);
-                glViewport(vx, vy, vw, vh);
+                if (!rfGLSetViewportF((float)winVpX + (cmd.viewport.x - kGxRasterOffset) * scaleX,
+                                      (float)(winVpY + (GLint)winVpH) - (cmd.viewport.y - kGxRasterOffset + cmd.viewport.h) * scaleY,
+                                      scaledW, scaledH)) {
+                    glViewport(vx, vy, vw, vh);
+                }
                 if (reversedDepth) {
                     glDepthRange(1.0 - (GLdouble)cmd.viewport.maxDepth,
                                  1.0 - (GLdouble)cmd.viewport.minDepth);

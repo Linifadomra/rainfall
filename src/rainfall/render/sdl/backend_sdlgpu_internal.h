@@ -18,6 +18,7 @@ bool sdlgpu_rendererBeginFrame();
 void sdlgpu_rendererEndFrame();
 bool sdlgpu_rendererProcessEvents();
 void sdlgpu_setGameAspectRatio(float aspect);
+bool sdlgpu_requestScreenshot(RFScreenshotCallback callback, void* user);
 
 bool sdlgpu_allocPersistentVertices(const void* data, u32 size,
                                     u64* outBufferHandle, u32* outOffset);

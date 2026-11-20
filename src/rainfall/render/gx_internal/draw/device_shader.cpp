@@ -2,6 +2,7 @@
 #include "rainfall/render/gx_internal/shader.h"
 #include "rainfall/render/gx_internal/texture.h"
 #include "rainfall/render/gpu/gpu.h"
+#include "rainfall/render/rf/renderer.h"
 
 namespace rainfall::gx {
 
@@ -52,7 +53,30 @@ void Device::GetShaderConfig(RFShaderConfig* config, int uniformMtx) {
 
     config->texIndexedSampling = 0;
     config->texIndexedLinear = 0;
+    config->texEfbLuma = 0;
+    config->texEfbLumaAlpha = 0;
+    config->texEfbLuma4 = 0;
+    config->texCoordManualMask = 0;
+    for (int i = 0; i < m_submitState.numTevStages && i < GX_MAX_TEVSTAGE; i++) {
+        const u8 tm = (u8)m_submitState.tevStages[i].texMapId;
+        const u8 tc = (u8)m_submitState.tevStages[i].texCoordId;
+        if (tm >= 8 || tc >= 8)
+            continue;
+        const RFTexCoordScale& sc = m_submitState.texCoordScales[tc];
+        const RFTexObjState& tex = m_submitState.textures[tm];
+        if (sc.hwActive && tex.valid && (sc.scaleS != tex.width || sc.scaleT != tex.height))
+            config->texCoordManualMask |= (u8)(1u << tc);
+    }
     for (int i = 0; i < 8; i++) {
+        if (m_submitState.textures[i].valid || m_submitState.textures[i].gpuTexture) {
+            const u8 lumaMode = m_submitState.textures[i].efbLumaMode;
+            if (lumaMode == 1 || lumaMode == 3)
+                config->texEfbLuma |= (1 << i);
+            else if (lumaMode == 2 || lumaMode == 4)
+                config->texEfbLumaAlpha |= (1 << i);
+            if (lumaMode >= 3)
+                config->texEfbLuma4 |= (1 << i);
+        }
         if (m_submitState.textures[i].valid && m_submitState.textures[i].useIndexedSampling) {
             config->texIndexedSampling |= (1 << i);
             if (m_submitState.textures[i].indexedLinear)
@@ -118,6 +142,8 @@ void Device::GetShaderConfig(RFShaderConfig* config, int uniformMtx) {
     }
 
     config->fogType = (u8)m_submitState.fog.type;
+    config->fogRangeAdj =
+        (m_submitState.fog.type != GX_FOG_NONE && m_submitState.fog.rangeAdjEnable) ? 1 : 0;
 
     config->dstAlphaEnabled = state::dstAlphaOverrideActive(&m_submitState) ? 1 : 0;
     config->dstAlphaValue = m_submitState.dstAlpha;
@@ -150,6 +176,7 @@ void Device::GetShaderConfig(RFShaderConfig* config, int uniformMtx) {
     config->zTexFmt = (u8)m_submitState.zTexture.fmt;
     config->zTexBias = m_submitState.zTexture.bias;
     config->zCompLoc = (u8)m_submitState.zCompLoc;
+    config->pixelFmt = rfRendererIsPixelFormatEmulationEnabled() ? m_submitState.pixel.fmt : (u8)GX_PF_RGB8_Z24;
 
     config->preTransformedPos = m_submitState.usePreTransformedPos ? 1 : 0;
     config->useBones = (m_submitState.vtxDesc[GX_VA_PNMTXIDX] == GX_DIRECT && uniformMtx < 0) ? 1 : 0;

@@ -145,47 +145,6 @@ inline void downscaleRGBA8(const u8* src, u32 srcWidth, u32 srcHeight,
     }
 }
 
-inline float computeMipAvgDiff(const u8* lhs, const u8* rhs, u32 width, u32 height) {
-    u64 diffSum = 0;
-    const size_t byteCount = static_cast<size_t>(width) * height * 4;
-    for (size_t i = 0; i < byteCount; ++i) {
-        const int diff = static_cast<int>(lhs[i]) - static_cast<int>(rhs[i]);
-        diffSum += static_cast<u64>(diff * diff);
-    }
-    const double sampleCount = static_cast<double>(width) * height * 4.0;
-    return static_cast<float>(std::sqrt(static_cast<double>(diffSum) / sampleCount) / 2.56);
-}
-
-template <typename MipBuffers>
-bool hasArbitraryMips(u32 width, u32 height, int authoredLevels, const MipBuffers& mipBuffers) {
-    if (authoredLevels < 2) {
-        return false;
-    }
-
-    float totalDiff = 0.0f;
-    thread_local std::vector<u8, RFHostAllocator<u8>> s_tempDownscale;
-    const u8* prevSrc = mipBuffers[0].data();
-    u32 curW = width;
-    u32 curH = height;
-
-    for (int m = 1; m < authoredLevels; m++) {
-        u32 nextW = (width >> m) > 0 ? (width >> m) : 1;
-        u32 nextH = (height >> m) > 0 ? (height >> m) : 1;
-        s_tempDownscale.resize(nextW * nextH * 4);
-        u8* dstDown = s_tempDownscale.data();
-
-        downscaleRGBA8(prevSrc, curW, curH, dstDown, nextW, nextH);
-        totalDiff += computeMipAvgDiff(mipBuffers[m].data(), dstDown, nextW, nextH);
-
-        prevSrc = dstDown;
-        curW = nextW;
-        curH = nextH;
-    }
-
-    const float avgDiff = totalDiff / static_cast<float>(authoredLevels - 1);
-    return avgDiff > 10.0f;
-}
-
 }
 
 extern "C" void pcEmbeddedBlobRegister(const void* ptr, uint32_t byteSize) {
@@ -927,18 +886,6 @@ RFTexture RFTextureCache::decodeEntryOutsideLock(const void* imagePtr, u16 width
                                s_mipBuffers[m].data(), mw, mh);
             }
             s_mipPtrs[m] = s_mipBuffers[m].data();
-        }
-
-        // Corrupted mipmaps
-        if (allDecoded && hasArbitraryMips(width, height, authoredLevels, s_mipBuffers)) {
-            for (int m = 1; m < numLevels; m++) {
-                u32 mw = (width >> m) > 0 ? (width >> m) : 1;
-                u32 mh = (height >> m) > 0 ? (height >> m) : 1;
-                u32 pw = (width >> (m - 1)) > 0 ? (width >> (m - 1)) : 1;
-                u32 ph = (height >> (m - 1)) > 0 ? (height >> (m - 1)) : 1;
-                downscaleRGBA8(s_mipBuffers[m - 1].data(), pw, ph,
-                               s_mipBuffers[m].data(), mw, mh);
-            }
         }
 
         if (allDecoded) {

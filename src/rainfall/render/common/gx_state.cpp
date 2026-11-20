@@ -117,6 +117,7 @@ void init(RFGXState* state) {
         state->texCoordGens[i].postMtx = GX_PTIDENTITY;
         state->texCoordGens[i].normalize = GX_FALSE;
         state->texCoordScales[i].enable = GX_FALSE;
+        state->texCoordScales[i].hwActive = 0;
         state->texCoordScales[i].scaleS = 0;
         state->texCoordScales[i].scaleT = 0;
         state->texCoordScales[i].biasS = 0;
@@ -225,6 +226,8 @@ void init(RFGXState* state) {
     state->pointSize6 = 6;
     state->lineTexOffset = 0;
     state->pointTexOffset = 0;
+    state->lineTexOffsetEnable = 0;
+    state->pointTexOffsetEnable = 0;
     state->usePreTransformedPos = 0;
 
     state->colorUpdate = GX_TRUE;
@@ -232,6 +235,10 @@ void init(RFGXState* state) {
 
     state->dstAlphaEnabled = GX_FALSE;
     state->dstAlpha = 0;
+
+    state->pixel.fmt = (u8)GX_PF_RGB8_Z24;
+    state->pixel.zFmt = (u8)GX_ZC_LINEAR;
+    state->pixel.dither = GX_TRUE;
 
     state->numChans = 1;
 
@@ -296,6 +303,7 @@ void init(RFGXState* state) {
         state->textures[i].height = 0;
         state->textures[i].maxAniso = 0;
         state->textures[i].useIndexedSampling = 0;
+        state->textures[i].efbLumaMode = 0;
         state->textures[i].indexedLinear = 0;
         state->textures[i].minLOD = 0.0f;
         state->textures[i].maxLOD = 0.0f;
@@ -389,7 +397,7 @@ static_assert(sizeof(RFVtxArray) == 12);
 static_assert(sizeof(RFTexObjState) == 60);
 static_assert(offsetof(RFTexObjState, data) == 4);
 static_assert(offsetof(RFTexObjState, gpuTexture) == 56);
-static_assert(sizeof(RFGXState) == 10320);
+static_assert(sizeof(RFGXState) == 10324);
 static_assert(offsetof(RFGXState, vtxDesc) == 0);
 static_assert(offsetof(RFGXState, vtxFmts) == 104);
 static_assert(offsetof(RFGXState, vtxArrays) == 2600);
@@ -403,7 +411,8 @@ static_assert(offsetof(RFGXState, projection) == 9412);
 static_assert(offsetof(RFGXState, channelConfig) == 9604);
 static_assert(offsetof(RFGXState, lights) == 9736);
 static_assert(offsetof(RFGXState, fog) == 10248);
-static_assert(offsetof(RFGXState, dirtyFlags) == 10316);
+static_assert(offsetof(RFGXState, pixel) == 10316);
+static_assert(offsetof(RFGXState, dirtyFlags) == 10320);
 #else
 static_assert(sizeof(RFVtxArray) == 16);
 static_assert(sizeof(RFTexObjState) == 72);
@@ -423,5 +432,6 @@ static_assert(offsetof(RFGXState, projection) == 9616);
 static_assert(offsetof(RFGXState, channelConfig) == 9808);
 static_assert(offsetof(RFGXState, lights) == 9940);
 static_assert(offsetof(RFGXState, fog) == 10452);
-static_assert(offsetof(RFGXState, dirtyFlags) == 10520);
+static_assert(offsetof(RFGXState, pixel) == 10520);
+static_assert(offsetof(RFGXState, dirtyFlags) == 10524);
 #endif

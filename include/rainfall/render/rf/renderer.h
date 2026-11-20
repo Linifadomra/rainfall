@@ -66,6 +66,11 @@ void rfRendererSetBloomBlur(bool enabled);
 
 bool rfRendererIsBloomBlurEnabled(void);
 
+// TODO, add to documentation
+void rfRendererSetPixelFormatEmulation(bool enabled);
+
+bool rfRendererIsPixelFormatEmulationEnabled(void);
+
 float rfRendererReadDepth(u16 x, u16 y, bool* hit);
 
 void* rfRendererGetDevice(void);
@@ -76,7 +81,6 @@ void* rfRendererGetVertexBuffer(void);
 int   rfRendererGetDepthFormat(void);
 int   rfRendererGetColorFormat(void);
 
-typedef void (*RFScreenshotCallback)(const unsigned char* rgba, int width, int height, void* user);
 bool rfRendererRequestScreenshot(RFScreenshotCallback callback, void* user);
 
 int rfRendererGetRenderWidth(void);

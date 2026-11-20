@@ -155,26 +155,41 @@ RFEfbTexHandle rfEfbDestTableGetOrCreate(RFEfbDestTable* table, const void* dest
     return created;
 }
 
-RFEfbTexHandle rfEfbDestTableLookup(RFEfbDestTable* table, const void* destPtr, u16 w, u16 h) {
+RFEfbTexHandle rfEfbDestTableLookupEx(RFEfbDestTable* table, const void* destPtr, u16 w, u16 h,
+                                      int* outIsColorCopy) {
+    if (outIsColorCopy)
+        *outIsColorCopy = 0;
     if (!table || !destPtr)
         return RF_EFB_TEX_NULL;
 
+    RFEfbDestSlot* found = nullptr;
     for (int i = 0; i < table->count; i++) {
         RFEfbDestSlot* slot = &table->entries[i];
         if (slot->destPtr == destPtr && slot->texture != RF_EFB_TEX_NULL && slot->width == w &&
             slot->height == h) {
-            slot->lastUsedFrame = table->currentFrame;
-            return slot->texture;
+            found = slot;
+            break;
         }
     }
-    for (int i = 0; i < table->count; i++) {
-        RFEfbDestSlot* slot = &table->entries[i];
-        if (slot->destPtr == destPtr && slot->texture != RF_EFB_TEX_NULL && !slot->isDepth) {
-            slot->lastUsedFrame = table->currentFrame;
-            return slot->texture;
+    if (!found) {
+        for (int i = 0; i < table->count; i++) {
+            RFEfbDestSlot* slot = &table->entries[i];
+            if (slot->destPtr == destPtr && slot->texture != RF_EFB_TEX_NULL && !slot->isDepth) {
+                found = slot;
+                break;
+            }
         }
     }
-    return RF_EFB_TEX_NULL;
+    if (!found)
+        return RF_EFB_TEX_NULL;
+    found->lastUsedFrame = table->currentFrame;
+    if (outIsColorCopy)
+        *outIsColorCopy = (!found->isDepth && !found->isCtf) ? 1 : 0;
+    return found->texture;
+}
+
+RFEfbTexHandle rfEfbDestTableLookup(RFEfbDestTable* table, const void* destPtr, u16 w, u16 h) {
+    return rfEfbDestTableLookupEx(table, destPtr, w, h, nullptr);
 }
 
 void rfEfbDestTableNoteIsCtf(RFEfbDestTable* table, const void* destPtr, u8 isCtf) {
@@ -198,14 +213,29 @@ int rfEfbDestTableIsCtfDest(const RFEfbDestTable* table, const void* destPtr) {
     return 0;
 }
 
-int rfEfbDestTableIsKnownDest(const RFEfbDestTable* table, const void* destPtr) {
+int rfEfbDestTableQuery(const RFEfbDestTable* table, const void* destPtr, int* outIsColorCopy) {
+    if (outIsColorCopy)
+        *outIsColorCopy = 0;
     if (!table)
         return 0;
     for (int i = 0; i < table->count; i++) {
-        if (table->entries[i].destPtr == destPtr)
-            return 1;
+        if (table->entries[i].destPtr != destPtr)
+            continue;
+        if (outIsColorCopy)
+            *outIsColorCopy =
+                (!table->entries[i].isDepth && !table->entries[i].isCtf) ? 1 : 0;
+        return 1;
     }
     return 0;
+}
+
+int rfEfbDestTableIsColorCopy(const RFEfbDestTable* table, const void* destPtr) {
+    int isColor = 0;
+    return rfEfbDestTableQuery(table, destPtr, &isColor) ? isColor : 0;
+}
+
+int rfEfbDestTableIsKnownDest(const RFEfbDestTable* table, const void* destPtr) {
+    return rfEfbDestTableQuery(table, destPtr, nullptr);
 }
 
 void rfEfbDestTableInvalidateRange(RFEfbDestTable* table, uintptr_t start, uintptr_t end) {

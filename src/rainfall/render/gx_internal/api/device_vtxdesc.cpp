@@ -181,15 +181,18 @@ void Device::GXSetPointSize(u8 pointSize, GXTexOffset texOffsets) {
 }
 
 void Device::GXEnableTexOffsets(GXTexCoordID coord, u8 line_enable, u8 point_enable) {
-    (void)coord;
-    (void)line_enable;
-    (void)point_enable;
+    if (coord >= GX_MAX_TEXCOORD) return;
+    const u8 bit = (u8)(1u << (u8)coord);
+    if (line_enable) m_submitState.lineTexOffsetEnable |= bit;
+    else             m_submitState.lineTexOffsetEnable &= (u8)~bit;
+    if (point_enable) m_submitState.pointTexOffsetEnable |= bit;
+    else              m_submitState.pointTexOffsetEnable &= (u8)~bit;
 }
 
 u32 Device::GXGetTexBufferSize(u16 width, u16 height, u32 format, u8 mipmap, u8 max_lod) {
     if (width == 0 || height == 0) return 0;
     u32 totalSize = 0;
-    u32 numLevels = mipmap ? ((u32)max_lod + 1) : 1;
+    u32 numLevels = mipmap ? (u32)max_lod : 1;
     u16 w = width;
     u16 h = height;
     for (u32 i = 0; i < numLevels; i++) {

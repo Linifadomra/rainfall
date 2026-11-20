@@ -22,7 +22,7 @@ static void draw(void) {
         u16 xfb;
     } scales[4] = {{480, 480}, {240, 480}, {528, 480}, {480, 574}};
     for (int i = 0; i < 4; i++) {
-        bar(row++, (u32)(GXGetYScaleFactor(scales[i].efb, scales[i].xfb) * 100.0f));
+        bar(row++, (u32)(GXGetYScaleFactor(scales[i].efb, scales[i].xfb) * 100.0f + 0.5f));
     }
 }
 

@@ -7,6 +7,7 @@
 #include "rainfall/render/gpu/viewport_math.h"
 #include "rainfall/render/common/efb_copy_policy.h"
 #include "rainfall/render/common/efb_frame_split.h"
+#include "efb_poke_z_sdl.h"
 #include "rainfall/render/texture/texture_cache.h"
 #include "dolphin/gx.h"
 #include "rainfall/render/gx_internal/internal.h"
@@ -1375,6 +1376,9 @@ static void rfSDLGPUProcessFrame(RFGPUFrameData* frameData) {
                     dt.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
                 }
 
+                rfEfbPokeZSDLPrepare(s_cmdBuf, needsClear, s_renderWidth, s_renderHeight,
+                                     s_initParams.gameWidth, s_initParams.gameHeight);
+
                 char segLabel[64];
                 SDL_snprintf(segLabel, sizeof(segLabel), "seg %u-%u", cmdStart, cmdEnd);
                 SDL_PushGPUDebugGroup(s_cmdBuf, segLabel);
@@ -1384,6 +1388,7 @@ static void rfSDLGPUProcessFrame(RFGPUFrameData* frameData) {
                         rfSDLGPUEFBClearRect(s_cmdBuf, rp, numCts, efbClearX, efbClearY, efbClearW, efbClearH,
                                              efbClearR, efbClearG, efbClearB, efbClearA);
                     }
+                    rfEfbPokeZSDLApply(s_cmdBuf, rp, numCts, s_renderWidth, s_renderHeight);
                     if (cmdStart < cmdEnd) {
                         RF_ZONE_NAMED("RenderPass:EFBSplit");
                         rfGPUFlushDrawCommandRange(s_cmdBuf, rp, s_vertexBuffer, frameData, cmdStart, cmdEnd);
@@ -1489,6 +1494,9 @@ static void rfSDLGPUProcessFrame(RFGPUFrameData* frameData) {
                 dt.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
             }
 
+            rfEfbPokeZSDLPrepare(s_cmdBuf, needsClear, s_renderWidth, s_renderHeight,
+                                 s_initParams.gameWidth, s_initParams.gameHeight);
+
             SDL_PushGPUDebugGroup(s_cmdBuf, "seg-tail");
             SDL_GPURenderPass* rp = SDL_BeginGPURenderPass(s_cmdBuf, cts, numCts, &dt);
             if (rp) {
@@ -1496,6 +1504,7 @@ static void rfSDLGPUProcessFrame(RFGPUFrameData* frameData) {
                     rfSDLGPUEFBClearRect(s_cmdBuf, rp, numCts, efbClearX, efbClearY, efbClearW, efbClearH,
                                          efbClearR, efbClearG, efbClearB, efbClearA);
                 }
+                rfEfbPokeZSDLApply(s_cmdBuf, rp, numCts, s_renderWidth, s_renderHeight);
                 RF_ZONE_NAMED("RenderPass:EFBTail");
                 rfGPUFlushDrawCommandRange(s_cmdBuf, rp, s_vertexBuffer, frameData,
                                            cmdStart, frameData->commandCount);
@@ -1525,9 +1534,13 @@ static void rfSDLGPUProcessFrame(RFGPUFrameData* frameData) {
             depthTarget.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
         }
 
+        rfEfbPokeZSDLPrepare(s_cmdBuf, true, s_renderWidth, s_renderHeight,
+                             s_initParams.gameWidth, s_initParams.gameHeight);
+
         SDL_GPURenderPass* rp = SDL_BeginGPURenderPass(s_cmdBuf, cts, numCts, &depthTarget);
         if (rp) {
             RF_ZONE_NAMED("RenderPass:Main");
+            rfEfbPokeZSDLApply(s_cmdBuf, rp, numCts, s_renderWidth, s_renderHeight);
             if (frameData->commandCount > 0 && s_pipelinesReady) {
                 rfGPUFlushDrawCommands(s_cmdBuf, rp, s_vertexBuffer, frameData);
             }
@@ -2134,6 +2147,7 @@ extern "C" bool sdlgpu_rendererInit(const RFBackendInitParams* params) {
 
     rfSDLGPUInitDepthToIA8Shaders();
     rfSDLGPUInitClearPipeline();
+    rfEfbPokeZSDLInit(s_gpuDevice, s_colorFormat, s_depthFormat);
 
 #if RAINFALL_DEV_MODE
     if (rfDevCommonInit()) {
@@ -2176,6 +2190,7 @@ extern "C" void sdlgpu_rendererShutdown() {
 
     rfSDLGPUShutdownDepthToIA8Shaders();
     rfSDLGPUShutdownClearPipeline();
+    rfEfbPokeZSDLShutdown();
 
 #if RAINFALL_DEV_MODE
     if (s_devInitialized) {
@@ -2466,7 +2481,7 @@ extern "C" void* rfRendererGetVertexBuffer(void)   { return s_vertexBuffer; }
 extern "C" int rfRendererGetDepthFormat(void)    { return (int)s_depthFormat; }
 extern "C" int rfRendererGetColorFormat(void)    { return (int)s_colorFormat; }
 
-extern "C" bool rfRendererRequestScreenshot(RFScreenshotCallback callback, void* user) {
+extern "C" bool sdlgpu_requestScreenshot(RFScreenshotCallback callback, void* user) {
     if (!s_initialized || !s_gpuDevice || !callback) return false;
     std::lock_guard<std::mutex> lock(s_screenshotMutex);
     if (s_screenshotRequested || s_screenshotPending) return false;

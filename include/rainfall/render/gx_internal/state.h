@@ -33,6 +33,7 @@ typedef enum RFDirtyFlags {
     RF_DIRTY_INDIRECT   = 1 << 12,
     RF_DIRTY_POSMTX     = 1 << 13,
     RF_DIRTY_ZTEX       = 1 << 14,
+    RF_DIRTY_PIXELFMT   = 1 << 15,
     RF_DIRTY_ALL        = 0xFFFFFFFF
 } RFDirtyFlags;
 
@@ -103,6 +104,7 @@ typedef struct RFTexCoordGen {
 
 typedef struct RFTexCoordScale {
     GXBool enable;
+    u8 hwActive;
     u16 scaleS;
     u16 scaleT;
     u8 biasS;
@@ -198,6 +200,12 @@ typedef struct RFZTextureState {
     u32 bias;
 } RFZTextureState;
 
+typedef struct RFPixelState {
+    u8 fmt;
+    u8 zFmt;
+    GXBool dither;
+} RFPixelState;
+
 typedef struct RFTexObjState {
     GXBool valid;
     const void* data;
@@ -217,6 +225,7 @@ typedef struct RFTexObjState {
     u8 doEdgeLod;
     u8 useIndexedSampling;
     u8 indexedLinear;
+    u8 efbLumaMode;
     void* gpuTexture;
 } RFTexObjState;
 
@@ -267,6 +276,8 @@ typedef struct RFGXState {
     u8 pointSize6;
     u8 lineTexOffset;
     u8 pointTexOffset;
+    u8 lineTexOffsetEnable;
+    u8 pointTexOffsetEnable;
     u8 usePreTransformedPos;
 
     RFBlendState blend;
@@ -295,6 +306,8 @@ typedef struct RFGXState {
 
     GXColor clearColor;
     u32 clearZ;
+
+    RFPixelState pixel;
 
     u32 dirtyFlags;
 } RFGXState;

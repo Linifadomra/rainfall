@@ -24,6 +24,7 @@ std::atomic<float> s_pendingRenderScale = -1.0f;
 static std::atomic<int> s_windowMode{RF_WINDOW_MODE_WINDOWED};
 static std::atomic<bool> s_mirrorMode{false};
 static std::atomic<bool> s_bloomBlur{false};
+static std::atomic<bool> s_pixelFmtEmulation{false};
 static std::atomic<bool> s_frameRecording{false};
 static std::mutex s_depthCacheMutex;
 
@@ -174,6 +175,14 @@ extern "C" bool rfRendererIsBloomBlurEnabled(void) {
     return s_bloomBlur.load(std::memory_order_acquire);
 }
 
+extern "C" void rfRendererSetPixelFormatEmulation(bool enabled) {
+    s_pixelFmtEmulation.store(enabled, std::memory_order_release);
+}
+
+extern "C" bool rfRendererIsPixelFormatEmulationEnabled(void) {
+    return s_pixelFmtEmulation.load(std::memory_order_acquire);
+}
+
 extern "C" void rfRendererSetMirrorMode(bool enabled) {
     s_mirrorMode.store(enabled, std::memory_order_release);
 }
@@ -299,6 +308,10 @@ extern "C" void rfRendererEndFrame(void) {
 extern "C" bool rfRendererProcessEvents(void) {
     if (!g_rfBackend) return false;
     return g_rfBackend->processEvents();
+}
+
+extern "C" bool rfRendererRequestScreenshot(RFScreenshotCallback callback, void* user) {
+    return g_rfBackend && callback && g_rfBackend->requestScreenshot(callback, user);
 }
 
 extern "C" int  rfRendererGetRenderWidth(void)  { return g_rfRenderState.renderWidth;  }

@@ -534,6 +534,10 @@ void GXInitTexObjFilter(GXTexObj* obj, GXTexFilter min_filt, GXTexFilter mag_fil
     GetDevice().GXInitTexObjFilter(obj, min_filt, mag_filt);
 }
 
+void GXInitTexObjFilterMode(GXTexObj* obj, GXTexFilter min_filt, GXTexFilter mag_filt) {
+    GetDevice().GXInitTexObjFilter(obj, min_filt, mag_filt);
+}
+
 void GXInitTexObjMaxLOD(GXTexObj* obj, f32 max_lod) {
     GetDevice().GXInitTexObjMaxLOD(obj, max_lod);
 }
@@ -791,6 +795,10 @@ void GXSetDrawSync(u16 token) {
 }
 
 u16 GXReadDrawSync(void) {
+    return GetDevice().GXReadDrawSync();
+}
+
+u16 GXGetDrawSync(void) {
     return GetDevice().GXReadDrawSync();
 }
 

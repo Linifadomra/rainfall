@@ -110,6 +110,7 @@ typedef struct RFShaderConfig {
     u8 alphaCompareEnabled;
 
     u8 fogType;
+    u8 fogRangeAdj;
 
     u8 dstAlphaEnabled;
     u8 dstAlphaValue;
@@ -120,6 +121,10 @@ typedef struct RFShaderConfig {
     u8 texEnabled;
     u8 texIndexedSampling;
     u8 texIndexedLinear;
+    u8 texEfbLuma;
+    u8 texEfbLumaAlpha;
+    u8 texEfbLuma4;
+    u8 texCoordManualMask;
 
     u8 numIndStages;
     struct {
@@ -133,6 +138,8 @@ typedef struct RFShaderConfig {
     u8 zTexFmt;
     u32 zTexBias;
     u8 zCompLoc;
+
+    u8 pixelFmt;
 
     u8 preTransformedPos;
     u8 useBones;

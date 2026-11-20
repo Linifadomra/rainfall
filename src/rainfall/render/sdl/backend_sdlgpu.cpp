@@ -2,6 +2,7 @@
 #include "rainfall/render/gpu/gpu_pipeline.h"
 #include "backend_sdlgpu_internal.h"
 #include <SDL3/SDL.h>
+#include <string.h>
 
 extern "C" bool rfGPUShaderGetOrCreate(u64 hash, const void* config,
                                         SDL_GPUShader** outVS, SDL_GPUShader** outFS,
@@ -20,7 +21,10 @@ public:
     RFBackendSDL() { kind = RF_BACKEND_KIND_SDL3GPU; name = "sdl3gpu"; reversedDepth = true; }
 
     bool init(const RFBackendInitParams* params) override {
-        return sdlgpu_rendererInit(params);
+        if (!sdlgpu_rendererInit(params))
+            return false;
+        lodBiasInShader = (strcmp(g_rfRenderState.backendName, "metal") == 0);
+        return true;
     }
     void shutdown() override { sdlgpu_rendererShutdown(); }
     bool beginFrame() override { return sdlgpu_rendererBeginFrame(); }
@@ -63,8 +67,14 @@ public:
     RFGPUHandle efbLookup(const void* destPtr, u16 w, u16 h) override {
         return (RFGPUHandle)(uintptr_t)rfGPUEFBLookupTexture(destPtr, w, h);
     }
+    RFGPUHandle efbLookupEx(const void* destPtr, u16 w, u16 h, int* outIsColorCopy) override {
+        return (RFGPUHandle)(uintptr_t)rfGPUEFBLookupTextureEx(destPtr, w, h, outIsColorCopy);
+    }
     int efbIsKnownDest(const void* destPtr) override {
         return rfGPUEFBIsKnownDest(destPtr);
+    }
+    int efbIsColorCopy(const void* destPtr) override {
+        return rfGPUEFBIsColorCopyDest(destPtr);
     }
     void efbCopyCleanup() override { rfGPUEFBCopyCleanup(); }
     void efbFlushDeferredDestroy() override { rfGPUEFBFlushDeferredDestroy(); }
@@ -90,6 +100,10 @@ public:
     }
     void setGameAspectRatio(float aspect) override {
         sdlgpu_setGameAspectRatio(aspect);
+    }
+
+    bool requestScreenshot(RFScreenshotCallback callback, void* user) override {
+        return sdlgpu_requestScreenshot(callback, user);
     }
 
     bool depthIsSampleable() override { return g_rfRenderState.depthIsSampleable; }

@@ -34,6 +34,7 @@ struct PCTexObjData {
     void* cachedGpuTexture;
     u32   cachedDataHash;
     u32   cachedGeneration;
+    void* userData;
 };
 
 static_assert(sizeof(PCTexObjData) <= sizeof(GXTexObj),
@@ -237,8 +238,13 @@ void Device::GXInitTexObjTlut(GXTexObj* obj, u32 tlut_name) {
     pcData->tlutIdx = tlut_name;
 }
 
-void Device::GXInitTexObjUserData(GXTexObj* obj, void* user_data) { RF_STUB(); (void)obj; (void)user_data; }
-void* Device::GXGetTexObjUserData(const GXTexObj* obj) { RF_STUB(); (void)obj; return NULL; }
+void Device::GXInitTexObjUserData(GXTexObj* obj, void* user_data) {
+    if (!obj) return;
+    ((PCTexObjData*)obj)->userData = user_data;
+}
+void* Device::GXGetTexObjUserData(const GXTexObj* obj) {
+    return obj ? ((const PCTexObjData*)obj)->userData : NULL;
+}
 
 u16 Device::GXGetTexObjWidth(const GXTexObj* obj) {
     if (!obj) return 0;
@@ -343,8 +349,22 @@ void Device::GXInitTexObjMaxAniso(GXTexObj* obj, GXAnisotropy max_aniso) {
     ((PCTexObjData*)obj)->maxAniso = (u8)max_aniso;
 }
 
+void Device::RefreshTexCoordScaleRegs() {
+    bool changed = false;
+    for (int i = 0; i < GX_MAX_TEXCOORD; i++) {
+        RFTexCoordScale& sc = m_submitState.texCoordScales[i];
+        if (!sc.enable && sc.hwActive) {
+            sc.hwActive = 0;
+            changed = true;
+        }
+    }
+    if (changed)
+        state::setDirty(&m_submitState, RF_DIRTY_INDIRECT | RF_DIRTY_TEXGEN);
+}
+
 void Device::GXLoadTexObj(const GXTexObj* obj, GXTexMapID id) {
     if (!obj || id >= GX_MAX_TEXMAP) return;
+    RefreshTexCoordScaleRegs();
     const PCTexObjData* pcData = (const PCTexObjData*)obj;
 
     const void* dataPtr = texObjGetDataPtr(pcData);
@@ -387,12 +407,14 @@ void Device::GXLoadTexObj(const GXTexObj* obj, GXTexMapID id) {
     m_submitState.textures[id].maxLOD = pcData->maxLOD;
     m_submitState.textures[id].useIndexedSampling = 0;
     m_submitState.textures[id].indexedLinear = 0;
+    m_submitState.textures[id].efbLumaMode = 0;
 
     {
         void* efbTex = NULL;
+        int isColorCopy = 0;
         if (g_rfBackend) {
-            RFGPUHandle h = g_rfBackend->efbLookup(
-                dataPtr, pcData->width, pcData->height);
+            RFGPUHandle h = g_rfBackend->efbLookupEx(
+                dataPtr, pcData->width, pcData->height, &isColorCopy);
             if (h != RF_GPU_HANDLE_NULL)
                 efbTex = (void*)(uintptr_t)h;
         }
@@ -402,6 +424,16 @@ void Device::GXLoadTexObj(const GXTexObj* obj, GXTexMapID id) {
             m_submitState.textures[id].gpuTexture = efbTex;
             m_submitState.textures[id].wrapS = GX_CLAMP;
             m_submitState.textures[id].wrapT = GX_CLAMP;
+            if (isColorCopy) {
+                if (pcData->format == GX_TF_I8)
+                    m_submitState.textures[id].efbLumaMode = 1;
+                else if (pcData->format == GX_TF_IA8)
+                    m_submitState.textures[id].efbLumaMode = 2;
+                else if (pcData->format == GX_TF_I4)
+                    m_submitState.textures[id].efbLumaMode = 3;
+                else if (pcData->format == GX_TF_IA4)
+                    m_submitState.textures[id].efbLumaMode = 4;
+            }
             bool isCI = texFormatIsPaletted(pcData->format);
             if (isCI && pcData->tlutIdx < GX_MAX_PALETTES && g_palettes[pcData->tlutIdx].valid) {
                 m_submitState.textures[id].useIndexedSampling = 1;
@@ -459,7 +491,10 @@ void Device::GXLoadTexObj(const GXTexObj* obj, GXTexMapID id) {
     state::setDirty(&m_submitState, RF_DIRTY_TEXTURE);
 }
 
-void Device::GXLoadTexObjPreLoaded(GXTexObj* obj, GXTexRegion* region, GXTexMapID id) { RF_STUB(); (void)obj; (void)region; (void)id; }
+void Device::GXLoadTexObjPreLoaded(GXTexObj* obj, GXTexRegion* region, GXTexMapID id) {
+    (void)region;
+    GXLoadTexObj(obj, id);
+}
 
 void Device::GXInitTlutObj(GXTlutObj* tlut_obj, const void* data, GXTlutFmt fmt, u16 entries) {
     memset(tlut_obj, 0, sizeof(PCTlutObjData));
@@ -512,8 +547,11 @@ void Device::GXPreLoadEntireTexture(GXTexObj* tex_obj, GXTexRegion* region) { RF
 void Device::GXSetTexCoordScaleManually(GXTexCoordID coord, u8 enable, u16 ss, u16 ts) {
     if (coord >= GX_MAX_TEXCOORD) return;
     m_submitState.texCoordScales[coord].enable = enable ? GX_TRUE : GX_FALSE;
-    m_submitState.texCoordScales[coord].scaleS = ss;
-    m_submitState.texCoordScales[coord].scaleT = ts;
+    if (enable) {
+        m_submitState.texCoordScales[coord].hwActive = 1;
+        m_submitState.texCoordScales[coord].scaleS = ss;
+        m_submitState.texCoordScales[coord].scaleT = ts;
+    }
     state::setDirty(&m_submitState, RF_DIRTY_INDIRECT | RF_DIRTY_TEXGEN);
 }
 

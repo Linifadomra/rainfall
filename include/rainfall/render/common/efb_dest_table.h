@@ -54,9 +54,13 @@ RFEfbTexHandle rfEfbDestTableGetOrCreate(RFEfbDestTable* table, const void* dest
                                          u16 logicalH, u16 uw, u16 uh, u8 isDepth);
 
 RFEfbTexHandle rfEfbDestTableLookup(RFEfbDestTable* table, const void* destPtr, u16 w, u16 h);
+RFEfbTexHandle rfEfbDestTableLookupEx(RFEfbDestTable* table, const void* destPtr, u16 w, u16 h,
+                                      int* outIsColorCopy);
+int rfEfbDestTableQuery(const RFEfbDestTable* table, const void* destPtr, int* outIsColorCopy);
 
 void rfEfbDestTableNoteIsCtf(RFEfbDestTable* table, const void* destPtr, u8 isCtf);
 int rfEfbDestTableIsCtfDest(const RFEfbDestTable* table, const void* destPtr);
+int rfEfbDestTableIsColorCopy(const RFEfbDestTable* table, const void* destPtr);
 int rfEfbDestTableIsKnownDest(const RFEfbDestTable* table, const void* destPtr);
 
 void rfEfbDestTableInvalidateRange(RFEfbDestTable* table, uintptr_t start, uintptr_t end);
