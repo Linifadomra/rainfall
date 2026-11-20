@@ -69,6 +69,7 @@ bool rfRendererIsBloomBlurEnabled(void);
 float rfRendererReadDepth(u16 x, u16 y, bool* hit);
 
 void* rfRendererGetDevice(void);
+void* rfRendererGetQueue(void);
 void* rfRendererGetCommandBuffer(void);
 void* rfRendererGetOffscreenColor(void);
 void* rfRendererGetDepthTexture(void);

@@ -2456,6 +2456,7 @@ extern "C" bool sdlgpu_rendererProcessEvents() {
 
 extern "C" void* sdlgpu_getIndexBuffer(void)       { return s_indexBuffer; }
 extern "C" void* rfRendererGetDevice(void)         { return s_gpuDevice; }
+extern "C" void* rfRendererGetQueue(void)          { return NULL; }
 extern "C" void* rfRendererGetCommandBuffer(void)  { return s_cmdBuf; }
 extern "C" void* rfRendererGetOffscreenColor(void) { return s_offscreenColorSlots[s_curSlot]; }
 extern "C" void* rfRendererGetDepthTexture(void)   { return s_depthTextureSlots[s_curSlot]; }

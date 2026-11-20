@@ -1304,3 +1304,11 @@ void RFBackendDeko3d::getStats(u32* drawCount, u32* preMergeCount, u32* vertexBy
 RFGPUHandle RFBackendDeko3d::getNativeDevice() {
     return static_cast<RFGPUHandle>(reinterpret_cast<uintptr_t>(deko3dGetDevice()));
 }
+
+extern "C" void* rfRendererGetDevice(void) {
+    return deko3dGetDevice();
+}
+
+extern "C" void* rfRendererGetQueue(void) {
+    return deko3dGetQueue();
+}
