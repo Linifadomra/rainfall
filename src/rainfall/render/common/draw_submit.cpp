@@ -367,6 +367,17 @@ void rfSubmitDrawWithVertexBuffer(u64 vertexBufferHandle, u32 ringOffset,
         s_fragUniformDirty = true;
     }
 
+    {
+        const float rw = (float)g_rfRenderState.renderWidth;
+        const float rh = (float)g_rfRenderState.renderHeight;
+        if (rw > 0.0f && rh > 0.0f && (rw != s_frameRenderW || rh != s_frameRenderH)) {
+            s_frameRenderW = rw;
+            s_frameRenderH = rh;
+            s_frameInvRenderW = 1.0f / rw;
+            s_frameInvRenderH = 1.0f / rh;
+        }
+    }
+
     if (s_fragUniforms.time != s_frameTime ||
         s_fragUniforms._timePad[0] != s_frameInvRenderW ||
         s_fragUniforms._timePad[1] != s_frameInvRenderH)
