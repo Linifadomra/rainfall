@@ -66,7 +66,6 @@ void rfRendererSetBloomBlur(bool enabled);
 
 bool rfRendererIsBloomBlurEnabled(void);
 
-// TODO, add to documentation
 void rfRendererSetPixelFormatEmulation(bool enabled);
 
 bool rfRendererIsPixelFormatEmulationEnabled(void);

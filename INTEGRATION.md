@@ -21,6 +21,7 @@ If your still not fully sure how to use rainfall after this guide feel free to l
   * [Backends](#backends)
   * [Settings You Can Change at Runtime](#settings-you-can-change-at-runtime)
   * [Bloom Blur](#bloom-blur)
+  * [Pixel Format Emulation](#pixel-format-emulation)
 * [Part 3: The Frame Loop](#part-3-the-frame-loop)
 * [Part 4: Input](#part-4-input)
 * [Part 5: Endianness](#part-5-endianness)
@@ -177,6 +178,7 @@ Call these after `rfRendererInit`.
 | `rfRendererSetWindowMode(int)` | Switches between windowed, borderless and fullscreen. |
 | `rfRendererSetGameAspectRatio(float)` | Sets the aspect ratio of the game image. |
 | `rfRendererSetClipDepthRemapEnabled(int)` | Turns the clip depth remap on or off. |
+| `rfRendererSetPixelFormatEmulation(bool)` | Turns pixel format emulation on or off. |
 
 ## Bloom Blur
 
@@ -185,6 +187,17 @@ Rainfall can blur the game's bloom to look way better at higher resolutions. It 
 ```cpp
 rfRendererSetBloomBlur(true);
 ```
+
+## Pixel Format Emulation
+
+The console draws into a framebuffer with a reduced color depth. When a game calls `GXSetPixelFmt` with `GX_PF_RGB565_Z16` or `GX_PF_RGBA6_Z24`, the image is rounded to 5-6-5 or 6-6-6-6 bits per pixel, which gives the ugly banding you see on real hardware.
+
+Rainfall ignores that setting by default. Turn the emulation on to get the console's rounding. Turn it on with:
+
+```cpp
+rfRendererSetPixelFormatEmulation(true);
+```
+
 
 # Part 3: The Frame Loop
 
