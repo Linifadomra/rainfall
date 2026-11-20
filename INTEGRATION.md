@@ -6,9 +6,6 @@ This guide walks through adding Rainfall to your project.
 
 If your still not fully sure how to use rainfall after this guide feel free to look at one of Linifadomra's ports for refrence
 
-> [!IMPORTANT]
-> Rainfall does not fetch SDL3 for you!
-
 # Table of Contents
 
 <details open>
@@ -16,6 +13,7 @@ If your still not fully sure how to use rainfall after this guide feel free to l
 
 * [Part 1: Adding Rainfall to Your Build](#part-1-adding-rainfall-to-your-build)
   * [Add the Submodule](#add-the-submodule)
+  * [SDL3](#sdl3)
   * [Set the Options](#set-the-options)
   * [Link Rainfall](#link-rainfall)
 * [Part 2: Starting the Renderer](#part-2-starting-the-renderer)
@@ -52,6 +50,22 @@ Then add it from your top level `CMakeLists.txt`:
 ```cmake
 add_subdirectory(external/rainfall)
 ```
+
+## SDL3
+
+Rainfall needs the `SDL3::SDL3` target. It looks for it in this order:
+
+1. A `SDL3::SDL3` target your project already defined before `add_subdirectory(external/rainfall)`.
+2. `find_package(SDL3 CONFIG)`, which finds an installed SDL3 through `CMAKE_PREFIX_PATH`, `SDL3_DIR` or vcpkg.
+3. If neither finds it, Rainfall downloads SDL3 and builds it as a static library.
+
+To stop step 3, set `RAINFALL_FETCH_SDL3` to `OFF`. Rainfall then stops with an error when SDL3 is missing. Set it before `add_subdirectory`:
+
+```cmake
+set(RAINFALL_FETCH_SDL3 OFF CACHE BOOL "" FORCE)
+```
+
+The Switch build (`RAINFALL_SWITCH_BUILD`) does not use SDL3.
 
 ## Set the Options
 
