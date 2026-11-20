@@ -1,7 +1,7 @@
 #ifndef RAINFALL_WPAD_H
 #define RAINFALL_WPAD_H
 
-// Attribution: Thanks to Shibbo for the original implementation in Aurora https://github.com/shibbo/aurora
+// Attribution: WPAD implementation based on Aurora
 
 #include <dolphin/mtx.h>
 #include <revolution/wpad.h>

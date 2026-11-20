@@ -11,7 +11,7 @@
 #include <utility>
 #include <vector>
 
-// Attribution: Thanks to Shibbo for the original implementation in Aurora https://github.com/shibbo/aurora
+// Attribution: WPAD implementation based on Aurora
 
 extern "C++" void rainfall_kpad_pointer_to_dpd(s32 chan, f32 px, f32 py, f32* x, f32* y);
 

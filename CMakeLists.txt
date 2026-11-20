@@ -4,17 +4,6 @@
 
 cmake_minimum_required(VERSION 3.20)
 
-if(NOT DEFINED CMAKE_TOOLCHAIN_FILE)
-    if(DEFINED ENV{VCPKG_COURAGE_REBORN}
-       AND EXISTS "$ENV{VCPKG_COURAGE_REBORN}/scripts/buildsystems/vcpkg.cmake")
-        set(CMAKE_TOOLCHAIN_FILE "$ENV{VCPKG_COURAGE_REBORN}/scripts/buildsystems/vcpkg.cmake"
-            CACHE FILEPATH "vcpkg toolchain (from VCPKG_COURAGE_REBORN env)")
-    elseif(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../../pc/vcpkg/scripts/buildsystems/vcpkg.cmake")
-        set(CMAKE_TOOLCHAIN_FILE "${CMAKE_CURRENT_SOURCE_DIR}/../../pc/vcpkg/scripts/buildsystems/vcpkg.cmake"
-            CACHE FILEPATH "vcpkg toolchain (CR pc/vcpkg fallback)")
-    endif()
-endif()
-
 project(rainfall VERSION 0.1.0 LANGUAGES C CXX)
 if(APPLE)
     enable_language(OBJCXX)
@@ -36,6 +25,7 @@ option(RAINFALL_OBJECT "Build rainfall as an object library (.obj/.o)" OFF)
 option(RAINFALL_POST_PROCESSING "Enable post-processing for Rainfall" OFF)
 option(RAINFALL_USE_INICPP "Use vendored INI-cpp from Rainfall" OFF)
 option(RAINFALL_USE_TRACY "Enable Tracy profiler instrumentation (host must provide Tracy::TracyClient)" OFF)
+option(RAINFALL_FETCH_SDL3 "Download SDL3 when it is not found" ON)
 option(RAINFALL_USE_SDL3_GPU "Enable the SDL3GPU renderer pipeline / subsystem. Requires SDL Shadercross" ON)
 option(RAINFALL_HOST_USES_SSYSTEM "Host uses the SSystem library" OFF)
 option(RAINFALL_HOST_USES_JSYSTEM "Host uses the JSystem library" OFF)
