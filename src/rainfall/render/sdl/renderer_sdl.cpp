@@ -2184,6 +2184,8 @@ extern "C" void sdlgpu_rendererShutdown() {
     }
 #endif
 
+    rfGPUPipelineStopBuildThreads();
+
     RFGPUDeviceScopeLock lock;
 #if RF_POST_PROCESSING
     rfPostProcessSDL3Shutdown();

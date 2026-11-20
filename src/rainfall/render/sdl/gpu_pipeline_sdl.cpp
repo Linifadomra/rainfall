@@ -1775,6 +1775,10 @@ static void rfGPUPipelineStopBuildThread(void) {
     g_rfAsyncPipelineBuilds.store(0, std::memory_order_relaxed);
 }
 
+void rfGPUPipelineStopBuildThreads(void) {
+    rfGPUPipelineStopBuildThread();
+}
+
 static void rfGPUPipelineDrainBuildResults(void) {
     if (!s_buildThreadRunning)
         return;

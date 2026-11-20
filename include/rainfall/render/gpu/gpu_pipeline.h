@@ -30,6 +30,7 @@ void rfGPUPipelineInit(SDL_GPUDevice* device,
                         SDL_GPUTextureFormat depthFormat,
                         const RFGPUPipelineConfig* config);
 void rfGPUPipelineShutdown(void);
+void rfGPUPipelineStopBuildThreads(void);
 
 SDL_GPUDevice* rfGPUGetDevice(void);
 

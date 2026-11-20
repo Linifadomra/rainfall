@@ -116,6 +116,7 @@ struct RFDLCachedList {
     u32                         uploadGeneration        = 0;
     u64                         keyDecodeStateHash      = 0;
     u64                         arrayStamp              = 0;
+    bool                        interDrawState          = false;
 };
 
 struct RFDLCacheKey {
@@ -2514,6 +2515,7 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
             goto done;
         }
         stateChanged = true;
+        if (captureTarget && drawCommandIndex > 0) captureTarget->interDrawState = true;
     }
 
 done:
@@ -2607,7 +2609,7 @@ void GXCallDisplayList(const void* list, u32 nbytes) {
         g_rfDLReplayCpuBase = entry.vertexData;
         g_rfDLReplayCpuHandle = baseHandle;
         g_rfDLReplayCpuBaseOffset = baseOffset;
-        if (nbytes < 1024) {
+        if (nbytes < 1024 || entry.interDrawState) {
             rfGXParseDisplayListInternal(list, nbytes, false, &entry,
                                          baseHandle, baseOffset, usePersistent);
         } else {
@@ -2807,7 +2809,7 @@ void GXCallDisplayListFast(const void* list, u32 nbytes, void** cachePtr, u32* c
         g_rfDLReplayCpuBase = cachedList->vertexData;
         g_rfDLReplayCpuHandle = baseHandle;
         g_rfDLReplayCpuBaseOffset = baseOffset;
-        if (nbytes < 1024) {
+        if (nbytes < 1024 || cachedList->interDrawState) {
             rfGXParseDisplayListInternal(list, nbytes, false, cachedList,
                                          baseHandle, baseOffset, usePersistent);
         } else {
