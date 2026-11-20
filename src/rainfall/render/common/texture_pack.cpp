@@ -37,7 +37,13 @@ extern "C" u64 rfTexPackHashImage(const void* imagePtr, u16 width, u16 height, u
 
 #include <rainfall/render/rf_host_alloc.h>
 
+#include <rainfall/platform.h>
+
+#if HAS_SDL3
 #include <SDL3/SDL.h>
+#else
+#include <strings.h>
+#endif
 
 #define STB_IMAGE_STATIC
 #define STB_IMAGE_IMPLEMENTATION
@@ -61,6 +67,57 @@ namespace fs = std::filesystem;
 typedef std::basic_string<char, std::char_traits<char>, RFHostAllocator<char> > RFPackString;
 
 namespace {
+
+#if HAS_SDL3
+void* readFile(const char* path, size_t* outSize)
+{
+    return SDL_LoadFile(path, outSize);
+}
+
+void freeFile(void* fileData)
+{
+    SDL_free(fileData);
+}
+
+bool equalsIgnoreCase(const char* left, const char* right, size_t length)
+{
+    return SDL_strncasecmp(left, right, length) == 0;
+}
+#else
+void* readFile(const char* path, size_t* outSize)
+{
+    FILE* file = fopen(path, "rb");
+    if (!file) {
+        return nullptr;
+    }
+
+    fseek(file, 0, SEEK_END);
+    const long fileSize = ftell(file);
+    fseek(file, 0, SEEK_SET);
+
+    void* fileData = fileSize > 0 ? malloc((size_t)fileSize) : nullptr;
+    if (fileData && fread(fileData, 1, (size_t)fileSize, file) != (size_t)fileSize) {
+        free(fileData);
+        fileData = nullptr;
+    }
+    fclose(file);
+
+    if (fileData) {
+        *outSize = (size_t)fileSize;
+    }
+    return fileData;
+}
+
+void freeFile(void* fileData)
+{
+    free(fileData);
+}
+
+bool equalsIgnoreCase(const char* left, const char* right, size_t length)
+{
+    return strncasecmp(left, right, length) == 0;
+}
+#endif
 
 struct PackKey {
     u64 texHash;
@@ -106,13 +163,6 @@ struct GPUEntry {
     u32 mipLevels;
 };
 
-struct ImageHashEntry {
-    u64 hash;
-    u16 width;
-    u16 height;
-    u8 format;
-};
-
 struct DDSImage {
     const u8* levelData[16];
     u32 levelSize[16];
@@ -133,9 +183,6 @@ std::vector<RFPackString, RFHostAllocator<RFPackString> > s_disabledPacks;
 std::unordered_map<PackKey, GPUEntry, PackKeyHash, std::equal_to<PackKey>,
                    RFHostAllocator<std::pair<const PackKey, GPUEntry> > >
     s_gpuCache;
-std::unordered_map<uintptr_t, ImageHashEntry, std::hash<uintptr_t>, std::equal_to<uintptr_t>,
-                   RFHostAllocator<std::pair<const uintptr_t, ImageHashEntry> > >
-    s_imageHashes;
 std::unordered_set<u64, std::hash<u64>, std::equal_to<u64>, RFHostAllocator<u64> > s_dumped;
 
 RFPackString s_rootDir;
@@ -645,7 +692,7 @@ void refreshOverridesLocked()
 void* loadImageFile(const char* path, u32* outMipLevels, u16* outW, u16* outH)
 {
     size_t fileSize = 0;
-    void*  fileData = SDL_LoadFile(path, &fileSize);
+    void*  fileData = readFile(path, &fileSize);
     if (!fileData) {
         return nullptr;
     }
@@ -653,7 +700,7 @@ void* loadImageFile(const char* path, u32* outMipLevels, u16* outW, u16* outH)
     const size_t len = strlen(path);
     bool isDDS       = false;
     if (len > 4) {
-        isDDS = (SDL_strncasecmp(path + len - 4, ".dds", 4) == 0);
+        isDDS = equalsIgnoreCase(path + len - 4, ".dds", 4);
     }
 
     void* tex = nullptr;
@@ -690,7 +737,7 @@ void* loadImageFile(const char* path, u32* outMipLevels, u16* outW, u16* outH)
         }
     }
 
-    SDL_free(fileData);
+    freeFile(fileData);
     return tex;
 }
 
@@ -715,7 +762,7 @@ void* buildOverrideTexture(const PackEntry& entry, u32* outMipLevels, u16* outW,
 
     auto appendFile = [&](const char* path) -> bool {
         size_t fileSize = 0;
-        void*  fileData = SDL_LoadFile(path, &fileSize);
+        void*  fileData = readFile(path, &fileSize);
         if (!fileData) {
             return false;
         }
@@ -759,7 +806,7 @@ void* buildOverrideTexture(const PackEntry& entry, u32* outMipLevels, u16* outW,
     }
 
     for (void* blob : blobs) {
-        SDL_free(blob);
+        freeFile(blob);
     }
 
     if (!tex) {
@@ -781,25 +828,9 @@ void* overrideCallback(const void* imagePtr, u16 width, u16 height, u8 format,
         return nullptr;
     }
 
-    u64 texHash = 0;
-    {
-        const uintptr_t key = (uintptr_t)imagePtr;
-        auto it = s_imageHashes.find(key);
-        if (it != s_imageHashes.end() && it->second.width == width &&
-            it->second.height == height && it->second.format == format) {
-            texHash = it->second.hash;
-        } else {
-            texHash = rfTexPackHashImage(imagePtr, width, height, format);
-            if (texHash == 0) {
-                return nullptr;
-            }
-            ImageHashEntry e;
-            e.hash            = texHash;
-            e.width           = width;
-            e.height          = height;
-            e.format          = format;
-            s_imageHashes[key] = e;
-        }
+    const u64 texHash = rfTexPackHashImage(imagePtr, width, height, format);
+    if (texHash == 0) {
+        return nullptr;
     }
 
     u64 tlutHash = 0;
@@ -935,7 +966,6 @@ extern "C" void rfTexPackRescan(void)
     releaseGpuCacheLocked();
     s_packs.clear();
     s_hasPacks = false;
-    s_imageHashes.clear();
 
     std::error_code ec;
     const fs::path root(s_rootDir.c_str());
@@ -980,8 +1010,9 @@ extern "C" void rfTexPackInit(const char* baseDir)
     RFPackString base;
     if (baseDir && baseDir[0]) {
         base = baseDir;
-    } else if (const char* sdlBase = SDL_GetBasePath()) {
-        base = sdlBase;
+    } else if (const char* platformBase = rfPlatformGetBasePath()) {
+        base = platformBase;
+        rfPlatformFree(platformBase);
     } else {
         base = ".";
     }
@@ -1044,7 +1075,6 @@ extern "C" void rfTexPackShutdown(void)
     releaseGpuCacheLocked();
     s_packs.clear();
     s_hasPacks = false;
-    s_imageHashes.clear();
     s_dumped.clear();
     s_initialized = false;
 }
@@ -1159,28 +1189,6 @@ extern "C" int rfTexPackIsDumpEnabled(void)
 extern "C" const char* rfTexPackGetDumpDir(void)
 {
     return s_dumpDir.c_str();
-}
-
-extern "C" void rfTexPackInvalidateRange(uintptr_t start, uintptr_t end)
-{
-    if (!s_initialized || end <= start || (!s_hasPacks && !s_dumpEnabled)) {
-        return;
-    }
-    std::lock_guard<std::recursive_mutex> lock(s_mutex);
-    if (s_imageHashes.empty()) {
-        return;
-    }
-    if (end - start == 1) {
-        s_imageHashes.erase(start);
-        return;
-    }
-    for (auto it = s_imageHashes.begin(); it != s_imageHashes.end();) {
-        if (it->first >= start && it->first < end) {
-            it = s_imageHashes.erase(it);
-        } else {
-            ++it;
-        }
-    }
 }
 
 extern "C" void rfTexPackDumpTexture(const void* imagePtr, u16 width, u16 height, u8 format,

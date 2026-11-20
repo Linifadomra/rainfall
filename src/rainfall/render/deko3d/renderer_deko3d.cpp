@@ -400,10 +400,18 @@ static void clearOffscreen(DkCmdBuf cmdbuf, float r, float g, float b, float a) 
     dkCmdBufClearDepthStencil(cmdbuf, true, 1.0f, 0, 0);
 }
 
+static float gameBaseWidth() {
+    return s_initParams.gameWidth > 0 ? static_cast<float>(s_initParams.gameWidth) : 640.0f;
+}
+
+static float gameBaseHeight() {
+    return s_initParams.gameHeight > 0 ? static_cast<float>(s_initParams.gameHeight) : 480.0f;
+}
+
 static void clearOffscreenEFBRegion(DkCmdBuf cmdbuf, u16 srcX, u16 srcY, u16 srcW, u16 srcH,
                                     float r, float g, float b, float a) {
-    const float scaleX = static_cast<float>(s_renderWidth) / 640.0f;
-    const float scaleY = static_cast<float>(s_renderHeight) / 480.0f;
+    const float scaleX = static_cast<float>(s_renderWidth) / gameBaseWidth();
+    const float scaleY = static_cast<float>(s_renderHeight) / gameBaseHeight();
 
     int scX = static_cast<int>(srcX * scaleX);
     int scYTop = static_cast<int>(srcY * scaleY);
@@ -652,8 +660,8 @@ static void recordDepthReadbackCopies(DkCmdBuf cmdbuf) {
         sparseCount = 64;
     }
 
-    const float scX = static_cast<float>(s_renderWidth) / 640.0f;
-    const float scY = static_cast<float>(s_renderHeight) / 480.0f;
+    const float scX = static_cast<float>(s_renderWidth) / gameBaseWidth();
+    const float scY = static_cast<float>(s_renderHeight) / gameBaseHeight();
     const u32 bytesNeeded = sparseCount * sizeof(float);
     ensureDepthReadbackBuffer(bytesNeeded);
 
@@ -1052,14 +1060,9 @@ bool RFBackendDeko3d::init(const RFBackendInitParams* params) {
     const int gameH = params->gameHeight > 0 ? params->gameHeight : 480;
     const int winW = params->windowWidth > 0 ? params->windowWidth : 1280;
     const int winH = params->windowHeight > 0 ? params->windowHeight : 720;
-    const float winAspect = (winH > 0) ? static_cast<float>(winW) / static_cast<float>(winH)
-                                       : 4.0f / 3.0f;
 
-    int renderW = gameW;
-    int renderH = gameH;
-    if (winAspect > 4.0f / 3.0f + 0.01f) {
-        renderW = static_cast<int>(gameH * winAspect);
-    }
+    const int renderW = gameW;
+    const int renderH = gameH;
     s_gameW = renderW;
     s_gameH = gameH;
     s_gameAspectRatio.store(static_cast<float>(renderW) / static_cast<float>(renderH),
@@ -1145,6 +1148,7 @@ bool RFBackendDeko3d::init(const RFBackendInitParams* params) {
     rfSetGPUFrameData(&s_frameData);
 
     rfDeko3dBackendBootstrapInit();
+    rfDeko3dSetGameBase(static_cast<float>(gameW), static_cast<float>(gameH));
     shaderInit();
     registerOffscreenDepthSampling();
 
