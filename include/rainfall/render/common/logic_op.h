@@ -34,7 +34,7 @@ inline void emitLogicOp(std::ostream& fs, u8 op, const char* prev = "prev") {
     fs << "        float4 rf_fb = RF_FRAMEBUFFER_LOAD();\n";
     fs << "        int4 src = int4(round(" << prev << " * 255.0));\n";
     fs << "        int4 dst = int4(round(rf_fb * 255.0));\n";
-    fs << "        int4 outc = (" << logicOpIntExpr(op) << ") & int4(255);\n";
+    fs << "        int4 outc = (" << logicOpIntExpr(op) << ") & int4(255, 255, 255, 255);\n";
     fs << "        " << prev << " = float4(outc) * (1.0 / 255.0);\n";
     fs << "    }\n";
 }
