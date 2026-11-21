@@ -275,8 +275,15 @@ std::string rfShaderGenVertexShader(const RFShaderConfig& config,
     vs << "    float4 u_matColor[2];\n";
     vs << "    float4 u_ambColor[2];\n";
     vs << "    uint4 u_lightMask;\n";
-    vs << "    float4 u_timeVec;\n";
-    vs << "RF_UNIFORM_END\n\n";
+    // in OGL, VS and FS are compiled together resulting in a duplicate for u_timeVec
+    if (target.language == RF_SHADER_LANG_GLSL) {
+        vs << "    float4 u_vsTimeVec;\n";
+        vs << "RF_UNIFORM_END\n";
+        vs << "#define u_timeVec u_vsTimeVec\n\n";
+    } else {
+        vs << "    float4 u_timeVec;\n";
+        vs << "RF_UNIFORM_END\n\n";
+    }
 
     vs << "RF_VS_INPUT_BEGIN\n";
     vs << "RF_ATTR(0, float3, position)\n";
