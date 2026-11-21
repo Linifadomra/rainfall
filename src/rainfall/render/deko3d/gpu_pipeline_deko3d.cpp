@@ -1614,7 +1614,7 @@ static void rfDeko3dPrepareTexBinding(const RFGPUFrameData* frame, RFGPUTexBindi
     f32 effectiveLodBias = binding->lodBias;
     u8 effectiveMinFilter = binding->minFilter;
     u8 effectiveMagFilter = binding->magFilter;
-    rfEfbApplyTexSamplerPolicy(applySmallEfbLod, binding->width, gw, binding->lodBias,
+    rainfall::render::efb::applyTexSamplerPolicy(applySmallEfbLod, binding->width, gw, binding->lodBias,
                                binding->minFilter, binding->magFilter, &effectiveLodBias,
                                &effectiveMinFilter, &effectiveMagFilter);
 
@@ -1699,7 +1699,7 @@ static void rfDeko3dBindTextures(DkCmdBuf cmdbuf, const RFGPUFrameData* frame,
                 u8 minF = bind.minFilter;
                 u8 magF = bind.magFilter;
                 f32 lodBias = bind.lodBias;
-                rfEfbApplyTexSamplerPolicy(
+                rainfall::render::efb::applyTexSamplerPolicy(
                     0, bind.width, 0, bind.lodBias, bind.minFilter, bind.magFilter, &lodBias,
                     &minF, &magF);
                 minF = rfDeko3dMinFilterForTexture(texIndex, minF);
