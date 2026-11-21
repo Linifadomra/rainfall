@@ -37,7 +37,13 @@ extern "C" u64 rfTexPackHashImage(const void* imagePtr, u16 width, u16 height, u
 
 #include <rainfall/render/rf_host_alloc.h>
 
+#include <rainfall/platform.h>
+
+#if HAS_SDL3
 #include <SDL3/SDL.h>
+#else
+#include <strings.h>
+#endif
 
 #define STB_IMAGE_STATIC
 #define STB_IMAGE_IMPLEMENTATION
@@ -61,6 +67,57 @@ namespace fs = std::filesystem;
 typedef std::basic_string<char, std::char_traits<char>, RFHostAllocator<char> > RFPackString;
 
 namespace {
+
+#if HAS_SDL3
+void* readFile(const char* path, size_t* outSize)
+{
+    return SDL_LoadFile(path, outSize);
+}
+
+void freeFile(void* fileData)
+{
+    SDL_free(fileData);
+}
+
+bool equalsIgnoreCase(const char* left, const char* right, size_t length)
+{
+    return SDL_strncasecmp(left, right, length) == 0;
+}
+#else
+void* readFile(const char* path, size_t* outSize)
+{
+    FILE* file = fopen(path, "rb");
+    if (!file) {
+        return nullptr;
+    }
+
+    fseek(file, 0, SEEK_END);
+    const long fileSize = ftell(file);
+    fseek(file, 0, SEEK_SET);
+
+    void* fileData = fileSize > 0 ? malloc((size_t)fileSize) : nullptr;
+    if (fileData && fread(fileData, 1, (size_t)fileSize, file) != (size_t)fileSize) {
+        free(fileData);
+        fileData = nullptr;
+    }
+    fclose(file);
+
+    if (fileData) {
+        *outSize = (size_t)fileSize;
+    }
+    return fileData;
+}
+
+void freeFile(void* fileData)
+{
+    free(fileData);
+}
+
+bool equalsIgnoreCase(const char* left, const char* right, size_t length)
+{
+    return strncasecmp(left, right, length) == 0;
+}
+#endif
 
 struct PackKey {
     u64 texHash;
@@ -596,7 +653,7 @@ void releaseGpuCacheLocked(void)
 void* loadImageFile(const char* path, u32* outMipLevels, u16* outW, u16* outH)
 {
     size_t fileSize = 0;
-    void*  fileData = SDL_LoadFile(path, &fileSize);
+    void*  fileData = readFile(path, &fileSize);
     if (!fileData) {
         return nullptr;
     }
@@ -604,7 +661,7 @@ void* loadImageFile(const char* path, u32* outMipLevels, u16* outW, u16* outH)
     const size_t len = strlen(path);
     bool isDDS       = false;
     if (len > 4) {
-        isDDS = (SDL_strncasecmp(path + len - 4, ".dds", 4) == 0);
+        isDDS = equalsIgnoreCase(path + len - 4, ".dds", 4);
     }
 
     void* tex = nullptr;
@@ -641,7 +698,7 @@ void* loadImageFile(const char* path, u32* outMipLevels, u16* outW, u16* outH)
         }
     }
 
-    SDL_free(fileData);
+    freeFile(fileData);
     return tex;
 }
 
@@ -666,7 +723,7 @@ void* buildOverrideTexture(const PackEntry& entry, u32* outMipLevels, u16* outW,
 
     auto appendFile = [&](const char* path) -> bool {
         size_t fileSize = 0;
-        void*  fileData = SDL_LoadFile(path, &fileSize);
+        void*  fileData = readFile(path, &fileSize);
         if (!fileData) {
             return false;
         }
@@ -710,7 +767,7 @@ void* buildOverrideTexture(const PackEntry& entry, u32* outMipLevels, u16* outW,
     }
 
     for (void* blob : blobs) {
-        SDL_free(blob);
+        freeFile(blob);
     }
 
     if (!tex) {
@@ -916,8 +973,9 @@ extern "C" void rfTexPackInit(const char* baseDir)
     RFPackString base;
     if (baseDir && baseDir[0]) {
         base = baseDir;
-    } else if (const char* sdlBase = SDL_GetBasePath()) {
-        base = sdlBase;
+    } else if (const char* platformBase = rfPlatformGetBasePath()) {
+        base = platformBase;
+        rfPlatformFree(platformBase);
     } else {
         base = ".";
     }

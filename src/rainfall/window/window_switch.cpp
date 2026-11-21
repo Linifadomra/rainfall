@@ -279,11 +279,11 @@ extern "C" bool rfWindowEventIsResized(void*) {
 }
 
 extern "C" const char* rfPlatformGetBasePath(void) {
-    return "sdmc:/switch/tpnx/";
+    return "/switch/tpnx/";
 }
 
 extern "C" const char* rfPlatformGetPrefPath(const char*, const char*) {
-    return "sdmc:/switch/tpnx/";
+    return "/switch/tpnx/";
 }
 
 extern "C" void rfPlatformFree(const char*) {

@@ -1339,18 +1339,25 @@ static void deko3d_efbTableEnsureInit(void) {
 }
 }
 
+constexpr int kEfbCopyMaxDim = 2048;
+static float s_gameBaseW = 640.0f;
+static float s_gameBaseH = 480.0f;
+
+extern "C" void rfDeko3dSetGameBase(float w, float h) {
+    s_gameBaseW = w > 0.0f ? w : 640.0f;
+    s_gameBaseH = h > 0.0f ? h : 480.0f;
+}
+
 RFGPUHandle deko3d_efbGetOrCreate(const void* destPtr, u16 w, u16 h, u8 isDepth) {
     deko3d_efbTableEnsureInit();
     u16 uw = w, uh = h;
-    if (!isDepth) {
-        if (g_rfRenderState.renderWidth > 0) {
-            uw = static_cast<u16>(g_rfRenderState.renderWidth);
-        }
-        if (g_rfRenderState.renderHeight > 0) {
-            uh = static_cast<u16>(g_rfRenderState.renderHeight);
-        }
-        if (!uw) uw = w;
-        if (!uh) uh = h;
+    const bool fullFrame =
+        static_cast<float>(w) == s_gameBaseW && static_cast<float>(h) == s_gameBaseH;
+    if (isDepth || !fullFrame) {
+        rfEfbCopyComputeExtentScaled(isDepth, w, h,
+                                     g_rfRenderState.renderWidth, g_rfRenderState.renderHeight,
+                                     g_rfRenderState.gameWidth, g_rfRenderState.gameHeight,
+                                     kEfbCopyMaxDim, &uw, &uh);
     }
     return (RFGPUHandle)rfEfbDestTableGetOrCreate(&s_efbTable, destPtr, w, h, uw, uh, isDepth);
 }
@@ -2038,8 +2045,8 @@ extern "C" void rfDeko3dFlushDrawCommandRangeInternal(DkGpuAddr defaultVertexAdd
     u32 lastTexBindingsOffset = s_flushTexBindingsOffset;
     bool texBindingsSet = s_flushTexCacheValid;
 
-    const float scaleX = static_cast<float>(winVpW) / 640.0f;
-    const float scaleY = static_cast<float>(winVpH) / 480.0f;
+    const float scaleX = static_cast<float>(winVpW) / s_gameBaseW;
+    const float scaleY = static_cast<float>(winVpH) / s_gameBaseH;
 
     if (!s_uniformStreamsPrepared) {
         rfDeko3dPrepareUniformStreams(frame, startCmd, endCmd);

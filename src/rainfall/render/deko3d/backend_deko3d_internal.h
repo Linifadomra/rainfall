@@ -51,6 +51,7 @@ void rfDeko3dPrepareUniformStreamsForFrame(RFGPUFrameData* frame);
 void rfDeko3dSignalUniformStreamFences(DkCmdBuf cmdbuf);
 void rfDeko3dBackendSetupVertexAttribs(void);
 void rfDeko3dSetInstancingAllowed(bool isAllowed);
+void rfDeko3dSetGameBase(float w, float h);
 void rfDeko3dPrepareDrawCommandRange(RFGPUFrameData* frame, u32 startCmd, u32 endCmd);
 DkGpuAddr rfDeko3dResolveVertexBufferAddr(u64 vertexBufferHandle, u32* outSize);
 void rfDeko3dFlushDrawCommandRangeInternal(DkGpuAddr defaultVertexAddr, u32 defaultVertexSize,

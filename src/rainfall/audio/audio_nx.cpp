@@ -14,6 +14,7 @@
 
 #include "rainfall/platform/pc.h"
 #include "rainfall/audio/audio.h"
+#include "audio_engine_pc.h"
 
 extern "C" BOOL PC_BeginInterruptCallback();
 extern "C" void PC_EndInterruptCallback();
@@ -56,7 +57,7 @@ struct ADPCMState {
 #define NX_AUDIO_WAIT_TIMEOUT_NS     25000000ULL
 
 extern "C" u32 pcGetCurrentFrame();
-extern "C" void NXAuxAudio_Mix(s16* stereoInterleaved, int frameCount);
+extern "C" void NXAuxAudio_Mix(s16* stereoInterleaved, int frameCount) __attribute__((weak));
 
 static bool g_audioInitialized = false;
 static bool g_audioRunning = false;
@@ -472,7 +473,9 @@ static void mixFrameToBuffer(s16* dst, u32 outFrames) {
     (void)dmaFrames;
 
     PC_MixAST(mixFrameBuffer, NX_DMA_FRAME_SAMPLES);
-    NXAuxAudio_Mix(mixFrameBuffer, NX_DMA_FRAME_SAMPLES);
+    if (NXAuxAudio_Mix) {
+        NXAuxAudio_Mix(mixFrameBuffer, NX_DMA_FRAME_SAMPLES);
+    }
 
     const float srcStep = (float)NX_AUDIO_MIX_SAMPLE_RATE / (float)NX_AUDIO_DEVICE_SAMPLE_RATE;
     float srcPos = g_resamplePos;
@@ -637,29 +640,26 @@ static void cleanupNxaudioOut() {
     audoutExit();
 }
 
-extern "C" {
-
-void AIInit(u8* stack) {
-    (void)stack;
-
+bool rfAudioEngineInit() {
     if (g_audioInitialized) {
-        return;
+        return true;
     }
 
     mutexInit(&g_audioStateLock);
     mutexInit(&g_audioMixerLock);
     mutexInit(&g_astDecodeLock);
 
-    if (!initNxaudioOut()) return;
+    if (!initNxaudioOut()) return false;
 
     mutexLock(&g_audioStateLock);
     resetMixerStateLocked();
     mutexUnlock(&g_audioStateLock);
     resetQueuedBufferStates();
     g_audioInitialized = true;
+    return true;
 }
 
-void AIReset() {
+void rfAudioEngineReset() {
     if (!g_audioInitialized) {
         return;
     }
@@ -677,7 +677,7 @@ void AIReset() {
     g_audioInitialized = false;
 }
 
-AIDCallback AIRegisterDMACallback(AIDCallback callback) {
+AIDCallback rfAudioEngineSetDMACallback(AIDCallback callback) {
     mutexLock(&g_audioStateLock);
     AIDCallback old = g_dmaCallback;
     g_dmaCallback = callback;
@@ -685,7 +685,7 @@ AIDCallback AIRegisterDMACallback(AIDCallback callback) {
     return old;
 }
 
-void AIInitDMA(uintptr_t start_addr, u32 length) {
+void rfAudioEngineSetDMATarget(uintptr_t start_addr, u32 length) {
     mutexLock(&g_audioStateLock);
     g_dmaStartAddr = start_addr;
     g_dmaLength = length;
@@ -700,16 +700,16 @@ void AIInitDMA(uintptr_t start_addr, u32 length) {
     mutexUnlock(&g_audioStateLock);
 }
 
-BOOL AIGetDMAEnableFlag(void) {
+bool rfAudioEngineDMAEnabled() {
     mutexLock(&g_audioStateLock);
     bool enabled = g_dmaEnabled;
     mutexUnlock(&g_audioStateLock);
-    return enabled ? TRUE : FALSE;
+    return enabled;
 }
 
-void AIStartDMA(void) {
+void rfAudioEngineStartDMA() {
     if (!g_audioInitialized || !g_audoutStarted) {
-        RF_ERROR("audio", "AIStartDMA called before audio initialization");
+        RF_ERROR("audio", "rfAudioEngineStartDMA called before audio initialization");
         return;
     }
 
@@ -746,7 +746,7 @@ void AIStartDMA(void) {
     }
 }
 
-void AIStopDMA(void) {
+void rfAudioEngineStopDMA() {
     mutexLock(&g_audioStateLock);
     g_dmaEnabled = false;
     g_audioRunning = false;
@@ -766,45 +766,30 @@ void AIStopDMA(void) {
     mutexUnlock(&g_audioStateLock);
 }
 
-u32 AIGetDMABytesLeft(void) { return 0; }
-uintptr_t AIGetDMAStartAddr(void) {
+uintptr_t rfAudioEngineGetDMAStartAddr() {
     mutexLock(&g_audioStateLock);
     uintptr_t addr = g_dmaStartAddr;
     mutexUnlock(&g_audioStateLock);
     return addr;
 }
-u32 AIGetDMALength(void) {
+u32 rfAudioEngineGetDMALength() {
     mutexLock(&g_audioStateLock);
     u32 length = g_dmaLength;
     mutexUnlock(&g_audioStateLock);
     return length;
 }
-BOOL AICheckInit(void) { return g_audioInitialized ? TRUE : FALSE; }
-void AISetDSPSampleRate(u32 rate) {
+bool rfAudioEngineIsInitialized() { return g_audioInitialized; }
+bool rfAudioEngineIsRunning() { return g_audioRunning; }
+void rfAudioEngineSetSampleRate(u32 rate) {
     mutexLock(&g_audioStateLock);
     g_dspSampleRate = rate;
     mutexUnlock(&g_audioStateLock);
 }
-u32 AIGetDSPSampleRate(void) {
+u32 rfAudioEngineGetSampleRate() {
     mutexLock(&g_audioStateLock);
     u32 rate = g_dspSampleRate;
     mutexUnlock(&g_audioStateLock);
     return rate;
-}
-AISCallback AIRegisterStreamCallback(AISCallback callback) { (void)callback; return NULL; }
-u32 AIGetStreamSampleCount(void) { return 0; }
-void AIResetStreamSampleCount(void) {}
-void AISetStreamTrigger(u32 trigger) { (void)trigger; }
-u32 AIGetStreamTrigger(void) { return 0; }
-void AISetStreamPlayState(u32 state) { (void)state; }
-u32 AIGetStreamPlayState(void) { return 0; }
-void AISetStreamSampleRate(u32 rate) { (void)rate; }
-u32 AIGetStreamSampleRate(void) { return NX_AUDIO_MIX_SAMPLE_RATE; }
-void AISetStreamVolLeft(u8 vol) { (void)vol; }
-u8 AIGetStreamVolLeft(void) { return 0; }
-void AISetStreamVolRight(u8 vol) { (void)vol; }
-u8 AIGetStreamVolRight(void) { return 0; }
-
 }
 
 void PC_GetAudioStatus(bool* initialized, bool* running, int* activeVoices) {
