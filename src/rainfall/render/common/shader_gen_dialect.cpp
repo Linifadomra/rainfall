@@ -158,13 +158,19 @@ const RFShaderToken kShaderLangTokens[] = {
     { "#define RF_FS_OUT_DECL out vec4 fragColor;\n",
       "#define RF_FS_OUT_DECL\n",
       "#define RF_FS_OUT_DECL\n" },
+    { "#define RF_FS_FBF_PARAM\n",
+      "#define RF_FS_FBF_PARAM\n",
+      "#define RF_FS_FBF_PARAM\n" },
+    { "#define RF_FRAMEBUFFER_LOAD() float4(0.0, 0.0, 0.0, 0.0)\n",
+      "#define RF_FRAMEBUFFER_LOAD() float4(0.0, 0.0, 0.0, 0.0)\n",
+      "#define RF_FRAMEBUFFER_LOAD() float4(0.0, 0.0, 0.0, 0.0)\n" },
     { "#define RF_FS_MAIN_BEGIN_PLAIN void main() {\n",
       "#define RF_FS_MAIN_BEGIN_PLAIN float4 main(PSInput input) : SV_Target0 {\n",
       "#define RF_FS_MAIN_BEGIN_PLAIN \\\n"
       "fragment float4 main0(PSInput input [[stage_in]], \\\n"
       "                      constant FSUniforms& uniforms [[buffer(0)]], \\\n"
       "                      constant FSPaletteUniforms& palette [[buffer(1)]], \\\n"
-      "                      FSSamplers samplers) { \\\n"
+      "                      FSSamplers samplers RF_FS_FBF_PARAM) { \\\n"
       "    constant auto& u_tevReg = uniforms.u_tevReg; \\\n"
       "    constant auto& u_kColor = uniforms.u_kColor; \\\n"
       "    constant auto& u_fsMatColor = uniforms.u_fsMatColor; \\\n"
@@ -185,7 +191,7 @@ const RFShaderToken kShaderLangTokens[] = {
       "fragment PSOutput main0(PSInput input [[stage_in]], \\\n"
       "                       constant FSUniforms& uniforms [[buffer(0)]], \\\n"
       "                       constant FSPaletteUniforms& palette [[buffer(1)]], \\\n"
-      "                       FSSamplers samplers) { \\\n"
+      "                       FSSamplers samplers RF_FS_FBF_PARAM) { \\\n"
       "    constant auto& u_tevReg = uniforms.u_tevReg; \\\n"
       "    constant auto& u_kColor = uniforms.u_kColor; \\\n"
       "    constant auto& u_fsMatColor = uniforms.u_fsMatColor; \\\n"
@@ -275,6 +281,25 @@ void emitLangTokens(std::string& out, RFShaderLang language) {
 }
 
 } // namespace
+
+std::string rfShaderGenFramebufferFetchDefines(RFShaderLang language, bool enabled) {
+    if (!enabled)
+        return {};
+    if (language == RF_SHADER_LANG_MSL) {
+        return
+            "#undef RF_FS_FBF_PARAM\n"
+            "#define RF_FS_FBF_PARAM , float4 rfFramebuffer [[color(0)]]\n"
+            "#undef RF_FRAMEBUFFER_LOAD\n"
+            "#define RF_FRAMEBUFFER_LOAD() rfFramebuffer\n";
+    }
+    if (language == RF_SHADER_LANG_HLSL) {
+        return
+            "[[vk::input_attachment_index(0)]] SubpassInput<float4> rfFramebufferInput : register(t0, space9);\n"
+            "#undef RF_FRAMEBUFFER_LOAD\n"
+            "#define RF_FRAMEBUFFER_LOAD() rfFramebufferInput.SubpassLoad()\n";
+    }
+    return {};
+}
 
 std::string rfShaderGenPreamble(RFShaderLang language, bool explicitBindings,
                                 int maxDrawInstances, bool reversedDepth) {

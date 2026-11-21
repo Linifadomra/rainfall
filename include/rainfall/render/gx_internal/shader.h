@@ -115,6 +115,9 @@ typedef struct RFShaderConfig {
     u8 dstAlphaEnabled;
     u8 dstAlphaValue;
 
+    u8 logicOpEnabled;
+    u8 logicOp;
+
     u32 vtxAttrMask;
 
     u8 texFormats[RF_SHADER_MAX_TEXTURES];

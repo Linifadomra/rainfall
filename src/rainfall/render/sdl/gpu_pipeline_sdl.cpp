@@ -583,48 +583,15 @@ static SDL_GPUGraphicsPipeline* createPipelineWithState(SDL_GPUShader* vs, SDL_G
             blendState.dst_alpha_blendfactor = gxToSDLBlendFactor(state->dstFactor, false);
             blendState.alpha_blend_op = SDL_GPU_BLENDOP_ADD;
             break;
-        case 2: {
-            blendState.enable_blend = true;
+        case 2:
+            blendState.enable_blend = false;
+            blendState.src_color_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
+            blendState.dst_color_blendfactor = SDL_GPU_BLENDFACTOR_ZERO;
             blendState.color_blend_op = SDL_GPU_BLENDOP_ADD;
+            blendState.src_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
+            blendState.dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ZERO;
             blendState.alpha_blend_op = SDL_GPU_BLENDOP_ADD;
-            switch (state->logicOp) {
-            case 0:
-                blendState.src_color_blendfactor = SDL_GPU_BLENDFACTOR_ZERO;
-                blendState.dst_color_blendfactor = SDL_GPU_BLENDFACTOR_ZERO;
-                break;
-            case 1:
-                blendState.src_color_blendfactor = SDL_GPU_BLENDFACTOR_DST_COLOR;
-                blendState.dst_color_blendfactor = SDL_GPU_BLENDFACTOR_ZERO;
-                break;
-            case 3:
-                blendState.src_color_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
-                blendState.dst_color_blendfactor = SDL_GPU_BLENDFACTOR_ZERO;
-                break;
-            case 4:
-                blendState.src_color_blendfactor = SDL_GPU_BLENDFACTOR_ZERO;
-                blendState.dst_color_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
-                break;
-            case 5:
-                blendState.src_color_blendfactor = SDL_GPU_BLENDFACTOR_ONE_MINUS_DST_COLOR;
-                blendState.dst_color_blendfactor = SDL_GPU_BLENDFACTOR_ZERO;
-                break;
-            case 7:
-                blendState.src_color_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
-                blendState.dst_color_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
-                break;
-            case 15:
-                blendState.src_color_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
-                blendState.dst_color_blendfactor = SDL_GPU_BLENDFACTOR_ZERO;
-                break;
-            default:
-                blendState.src_color_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
-                blendState.dst_color_blendfactor = SDL_GPU_BLENDFACTOR_ZERO;
-                break;
-            }
-            blendState.src_alpha_blendfactor = blendState.src_color_blendfactor;
-            blendState.dst_alpha_blendfactor = blendState.dst_color_blendfactor;
             break;
-        }
         case 3:
             blendState.enable_blend = true;
             blendState.src_color_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
