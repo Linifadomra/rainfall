@@ -213,9 +213,12 @@ static void writeTevRegular(std::ostringstream& fs, const char* d, const char* a
     const char* scaleR = (scale == GX_CS_DIVIDE_2) ? " >> 1" : "";
     const char* opCh = (op == GX_TEV_SUB) ? "-" : "+";
     const char* roundBias = (scale == GX_CS_DIVIDE_2) ? "" : (op == GX_TEV_SUB) ? " + 127" : " + 128";
-    fs << "((((" << d << dBias << ")" << scaleL << ") " << opCh << " ((((((" << a << " << 8) + ("
-       << b << " - " << a << ") * (" << c << " + (" << c << " >> 7)))" << scaleL << ")" << roundBias
-       << ") >> 8))" << scaleR << "))";
+    fs << "(("
+       << "((" << d << dBias << ")" << scaleL << ") " << opCh << " "
+       << "((("
+       << "((" << a << " << 8) + (" << b << " - " << a << ") * (" << c << " + (" << c
+       << " >> 7)))" << scaleL << ")" << roundBias << ") >> 8)"
+       << ")" << scaleR << ")";
 }
 
 std::string rfShaderGenVertexShader(const RFShaderConfig& config,
@@ -998,7 +1001,7 @@ std::string rfShaderGenFragmentShader(const RFShaderConfig& config,
                         fs << "        " << t << ".a = floor(floor(" << t
                            << ".a * 255.0 + 0.5) / 16.0) * 17.0 / 255.0;\n";
                 }
-                fs << "        " << t << " = float4(float3(" << y << "), "
+                fs << "        " << t << " = float4(" << y << ", " << y << ", " << y << ", "
                    << (keepAlpha ? t + ".a" : y) << ");\n";
             }
             if (config.zTexOp != GX_ZT_DISABLE) {
@@ -1056,9 +1059,9 @@ std::string rfShaderGenFragmentShader(const RFShaderConfig& config,
             else
                 fs << "        " << colorOut << " = clamp(colorResult, -1024.0 / 255.0, 1023.0 / 255.0);\n";
         } else {
-            fs << "        int3 iA = int3(round(cA * 255.0)) & int3(255);\n";
-            fs << "        int3 iB = int3(round(cB * 255.0)) & int3(255);\n";
-            fs << "        int3 iC = int3(round(cC * 255.0)) & int3(255);\n";
+            fs << "        int3 iA = int3(round(cA * 255.0)) & int3(255, 255, 255);\n";
+            fs << "        int3 iB = int3(round(cB * 255.0)) & int3(255, 255, 255);\n";
+            fs << "        int3 iC = int3(round(cC * 255.0)) & int3(255, 255, 255);\n";
             fs << "        int3 iD = int3(round(cD * 255.0));\n";
             fs << "        int3 colorResult = ";
             writeTevRegular(fs, "iD", "iA", "iB", "iC", stage.color.bias, stage.color.op, stage.color.scale);
