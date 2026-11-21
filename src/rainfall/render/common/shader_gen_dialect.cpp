@@ -42,6 +42,11 @@ const RFShaderToken kShaderLangTokens[] = {
     { "#define float3 vec3\n",   "", "" },
     { "#define float4 vec4\n",   "", "" },
     { "#define float4x4 mat4\n", "", "" },
+    { "#define int2 ivec2\n",    "", "" },
+    { "#define int3 ivec3\n",    "", "" },
+    { "#define int4 ivec4\n",    "", "" },
+    { "#define uint2 uvec2\n",   "", "" },
+    { "#define uint3 uvec3\n",   "", "" },
     { "#define uint4 uvec4\n",   "", "" },
     { "#define mul(a, b) ((a) * (b))\n", "", "#define mul(a, b) (transpose(a) * (b))\n" },
     { "#define lerp(a, b, t) mix(a, b, t)\n", "", "#define lerp(a, b, t) mix(a, b, t)\n" },
@@ -132,6 +137,9 @@ const RFShaderToken kShaderLangTokens[] = {
     { "#define RF_FS_IN(name) v_##name\n",
       "#define RF_FS_IN(name) input.name\n",
       "#define RF_FS_IN(name) input.name\n" },
+    { "#define RF_FS_SCREEN_X gl_FragCoord.x\n",
+      "#define RF_FS_SCREEN_X RF_FS_IN(position).x\n",
+      "#define RF_FS_SCREEN_X RF_FS_IN(position).x\n" },
     { "#define RF_FS_OUTPUT_STRUCT_BEGIN\n",
       "#define RF_FS_OUTPUT_STRUCT_BEGIN struct PSOutput {\n",
       "#define RF_FS_OUTPUT_STRUCT_BEGIN struct PSOutput {\n" },
@@ -168,6 +176,8 @@ const RFShaderToken kShaderLangTokens[] = {
       "    constant auto& u_texCoordManual = uniforms.u_texCoordManual; \\\n"
       "    constant auto& u_texSize = uniforms.u_texSize; \\\n"
       "    constant auto& u_timeVec = uniforms.u_timeVec; \\\n"
+      "    constant auto& u_texCoordScale = uniforms.u_texCoordScale; \\\n"
+      "    constant auto& u_fogRangeK = uniforms.u_fogRangeK; \\\n"
       "    constant auto& u_palette = palette.u_palette;\n" },
     { "#define RF_FS_MAIN_BEGIN_MRT void main() {\n",
       "#define RF_FS_MAIN_BEGIN_MRT PSOutput main(PSInput input) {\n",
@@ -187,6 +197,8 @@ const RFShaderToken kShaderLangTokens[] = {
       "    constant auto& u_texCoordManual = uniforms.u_texCoordManual; \\\n"
       "    constant auto& u_texSize = uniforms.u_texSize; \\\n"
       "    constant auto& u_timeVec = uniforms.u_timeVec; \\\n"
+      "    constant auto& u_texCoordScale = uniforms.u_texCoordScale; \\\n"
+      "    constant auto& u_fogRangeK = uniforms.u_fogRangeK; \\\n"
       "    constant auto& u_palette = palette.u_palette;\n" },
     { "#define RF_FS_OUTPUT_OBJ_DECL\n",
       "#define RF_FS_OUTPUT_OBJ_DECL PSOutput o;\n",
@@ -222,6 +234,9 @@ const RFShaderToken kShaderLangTokens[] = {
     { "#define RF_SAMPLE(tex, samp, uv) texture(tex, uv)\n",
       "#define RF_SAMPLE(tex, samp, uv) tex.Sample(samp, uv)\n",
       "#define RF_SAMPLE(tex, samp, uv) samplers.tex.sample(samplers.samp, uv)\n" },
+    { "#define RF_SAMPLE_BIAS(tex, samp, uv, b) texture(tex, uv, b)\n",
+      "#define RF_SAMPLE_BIAS(tex, samp, uv, b) tex.SampleBias(samp, uv, b)\n",
+      "#define RF_SAMPLE_BIAS(tex, samp, uv, b) samplers.tex.sample(samplers.samp, uv, ::bias(b))\n" },
     { "#define RF_SAMPLE_LOD(tex, samp, uv, lod) textureLod(tex, uv, lod)\n",
       "#define RF_SAMPLE_LOD(tex, samp, uv, lod) tex.SampleLevel(samp, uv, lod)\n",
       "#define RF_SAMPLE_LOD(tex, samp, uv, lod) samplers.tex.sample(samplers.samp, uv, level(lod))\n" },

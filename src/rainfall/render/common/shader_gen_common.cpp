@@ -16,8 +16,8 @@ const char* swapCh(u8 chan) {
     }
 }
 
-static char s_tevArgBuf[8][64];
-static int  s_tevArgIdx = 0;
+static thread_local char s_tevArgBuf[8][64];
+static thread_local int  s_tevArgIdx = 0;
 
 const char* tevArgFmt(const char* fmt, ...) {
     char* buf = s_tevArgBuf[s_tevArgIdx++ & 7];
@@ -206,6 +206,18 @@ std::string stTo3x4Src(std::string src, u8 tgSrc) {
     return src;
 }
 
+static void writeTevRegular(std::ostringstream& fs, const char* d, const char* a, const char* b,
+                            const char* c, u8 bias, u8 op, u8 scale) {
+    const char* dBias = (bias == GX_TB_ADDHALF) ? " + 128" : (bias == GX_TB_SUBHALF) ? " - 128" : "";
+    const char* scaleL = (scale == GX_CS_SCALE_2) ? " << 1" : (scale == GX_CS_SCALE_4) ? " << 2" : "";
+    const char* scaleR = (scale == GX_CS_DIVIDE_2) ? " >> 1" : "";
+    const char* opCh = (op == GX_TEV_SUB) ? "-" : "+";
+    const char* roundBias = (scale == GX_CS_DIVIDE_2) ? "" : (op == GX_TEV_SUB) ? " + 127" : " + 128";
+    fs << "((((" << d << dBias << ")" << scaleL << ") " << opCh << " ((((((" << a << " << 8) + ("
+       << b << " - " << a << ") * (" << c << " + (" << c << " >> 7)))" << scaleL << ")" << roundBias
+       << ") >> 8))" << scaleR << "))";
+}
+
 std::string rfShaderGenVertexShader(const RFShaderConfig& config,
                                     const RFShaderGenTarget& target) {
     std::ostringstream vs;
@@ -353,8 +365,7 @@ std::string rfShaderGenVertexShader(const RFShaderConfig& config,
         vs << "    RF_OUT_POSITION = mul(u_projection, viewPos);\n\n";
     }
 
-    if (hasLighting) {
-        vs << "    float3 mvPos = viewPos.xyz;\n";
+    if (hasLighting || hasNormalTexGen(&config)) {
         vs << "    float3 mvNrm;\n";
         if (config.useBones) {
             vs << "    if (u_hasBones != 0u) {\n";
@@ -366,7 +377,10 @@ std::string rfShaderGenVertexShader(const RFShaderConfig& config,
         } else {
             vs << "    mvNrm = normalize(float3(dot(nrmRow0.xyz, normal), dot(nrmRow1.xyz, normal), dot(nrmRow2.xyz, normal)));\n\n";
         }
+    }
 
+    if (hasLighting) {
+        vs << "    float3 mvPos = viewPos.xyz;\n";
         for (int ch = 0; ch < 2; ch++) {
             const auto& ccColor = config.colorChans[ch * 2];
             const auto& ccAlpha = config.colorChans[ch * 2 + 1];
@@ -381,71 +395,84 @@ std::string rfShaderGenVertexShader(const RFShaderConfig& config,
 
             vs << "    {\n";
 
-            auto emitLightLoop = [&](const auto& cc, const char* attnVar, const char* diffVar, const char* lightVar, bool isAlpha) {
+            auto emitLightLoop = [&](const auto& cc, const char* lightVar, bool isAlpha) {
+                bool needSpot = (cc.attnFn == GX_AF_SPOT);
+                bool needSpec = (cc.attnFn == GX_AF_SPEC);
+                bool needDiff = (cc.diffFn == GX_DF_SIGN || cc.diffFn == GX_DF_CLAMP);
+                bool needLDir = needSpot || needSpec || needDiff;
+
                 for (int li = 0; li < 8; li++) {
                     if (!(cc.lightMask & (1 << li))) continue;
                     vs << "        {\n";
                     vs << "            Light lt = u_lights[" << li << "];\n";
-                    vs << "            float3 ldir = lt.pos.xyz - mvPos;\n";
-                    vs << "            float dist2 = dot(ldir, ldir);\n";
-                    vs << "            float dist = sqrt(dist2);\n";
-                    vs << "            ldir = ldir / max(dist, 0.0001);\n";
-                    vs << "            float " << attnVar << ";\n";
 
-                    switch (cc.attnFn) {
-                        case GX_AF_SPEC:
-                            vs << "            " << attnVar << " = (dot(mvNrm, ldir) >= 0.0) ? max(0.0, dot(mvNrm, lt.dir.xyz)) : 0.0;\n";
-                            vs << "            float cosAttn = dot(lt.cosAtt.xyz, float3(1.0, " << attnVar << ", " << attnVar << " * " << attnVar << "));\n";
-                            vs << "            float distAttn = dot(lt.distAtt.xyz, float3(1.0, " << attnVar << ", " << attnVar << " * " << attnVar << "));\n";
-                            vs << "            " << attnVar << " = max(0.0, cosAttn / max(distAttn, 0.0001));\n";
-                            break;
-                        case GX_AF_SPOT:
-                            vs << "            float cosine = max(0.0, dot(ldir, lt.dir.xyz));\n";
-                            vs << "            float cosAttn = dot(lt.cosAtt.xyz, float3(1.0, cosine, cosine * cosine));\n";
-                            vs << "            float distAttn = dot(lt.distAtt.xyz, float3(1.0, dist, dist2));\n";
-                            vs << "            " << attnVar << " = max(0.0, cosAttn / max(distAttn, 0.0001));\n";
-                            break;
-                        default:
-                            vs << "            " << attnVar << " = 1.0;\n";
-                            break;
+                    if (needSpot) {
+                        vs << "            float3 ldir = lt.pos.xyz - mvPos;\n";
+                        vs << "            float dist2 = dot(ldir, ldir);\n";
+                        vs << "            float dist = sqrt(dist2);\n";
+                        vs << "            ldir = ldir / max(dist, 0.0001);\n";
+                    } else if (needLDir) {
+                        vs << "            float3 ldir = normalize(lt.pos.xyz - mvPos);\n";
                     }
 
-                    switch (cc.diffFn) {
-                        case GX_DF_SIGN:
-                            vs << "            float " << diffVar << " = dot(ldir, mvNrm);\n";
-                            break;
-                        case GX_DF_CLAMP:
-                            vs << "            float " << diffVar << " = max(0.0, dot(ldir, mvNrm));\n";
-                            break;
-                        default:
-                            vs << "            float " << diffVar << " = 1.0;\n";
-                            break;
+                    std::string attnExpr;
+                    if (needSpec) {
+                        vs << "            float specAngle = (dot(mvNrm, ldir) >= 0.0) ? max(0.0, dot(mvNrm, lt.dir.xyz)) : 0.0;\n";
+                        vs << "            float cosAttn = dot(lt.cosAtt.xyz, float3(1.0, specAngle, specAngle * specAngle));\n";
+                        vs << "            float distAttn = dot(lt.distAtt.xyz, float3(1.0, specAngle, specAngle * specAngle));\n";
+                        attnExpr = "max(0.0, cosAttn / max(distAttn, 0.0001))";
+                    } else if (needSpot) {
+                        vs << "            float cosine = max(0.0, dot(ldir, lt.dir.xyz));\n";
+                        vs << "            float cosAttn = dot(lt.cosAtt.xyz, float3(1.0, cosine, cosine * cosine));\n";
+                        vs << "            float distAttn = dot(lt.distAtt.xyz, float3(1.0, dist, dist2));\n";
+                        attnExpr = "max(0.0, cosAttn / max(distAttn, 0.0001))";
                     }
 
-                    if (isAlpha)
-                        vs << "            " << lightVar << " += " << attnVar << " * " << diffVar << " * lt.color.a;\n";
-                    else
-                        vs << "            " << lightVar << " += " << attnVar << " * " << diffVar << " * lt.color;\n";
+                    std::string diffExpr;
+                    if (cc.diffFn == GX_DF_SIGN) {
+                        diffExpr = "dot(ldir, mvNrm)";
+                    } else if (cc.diffFn == GX_DF_CLAMP) {
+                        diffExpr = "max(0.0, dot(ldir, mvNrm))";
+                    }
+
+                    std::string factorExpr;
+                    if (!attnExpr.empty() && !diffExpr.empty()) {
+                        factorExpr = "(" + attnExpr + ") * (" + diffExpr + ")";
+                    } else if (!attnExpr.empty()) {
+                        factorExpr = attnExpr;
+                    } else if (!diffExpr.empty()) {
+                        factorExpr = diffExpr;
+                    }
+
+                    std::string colExpr = isAlpha ? "lt.color.a" : "lt.color.rgb";
+                    if (!factorExpr.empty()) {
+                        vs << "            " << lightVar << " += round((" << factorExpr << ") * (" << colExpr
+                           << " * 255.0));\n";
+                    } else {
+                        vs << "            " << lightVar << " += round(" << colExpr << " * 255.0);\n";
+                    }
                     vs << "        }\n";
                 }
             };
 
             if (ccColor.lightingEnabled) {
-                vs << "        float4 matC = " << colorMatSrc << ";\n";
-                vs << "        float4 lighting = " << colorAmbSrc << ";\n";
+                vs << "        int3 matC = int3(round(" << colorMatSrc << ".rgb * 255.0));\n";
+                vs << "        float3 lighting = round(" << colorAmbSrc << ".rgb * 255.0);\n";
                 if (ccColor.lightMask != 0)
-                    emitLightLoop(ccColor, "attn", "diff", "lighting", false);
-                vs << "        float3 litRGB = (matC * clamp(lighting, 0.0, 1.0)).rgb;\n";
+                    emitLightLoop(ccColor, "lighting", false);
+                vs << "        int3 laccRGB = clamp(int3(lighting), 0, 255);\n";
+                vs << "        float3 litRGB = float3((matC * (laccRGB + (laccRGB >> 7))) >> 8) * (1.0 / 255.0);\n";
             } else {
                 vs << "        float3 litRGB = " << colorMatSrc << ".rgb;\n";
             }
 
             if (ccAlpha.lightingEnabled) {
-                vs << "        float aMatC = " << alphaMatSrc << ";\n";
-                vs << "        float aLighting = " << alphaAmbSrc << ";\n";
+                vs << "        int aMatC = int(round(" << alphaMatSrc << " * 255.0));\n";
+                vs << "        float aLighting = round(" << alphaAmbSrc << " * 255.0);\n";
                 if (ccAlpha.lightMask != 0)
-                    emitLightLoop(ccAlpha, "aAttn", "aDiff", "aLighting", true);
-                vs << "        float litA = aMatC * clamp(aLighting, 0.0, 1.0);\n";
+                    emitLightLoop(ccAlpha, "aLighting", true);
+                vs << "        int aLacc = clamp(int(aLighting), 0, 255);\n";
+                vs << "        float litA = float((aMatC * (aLacc + (aLacc >> 7))) >> 8) * (1.0 / 255.0);\n";
             } else {
                 vs << "        float litA = " << alphaMatSrc << ";\n";
             }
@@ -479,7 +506,7 @@ std::string rfShaderGenVertexShader(const RFShaderConfig& config,
         std::string src;
         switch (tcg.src) {
             case GX_TG_POS:  src = "float4(position, 1.0)"; break;
-            case GX_TG_NRM:  src = "float4(mvNrm, 0.0)"; break;
+            case GX_TG_NRM:  src = "float4(mvNrm, 1.0)"; break;
             case GX_TG_TEX0: src = "float4(RF_IN(tex0), 0.0, 1.0)"; break;
             case GX_TG_TEX1: src = "float4(RF_IN(tex1), 0.0, 1.0)"; break;
             case GX_TG_TEX2: src = "float4(RF_IN(tex2), 0.0, 1.0)"; break;
@@ -556,7 +583,7 @@ std::string rfShaderGenVertexShader(const RFShaderConfig& config,
                 bool useViewPos = (tcg.postMtx != GX_PTIDENTITY) || tcg.normalize;
                 identity = need3 ? (useViewPos ? "viewPos.xyz" : "position.xyz") : "position.xy";
             } else if (tcg.src == GX_TG_NRM) {
-                identity = need3 ? "mvNrm.xyz" : "mvNrm.xy";
+                identity = need3 ? "normal.xyz" : "normal.xy";
             } else if (tcg.src == GX_TG_COLOR0) {
                 identity = need3 ? "RF_OUT(color0).rgb" : "RF_OUT(color0).rg";
             } else if (tcg.src == GX_TG_COLOR1) {
@@ -567,7 +594,7 @@ std::string rfShaderGenVertexShader(const RFShaderConfig& config,
                 std::string texN = "RF_IN(tex" + std::to_string(texIdx) + ")";
                 identity = need3 ? "float3(" + texN + ", 1.0)" : texN;
             }
-            std::string idxSrc = (tcg.src == GX_TG_NRM) ? "float4(mvNrm, 0.0)" : src;
+            std::string idxSrc = (tcg.src == GX_TG_NRM) ? "float4(normal, 1.0)" : src;
             std::string sel = "((RF_IN(boneIdx) >> " + std::to_string(RF_VTX_TEXMTX_SHIFT + 4 * i) + "u) & 0xFu)";
             std::string mat = need3
                 ? "mul(u_texMtx[min(" + sel + ", 9u)], " + stTo3x4Src(idxSrc, tcg.src) + ").xyz"
@@ -576,24 +603,26 @@ std::string rfShaderGenVertexShader(const RFShaderConfig& config,
             coordDim = need3 ? 3 : 2;
         }
 
-        if (tcg.postMtx != GX_PTIDENTITY) {
-            int postIdx = (tcg.postMtx - GX_PTTEXMTX0) / 3;
-            if (postIdx >= 0 && postIdx < 10) {
-                vs << "    {\n";
-                if (coordDim == 3) {
-                    vs << "        float4 prePost = float4(" << coordExpr << ", 1.0);\n";
-                } else {
-                    vs << "        float4 prePost = float4(" << coordExpr << ", 0.0, 1.0);\n";
-                }
-                if (tcg.normalize) {
-                    vs << "        prePost.xy = normalize(prePost.xy);\n";
-                }
-                std::string swiz = (tcg.type == GX_TG_MTX3x4) ? ".xyz" : ".xy";
-                vs << "        RF_OUT(texCoord" << i << ") = mul(u_ptTexMtx[" << postIdx << "], prePost)" << swiz << ";\n";
-                vs << "    }\n";
+        const int postIdx = (tcg.postMtx != GX_PTIDENTITY) ? (tcg.postMtx - GX_PTTEXMTX0) / 3 : -1;
+        const bool hasPost = postIdx >= 0 && postIdx < 10;
+        if (hasPost || tcg.normalize) {
+            vs << "    {\n";
+            if (coordDim == 3) {
+                vs << "        float3 preCoord = " << coordExpr << ";\n";
             } else {
-                vs << "    RF_OUT(texCoord" << i << ") = " << coordExpr << ";\n";
+                vs << "        float3 preCoord = float3(" << coordExpr << ", 1.0);\n";
             }
+            if (tcg.normalize) {
+                vs << "        preCoord = normalize(preCoord);\n";
+            }
+            std::string swiz = (tcg.type == GX_TG_MTX3x4) ? ".xyz" : ".xy";
+            if (hasPost) {
+                vs << "        RF_OUT(texCoord" << i << ") = mul(u_ptTexMtx[" << postIdx
+                   << "], float4(preCoord, 1.0))" << swiz << ";\n";
+            } else {
+                vs << "        RF_OUT(texCoord" << i << ") = preCoord" << swiz << ";\n";
+            }
+            vs << "    }\n";
         } else {
             vs << "    RF_OUT(texCoord" << i << ") = " << coordExpr << ";\n";
         }
@@ -646,6 +675,8 @@ std::string rfShaderGenFragmentShader(const RFShaderConfig& config,
     fs << "    float4 u_texCoordManual;\n";
     fs << "    float4 u_texSize[8];\n";
     fs << "    float4 u_timeVec;\n";
+    fs << "    float4 u_texCoordScale[8];\n";
+    fs << "    float4 u_fogRangeK[3];\n";
     fs << "RF_UNIFORM_END\n\n";
 
     if (config.texIndexedSampling != 0) {
@@ -707,7 +738,7 @@ std::string rfShaderGenFragmentShader(const RFShaderConfig& config,
         }
     }
     if (needsOverflow) {
-        fs << "float tev_overflow(float v) { return float(int(v * 255.0) & 255) / 255.0; }\n";
+        fs << "float tev_overflow(float v) { return float(int(round(v * 255.0)) & 255) / 255.0; }\n";
         fs << "float3 tev_overflow3(float3 v) { return float3(tev_overflow(v.r), tev_overflow(v.g), tev_overflow(v.b)); }\n\n";
     }
 
@@ -739,20 +770,22 @@ std::string rfShaderGenFragmentShader(const RFShaderConfig& config,
     }
     if (config.zTexOp != GX_ZT_DISABLE) {
         fs << "float rfDecodeZTex(float4 zTexel, uint fmt) {\n";
-        fs << "    if (fmt == " << (int)GX_TF_Z8 << "u) return zTexel.r;\n";
+        fs << "    if (fmt == " << (int)GX_TF_Z8 << "u) {\n";
+        fs << "        return floor(zTexel.a * 255.0 + 0.5) / 16777215.0;\n";
+        fs << "    }\n";
         fs << "    if (fmt == " << (int)GX_TF_Z24X8 << "u) {\n";
         fs << "        float z24 = floor(zTexel.r * 255.0 + 0.5) * 65536.0 + floor(zTexel.g * 255.0 + 0.5) * 256.0 + floor(zTexel.b * 255.0 + 0.5);\n";
         fs << "        return z24 / 16777215.0;\n";
         fs << "    }\n";
         fs << "    float z16 = floor(zTexel.a * 255.0 + 0.5) * 256.0 + floor(zTexel.r * 255.0 + 0.5);\n";
-        fs << "    return z16 / 65535.0;\n";
+        fs << "    return z16 / 16777215.0;\n";
         fs << "}\n";
         fs << "RF_Z_DEPTH_DECL\n";
         fs << "RF_APPLY_ZTEX_SIG {\n";
         fs << "    if (zOp == " << (int)GX_ZT_DISABLE << "u) return texSample;\n";
         fs << "    float texZ = rfDecodeZTex(texSample, zFmt) + zBias / 16777215.0;\n";
-        fs << "    if (zOp == " << (int)GX_ZT_REPLACE << "u) { texSample.a = (fragZ <= texZ) ? 1.0 : 0.0; rfZTexDepth = saturate(texZ); }\n";
-        fs << "    else if (zOp == " << (int)GX_ZT_ADD << "u) { texSample.a = saturate(texSample.a + texZ); rfZTexDepth = saturate(fragZ + texZ); }\n";
+        fs << "    if (zOp == " << (int)GX_ZT_REPLACE << "u) rfZTexDepth = saturate(texZ);\n";
+        fs << "    else if (zOp == " << (int)GX_ZT_ADD << "u) rfZTexDepth = saturate(fragZ + texZ);\n";
         fs << "    return texSample;\n";
         fs << "}\n\n";
     }
@@ -801,112 +834,120 @@ std::string rfShaderGenFragmentShader(const RFShaderConfig& config,
         else if (stage.channelId == GX_COLOR1A1 || stage.channelId == GX_COLOR1)
             fs << "        rasColor = RF_FS_IN(color1);\n";
 
-        bool hasIndirect = (stage.indTexMtxId != GX_ITM_OFF) && (config.numIndStages > 0);
+        bool hasIndirect = (config.numIndStages > 0) &&
+                           ((stage.indTexMtxId != GX_ITM_OFF) || stage.indTexAddPrev);
         bool indOffsetGenerated = false;
         if (hasIndirect) {
-            int indStageIdx = stage.indTexStage;
-            if (indStageIdx < config.numIndStages) {
-                int indTexMap = config.indStages[indStageIdx].texMapId;
-                int indTexCoord = config.indStages[indStageIdx].texCoordId;
-                if (indTexMap < 8 && (int)indTexMap < numSamplers && indTexCoord < numTexCoords) {
-                    indOffsetGenerated = true;
-                    int tcIdx = (stage.texCoordId < numTexCoords) ? stage.texCoordId : 0;
-                    bool regTexValid = (stage.texMapId != 0xFF && stage.texMapId < 8 &&
-                                        (int)stage.texMapId < numSamplers);
-                    int indScaleS = 1 << (config.indStages[indStageIdx].scaleS & 7);
-                    int indScaleT = 1 << (config.indStages[indStageIdx].scaleT & 7);
-                    fs << "        float2 indMapDims = RF_TEXSIZE(tex" << indTexMap << ");\n";
-                    fs << "        float2 indDims = float2(1.0, 1.0);\n";
-                    if (regTexValid) {
-                        fs << "        indDims = RF_TEXSIZE(tex" << (int)stage.texMapId << ");\n";
-                    }
-                    fs << "        float2 indScaledTC;\n";
-                    if (tcIdx == 0) {
-                        fs << "        if (u_texCoordManual.x > 0.5) {\n";
-                        fs << "            indScaledTC = texUV" << tcIdx << " * u_texCoordManual.yz;\n";
-                        fs << "            indScaledTC += float2(fmod(u_texCoordManual.w, 2.0), "
-                              "floor(u_texCoordManual.w / 2.0)) * 0.5;\n";
-                        fs << "        } else\n";
-                        fs << "            indScaledTC = texUV" << tcIdx << " * indDims;\n";
-                    } else {
-                        fs << "        indScaledTC = texUV" << tcIdx << " * indDims;\n";
-                    }
-                    fs << "        float2 indMapTC;\n";
-                    if (indTexCoord == 0) {
-                        fs << "        if (u_texCoordManual.x > 0.5) {\n";
-                        fs << "            indMapTC = texUV" << indTexCoord << " * u_texCoordManual.yz;\n";
-                        fs << "            indMapTC += float2(fmod(u_texCoordManual.w, 2.0), "
-                              "floor(u_texCoordManual.w / 2.0)) * 0.5;\n";
-                        fs << "        } else\n";
-                        fs << "            indMapTC = texUV" << indTexCoord << " * indMapDims;\n";
-                    } else {
-                        fs << "        indMapTC = texUV" << indTexCoord << " * indMapDims;\n";
-                    }
-                    fs << "        float2 indMapUV = indMapTC / float2(" << indScaleS << ".0, " << indScaleT
-                       << ".0) / max(indMapDims, float2(1.0, 1.0));\n";
-
-                    fs << "        float3 indTexVal = 255.0 * RF_SAMPLE(tex" << indTexMap << ", samp" << indTexMap
-                       << ", indMapUV).abg;\n";
-
-                    int formatShift = 0;
-                    switch (stage.indTexFormat) {
-                        case GX_ITF_8: formatShift = 0; break;
-                        case GX_ITF_5: formatShift = 3; break;
-                        case GX_ITF_4: formatShift = 4; break;
-                        case GX_ITF_3: formatShift = 5; break;
-                    }
-                    if (formatShift > 0) {
-                        float divisor = (float)(1 << formatShift);
-                        fs << "        indTexVal = floor(indTexVal / " << divisor << ".0);\n";
-                    }
-
-                    const char* indBiasVal = (stage.indTexFormat == GX_ITF_8) ? "-128.0" : "1.0";
-                    fs << "        float3 indBias = float3(0.0, 0.0, 0.0);\n";
-                    if (stage.indTexBiasSel & 1) fs << "        indBias.x = " << indBiasVal << ";\n";
-                    if (stage.indTexBiasSel & 2) fs << "        indBias.y = " << indBiasVal << ";\n";
-                    if (stage.indTexBiasSel & 4) fs << "        indBias.z = " << indBiasVal << ";\n";
-                    fs << "        float3 indCoord = indTexVal + indBias;\n";
-                    fs << "        float2 indBase = indScaledTC;\n";
-
-                    int mtxId = stage.indTexMtxId;
-                    if (mtxId >= GX_ITM_0 && mtxId <= GX_ITM_2) {
-                        int idx = mtxId - GX_ITM_0;
-                        fs << "        float indScale = u_indTexMtxScale[" << idx << "].w;\n";
-                        fs << "        float2 indMtxOffset = float2(\n";
-                        fs << "            dot(u_indTexMtx[" << idx << "].xyz, indCoord),\n";
-                        fs << "            dot(u_indTexMtxScale[" << idx << "].xyz, indCoord)\n";
-                        fs << "        ) * indScale;\n";
-                    } else if (mtxId >= GX_ITM_S0 && mtxId <= GX_ITM_S2) {
-                        int idx = mtxId - GX_ITM_S0;
-                        fs << "        float indScale = u_indTexMtxScale[" << idx << "].w;\n";
-                        fs << "        float2 indMtxOffset = indBase * indCoord.x * indScale / 256.0;\n";
-                    } else if (mtxId >= GX_ITM_T0 && mtxId <= GX_ITM_T2) {
-                        int idx = mtxId - GX_ITM_T0;
-                        fs << "        float indScale = u_indTexMtxScale[" << idx << "].w;\n";
-                        fs << "        float2 indMtxOffset = indBase * indCoord.y * indScale / 256.0;\n";
-                    } else {
-                        fs << "        float2 indMtxOffset = indCoord.xy;\n";
-                    }
-
-                    auto emitWrap = [&](const char* comp, u8 wrap) {
-                        switch (wrap) {
-                            case GX_ITW_256: fs << "        indBase." << comp << " = fmod(indBase." << comp << ", 256.0);\n"; break;
-                            case GX_ITW_128: fs << "        indBase." << comp << " = fmod(indBase." << comp << ", 128.0);\n"; break;
-                            case GX_ITW_64:  fs << "        indBase." << comp << " = fmod(indBase." << comp << ", 64.0);\n"; break;
-                            case GX_ITW_32:  fs << "        indBase." << comp << " = fmod(indBase." << comp << ", 32.0);\n"; break;
-                            case GX_ITW_16:  fs << "        indBase." << comp << " = fmod(indBase." << comp << ", 16.0);\n"; break;
-                            case GX_ITW_0:   fs << "        indBase." << comp << " = 0.0;\n"; break;
-                            default: break;
+            bool regTexValid = (stage.texMapId != 0xFF && stage.texMapId < 8 &&
+                                (int)stage.texMapId < numSamplers);
+            fs << "        float2 indDims = float2(1.0, 1.0);\n";
+            if (regTexValid) {
+                fs << "        indDims = u_texSize[" << (int)stage.texMapId << "].xy;\n";
+            }
+            if (stage.indTexMtxId == GX_ITM_OFF && stage.indTexAddPrev) {
+                indOffsetGenerated = true;
+                fs << "        float2 indTexelCoord = indPrevOffset;\n";
+                fs << "        float2 indOffset = indTexelCoord / max(indDims, float2(1.0, 1.0));\n";
+            } else {
+                int indStageIdx = stage.indTexStage;
+                if (indStageIdx < config.numIndStages) {
+                    int indTexMap = config.indStages[indStageIdx].texMapId;
+                    int indTexCoord = config.indStages[indStageIdx].texCoordId;
+                    if (indTexMap < 8 && (int)indTexMap < numSamplers && indTexCoord < numTexCoords) {
+                        indOffsetGenerated = true;
+                        int tcIdx = (stage.texCoordId < numTexCoords) ? stage.texCoordId : 0;
+                        int indScaleS = 1 << (config.indStages[indStageIdx].scaleS & 7);
+                        int indScaleT = 1 << (config.indStages[indStageIdx].scaleT & 7);
+                        fs << "        float2 indMapDims = u_texSize[" << indTexMap << "].xy;\n";
+                        fs << "        float2 indScaledTC;\n";
+                        if (tcIdx == 0) {
+                            fs << "        if (u_texCoordManual.x > 0.5) {\n";
+                            fs << "            indScaledTC = texUV" << tcIdx << " * u_texCoordManual.yz;\n";
+                            fs << "            indScaledTC += float2(fmod(u_texCoordManual.w, 2.0), "
+                                  "floor(u_texCoordManual.w / 2.0)) * 0.5;\n";
+                            fs << "        } else\n";
+                            fs << "            indScaledTC = texUV" << tcIdx << " * indDims;\n";
+                        } else {
+                            fs << "        indScaledTC = texUV" << tcIdx << " * indDims;\n";
                         }
-                    };
-                    emitWrap("x", stage.indTexWrapS);
-                    emitWrap("y", stage.indTexWrapT);
-                    fs << "        float2 indTexelCoord = indBase + indMtxOffset;\n";
-                    if (stage.indTexAddPrev) {
-                        fs << "        indTexelCoord += indPrevOffset;\n";
+                        fs << "        float2 indMapTC;\n";
+                        if (indTexCoord == 0) {
+                            fs << "        if (u_texCoordManual.x > 0.5) {\n";
+                            fs << "            indMapTC = texUV" << indTexCoord << " * u_texCoordManual.yz;\n";
+                            fs << "            indMapTC += float2(fmod(u_texCoordManual.w, 2.0), "
+                                  "floor(u_texCoordManual.w / 2.0)) * 0.5;\n";
+                            fs << "        } else\n";
+                            fs << "            indMapTC = texUV" << indTexCoord << " * indMapDims;\n";
+                        } else {
+                            fs << "        indMapTC = texUV" << indTexCoord << " * indMapDims;\n";
+                        }
+                        fs << "        float2 indMapUV = indMapTC / float2(" << indScaleS << ".0, " << indScaleT
+                           << ".0) / max(indMapDims, float2(1.0, 1.0));\n";
+
+                        fs << "        float3 indTexVal = 255.0 * RF_SAMPLE(tex" << indTexMap << ", samp" << indTexMap
+                           << ", indMapUV).abg;\n";
+
+                        int formatShift = 0;
+                        switch (stage.indTexFormat) {
+                            case GX_ITF_8: formatShift = 0; break;
+                            case GX_ITF_5: formatShift = 3; break;
+                            case GX_ITF_4: formatShift = 4; break;
+                            case GX_ITF_3: formatShift = 5; break;
+                        }
+                        if (formatShift > 0) {
+                            float divisor = (float)(1 << formatShift);
+                            fs << "        indTexVal = floor(indTexVal / " << divisor << ".0);\n";
+                        }
+
+                        const char* indBiasVal = (stage.indTexFormat == GX_ITF_8) ? "-128.0" : "1.0";
+                        fs << "        float3 indBias = float3(0.0, 0.0, 0.0);\n";
+                        if (stage.indTexBiasSel & 1) fs << "        indBias.x = " << indBiasVal << ";\n";
+                        if (stage.indTexBiasSel & 2) fs << "        indBias.y = " << indBiasVal << ";\n";
+                        if (stage.indTexBiasSel & 4) fs << "        indBias.z = " << indBiasVal << ";\n";
+                        fs << "        float3 indCoord = indTexVal + indBias;\n";
+                        fs << "        float2 indBase = indScaledTC;\n";
+
+                        int mtxId = stage.indTexMtxId;
+                        if (mtxId >= GX_ITM_0 && mtxId <= GX_ITM_2) {
+                            int idx = mtxId - GX_ITM_0;
+                            fs << "        float indScale = u_indTexMtxScale[" << idx << "].w;\n";
+                            fs << "        float2 indMtxOffset = float2(\n";
+                            fs << "            dot(u_indTexMtx[" << idx << "].xyz, indCoord),\n";
+                            fs << "            dot(u_indTexMtxScale[" << idx << "].xyz, indCoord)\n";
+                            fs << "        ) * indScale;\n";
+                            fs << "        indMtxOffset = floor(indMtxOffset * 128.0) / 128.0;\n";
+                        } else if (mtxId >= GX_ITM_S0 && mtxId <= GX_ITM_S2) {
+                            int idx = mtxId - GX_ITM_S0;
+                            fs << "        float indScale = u_indTexMtxScale[" << idx << "].w;\n";
+                            fs << "        float2 indMtxOffset = indBase * indCoord.x * indScale / 256.0;\n";
+                        } else if (mtxId >= GX_ITM_T0 && mtxId <= GX_ITM_T2) {
+                            int idx = mtxId - GX_ITM_T0;
+                            fs << "        float indScale = u_indTexMtxScale[" << idx << "].w;\n";
+                            fs << "        float2 indMtxOffset = indBase * indCoord.y * indScale / 256.0;\n";
+                        } else {
+                            fs << "        float2 indMtxOffset = indCoord.xy;\n";
+                        }
+
+                        auto emitWrap = [&](const char* comp, u8 wrap) {
+                            switch (wrap) {
+                                case GX_ITW_256: fs << "        indBase." << comp << " = fmod(indBase." << comp << ", 256.0);\n"; break;
+                                case GX_ITW_128: fs << "        indBase." << comp << " = fmod(indBase." << comp << ", 128.0);\n"; break;
+                                case GX_ITW_64:  fs << "        indBase." << comp << " = fmod(indBase." << comp << ", 64.0);\n"; break;
+                                case GX_ITW_32:  fs << "        indBase." << comp << " = fmod(indBase." << comp << ", 32.0);\n"; break;
+                                case GX_ITW_16:  fs << "        indBase." << comp << " = fmod(indBase." << comp << ", 16.0);\n"; break;
+                                case GX_ITW_0:   fs << "        indBase." << comp << " = 0.0;\n"; break;
+                                default: break;
+                            }
+                        };
+                        emitWrap("x", stage.indTexWrapS);
+                        emitWrap("y", stage.indTexWrapT);
+                        fs << "        float2 indTexelCoord = indBase + indMtxOffset;\n";
+                        if (stage.indTexAddPrev) {
+                            fs << "        indTexelCoord += indPrevOffset;\n";
+                        }
+                        fs << "        indPrevOffset = indTexelCoord;\n";
+                        fs << "        float2 indOffset = indTexelCoord / max(indDims, float2(1.0, 1.0));\n";
                     }
-                    fs << "        indPrevOffset = indTexelCoord;\n";
-                    fs << "        float2 indOffset = indTexelCoord / max(indDims, float2(1.0, 1.0));\n";
                 }
             }
         }
@@ -915,20 +956,50 @@ std::string rfShaderGenFragmentShader(const RFShaderConfig& config,
             int tcId = (stage.texCoordId < numTexCoords) ? stage.texCoordId : 0;
             bool indexedSamp = ((config.texIndexedSampling >> stage.texMapId) & 1) != 0;
             bool indexedLin = ((config.texIndexedLinear >> stage.texMapId) & 1) != 0;
-            std::string coordArg = indOffsetGenerated ? std::string("indOffset")
-                                                       : ("texUV" + std::to_string(tcId));
+            std::string uvName = "texUV" + std::to_string(tcId);
+            if ((config.texCoordManualMask >> tcId) & 1) {
+                uvName = "scUV" + std::to_string(stageIdx);
+                fs << "        float2 " << uvName << " = texUV" << tcId << " * (u_texCoordScale[" << tcId
+                   << "].yz / max(u_texSize[" << (int)stage.texMapId << "].xy, float2(1.0, 1.0)));\n";
+            }
+            if (!indOffsetGenerated) {
+                const std::string quantUV = "qUV" + std::to_string(stageIdx);
+                fs << "        float2 " << quantUV << ";\n";
+                fs << "        { float2 __qs = max(u_texSize[" << (int)stage.texMapId
+                   << "].xy, float2(1.0, 1.0)) * 128.0; " << quantUV << " = trunc(" << uvName
+                   << " * __qs) / __qs; }\n";
+                uvName = quantUV;
+            }
+            const std::string coordArg = indOffsetGenerated ? std::string("indOffset") : uvName;
+            const std::string biasArg = "u_texSize[" + std::to_string((int)stage.texMapId) + "].z";
             if (indexedSamp && indexedLin) {
                 fs << "        float4 texSample" << stageIdx << " = RF_PALETTE_BILINEAR_CALL(tex"
                    << (int)stage.texMapId << ", samp" << (int)stage.texMapId << ", " << coordArg << ");\n";
             } else if (indexedSamp) {
-                fs << "        float idxR" << stageIdx << " = RF_SAMPLE(tex" << (int)stage.texMapId
-                   << ", samp" << (int)stage.texMapId << ", " << coordArg << ").r;\n";
+                fs << "        float idxR" << stageIdx << " = RF_SAMPLE_BIAS(tex" << (int)stage.texMapId
+                   << ", samp" << (int)stage.texMapId << ", " << coordArg << ", " << biasArg << ").r;\n";
                 fs << "        int palIdx" << stageIdx << " = clamp(int(idxR" << stageIdx
                    << " * 255.0 + 0.5), 0, 255);\n";
                 fs << "        float4 texSample" << stageIdx << " = u_palette[palIdx" << stageIdx << "];\n";
             } else {
-                fs << "        float4 texSample" << stageIdx << " = RF_SAMPLE(tex" << (int)stage.texMapId
-                   << ", samp" << (int)stage.texMapId << ", " << coordArg << ");\n";
+                fs << "        float4 texSample" << stageIdx << " = RF_SAMPLE_BIAS(tex" << (int)stage.texMapId
+                   << ", samp" << (int)stage.texMapId << ", " << coordArg << ", " << biasArg << ");\n";
+            }
+            if (((config.texEfbLuma | config.texEfbLumaAlpha) >> stage.texMapId) & 1) {
+                const bool keepAlpha = ((config.texEfbLumaAlpha >> stage.texMapId) & 1) != 0;
+                const bool quant4 = ((config.texEfbLuma4 >> stage.texMapId) & 1) != 0;
+                const std::string t = "texSample" + std::to_string(stageIdx);
+                const std::string y = "efbLuma" + std::to_string(stageIdx);
+                fs << "        float " << y << " = dot(" << t
+                   << ".rgb, float3(66.0, 129.0, 25.0)) / 256.0 + 16.0 / 255.0;\n";
+                if (quant4) {
+                    fs << "        " << y << " = floor(floor(" << y << " * 255.0 + 0.5) / 16.0) * 17.0 / 255.0;\n";
+                    if (keepAlpha)
+                        fs << "        " << t << ".a = floor(floor(" << t
+                           << ".a * 255.0 + 0.5) / 16.0) * 17.0 / 255.0;\n";
+                }
+                fs << "        " << t << " = float4(float3(" << y << "), "
+                   << (keepAlpha ? t + ".a" : y) << ");\n";
             }
             if (config.zTexOp != GX_ZT_DISABLE) {
                 fs << "        texSample" << stageIdx << " = RF_APPLY_ZTEX(texSample" << stageIdx
@@ -939,15 +1010,24 @@ std::string rfShaderGenFragmentShader(const RFShaderConfig& config,
             fs << "        float4 texSample" << stageIdx << " = RF_WHITE4;\n";
         }
 
-        const char* cA = tevColorArg(stage.color.a, stageIdx, config, stage);
-        const char* cB = tevColorArg(stage.color.b, stageIdx, config, stage);
-        const char* cC = tevColorArg(stage.color.c, stageIdx, config, stage);
-        const char* cD = tevColorArg(stage.color.d, stageIdx, config, stage);
+        const std::string cA = tevColorArg(stage.color.a, stageIdx, config, stage);
+        const std::string cB = tevColorArg(stage.color.b, stageIdx, config, stage);
+        const std::string cC = tevColorArg(stage.color.c, stageIdx, config, stage);
+        const std::string cD = tevColorArg(stage.color.d, stageIdx, config, stage);
 
         fs << "        float3 cA = " << cA << ";\n";
         fs << "        float3 cB = " << cB << ";\n";
         fs << "        float3 cC = " << cC << ";\n";
         fs << "        float3 cD = " << cD << ";\n";
+
+        const char* colorOut;
+        switch (stage.color.outReg) {
+            case GX_TEVPREV: colorOut = "prev.rgb"; break;
+            case GX_TEVREG0: colorOut = "tevReg0.rgb"; break;
+            case GX_TEVREG1: colorOut = "tevReg1.rgb"; break;
+            case GX_TEVREG2: colorOut = "tevReg2.rgb"; break;
+            default:         colorOut = "prev.rgb"; break;
+        }
 
         bool isColorComp = (stage.color.op >= GX_TEV_COMP_R8_GT);
         if (isColorComp) {
@@ -971,39 +1051,42 @@ std::string rfShaderGenFragmentShader(const RFShaderConfig& config,
                 default:
                     fs << "        float3 colorResult = cD;\n"; break;
             }
+            if (stage.color.clamp)
+                fs << "        " << colorOut << " = clamp(colorResult, 0.0, 1.0);\n";
+            else
+                fs << "        " << colorOut << " = clamp(colorResult, -1024.0 / 255.0, 1023.0 / 255.0);\n";
         } else {
-            const char* opSign = (stage.color.op == GX_TEV_SUB) ? "-" : "+";
-            const char* bias = tevBias(stage.color.bias);
-            const char* scale = tevScale(stage.color.scale);
-            fs << "        float3 cMix = lerp("
-               << (colorArgIsUnitRange(stage.color.a) ? "cA" : "tev_overflow3(cA)") << ", "
-               << (colorArgIsUnitRange(stage.color.b) ? "cB" : "tev_overflow3(cB)") << ", "
-               << (colorArgIsUnitRange(stage.color.c) ? "cC" : "tev_overflow3(cC)") << ");\n";
-            fs << "        float3 colorResult = ((cD " << opSign << " cMix)" << bias << ")" << scale << ";\n";
+            fs << "        int3 iA = int3(round(cA * 255.0)) & int3(255);\n";
+            fs << "        int3 iB = int3(round(cB * 255.0)) & int3(255);\n";
+            fs << "        int3 iC = int3(round(cC * 255.0)) & int3(255);\n";
+            fs << "        int3 iD = int3(round(cD * 255.0));\n";
+            fs << "        int3 colorResult = ";
+            writeTevRegular(fs, "iD", "iA", "iB", "iC", stage.color.bias, stage.color.op, stage.color.scale);
+            fs << ";\n";
+            if (stage.color.clamp)
+                fs << "        " << colorOut << " = float3(clamp(colorResult, 0, 255)) / 255.0;\n";
+            else
+                fs << "        " << colorOut << " = float3(clamp(colorResult, -1024, 1023)) / 255.0;\n";
         }
 
-        const char* colorOut;
-        switch (stage.color.outReg) {
-            case GX_TEVPREV: colorOut = "prev.rgb"; break;
-            case GX_TEVREG0: colorOut = "tevReg0.rgb"; break;
-            case GX_TEVREG1: colorOut = "tevReg1.rgb"; break;
-            case GX_TEVREG2: colorOut = "tevReg2.rgb"; break;
-            default:         colorOut = "prev.rgb"; break;
-        }
-        if (stage.color.clamp)
-            fs << "        " << colorOut << " = clamp(colorResult, 0.0, 1.0);\n";
-        else
-            fs << "        " << colorOut << " = clamp(colorResult, -4.0, 4.0);\n";
-
-        const char* aA = tevAlphaArg(stage.alpha.a, stageIdx, config, stage);
-        const char* aB = tevAlphaArg(stage.alpha.b, stageIdx, config, stage);
-        const char* aC = tevAlphaArg(stage.alpha.c, stageIdx, config, stage);
-        const char* aD = tevAlphaArg(stage.alpha.d, stageIdx, config, stage);
+        const std::string aA = tevAlphaArg(stage.alpha.a, stageIdx, config, stage);
+        const std::string aB = tevAlphaArg(stage.alpha.b, stageIdx, config, stage);
+        const std::string aC = tevAlphaArg(stage.alpha.c, stageIdx, config, stage);
+        const std::string aD = tevAlphaArg(stage.alpha.d, stageIdx, config, stage);
 
         fs << "        float aA = " << aA << ";\n";
         fs << "        float aB = " << aB << ";\n";
         fs << "        float aC = " << aC << ";\n";
         fs << "        float aD = " << aD << ";\n";
+
+        const char* alphaOut;
+        switch (stage.alpha.outReg) {
+            case GX_TEVPREV: alphaOut = "prev.a"; break;
+            case GX_TEVREG0: alphaOut = "tevReg0.a"; break;
+            case GX_TEVREG1: alphaOut = "tevReg1.a"; break;
+            case GX_TEVREG2: alphaOut = "tevReg2.a"; break;
+            default:         alphaOut = "prev.a"; break;
+        }
 
         bool isAlphaComp = (stage.alpha.op >= GX_TEV_COMP_R8_GT);
         if (isAlphaComp) {
@@ -1017,29 +1100,23 @@ std::string rfShaderGenFragmentShader(const RFShaderConfig& config,
                 default:
                     fs << "        float alphaResult = aD;\n"; break;
             }
+            if (stage.alpha.clamp)
+                fs << "        " << alphaOut << " = clamp(alphaResult, 0.0, 1.0);\n";
+            else
+                fs << "        " << alphaOut << " = clamp(alphaResult, -1024.0 / 255.0, 1023.0 / 255.0);\n";
         } else {
-            const char* aOpSign = (stage.alpha.op == GX_TEV_SUB) ? "-" : "+";
-            const char* aBias = tevBias(stage.alpha.bias);
-            const char* aScale = tevScale(stage.alpha.scale);
-            fs << "        float aMix = lerp("
-               << (alphaArgIsUnitRange(stage.alpha.a) ? "aA" : "tev_overflow(aA)") << ", "
-               << (alphaArgIsUnitRange(stage.alpha.b) ? "aB" : "tev_overflow(aB)") << ", "
-               << (alphaArgIsUnitRange(stage.alpha.c) ? "aC" : "tev_overflow(aC)") << ");\n";
-            fs << "        float alphaResult = ((aD " << aOpSign << " aMix)" << aBias << ")" << aScale << ";\n";
+            fs << "        int iAa = int(round(aA * 255.0)) & 255;\n";
+            fs << "        int iAb = int(round(aB * 255.0)) & 255;\n";
+            fs << "        int iAc = int(round(aC * 255.0)) & 255;\n";
+            fs << "        int iAd = int(round(aD * 255.0));\n";
+            fs << "        int alphaResult = ";
+            writeTevRegular(fs, "iAd", "iAa", "iAb", "iAc", stage.alpha.bias, stage.alpha.op, stage.alpha.scale);
+            fs << ";\n";
+            if (stage.alpha.clamp)
+                fs << "        " << alphaOut << " = float(clamp(alphaResult, 0, 255)) / 255.0;\n";
+            else
+                fs << "        " << alphaOut << " = float(clamp(alphaResult, -1024, 1023)) / 255.0;\n";
         }
-
-        const char* alphaOut;
-        switch (stage.alpha.outReg) {
-            case GX_TEVPREV: alphaOut = "prev.a"; break;
-            case GX_TEVREG0: alphaOut = "tevReg0.a"; break;
-            case GX_TEVREG1: alphaOut = "tevReg1.a"; break;
-            case GX_TEVREG2: alphaOut = "tevReg2.a"; break;
-            default:         alphaOut = "prev.a"; break;
-        }
-        if (stage.alpha.clamp)
-            fs << "        " << alphaOut << " = clamp(alphaResult, 0.0, 1.0);\n";
-        else
-            fs << "        " << alphaOut << " = clamp(alphaResult, -4.0, 4.0);\n";
 
         fs << "    }\n\n";
     }
@@ -1090,8 +1167,23 @@ std::string rfShaderGenFragmentShader(const RFShaderConfig& config,
 
     fs << "    // INJECT_BEFORE_FOG\n";
     if (config.fogType != GX_FOG_NONE) {
-        fs << "    float z_gx = fragZ;\n";
-        fs << "    float fogF = clamp((u_fogParams.x / (u_fogParams.y - z_gx)) - u_fogParams.z, 0.0, 1.0);\n";
+        if (config.fogType & 8)
+            fs << "    float fogZe = u_fogParams.x * fragZ;\n";
+        else
+            fs << "    float fogZe = u_fogParams.x / (u_fogParams.y - fragZ);\n";
+        if (config.fogRangeAdj) {
+            fs << "    {\n";
+            fs << "        float offset = (2.0 * (RF_FS_SCREEN_X * _timePad.x)) - 1.0 - u_fogParams.w;\n";
+            fs << "        float floatindex = clamp(9.0 - abs(offset) * 9.0, 0.0, 9.0);\n";
+            fs << "        uint indexlower = uint(floatindex);\n";
+            fs << "        uint indexupper = min(indexlower + 1u, 9u);\n";
+            fs << "        float klower = u_fogRangeK[indexlower >> 2u][indexlower & 3u];\n";
+            fs << "        float kupper = u_fogRangeK[indexupper >> 2u][indexupper & 3u];\n";
+            fs << "        float k = lerp(klower, kupper, frac(floatindex));\n";
+            fs << "        fogZe *= sqrt(offset * offset + k * k) / k;\n";
+            fs << "    }\n";
+        }
+        fs << "    float fogF = clamp(fogZe - u_fogParams.z, 0.0, 1.0);\n";
         switch (config.fogType) {
             case GX_FOG_PERSP_LIN: case GX_FOG_ORTHO_LIN:
                 fs << "    float fogZ = fogF;\n"; break;
@@ -1111,6 +1203,21 @@ std::string rfShaderGenFragmentShader(const RFShaderConfig& config,
 
     if (config.dstAlphaEnabled) {
         fs << "    prev.a = " << (config.dstAlphaValue / 255.0f) << ";\n";
+    }
+
+    if (config.pixelFmt == GX_PF_RGB565_Z16 || config.pixelFmt == GX_PF_RGBA6_Z24) {
+        fs << "    {\n";
+        if (config.pixelFmt == GX_PF_RGB565_Z16) {
+            fs << "        int3 c = int3(floor(saturate(prev.rgb) * 255.0 + 0.5));\n";
+            fs << "        int r = c.r >> 3, g = c.g >> 2, b = c.b >> 3;\n";
+            fs << "        prev.rgb = float3((r << 3) | (r >> 2), (g << 2) | (g >> 4), (b << 3) | (b >> 2))"
+                  " * (1.0 / 255.0);\n";
+            fs << "        prev.a = 1.0;\n";
+        } else {
+            fs << "        int4 c = int4(floor(saturate(prev) * 255.0 + 0.5)) >> 2;\n";
+            fs << "        prev = float4((c << 2) | (c >> 4)) * (1.0 / 255.0);\n";
+        }
+        fs << "    }\n";
     }
 
     fs << "    // INJECT_BEFORE_RETURN\n";
