@@ -83,10 +83,10 @@ void applyGamepadOverride(SDL_JoystickID which) {
     }
 }
 
-void openGamepad(SDL_JoystickID which) {
+void openGamepad(SDL_JoystickID which, int preferredSlot = -1) {
     if (findSlotForJoystick(which) >= 0) return; // already open
 
-    int slot = findFreeSlot();
+    int slot = preferredSlot >= 0 ? preferredSlot : findFreeSlot();
     if (slot < 0) return; // all device slots occupied
 
     applyGamepadOverride(which);
@@ -207,6 +207,12 @@ extern "C" const char* rfGamepadGetName(int device) {
     return name ? name : "";
 }
 
+extern "C" SDL_JoystickID rfGetGamepadIDForSlot(int slot) {
+    if (slot < 0 || slot >= RF_INPUT_MAX_GAMEPADS) return 0;
+    if (!gamepads[slot]) return 0;
+    return SDL_GetGamepadID(gamepads[slot]);
+}
+
 extern "C" void rfGamepadInitAttached(void) {
     int count = 0;
     SDL_JoystickID* pads = SDL_GetGamepads(&count);
@@ -259,6 +265,43 @@ extern "C" void rfInputMouseGyroTick(void) {
     if (idleSec < 0.05f) return;
     GyroAim_FeedRotationRate(0.0f, 0.0f, idleSec, 0.0f, 0.0f, 0.0f);
     lastGyroMotionNs = nowNs;
+}
+
+extern "C" bool rfSwapGamepadSlots(int a, int b) {
+    if (a < 0 || a >= RF_INPUT_MAX_GAMEPADS ||
+        b < 0 || b >= RF_INPUT_MAX_GAMEPADS) return false;
+    if (a == b) return true;
+
+    SDL_Gamepad* temp = gamepads[a];
+    gamepads[a] = gamepads[b];
+    gamepads[b] = temp;
+    //std:swap(gamepads[a], gamepads[b]);
+    //it doesn't like std::swap??? I tried to #include <utility>, to no avail tho. Pucas help pls
+
+    //reset controller state so there's no funk shit
+    rfInputBackend_NoteGamepadConnected(a, false);
+    rfInputBackend_NoteGamepadConnected(b, false);
+
+    rfInputBackend_NoteGamepadConnected(a, gamepads[a] != nullptr);
+    rfInputBackend_NoteGamepadConnected(b, gamepads[b] != nullptr);
+    return true;
+}
+
+extern "C" void rfChangeGamepadSlots(SDL_JoystickID which, int slot) {
+    if (slot < 0 || slot >= RF_INPUT_MAX_GAMEPADS) return;
+
+    int source = findSlotForJoystick(which); //if the gamepad already has a slot, just swap with target, even if the target is nullptr
+    if (source == slot) return;
+    if (source >= 0) {
+        rfSwapGamepadSlots(source, slot);
+        RF_DEBUG("input", "Swapped controllers in port %d and %d", source, slot);
+        return;
+    }
+    //if the slots are full and you wanna overwrite a controller, just do the same open logic and overwrite the existing controller
+    if (gamepads[slot]) {
+        closeGamepad(SDL_GetGamepadID(gamepads[slot]));
+    }
+    openGamepad(which, slot);
 }
 
 void rfInputProcessEvent(void* eventPtr) {

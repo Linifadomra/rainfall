@@ -1079,14 +1079,46 @@ static void drawInputControllerDiagram(bool recordPosition) {
     if (snap.turbo) dl->AddText(ImVec2(origin.x + 4.0f, origin.y + size.y - ImGui::GetTextLineHeight()), IM_COL32(255, 160, 60, 255), "TURBO");
 }
 
+static void drawGamepadSelector(int slot) {
+    SDL_JoystickID currentID = rfGetGamepadIDForSlot(slot);
+    const char* preview = currentID ? rfGamepadGetName(slot) : "not connected";
+
+    if (ImGui::BeginCombo("##device", preview)) {
+        int count = 0;
+        SDL_JoystickID* devices = SDL_GetGamepads(&count);
+        if (devices) {
+            for (int j = 0; j < count; j++) {
+                SDL_JoystickID id = devices[j];
+                const char* name = SDL_GetGamepadNameForID(id);
+                if (!name) name = "Unknown Controller";
+                char label[256];
+                snprintf(label, sizeof(label), "%s (ID %u)", name, (unsigned)id);
+
+                bool selected = (id == currentID);
+                if (ImGui::Selectable(label, selected)) {
+                    rfChangeGamepadSlots(id, slot);
+                }
+                if (selected) ImGui::SetItemDefaultFocus();
+            }
+            SDL_free(devices);
+        }
+        ImGui::EndCombo();
+    }
+}
+
 static void drawInputDeviceList(void) {
     for (int i = 0; i < RF_INPUT_MAX_GAMEPADS; i++) {
+        ImGui::PushID(i);
         bool connected = rfGamepadIsConnected(i);
         ImGui::TextColored(connected ? ImVec4(0.45f, 0.9f, 0.55f, 1.0f) : ImVec4(0.55f, 0.55f, 0.58f, 1.0f),
-                           "Pad %d  %s", i, connected ? rfGamepadGetName(i) : "not connected");
-        if (!connected) continue;
+                           "Pad %d", i);
+        ImGui::SameLine();
+        drawGamepadSelector(i);
+        if (!connected) {
+            ImGui::PopID();
+            continue;
+        }
 
-        ImGui::PushID(i);
         if (ImGui::TreeNode("##raw", "Raw input")) {
             for (int axis = 0; axis < 6; axis++) {
                 float v = rfInputGamepadAxisValue(i, axis);
