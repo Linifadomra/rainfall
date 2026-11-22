@@ -3,10 +3,13 @@
 #include "rainfall/input/backend/gyro/gyro_aim.h"
 #include "rainfall/input/gamepad.h"
 #include "rainfall/input/hooks.h"
+#include "rainfall/input/input.hpp"
 #include "rainfall/render/rf/renderer.h"
 #include "rainfall/log.h"
 
 #include <SDL3/SDL.h>
+
+#include <utility>
 
 extern "C" void rfInputBackend_NoteActiveDevice(RF_InputDevice device);
 extern "C" void rfInputBackend_NoteKeyDown(int scancode);
@@ -83,10 +86,10 @@ void applyGamepadOverride(SDL_JoystickID which) {
     }
 }
 
-void openGamepad(SDL_JoystickID which) {
+void openGamepad(SDL_JoystickID which, int preferredSlot = -1) {
     if (findSlotForJoystick(which) >= 0) return; // already open
 
-    int slot = findFreeSlot();
+    int slot = preferredSlot >= 0 ? preferredSlot : findFreeSlot();
     if (slot < 0) return; // all device slots occupied
 
     applyGamepadOverride(which);
@@ -260,6 +263,53 @@ extern "C" void rfInputMouseGyroTick(void) {
     GyroAim_FeedRotationRate(0.0f, 0.0f, idleSec, 0.0f, 0.0f, 0.0f);
     lastGyroMotionNs = nowNs;
 }
+
+namespace rainfall::input {
+
+bool swapGamepadSlots(int a, int b) {
+    if (a < 0 || a >= RF_INPUT_MAX_GAMEPADS ||
+        b < 0 || b >= RF_INPUT_MAX_GAMEPADS) return false;
+    if (a == b) return true;
+
+    std::swap(gamepads[a], gamepads[b]);
+
+    // reset the per-slot state so held buttons don't carry over
+    rfInputBackend_NoteGamepadConnected(a, false);
+    rfInputBackend_NoteGamepadConnected(b, false);
+
+    rfInputBackend_NoteGamepadConnected(a, gamepads[a] != nullptr);
+    rfInputBackend_NoteGamepadConnected(b, gamepads[b] != nullptr);
+    return true;
+}
+
+void assignGamepadToSlot(std::uint32_t joystickId, int slot) {
+    if (slot < 0 || slot >= RF_INPUT_MAX_GAMEPADS) return;
+
+    const SDL_JoystickID which = static_cast<SDL_JoystickID>(joystickId);
+
+    // if the gamepad already has a slot, swap with the target even if the target is empty
+    int source = findSlotForJoystick(which);
+    if (source == slot) return;
+    if (source >= 0) {
+        swapGamepadSlots(source, slot);
+        RF_DEBUG("input", "Swapped controllers in port %d and %d", source, slot);
+        return;
+    }
+
+    // all slots are full, so replace the controller in the target slot
+    if (gamepads[slot]) {
+        closeGamepad(SDL_GetGamepadID(gamepads[slot]));
+    }
+    openGamepad(which, slot);
+}
+
+std::uint32_t gamepadIdForSlot(int slot) {
+    if (slot < 0 || slot >= RF_INPUT_MAX_GAMEPADS) return 0;
+    if (!gamepads[slot]) return 0;
+    return SDL_GetGamepadID(gamepads[slot]);
+}
+
+} // namespace rainfall::input
 
 void rfInputProcessEvent(void* eventPtr) {
     if (!eventPtr) return;

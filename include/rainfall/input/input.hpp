@@ -1,6 +1,8 @@
 #pragma once
 #include "rainfall/input/input.h"
 
+#include <cstdint>
+
 namespace rainfall::input {
 
 void init();
@@ -39,5 +41,9 @@ bool pollLastScancode(int* outScancode);
 bool pollLastGamepadButton(int* outDevice, int* outButton);
 bool pollLastGamepadAxis(int* outDevice, int* outAxis, bool* outPositive);
 bool pollLastGamepadInput(int* outDevice, RF_InputBinding* out);
+
+bool swapGamepadSlots(int a, int b);
+void assignGamepadToSlot(std::uint32_t joystickId, int slot);
+std::uint32_t gamepadIdForSlot(int slot);
 
 } // namespace rainfall::input
