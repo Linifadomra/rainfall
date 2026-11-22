@@ -11,6 +11,7 @@
 #include "rainfall/log.h"
 #include "rainfall/input/hooks.h"
 #include "rainfall/input/gamepad.h"
+#include "rainfall/input/input.hpp"
 #include "dolphin/pad.h"
 
 #if RAINFALL_DEV_MODE
@@ -1080,7 +1081,7 @@ static void drawInputControllerDiagram(bool recordPosition) {
 }
 
 static void drawGamepadSelector(int slot) {
-    SDL_JoystickID currentID = rfGetGamepadIDForSlot(slot);
+    SDL_JoystickID currentID = rainfall::input::gamepadIdForSlot(slot);
     const char* preview = currentID ? rfGamepadGetName(slot) : "not connected";
 
     if (ImGui::BeginCombo("##device", preview)) {
@@ -1096,7 +1097,7 @@ static void drawGamepadSelector(int slot) {
 
                 bool selected = (id == currentID);
                 if (ImGui::Selectable(label, selected)) {
-                    rfChangeGamepadSlots(id, slot);
+                    rainfall::input::assignGamepadToSlot(id, slot);
                 }
                 if (selected) ImGui::SetItemDefaultFocus();
             }

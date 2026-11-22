@@ -4,7 +4,6 @@
 
 #include <dolphin/types.h>
 #include <rainfall/input/input.h>
-#include <SDL3/SDL.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -64,8 +63,6 @@ void rfInput_SetGyroUseMouse(bool enabled);
 bool rfInputMouseIsGyroSource(void);
 void rfInputMouseGyroTick(void);
 void rfGamepadRefreshDevices(void);
-void rfChangeGamepadSlots(SDL_JoystickID which, int slot);
-SDL_JoystickID rfGetGamepadIDForSlot(int slot);
 
 void rfInputProcessEvent(void* event);
 
