@@ -1555,49 +1555,29 @@ static void rfSDLGPUProcessFrame(RFGPUFrameData* frameData) {
                     } else if (!efb.isDepth) {
                         int gameW = s_initParams.gameWidth > 0 ? s_initParams.gameWidth : 640;
                         int gameH = s_initParams.gameHeight > 0 ? s_initParams.gameHeight : 480;
-                        namespace copy = rainfall::render::efb;
-                        copy::ScaledSrcRect src = {};
-                        copy::scaleSrcRect(efb.srcX, efb.srcY, efb.srcW, efb.srcH, s_renderWidth,
-                                           s_renderHeight, gameW, gameH, &src);
-                        u16 efbCapW = 0, efbCapH = 0;
-                        rfGPUEFBGetCopyExtent(efb.dstW, efb.dstH, &efbCapW, &efbCapH);
-                        copy::CopyBlitPlan plan = {};
-                        copy::planBlit(src.x, src.yTop, src.w, src.h, efb.srcW, efb.srcH, efb.dstW,
-                                       efb.dstH, efb.halfScale, efbCapW, efbCapH, &plan);
-                        if (plan.clearDst) {
-                            SDL_GPUColorTargetInfo clearInfo = {};
-                            clearInfo.texture = efbTex;
-                            clearInfo.clear_color = {0.0f, 0.0f, 0.0f, 0.0f};
-                            clearInfo.load_op = SDL_GPU_LOADOP_CLEAR;
-                            clearInfo.store_op = SDL_GPU_STOREOP_STORE;
-                            u8 levels = efb.halfScale ? copy::mipLevels(efb.dstW, efb.dstH) : 1;
-                            for (u8 mip = 0; mip < levels; mip++) {
-                                clearInfo.mip_level = mip;
-                                SDL_GPURenderPass* clearPass =
-                                    SDL_BeginGPURenderPass(s_cmdBuf, &clearInfo, 1, nullptr);
-                                if (clearPass)
-                                    SDL_EndGPURenderPass(clearPass);
-                            }
-                        }
+                        RFEfbScaledSrcRect src = {};
+                        rfEfbCopyScaleSrcRect(efb.srcX, efb.srcY, efb.srcW, efb.srcH, s_renderWidth,
+                                              s_renderHeight, gameW, gameH, &src);
                         SDL_GPUBlitInfo blit = {};
                         blit.source.texture = renderTarget;
-                        blit.source.x = (Uint32)plan.srcX;
-                        blit.source.y = (Uint32)plan.srcY;
-                        blit.source.w = (Uint32)plan.srcW;
-                        blit.source.h = (Uint32)plan.srcH;
+                        blit.source.x = (Uint32)src.x;
+                        blit.source.y = (Uint32)src.yTop;
+                        blit.source.w = (Uint32)src.w;
+                        blit.source.h = (Uint32)src.h;
+                        u16 efbCapW = 0, efbCapH = 0;
+                        rfGPUEFBGetCopyExtent(efb.dstW, efb.dstH, &efbCapW, &efbCapH);
                         blit.destination.texture = efbTex;
-                        blit.destination.x = (Uint32)plan.dstX;
-                        blit.destination.y = (Uint32)plan.dstY;
-                        blit.destination.w = (Uint32)plan.dstW;
-                        blit.destination.h = (Uint32)plan.dstH;
-                        const bool nearest =
-                            copy::useNearestFilter(efb.nearestFilter) && !plan.forceLinear;
-                        blit.filter =
-                            nearest ? SDL_GPU_FILTER_NEAREST : SDL_GPU_FILTER_LINEAR;
-                        blit.load_op = plan.clearDst ? SDL_GPU_LOADOP_LOAD : SDL_GPU_LOADOP_DONT_CARE;
+                        blit.destination.x = 0;
+                        blit.destination.y = 0;
+                        blit.destination.w = (Uint32)efbCapW;
+                        blit.destination.h = (Uint32)efbCapH;
+                        blit.filter = rfEfbCopyUseNearestFilter(efb.nearestFilter)
+                                          ? SDL_GPU_FILTER_NEAREST
+                                          : SDL_GPU_FILTER_LINEAR;
+                        blit.load_op = SDL_GPU_LOADOP_DONT_CARE;
                         SDL_BlitGPUTexture(s_cmdBuf, &blit);
-                        const int bloomRadius = copy::bloomBlurRadius(
-                            rfRendererIsBloomBlurEnabled(), efb.isCtf, efb.dstW, efb.dstH, efbCapW);
+                        const int bloomRadius =
+                            rfEfbCopyBloomBlurRadius(rfRendererIsBloomBlurEnabled(), efb.isCtf, efb.dstW, efb.dstH, efbCapW);
                         if (bloomRadius > 0) {
                             rfEfbBloomBlurSDL3(s_gpuDevice, s_cmdBuf, s_colorFormat, efbTex, efbCapW, efbCapH, bloomRadius);
                         }

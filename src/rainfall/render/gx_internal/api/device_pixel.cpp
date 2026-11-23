@@ -1,7 +1,6 @@
 #include "rainfall/render/gx_internal/device.hpp"
 #include "rainfall/log.h"
 #include "rainfall/render/backend.h"
-#include "rainfall/render/common/efb_copy_policy.h"
 #include "rainfall/render/gpu/gpu.h"
 #include "rainfall/render/gpu/rf_overflow_log.h"
 #include "rainfall/render/rf/renderer.h"
@@ -104,15 +103,14 @@ void Device::GXSetTexCopySrc(u16 left, u16 top, u16 wd, u16 ht) {
 }
 
 void Device::GXSetTexCopyDst(u16 wd, u16 ht, GXTexFmt fmt, GXBool mipmap) {
+    (void)mipmap;
     m_efbCopyParams.dstWd = wd;
     m_efbCopyParams.dstHt = ht;
     m_efbCopyParams.dstFmt = fmt;
-    m_efbCopyParams.halfScale = mipmap ? 1 : 0;
     rfGXCmdWriteOpcode(RF_GPU_CMD_GX_SET_TEX_COPY_DST);
     rfGXCmdWriteU16(wd);
     rfGXCmdWriteU16(ht);
     rfGXCmdWriteU8((u8)fmt);
-    rfGXCmdWriteU8(m_efbCopyParams.halfScale);
 }
 
 void Device::GXSetDispCopySrc(u16 left, u16 top, u16 wd, u16 ht) {
@@ -154,12 +152,7 @@ void Device::GXCopyTex(void* dest, GXBool clear) {
         return;
     }
     if (g_rfBackend) {
-        namespace efb = rainfall::render::efb;
-        if (m_efbCopyParams.halfScale)
-            g_rfBackend->efbSetCreateMipLevels(efb::mipLevels(dstWd, dstHt));
         g_rfBackend->efbGetOrCreate(dest, dstWd, dstHt, isDepth);
-        if (m_efbCopyParams.halfScale)
-            g_rfBackend->efbSetCreateMipLevels(1);
     }
     RFGPUEFBCopyCmd& cmd = m_gpuFrameData->efbCopies[m_gpuFrameData->efbCopyCount++];
     cmd.afterCommandIndex = m_gpuFrameData->commandCount;
@@ -174,7 +167,6 @@ void Device::GXCopyTex(void* dest, GXBool clear) {
     cmd.isDepth = isDepth;
     cmd.nearestFilter = m_copyFilterDisabled;
     cmd.isCtf = isCtf;
-    cmd.halfScale = m_efbCopyParams.halfScale;
     cmd.clearR = m_copyClearParams.color.r;
     cmd.clearG = m_copyClearParams.color.g;
     cmd.clearB = m_copyClearParams.color.b;

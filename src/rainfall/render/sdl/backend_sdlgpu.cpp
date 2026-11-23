@@ -64,9 +64,6 @@ public:
         return (RFGPUHandle)(uintptr_t)rfGPUEFBGetOrCreateTexture(
             rfGPUGetDevice(), destPtr, w, h, isDepth);
     }
-    void efbSetCreateMipLevels(u8 levels) override {
-        rainfall::render::efb::setCreateMipLevels(levels);
-    }
     RFGPUHandle efbLookup(const void* destPtr, u16 w, u16 h) override {
         return (RFGPUHandle)(uintptr_t)rfGPUEFBLookupTexture(destPtr, w, h);
     }

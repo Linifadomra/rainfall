@@ -788,7 +788,6 @@ struct RFGLTexCopyState {
     u16 srcLeft, srcTop, srcWd, srcHt;
     u16 dstWd, dstHt;
     GXTexFmt dstFmt;
-    u8 halfScale;
 };
 
 static RFGLTexCopyState s_cmdTexCopyState = {};
@@ -921,7 +920,6 @@ static void rfGLDecodeRenderCommands(const RFGPUFrameData* frame) {
                 s_cmdTexCopyState.dstWd = rfGLCmdReadU16(&reader);
                 s_cmdTexCopyState.dstHt = rfGLCmdReadU16(&reader);
                 s_cmdTexCopyState.dstFmt = (GXTexFmt)rfGLCmdReadU8(&reader);
-                s_cmdTexCopyState.halfScale = rfGLCmdReadU8(&reader);
                 break;
 
             case RF_GPU_CMD_GX_SET_COPY_CLEAR:
@@ -1679,46 +1677,29 @@ static void executeColorCopyBlit(const RFGPUEFBCopyCmd& efb, GLuint destTexture)
 
     int gameW = s_initParams.gameWidth  > 0 ? s_initParams.gameWidth  : 640;
     int gameH = s_initParams.gameHeight > 0 ? s_initParams.gameHeight : 480;
-    namespace copy = rainfall::render::efb;
-    copy::ScaledSrcRect src = {};
-    copy::scaleSrcRect(efb.srcX, efb.srcY, efb.srcW, efb.srcH, s_renderWidth, s_renderHeight, gameW,
-                       gameH, &src);
+    RFEfbScaledSrcRect src = {};
+    rfEfbCopyScaleSrcRect(efb.srcX, efb.srcY, efb.srcW, efb.srcH, s_renderWidth, s_renderHeight,
+                          gameW, gameH, &src);
     if (src.w <= 0 || src.h <= 0) {
         glBindFramebuffer(GL_FRAMEBUFFER, s_offscreenFbo);
         return;
     }
 
-    u16 dstCapW = 0, dstCapH = 0;
-    gl_efbComputeCap(0, efb.dstW, efb.dstH, &dstCapW, &dstCapH);
-    copy::CopyBlitPlan plan = {};
-    copy::planBlit(src.x, src.yTop, src.w, src.h, efb.srcW, efb.srcH, efb.dstW, efb.dstH,
-                   efb.halfScale, dstCapW, dstCapH, &plan);
-
-    if (plan.clearDst) {
-        u8 levels = efb.halfScale ? copy::mipLevels(efb.dstW, efb.dstH) : 1;
-        glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
-        for (u8 mip = 0; mip < levels; mip++) {
-            glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D,
-                                   destTexture, (GLint)mip);
-            glClear(GL_COLOR_BUFFER_BIT);
-        }
-        glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D,
-                               destTexture, 0);
-    }
-
-    const int srcY0 = s_renderHeight - (plan.srcY + plan.srcH);
-    const int srcY1 = srcY0 + plan.srcH;
-    const int dstY0 = plan.dstY + plan.dstH;
-    const int dstY1 = plan.dstY;
+    int srcX1 = src.x + src.w;
+    int srcY1 = src.yBottom + src.h;
     const GLenum filter =
-        (copy::useNearestFilter(efb.nearestFilter) && !plan.forceLinear) ? GL_NEAREST : GL_LINEAR;
-    glBlitFramebuffer(plan.srcX, srcY0, plan.srcX + plan.srcW, srcY1, plan.dstX, dstY0,
-                      plan.dstX + plan.dstW, dstY1, GL_COLOR_BUFFER_BIT, filter);
+        rfEfbCopyUseNearestFilter(efb.nearestFilter) ? GL_NEAREST : GL_LINEAR;
 
-    const int bloomRadius = copy::bloomBlurRadius(rfRendererIsBloomBlurEnabled(), efb.isCtf, efb.dstW,
-                                                  efb.dstH, dstCapW);
+    u16 dstW = 0, dstH = 0;
+    gl_efbComputeCap(0, efb.dstW, efb.dstH, &dstW, &dstH);
+
+    glBlitFramebuffer(src.x, src.yBottom, srcX1, srcY1,
+                      0, (int)dstH, (int)dstW, 0,
+                      GL_COLOR_BUFFER_BIT, filter);
+
+    const int bloomRadius = rfEfbCopyBloomBlurRadius(rfRendererIsBloomBlurEnabled(), efb.isCtf, efb.dstW, efb.dstH, dstW);
     if (bloomRadius > 0) {
-        rfEfbBloomBlurGL((unsigned int)destTexture, dstCapW, dstCapH, bloomRadius);
+        rfEfbBloomBlurGL((unsigned int)destTexture, dstW, dstH, bloomRadius);
     }
 
     glBindFramebuffer(GL_FRAMEBUFFER, s_offscreenFbo);
@@ -1730,10 +1711,9 @@ static void executeDepthCopyIA8(const RFGPUEFBCopyCmd& efb, GLuint destTex) {
 
     int gameW = s_initParams.gameWidth  > 0 ? s_initParams.gameWidth  : 640;
     int gameH = s_initParams.gameHeight > 0 ? s_initParams.gameHeight : 480;
-    namespace copy = rainfall::render::efb;
-    copy::ScaledSrcRect src = {};
-    copy::scaleSrcRect(efb.srcX, efb.srcY, efb.srcW, efb.srcH, s_renderWidth, s_renderHeight, gameW,
-                       gameH, &src);
+    RFEfbScaledSrcRect src = {};
+    rfEfbCopyScaleSrcRect(efb.srcX, efb.srcY, efb.srcW, efb.srcH, s_renderWidth, s_renderHeight,
+                          gameW, gameH, &src);
     if (src.w <= 0 || src.h <= 0) return;
 
     float nl = (float)src.x / (float)s_renderWidth;

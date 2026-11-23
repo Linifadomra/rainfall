@@ -527,10 +527,9 @@ static void executeColorCopyBlit(const RFGPUEFBCopyCmd& efb, u32 destTexIndex) {
 
     const int gameW = s_initParams.gameWidth > 0 ? s_initParams.gameWidth : 640;
     const int gameH = s_initParams.gameHeight > 0 ? s_initParams.gameHeight : 480;
-    namespace copy = rainfall::render::efb;
-    copy::ScaledSrcRect src = {};
-    copy::scaleSrcRect(efb.srcX, efb.srcY, efb.srcW, efb.srcH, s_renderWidth, s_renderHeight, gameW,
-                       gameH, &src);
+    RFEfbScaledSrcRect src = {};
+    rfEfbCopyScaleSrcRect(efb.srcX, efb.srcY, efb.srcW, efb.srcH, s_renderWidth, s_renderHeight,
+                          gameW, gameH, &src);
     if (src.w <= 0 || src.h <= 0) {
         return;
     }
@@ -547,8 +546,9 @@ static void executeColorCopyBlit(const RFGPUEFBCopyCmd& efb, u32 destTexIndex) {
     DkImageRect dstRect = rfDkImageRect2D(0, 0, destW, destH);
 
     DkCmdBuf cmdbuf = deko3dGetCmdBuf();
-    u32 blitFlags = copy::useNearestFilter(efb.nearestFilter) ? DkBlitFlag_FilterNearest
-                                                              : DkBlitFlag_FilterLinear;
+    u32 blitFlags = rfEfbCopyUseNearestFilter(efb.nearestFilter)
+                        ? DkBlitFlag_FilterNearest
+                        : DkBlitFlag_FilterLinear;
     blitFlags |= DkBlitFlag_FlipY;
     dkCmdBufBlitImage(cmdbuf, &srcView, &srcRect, &dstView, &dstRect, blitFlags, 0);
 
@@ -568,10 +568,9 @@ static void executeDepthCopyIA8(const RFGPUEFBCopyCmd& efb, u32 destTexIndex) {
 
     const int gameW = s_initParams.gameWidth > 0 ? s_initParams.gameWidth : 640;
     const int gameH = s_initParams.gameHeight > 0 ? s_initParams.gameHeight : 480;
-    namespace copy = rainfall::render::efb;
-    copy::ScaledSrcRect src = {};
-    copy::scaleSrcRect(efb.srcX, efb.srcY, efb.srcW, efb.srcH, s_renderWidth, s_renderHeight, gameW,
-                       gameH, &src);
+    RFEfbScaledSrcRect src = {};
+    rfEfbCopyScaleSrcRect(efb.srcX, efb.srcY, efb.srcW, efb.srcH, s_renderWidth, s_renderHeight,
+                          gameW, gameH, &src);
     if (src.w <= 0 || src.h <= 0) {
         return;
     }

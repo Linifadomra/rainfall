@@ -103,7 +103,6 @@ public:
 
     virtual RFGPUHandle efbGetOrCreate(const void* destPtr,
                                        u16 w, u16 h, u8 isDepth) = 0;
-    virtual void efbSetCreateMipLevels(u8 levels) { (void)levels; }
     virtual RFGPUHandle efbLookup(const void* destPtr, u16 w, u16 h) = 0;
     virtual RFGPUHandle efbLookupEx(const void* destPtr, u16 w, u16 h, int* outIsColorCopy) {
         RFGPUHandle handle = efbLookup(destPtr, w, h);
