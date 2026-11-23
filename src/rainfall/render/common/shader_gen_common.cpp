@@ -672,7 +672,9 @@ std::string rfShaderGenFragmentShader(const RFShaderConfig& config,
     std::ostringstream fs;
     fs << rfShaderGenPreamble(target.language, target.explicitBindings,
                               target.maxDrawInstances, target.reversedDepth);
-    fs << rfShaderGenFramebufferFetchDefines(target.language, config.logicOpEnabled != 0);
+    const bool fbfLogicOp =
+        config.logicOpEnabled != 0 && target.language == RF_SHADER_LANG_MSL;
+    fs << rfShaderGenFramebufferFetchDefines(target.language, fbfLogicOp);
 
     const int fsUboBinding = target.explicitBindings ? RF_SHADER_GEN_DEKO3D_FS_UBO_BINDING : 3;
     fs << "RF_UNIFORM(FSUniforms, b0, space3, " << fsUboBinding << ")\n";
@@ -1232,7 +1234,7 @@ std::string rfShaderGenFragmentShader(const RFShaderConfig& config,
         fs << "    }\n";
     }
 
-    if (config.logicOpEnabled && target.language != RF_SHADER_LANG_GLSL)
+    if (fbfLogicOp)
         rainfall::render::blend::emitLogicOp(fs, config.logicOp);
 
     fs << "    // INJECT_BEFORE_RETURN\n";

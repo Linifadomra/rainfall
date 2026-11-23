@@ -292,12 +292,6 @@ std::string rfShaderGenFramebufferFetchDefines(RFShaderLang language, bool enabl
             "#undef RF_FRAMEBUFFER_LOAD\n"
             "#define RF_FRAMEBUFFER_LOAD() rfFramebuffer\n";
     }
-    if (language == RF_SHADER_LANG_HLSL) {
-        return
-            "[[vk::input_attachment_index(0)]] SubpassInput<float4> rfFramebufferInput : register(t0, space9);\n"
-            "#undef RF_FRAMEBUFFER_LOAD\n"
-            "#define RF_FRAMEBUFFER_LOAD() rfFramebufferInput.SubpassLoad()\n";
-    }
     return {};
 }
 
