@@ -16,7 +16,6 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <csignal>
 #include <string>
 #include <sys/stat.h>
 #include <sys/wait.h>
@@ -28,78 +27,6 @@
 #endif
 
 constexpr int kTolerance = 2;
-
-static char s_labelBuf[256];
-static std::atomic<const char*> s_currentLabel{nullptr};
-static std::atomic<int> s_currentFrame{-1};
-
-static void setCurrentLabel(const std::string& label) {
-    std::snprintf(s_labelBuf, sizeof(s_labelBuf), "%s", label.c_str());
-    s_currentLabel.store(s_labelBuf, std::memory_order_relaxed);
-}
-
-static void crashWrite(const char* s) {
-    if (!s)
-        return;
-    size_t n = 0;
-    while (s[n])
-        n++;
-    (void)!write(STDERR_FILENO, s, n);
-}
-
-static void onCrash(int sig) {
-    char buf[64];
-    crashWrite("\npluviometer: CRASH signal=");
-    int v = sig;
-    if (v < 0) {
-        crashWrite("-");
-        v = -v;
-    }
-    char tmp[16];
-    int i = 0;
-    if (v == 0)
-        tmp[i++] = '0';
-    while (v > 0 && i < (int)sizeof(tmp)) {
-        tmp[i++] = char('0' + (v % 10));
-        v /= 10;
-    }
-    while (i > 0)
-        buf[0] = tmp[--i], (void)!write(STDERR_FILENO, buf, 1);
-    crashWrite(" scene=");
-    crashWrite(s_currentLabel.load(std::memory_order_relaxed));
-    crashWrite(" frame=");
-    {
-        int f = s_currentFrame.load(std::memory_order_relaxed);
-        if (f < 0) {
-            crashWrite("n/a");
-        } else {
-            char t[16];
-            int n = 0;
-            int x = f;
-            if (x == 0)
-                t[n++] = '0';
-            while (x > 0 && n < (int)sizeof(t)) {
-                t[n++] = char('0' + (x % 10));
-                x /= 10;
-            }
-            while (n > 0)
-                buf[0] = t[--n], (void)!write(STDERR_FILENO, buf, 1);
-        }
-    }
-    crashWrite("\n");
-    _exit(128 + (sig & 127));
-}
-
-static void installCrashHandlers() {
-    std::signal(SIGSEGV, onCrash);
-    std::signal(SIGABRT, onCrash);
-    std::signal(SIGBUS, onCrash);
-    std::signal(SIGILL, onCrash);
-    std::signal(SIGFPE, onCrash);
-#ifdef SIGTRAP
-    std::signal(SIGTRAP, onCrash);
-#endif
-}
 
 struct Shot {
     std::atomic<bool> done{false};
@@ -190,21 +117,12 @@ static bool capture(const GxtTest* test, const unsigned char* list, unsigned siz
     shot.done.store(false, std::memory_order_release);
     bool requested = false;
     const bool settle = !std::getenv("GXT_WARMUP");
-    const bool verbose = std::getenv("GXT_VERBOSE") != nullptr;
     bool havePrev = false;
     uint64_t prevHash = 0;
-    int beginFail = 0;
     for (int frame = 0; frame < 600; frame++) {
-        s_currentFrame.store(frame, std::memory_order_relaxed);
         if (shot.done.load(std::memory_order_acquire)) {
             const uint64_t h = hashRgba(shot.rgba);
             if (!settle || (havePrev && h == prevHash)) {
-                if (verbose) {
-                    std::fprintf(stderr, "pluviometer: capture ok frames=%d size=%dx%d\n", frame,
-                                 shot.width, shot.height);
-                    std::fflush(stderr);
-                }
-                s_currentFrame.store(-1, std::memory_order_relaxed);
                 return true;
             }
             prevHash = h;
@@ -214,12 +132,6 @@ static bool capture(const GxtTest* test, const unsigned char* list, unsigned siz
         }
         rfRendererProcessEvents();
         if (!rfRendererBeginFrame()) {
-            beginFail++;
-            if (verbose && (beginFail == 1 || beginFail == 10 || beginFail == 100)) {
-                std::fprintf(stderr, "pluviometer: BeginFrame failed x%d (frame=%d)\n", beginFail,
-                             frame);
-                std::fflush(stderr);
-            }
             continue;
         }
         GXInvalidateTexAll();
@@ -231,19 +143,9 @@ static bool capture(const GxtTest* test, const unsigned char* list, unsigned siz
         }
         if (frame >= warmupFrames() && !requested) {
             requested = rfRendererRequestScreenshot(onShot, &shot);
-            if (verbose && !requested) {
-                std::fprintf(stderr, "pluviometer: screenshot request failed frame=%d\n", frame);
-                std::fflush(stderr);
-            }
         }
         rfRendererEndFrame();
     }
-    if (verbose) {
-        std::fprintf(stderr, "pluviometer: capture timeout beginFail=%d gotPixels=%d\n", beginFail,
-                     shot.rgba.empty() ? 0 : 1);
-        std::fflush(stderr);
-    }
-    s_currentFrame.store(-1, std::memory_order_relaxed);
     return !shot.rgba.empty();
 }
 
@@ -519,36 +421,16 @@ static int runAllBackends(int argc, char** argv) {
             const char* exe = selfExePath(exeBuf, sizeof(exeBuf));
             if (exe)
                 execv(exe, argv);
-            std::fprintf(stderr, "pluviometer: execv failed for backend %s\n", b.name);
             _exit(127);
         }
         int wstatus = 0;
-        if (pid < 0) {
-            std::fprintf(stderr, "pluviometer: fork failed for backend %s\n", b.name);
+        if (pid < 0 || waitpid(pid, &wstatus, 0) < 0 || !WIFEXITED(wstatus)) {
             status = 2;
-        } else if (waitpid(pid, &wstatus, 0) < 0) {
-            std::fprintf(stderr, "pluviometer: waitpid failed for backend %s\n", b.name);
-            status = 2;
-        } else if (WIFSIGNALED(wstatus)) {
-            std::fprintf(stderr, "pluviometer: backend %s killed by signal %d%s\n", b.name,
-                         WTERMSIG(wstatus), WCOREDUMP(wstatus) ? " (core dumped)" : "");
-            status = 2;
-        } else if (!WIFEXITED(wstatus)) {
-            std::fprintf(stderr, "pluviometer: backend %s did not exit cleanly (status=0x%x)\n",
-                         b.name, wstatus);
-            status = 2;
-        } else {
-            const int code = WEXITSTATUS(wstatus);
-            std::fprintf(stderr, "pluviometer: backend %s exited %d\n", b.name, code);
-            if (code != 0)
-                status = std::max(status, code);
+        } else if (WEXITSTATUS(wstatus) != 0) {
+            status = std::max(status, WEXITSTATUS(wstatus));
         }
         if (jsonPath) {
             std::string text = readFile(part);
-            if (text.empty()) {
-                std::fprintf(stderr, "pluviometer: backend %s produced no JSON (%s)\n", b.name,
-                             part.c_str());
-            }
             if (!first) {
                 std::string out;
                 for (size_t i = 0; i < text.size(); i++) {
@@ -617,19 +499,6 @@ int main(int argc, char** argv) {
     const char* cacheDir = cacheDirBuf;
     mkdir(cacheDir, 0755);
 
-    auto envOr = [](const char* key) -> const char* {
-        const char* v = std::getenv(key);
-        return (v && v[0]) ? v : "(unset)";
-    };
-    std::fprintf(stderr,
-                 "pluviometer: backend=%s cache=%s\n"
-                 "pluviometer: env GXT_WINDOWED=%s GXT_VERBOSE=%s SDL_VIDEO_DRIVER=%s "
-                 "SDL_GPU_DRIVER=%s DISPLAY=%s XDG_RUNTIME_DIR=%s VK_ICD_FILENAMES=%s "
-                 "VK_DRIVER_FILES=%s\n",
-                 backend->name, cacheDir, envOr("GXT_WINDOWED"), envOr("GXT_VERBOSE"),
-                 envOr("SDL_VIDEO_DRIVER"), envOr("SDL_GPU_DRIVER"), envOr("DISPLAY"),
-                 envOr("XDG_RUNTIME_DIR"), envOr("VK_ICD_FILENAMES"), envOr("VK_DRIVER_FILES"));
-
     RFRendererConfig config = {};
     config.gameWidth = GXT_WIDTH;
     config.gameHeight = GXT_HEIGHT;
@@ -653,18 +522,13 @@ int main(int argc, char** argv) {
     rfRendererSetClipDepthRemapEnabled(1);
     rfRendererSetPixelFormatEmulation(true);
     if (!rfRendererInit(&config)) {
-        std::fprintf(stderr, "pluviometer: renderer init failed for backend %s\n", backend->name);
+        std::fprintf(stderr, "renderer init failed\n");
         return 2;
     }
-    std::fprintf(stderr, "pluviometer: renderer init ok for backend %s\n", backend->name);
-    installCrashHandlers();
-    std::fprintf(stderr, "pluviometer: crash handlers installed, %d tests queued\n", gxt_all_count);
-    std::fflush(stderr);
 
     static unsigned char fifo[64 * 1024];
     GXInit(fifo, sizeof(fifo));
 
-    const bool verbose = std::getenv("GXT_VERBOSE") != nullptr;
     std::vector<SceneResult> scenes;
     for (int t = 0; t < gxt_all_count; t++) {
         const GxtTest* test = gxt_all[t];
@@ -686,12 +550,7 @@ int main(int argc, char** argv) {
         for (int mode = 0; mode < (scene.hasDisplayList ? 2 : 1); mode++) {
             Result& result = mode ? scene.displayList : scene.immediate;
             const std::string label = scene.name + (mode ? "@dl" : "");
-            setCurrentLabel(label);
-            if (verbose) {
-                std::fprintf(stderr, "pluviometer: begin %s (%d/%d)\n", label.c_str(), t + 1,
-                             gxt_all_count);
-                std::fflush(stderr);
-            } else if (useColor()) {
+            if (useColor()) {
                 std::fprintf(stderr, "\r\x1b[2K%s", label.c_str());
             }
 
@@ -707,31 +566,16 @@ int main(int argc, char** argv) {
             if (!capture(test, list, listSize, shot)) {
                 result.ran = true;
                 result.problem = "no frame came back from the renderer";
-                if (verbose) {
-                    std::fprintf(stderr, "pluviometer: FAIL %s (no frame)\n", label.c_str());
-                    std::fflush(stderr);
-                }
                 continue;
             }
             result = check(label, test->name, shot);
-            if (verbose) {
-                std::fprintf(stderr, "pluviometer: end %s %s\n", label.c_str(),
-                             result.ok ? "pass" : (result.problem.empty() ? "fail" : result.problem.c_str()));
-                std::fflush(stderr);
-            }
         }
         scenes.push_back(std::move(scene));
-        if (const char* path = std::getenv("GXT_JSON")) {
-            writeJson(path, scenes);
-        }
     }
-    s_currentLabel.store(nullptr, std::memory_order_relaxed);
-    if (useColor() && !verbose) {
+    if (useColor()) {
         std::fprintf(stderr, "\r\x1b[2K");
     }
 
-    std::fprintf(stderr, "pluviometer: all scenes done (%zu), shutting down\n", scenes.size());
-    std::fflush(stderr);
     rfRendererShutdown();
     if (const char* path = std::getenv("GXT_JSON")) {
         writeJson(path, scenes);

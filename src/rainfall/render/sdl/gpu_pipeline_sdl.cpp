@@ -2570,15 +2570,9 @@ void rfGPUPipelineInit(SDL_GPUDevice* device, SDL_GPUTextureFormat swapchainForm
     }
 
 #if HAS_SHADERCROSS
-    RF_INFO("sdl", "SDL_ShaderCross_Init...");
     if (SDL_ShaderCross_Init()) {
         s_shadercrossReady = true;
-        RF_INFO("sdl", "SDL_ShaderCross_Init ok");
-    } else {
-        RF_ERROR("sdl", "SDL_ShaderCross_Init failed: %s", SDL_GetError());
     }
-#else
-    RF_ERROR("sdl", "HAS_SHADERCROSS=0 — HLSL→SPIR-V path unavailable");
 #endif
 #if defined(__APPLE__) || HAS_SHADERCROSS
     s_shadercrossReady = true;
@@ -2599,9 +2593,6 @@ void rfGPUPipelineInit(SDL_GPUDevice* device, SDL_GPUTextureFormat swapchainForm
     else if (s_deviceFormats & SDL_GPU_SHADERFORMAT_DXBC)
         s_targetFormat = SDL_GPU_SHADERFORMAT_DXBC;
 #endif
-    RF_INFO("sdl", "pipeline shader setup deviceFormats=0x%x targetFormat=%d cacheDir=%s",
-            (unsigned)s_deviceFormats, (int)s_targetFormat,
-            (config && config->shaderCacheDir) ? config->shaderCacheDir : "(none)");
 
     if (config && config->shaderCacheDir && config->shaderCacheDir[0]) {
         snprintf(s_shaderCacheDir, sizeof(s_shaderCacheDir), "%s", config->shaderCacheDir);
@@ -2630,7 +2621,6 @@ void rfGPUPipelineInit(SDL_GPUDevice* device, SDL_GPUTextureFormat swapchainForm
 #else
     target.drawArray = true;
 #endif
-    RF_INFO("sdl", "compiling bootstrap shaders (lang=%d)...", (int)target.language);
     std::string bootstrapVSSource = rainfall::shader::rfShaderGenBootstrapVertex(target);
     std::string bootstrapFSSource = rainfall::shader::rfShaderGenBootstrapFragment(target);
 
@@ -2640,12 +2630,8 @@ void rfGPUPipelineInit(SDL_GPUDevice* device, SDL_GPUTextureFormat swapchainForm
                                                SDL_GPU_SHADERSTAGE_FRAGMENT, 0, 0);
 
     if (!s_bootstrapVS || !s_bootstrapFS) {
-        RF_ERROR("sdl", "bootstrap shader compile failed vs=%p fs=%p shadercrossReady=%d targetFormat=%d",
-                 (void*)s_bootstrapVS, (void*)s_bootstrapFS, (int)s_shadercrossReady,
-                 (int)s_targetFormat);
         return;
     }
-    RF_INFO("sdl", "bootstrap shaders ok");
 
     s_bootstrapPipelineTriList = createPipelineWithState(
         s_bootstrapVS, s_bootstrapFS, SDL_GPU_PRIMITIVETYPE_TRIANGLELIST, nullptr);
@@ -2657,9 +2643,6 @@ void rfGPUPipelineInit(SDL_GPUDevice* device, SDL_GPUTextureFormat swapchainForm
         s_bootstrapVS, s_bootstrapFS, SDL_GPU_PRIMITIVETYPE_LINESTRIP, nullptr);
     s_bootstrapPipelinePoints = createPipelineWithState(
         s_bootstrapVS, s_bootstrapFS, SDL_GPU_PRIMITIVETYPE_POINTLIST, nullptr);
-    RF_INFO("sdl", "bootstrap pipelines triList=%p triStrip=%p lineList=%p",
-            (void*)s_bootstrapPipelineTriList, (void*)s_bootstrapPipelineTriStrip,
-            (void*)s_bootstrapPipelineLineList);
 
     {
         RFTextureCacheCallbacks texCb = {};
@@ -2673,7 +2656,6 @@ void rfGPUPipelineInit(SDL_GPUDevice* device, SDL_GPUTextureFormat swapchainForm
         texCb.efbInvalidateRange = rfGPUEFBInvalidateRange;
         g_rfTextureCache.init(texCb, (RFPaletteEntry*)g_palettes);
     }
-    RF_INFO("sdl", "rfGPUPipelineInit complete");
 }
 
 void rfGPUPipelineShutdown(void) {
