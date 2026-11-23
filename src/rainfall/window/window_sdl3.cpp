@@ -1,6 +1,5 @@
 #include "rainfall/window.h"
 #include "rainfall/platform.h"
-#include "rainfall/log.h"
 
 #include <SDL3/SDL.h>
 
@@ -228,16 +227,7 @@ extern "C" bool rfWindowInitSubsystem(void) {
 #ifdef SDL_HINT_MAC_PRESS_AND_HOLD
     SDL_SetHint(SDL_HINT_MAC_PRESS_AND_HOLD, "0");
 #endif
-    const char* videoDriver = SDL_getenv("SDL_VIDEO_DRIVER");
-    RF_INFO("window", "SDL_Init VIDEO (SDL_VIDEO_DRIVER=%s)",
-            (videoDriver && videoDriver[0]) ? videoDriver : "(auto)");
-    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) {
-        RF_ERROR("window", "SDL_Init failed: %s", SDL_GetError());
-        return false;
-    }
-    RF_INFO("window", "SDL_Init ok, current video driver=%s",
-            SDL_GetCurrentVideoDriver() ? SDL_GetCurrentVideoDriver() : "(null)");
-    return true;
+    return SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD);
 }
 
 extern "C" void rfWindowQuitSubsystem(void) {

@@ -1,4 +1,5 @@
 #include "shader_gen_common.h"
+#include "rainfall/render/common/logic_op.h"
 #include "rainfall/render/gpu/shader_cache_envelope.h"
 
 #include <cstdarg>
@@ -671,6 +672,15 @@ std::string rfShaderGenFragmentShader(const RFShaderConfig& config,
     std::ostringstream fs;
     fs << rfShaderGenPreamble(target.language, target.explicitBindings,
                               target.maxDrawInstances, target.reversedDepth);
+    const bool fbfLogicOp =
+        config.logicOpEnabled != 0 && target.language == RF_SHADER_LANG_MSL;
+    const bool sampleLogicOp =
+        config.logicOpEnabled != 0 && target.language == RF_SHADER_LANG_HLSL;
+    const int texSamplers = countTexSamplers(&config);
+    const int historySlot = sampleLogicOp ? texSamplers : -1;
+    const int numSamplers = texSamplers + (sampleLogicOp ? 1 : 0);
+    fs << rfShaderGenFramebufferFetchDefines(target.language, fbfLogicOp || sampleLogicOp,
+                                             historySlot);
 
     const int fsUboBinding = target.explicitBindings ? RF_SHADER_GEN_DEKO3D_FS_UBO_BINDING : 3;
     fs << "RF_UNIFORM(FSUniforms, b0, space3, " << fsUboBinding << ")\n";
@@ -697,7 +707,6 @@ std::string rfShaderGenFragmentShader(const RFShaderConfig& config,
         fs << "RF_DUMMY_PALETTE_UNIFORMS\n\n";
     }
 
-    int numSamplers = countTexSamplers(&config);
     if (outNumSamplers) *outNumSamplers = numSamplers;
     fs << "RF_SAMPLERS_BEGIN\n";
     for (int i = 0; i < numSamplers; i++) {
@@ -1229,6 +1238,9 @@ std::string rfShaderGenFragmentShader(const RFShaderConfig& config,
         }
         fs << "    }\n";
     }
+
+    if (fbfLogicOp || sampleLogicOp)
+        rainfall::render::blend::emitLogicOp(fs, config.logicOp);
 
     fs << "    // INJECT_BEFORE_RETURN\n";
     if (target.velocityMRT || zTexDepth) {

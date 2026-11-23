@@ -421,31 +421,16 @@ static int runAllBackends(int argc, char** argv) {
             const char* exe = selfExePath(exeBuf, sizeof(exeBuf));
             if (exe)
                 execv(exe, argv);
-            std::fprintf(stderr, "pluviometer: execv failed for backend %s\n", b.name);
             _exit(127);
         }
         int wstatus = 0;
-        if (pid < 0) {
-            std::fprintf(stderr, "pluviometer: fork failed for backend %s\n", b.name);
+        if (pid < 0 || waitpid(pid, &wstatus, 0) < 0 || !WIFEXITED(wstatus)) {
             status = 2;
-        } else if (waitpid(pid, &wstatus, 0) < 0) {
-            std::fprintf(stderr, "pluviometer: waitpid failed for backend %s\n", b.name);
-            status = 2;
-        } else if (!WIFEXITED(wstatus)) {
-            std::fprintf(stderr, "pluviometer: backend %s did not exit cleanly\n", b.name);
-            status = 2;
-        } else {
-            const int code = WEXITSTATUS(wstatus);
-            std::fprintf(stderr, "pluviometer: backend %s exited %d\n", b.name, code);
-            if (code != 0)
-                status = std::max(status, code);
+        } else if (WEXITSTATUS(wstatus) != 0) {
+            status = std::max(status, WEXITSTATUS(wstatus));
         }
         if (jsonPath) {
             std::string text = readFile(part);
-            if (text.empty()) {
-                std::fprintf(stderr, "pluviometer: backend %s produced no JSON (%s)\n", b.name,
-                             part.c_str());
-            }
             if (!first) {
                 std::string out;
                 for (size_t i = 0; i < text.size(); i++) {
@@ -514,19 +499,6 @@ int main(int argc, char** argv) {
     const char* cacheDir = cacheDirBuf;
     mkdir(cacheDir, 0755);
 
-    auto envOr = [](const char* key) -> const char* {
-        const char* v = std::getenv(key);
-        return (v && v[0]) ? v : "(unset)";
-    };
-    std::fprintf(stderr,
-                 "pluviometer: backend=%s cache=%s\n"
-                 "pluviometer: env GXT_WINDOWED=%s GXT_VERBOSE=%s SDL_VIDEO_DRIVER=%s "
-                 "SDL_GPU_DRIVER=%s DISPLAY=%s XDG_RUNTIME_DIR=%s VK_ICD_FILENAMES=%s "
-                 "VK_DRIVER_FILES=%s\n",
-                 backend->name, cacheDir, envOr("GXT_WINDOWED"), envOr("GXT_VERBOSE"),
-                 envOr("SDL_VIDEO_DRIVER"), envOr("SDL_GPU_DRIVER"), envOr("DISPLAY"),
-                 envOr("XDG_RUNTIME_DIR"), envOr("VK_ICD_FILENAMES"), envOr("VK_DRIVER_FILES"));
-
     RFRendererConfig config = {};
     config.gameWidth = GXT_WIDTH;
     config.gameHeight = GXT_HEIGHT;
@@ -550,10 +522,15 @@ int main(int argc, char** argv) {
     rfRendererSetClipDepthRemapEnabled(1);
     rfRendererSetPixelFormatEmulation(true);
     if (!rfRendererInit(&config)) {
-        std::fprintf(stderr, "pluviometer: renderer init failed for backend %s\n", backend->name);
+        std::fprintf(stderr, "renderer init failed\n");
         return 2;
     }
-    std::fprintf(stderr, "pluviometer: renderer init ok for backend %s\n", backend->name);
+    if (std::getenv("GXT_VERBOSE")) {
+        const char* gpu = rfRendererGetBackend();
+        const char* forced = std::getenv("SDL_GPU_DRIVER");
+        std::fprintf(stderr, "pluviometer: backend=%s gpu=%s SDL_GPU_DRIVER=%s\n", backend->name,
+                     gpu ? gpu : "(null)", forced && forced[0] ? forced : "(unset)");
+    }
 
     static unsigned char fifo[64 * 1024];
     GXInit(fifo, sizeof(fifo));

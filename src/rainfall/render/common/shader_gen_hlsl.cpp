@@ -2,6 +2,7 @@
 
 #include "dolphin/gx.h"
 #include "rainfall/render/gpu/gpu.h"
+#include "rainfall/render/gpu/gpu_pipeline.h"
 #include "shader_gen_common.h"
 #include "shader_gen_dialect.h"
 
@@ -18,11 +19,7 @@
 
 static rainfall::shader::RFShaderGenTarget rfShaderGenMakeHLSLTarget() {
     rainfall::shader::RFShaderGenTarget target;
-#ifdef __APPLE__
-    target.language = RF_SHADER_LANG_MSL;
-#else
-    target.language = RF_SHADER_LANG_HLSL;
-#endif
+    target.language = (RFShaderLang)rfGPUGetShaderGenLanguage();
     target.explicitBindings = false;
     target.reversedDepth = true;
     target.maxDrawInstances = RF_HLSL_MAX_DRAW_INSTANCES;

@@ -29,11 +29,7 @@ bool ensurePipeline(SDL_GPUDevice* device, SDL_GPUTextureFormat format) {
     s_device = device;
     s_format = format;
 
-#ifdef __APPLE__
-    const RFShaderLang blurLang = RF_SHADER_LANG_MSL;
-#else
-    const RFShaderLang blurLang = RF_SHADER_LANG_HLSL;
-#endif
+    const RFShaderLang blurLang = (RFShaderLang)rfGPUGetShaderGenLanguage();
     std::string vsSource = rainfall::shader::rfShaderGenBloomBlurVertex(blurLang);
     std::string fsSource = rainfall::shader::rfShaderGenBloomBlurFragment(blurLang);
     s_vs = rfGPUCompileShaderFromHLSL(device, vsSource.c_str(), "VSMain", SDL_GPU_SHADERSTAGE_VERTEX, 0, 0);
