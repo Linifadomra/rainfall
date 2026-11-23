@@ -1216,6 +1216,8 @@ static void createWhiteTexture(void) {
     glSamplerParameteri(s_defaultSampler, GL_TEXTURE_WRAP_R, GL_REPEAT);
 }
 
+static u8 s_glEfbCreateMipLevels = 1;
+
 namespace {
 static RFEfbDestTable s_efbTable;
 static std::recursive_mutex s_efbTableMutex;
@@ -1240,13 +1242,22 @@ static RFEfbTexHandle gl_efbTableCreate(u16 w, u16 h, u8 isDepth, void* ctx) {
     GLuint tex = 0;
     glGenTextures(1, &tex);
     glBindTexture(GL_TEXTURE_2D, tex);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+    u16 levelW = w;
+    u16 levelH = h;
+    for (u8 level = 0; level < s_glEfbCreateMipLevels; level++) {
+        glTexImage2D(GL_TEXTURE_2D, (GLint)level, GL_RGBA8, levelW, levelH, 0, GL_RGBA,
+                     GL_UNSIGNED_BYTE, nullptr);
+        if (levelW > 1)
+            levelW = (u16)(levelW >> 1);
+        if (levelH > 1)
+            levelH = (u16)(levelH >> 1);
+    }
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, 0);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, (GLint)(s_glEfbCreateMipLevels - 1));
     glBindTexture(GL_TEXTURE_2D, 0);
     return (RFEfbTexHandle)tex;
 }
@@ -1290,7 +1301,7 @@ extern "C" int rfRendererGetGameHeight(void);
 void gl_efbComputeCap(u8 isDepth, u16 w, u16 h, u16* uw, u16* uh) {
     int gw = rfRendererGetGameWidth();
     int gh = rfRendererGetGameHeight();
-    rfEfbCopyComputeExtent(isDepth, w, h, g_rfRenderState.renderWidth, g_rfRenderState.renderHeight,
+    rainfall::render::efb::computeExtent(isDepth, w, h, g_rfRenderState.renderWidth, g_rfRenderState.renderHeight,
                            gw, gh, 0, uw, uh);
 }
 
@@ -1307,6 +1318,10 @@ RFGPUHandle gl_efbGetOrCreate(const void* destPtr, u16 w, u16 h, u8 isDepth) {
 
 RFGPUHandle RFBackendGL::efbGetOrCreate(const void* destPtr, u16 w, u16 h, u8 isDepth) {
     return gl_efbGetOrCreate(destPtr, w, h, isDepth);
+}
+
+void RFBackendGL::efbSetCreateMipLevels(u8 levels) {
+    s_glEfbCreateMipLevels = levels > 0 ? levels : 1;
 }
 
 void gl_efbNoteIsCtf(const void* destPtr, u8 isCtf) {
@@ -1664,7 +1679,7 @@ static void rfGLPrepareTexBinding(const RFGPUFrameData* frame, RFGPUTexBinding* 
     f32 effectiveLodBias = binding->lodBias;
     u8 effectiveMinFilter = binding->minFilter;
     u8 effectiveMagFilter = binding->magFilter;
-    rfEfbApplyTexSamplerPolicy(applySmallEfbLod, binding->width, gw, binding->lodBias,
+    rainfall::render::efb::applyTexSamplerPolicy(applySmallEfbLod, binding->width, gw, binding->lodBias,
                                binding->minFilter, binding->magFilter, &effectiveLodBias,
                                &effectiveMinFilter, &effectiveMagFilter);
 
@@ -2140,7 +2155,7 @@ extern "C" void rfGLFlushDrawCommandRangeInternal(unsigned int vertexBuffer,
                             u8 minF = bind.minFilter;
                             u8 magF = bind.magFilter;
                             f32 lodBias = bind.lodBias;
-                            rfEfbApplyTexSamplerPolicy(
+                            rainfall::render::efb::applyTexSamplerPolicy(
                                 0, bind.width, 0, bind.lodBias, bind.minFilter, bind.magFilter,
                                 &lodBias, &minF, &magF);
                             f32 maxLOD = (bind.maxLODFloat > 0.0f) ? bind.maxLODFloat : (f32)bind.maxLOD;

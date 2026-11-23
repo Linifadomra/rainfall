@@ -2536,7 +2536,7 @@ static void rfGPUPrepareDrawCommandRangeInternal(RFGPUFrameData* frame, u32 star
             int gw = rfRendererGetGameWidth();
             if (gw <= 0)
                 gw = 640;
-            rfEfbApplyTexSamplerPolicy(applySmallEfbLod, binding.width, gw,
+            rainfall::render::efb::applyTexSamplerPolicy(applySmallEfbLod, binding.width, gw,
                                        binding.lodBias + drawLodBias, binding.minFilter,
                                        binding.magFilter, &effectiveLodBias, &effectiveMinFilter,
                                        &effectiveMagFilter);
@@ -2996,6 +2996,14 @@ static void rfGPUEFBDeferDestroyLocked(SDL_GPUTexture* tex,
     }
 }
 
+static u8 s_efbCreateMipLevels = 1;
+
+namespace rainfall::render::efb {
+void setCreateMipLevels(u8 levels) {
+    s_efbCreateMipLevels = levels > 0 ? levels : 1;
+}
+} // namespace rainfall::render::efb
+
 static RFEfbTexHandle rfGPUEFBTableCreate(u16 w, u16 h, u8 isDepth, void* ctx) {
     (void)isDepth;
     RFEfbSdlOpCtx* op = (RFEfbSdlOpCtx*)ctx;
@@ -3007,7 +3015,7 @@ static RFEfbTexHandle rfGPUEFBTableCreate(u16 w, u16 h, u8 isDepth, void* ctx) {
     tci.width = w;
     tci.height = h;
     tci.layer_count_or_depth = 1;
-    tci.num_levels = 1;
+    tci.num_levels = s_efbCreateMipLevels;
     tci.usage = SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;
     SDL_GPUTexture* created = SDL_CreateGPUTexture(op->device, &tci);
     op->lastCreated = created;
@@ -3145,7 +3153,7 @@ static void rfGPUEFBComputeCap(u8 isDepth, u16 w, u16 h, u16* uw, u16* uh) {
         rh = s_config.callbacks.getRenderHeight();
     int gw = rfRendererGetGameWidth();
     int gh = rfRendererGetGameHeight();
-    rfEfbCopyComputeExtentScaled(isDepth, w, h, rw, rh, gw, gh, RF_EFB_COPY_MAX_DIM, uw, uh);
+    rainfall::render::efb::computeExtentScaled(isDepth, w, h, rw, rh, gw, gh, RF_EFB_COPY_MAX_DIM, uw, uh);
 }
 
 void rfGPUEFBGetCopyExtent(u16 w, u16 h, u16* outW, u16* outH) {
