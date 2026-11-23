@@ -148,9 +148,6 @@ void Device::GetShaderConfig(RFShaderConfig* config, int uniformMtx) {
     config->dstAlphaEnabled = state::dstAlphaOverrideActive(&m_submitState) ? 1 : 0;
     config->dstAlphaValue = m_submitState.dstAlpha;
 
-    config->logicOpEnabled = (m_submitState.blend.mode == GX_BM_LOGIC) ? 1 : 0;
-    config->logicOp = (u8)m_submitState.blend.logicOp;
-
     config->numColorChans = m_submitState.numChans;
     for (int i = 0; i < 4; i++) {
         config->colorChans[i].lightingEnabled = (u8)m_submitState.channelConfig[i].lightingEnabled;

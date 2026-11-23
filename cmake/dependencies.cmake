@@ -74,21 +74,7 @@ if(RAINFALL_USE_SDL3_GPU)
             set(SDLSHADERCROSS_DXC_VENDORED OFF CACHE BOOL "" FORCE)
         endif()
 
-        set(_rf_shadercross_saved_cxx_flags "${CMAKE_CXX_FLAGS}")
-        if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
-            include(CheckCXXCompilerFlag)
-            check_cxx_compiler_flag("-Wno-invalid-specialization"
-                RF_SHADERCROSS_HAS_NO_INVALID_SPECIALIZATION)
-            if(RF_SHADERCROSS_HAS_NO_INVALID_SPECIALIZATION)
-                string(APPEND CMAKE_CXX_FLAGS " -Wno-invalid-specialization")
-            endif()
-        endif()
-
         add_subdirectory("${SHADERCROSS_PATH}" "${CMAKE_BINARY_DIR}/SDL_shadercross" EXCLUDE_FROM_ALL)
-
-        set(CMAKE_CXX_FLAGS "${_rf_shadercross_saved_cxx_flags}")
-        unset(_rf_shadercross_saved_cxx_flags)
-
         set(HAS_SHADERCROSS TRUE)
         set(SHADERCROSS_VENDORED_BUILD TRUE)
 

@@ -51,8 +51,6 @@ struct RFGLPipeline {
     bool   depthWriteEnabled;
     GLenum depthFunc;
     bool   blendEnabled;
-    bool   logicOpEnabled;
-    GLenum logicOp;
     GLenum blendSrcColor;
     GLenum blendDstColor;
     GLenum blendOpColor;
@@ -96,8 +94,6 @@ struct RFGLStateCache {
     GLenum depthFunc;
     bool depthWriteEnabled;
     bool blendEnabled;
-    bool logicOpEnabled;
-    GLenum logicOp;
     GLenum blendSrcColor;
     GLenum blendDstColor;
     GLenum blendSrcAlpha;
@@ -581,8 +577,6 @@ static RFGLPipeline* createPipelineWithState(GLuint program, GLenum primType,
 
     p->blendOpColor = GL_FUNC_ADD;
     p->blendOpAlpha = GL_FUNC_ADD;
-    p->logicOpEnabled = false;
-    p->logicOp = GL_COPY;
 
     if (state) {
         switch (state->blendMode) {
@@ -593,15 +587,22 @@ static RFGLPipeline* createPipelineWithState(GLuint program, GLenum primType,
                 p->blendSrcAlpha = p->blendSrcColor;
                 p->blendDstAlpha = p->blendDstColor;
                 break;
-            case 2:
-                p->blendEnabled = false;
-                p->logicOpEnabled = true;
-                p->logicOp = (GLenum)(GL_CLEAR + (state->logicOp & 15u));
-                p->blendSrcColor = GL_ONE;
-                p->blendDstColor = GL_ZERO;
-                p->blendSrcAlpha = GL_ONE;
-                p->blendDstAlpha = GL_ZERO;
+            case 2: {
+                p->blendEnabled = true;
+                switch (state->logicOp) {
+                    case 0:  p->blendSrcColor = GL_ZERO;                 p->blendDstColor = GL_ZERO; break;
+                    case 1:  p->blendSrcColor = GL_DST_COLOR;            p->blendDstColor = GL_ZERO; break;
+                    case 3:  p->blendSrcColor = GL_ONE;                  p->blendDstColor = GL_ZERO; break;
+                    case 4:  p->blendSrcColor = GL_ZERO;                 p->blendDstColor = GL_ONE;  break;
+                    case 5:  p->blendSrcColor = GL_ONE_MINUS_DST_COLOR;  p->blendDstColor = GL_ZERO; break;
+                    case 7:  p->blendSrcColor = GL_ONE;                  p->blendDstColor = GL_ONE;  break;
+                    case 15:
+                    default: p->blendSrcColor = GL_ONE;                  p->blendDstColor = GL_ZERO; break;
+                }
+                p->blendSrcAlpha = p->blendSrcColor;
+                p->blendDstAlpha = p->blendDstColor;
                 break;
+            }
             case 3:
                 p->blendEnabled  = true;
                 p->blendSrcColor = GL_ONE;  p->blendDstColor = GL_ONE;
@@ -644,8 +645,6 @@ static void applyRenderState(const RFGLPipeline* p) {
         s_stateCache.depthTestEnabled = !p->depthTestEnabled;
         s_stateCache.depthWriteEnabled = !p->depthWriteEnabled;
         s_stateCache.blendEnabled = !p->blendEnabled;
-        s_stateCache.logicOpEnabled = !p->logicOpEnabled;
-        s_stateCache.logicOp = 0;
         s_stateCache.writeR = !p->writeR;
         s_stateCache.writeG = !p->writeG;
         s_stateCache.writeB = !p->writeB;
@@ -708,14 +707,6 @@ static void applyRenderState(const RFGLPipeline* p) {
         glBlendEquationSeparate(p->blendOpColor, p->blendOpAlpha);
         s_stateCache.blendOpColor = p->blendOpColor;
         s_stateCache.blendOpAlpha = p->blendOpAlpha;
-    }
-    if (s_stateCache.logicOpEnabled != p->logicOpEnabled) {
-        (p->logicOpEnabled ? glEnable : glDisable)(GL_COLOR_LOGIC_OP);
-        s_stateCache.logicOpEnabled = p->logicOpEnabled;
-    }
-    if (p->logicOpEnabled && s_stateCache.logicOp != p->logicOp) {
-        glLogicOp(p->logicOp);
-        s_stateCache.logicOp = p->logicOp;
     }
 
     if (s_stateCache.writeR != p->writeR || s_stateCache.writeG != p->writeG ||

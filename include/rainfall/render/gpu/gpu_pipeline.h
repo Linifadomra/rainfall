@@ -92,8 +92,6 @@ void rfGPUClearPipelineCache(void);
 
 const char* rfGPUGetShaderCacheDir(void);
 
-int rfGPUGetShaderGenLanguage(void);
-
 SDL_GPUSampler* rfGPUSamplerGetOrCreate(u8 wrapS, u8 wrapT, u8 minFilter, u8 magFilter,
                                          f32 lodBias, u8 maxAniso,
                                          f32 minLOD = 0.0f, f32 maxLOD = 16.0f);
@@ -113,8 +111,6 @@ void rfGPUFlushDrawCommands(SDL_GPUCommandBuffer* cmdBuf, SDL_GPURenderPass* ren
 void rfGPUFlushDrawCommandRange(SDL_GPUCommandBuffer* cmdBuf, SDL_GPURenderPass* renderPass,
                                  SDL_GPUBuffer* vertexBuffer, RFGPUFrameData* frame,
                                  u32 startCmd, u32 endCmd);
-
-void rfGPUSetLogicOpHistory(SDL_GPUTexture* texture, SDL_GPUSampler* sampler);
 
 u64 rfGPUHashPipelineKey(u64 shaderHash, u8 primType, const RFGPURenderState* state);
 

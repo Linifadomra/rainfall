@@ -252,7 +252,11 @@ static void rfSDLGPUInitDepthToIA8Shaders(void) {
     if (!s_gpuDevice || !s_depthIsSampleable) return;
 
     rainfall::shader::RFShaderGenDepthToIA8Target target;
-    target.language = (RFShaderLang)rfGPUGetShaderGenLanguage();
+#ifdef __APPLE__
+    target.language = RF_SHADER_LANG_MSL;
+#else
+    target.language = RF_SHADER_LANG_HLSL;
+#endif
     target.explicitBindings = false;
     target.flipDepth = true;
     std::string vsSource = rainfall::shader::rfShaderGenDepthToIA8Vertex(target);
@@ -410,79 +414,6 @@ static void rfSDLGPUShutdownClearPipeline(void) {
 static SDL_GPUTexture* s_offscreenColorSlots[RF_GPU_FRAME_QUEUE_DEPTH] = {};
 static Uint32 s_offscreenWidth = 0;
 static Uint32 s_offscreenHeight = 0;
-
-static SDL_GPUTexture* s_logicOpHistory = nullptr;
-static SDL_GPUSampler* s_logicOpHistorySamp = nullptr;
-static Uint32 s_logicOpHistoryW = 0;
-static Uint32 s_logicOpHistoryH = 0;
-
-static void rfSDLGPUDestroyLogicOpHistory(void) {
-    rfGPUSetLogicOpHistory(nullptr, nullptr);
-    if (s_logicOpHistory && s_gpuDevice) {
-        SDL_ReleaseGPUTexture(s_gpuDevice, s_logicOpHistory);
-        s_logicOpHistory = nullptr;
-    }
-    if (s_logicOpHistorySamp && s_gpuDevice) {
-        SDL_ReleaseGPUSampler(s_gpuDevice, s_logicOpHistorySamp);
-        s_logicOpHistorySamp = nullptr;
-    }
-    s_logicOpHistoryW = 0;
-    s_logicOpHistoryH = 0;
-}
-
-static bool rfSDLGPUEnsureLogicOpHistory(Uint32 w, Uint32 h) {
-    if (s_logicOpHistory && s_logicOpHistoryW == w && s_logicOpHistoryH == h && s_logicOpHistorySamp)
-        return true;
-    rfSDLGPUDestroyLogicOpHistory();
-    if (!s_gpuDevice || w == 0 || h == 0)
-        return false;
-
-    SDL_GPUTextureCreateInfo ci = {};
-    ci.type = SDL_GPU_TEXTURETYPE_2D;
-    ci.format = s_colorFormat;
-    ci.width = w;
-    ci.height = h;
-    ci.layer_count_or_depth = 1;
-    ci.num_levels = 1;
-    ci.sample_count = SDL_GPU_SAMPLECOUNT_1;
-    ci.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
-    s_logicOpHistory = SDL_CreateGPUTexture(s_gpuDevice, &ci);
-    if (!s_logicOpHistory) {
-        RF_ERROR("sdl", "logic-op history texture failed: %s", SDL_GetError());
-        return false;
-    }
-
-    SDL_GPUSamplerCreateInfo sci = {};
-    sci.min_filter = SDL_GPU_FILTER_NEAREST;
-    sci.mag_filter = SDL_GPU_FILTER_NEAREST;
-    sci.mipmap_mode = SDL_GPU_SAMPLERMIPMAPMODE_NEAREST;
-    sci.address_mode_u = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
-    sci.address_mode_v = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
-    sci.address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
-    s_logicOpHistorySamp = SDL_CreateGPUSampler(s_gpuDevice, &sci);
-    if (!s_logicOpHistorySamp) {
-        RF_ERROR("sdl", "logic-op history sampler failed: %s", SDL_GetError());
-        rfSDLGPUDestroyLogicOpHistory();
-        return false;
-    }
-    s_logicOpHistoryW = w;
-    s_logicOpHistoryH = h;
-    return true;
-}
-
-static bool rfSDLGPUCmdIsLogicOp(const RFGPUDrawCommand& cmd) {
-    return cmd.renderState.blendMode == 2; // GX_BM_LOGIC
-}
-
-static bool rfSDLGPURangeNeedsLogicOpSample(const RFGPUFrameData* frame, u32 start, u32 end) {
-    if (!frame || rfGPUGetShaderGenLanguage() != RF_SHADER_LANG_HLSL)
-        return false;
-    for (u32 i = start; i < end; i++) {
-        if (rfSDLGPUCmdIsLogicOp(frame->commands[i]))
-            return true;
-    }
-    return false;
-}
 
 static SDL_GPUBuffer* s_vertexBufferSlots[RF_GPU_FRAME_QUEUE_DEPTH] = {};
 static SDL_GPUBuffer* s_indexBufferSlots[RF_GPU_FRAME_QUEUE_DEPTH] = {};
@@ -800,7 +731,6 @@ static void createDepthTexture(Uint32 w, Uint32 h) {
 
 static void createOffscreenColor(Uint32 w, Uint32 h) {
     RFGPUDeviceScopeLock lock;
-    rfSDLGPUDestroyLogicOpHistory();
     for (u32 slot = 0; slot < RF_GPU_FRAME_QUEUE_DEPTH; slot++) {
         if (s_offscreenColorSlots[slot]) {
             SDL_ReleaseGPUTexture(s_gpuDevice, s_offscreenColorSlots[slot]);
@@ -1194,84 +1124,6 @@ static void rfSDLGPUQueueScreenshotDownload(void) {
     }
 }
 
-static void rfSDLGPUBlitLogicOpHistory(SDL_GPUTexture* color) {
-    if (!s_cmdBuf || !color || !rfSDLGPUEnsureLogicOpHistory((Uint32)s_renderWidth, (Uint32)s_renderHeight))
-        return;
-    SDL_GPUBlitInfo blit = {};
-    blit.source.texture = color;
-    blit.source.w = (Uint32)s_renderWidth;
-    blit.source.h = (Uint32)s_renderHeight;
-    blit.destination.texture = s_logicOpHistory;
-    blit.destination.w = (Uint32)s_renderWidth;
-    blit.destination.h = (Uint32)s_renderHeight;
-    blit.filter = SDL_GPU_FILTER_NEAREST;
-    blit.load_op = SDL_GPU_LOADOP_DONT_CARE;
-    SDL_BlitGPUTexture(s_cmdBuf, &blit);
-}
-
-static void rfSDLGPUFlushRangeWithLogicOpSplits(SDL_GPUTexture* renderTarget,
-                                                SDL_GPUColorTargetInfo* cts, u32 numCts,
-                                                SDL_GPUDepthStencilTargetInfo* dt,
-                                                RFGPUFrameData* frame, u32 cmdStart, u32 cmdEnd,
-                                                SDL_GPURenderPass* rp) {
-    if (!frame || cmdStart >= cmdEnd) {
-        if (rp)
-            SDL_EndGPURenderPass(rp);
-        return;
-    }
-
-    if (!rfSDLGPURangeNeedsLogicOpSample(frame, cmdStart, cmdEnd)) {
-        rfGPUFlushDrawCommandRange(s_cmdBuf, rp, s_vertexBuffer, frame, cmdStart, cmdEnd);
-        SDL_EndGPURenderPass(rp);
-        return;
-    }
-
-    auto reopenPass = [&]() -> SDL_GPURenderPass* {
-        for (u32 i = 0; i < numCts; i++) {
-            cts[i].load_op = SDL_GPU_LOADOP_LOAD;
-            cts[i].store_op = SDL_GPU_STOREOP_STORE;
-        }
-        dt->load_op = SDL_GPU_LOADOP_LOAD;
-        dt->store_op = SDL_GPU_STOREOP_STORE;
-        return SDL_BeginGPURenderPass(s_cmdBuf, cts, numCts, dt);
-    };
-
-    u32 i = cmdStart;
-    SDL_GPURenderPass* pass = rp;
-    while (i < cmdEnd && pass) {
-        u32 j = i;
-        while (j < cmdEnd && !rfSDLGPUCmdIsLogicOp(frame->commands[j]))
-            j++;
-        if (i < j) {
-            rfGPUFlushDrawCommandRange(s_cmdBuf, pass, s_vertexBuffer, frame, i, j);
-        }
-        if (j >= cmdEnd)
-            break;
-
-        SDL_EndGPURenderPass(pass);
-        pass = nullptr;
-        SDL_PushGPUDebugGroup(s_cmdBuf, "logic-op-fb-snap");
-        rfSDLGPUBlitLogicOpHistory(renderTarget);
-        SDL_PopGPUDebugGroup(s_cmdBuf);
-        rfGPUSetLogicOpHistory(s_logicOpHistory, s_logicOpHistorySamp);
-
-        pass = reopenPass();
-        if (!pass) {
-            rfGPUSetLogicOpHistory(nullptr, nullptr);
-            return;
-        }
-
-        u32 k = j;
-        while (k < cmdEnd && rfSDLGPUCmdIsLogicOp(frame->commands[k]))
-            k++;
-        rfGPUFlushDrawCommandRange(s_cmdBuf, pass, s_vertexBuffer, frame, j, k);
-        rfGPUSetLogicOpHistory(nullptr, nullptr);
-        i = k;
-    }
-    if (pass)
-        SDL_EndGPURenderPass(pass);
-}
-
 static u32 rfSDLGPUFillSceneColorTargets(SDL_GPUColorTargetInfo out[2],
                                          SDL_GPUTexture* color,
                                          bool needsClear,
@@ -1525,11 +1377,9 @@ static void rfSDLGPUProcessFrame(RFGPUFrameData* frameData) {
                     rfEfbPokeZSDLApply(s_cmdBuf, rp, numCts, s_renderWidth, s_renderHeight);
                     if (cmdStart < cmdEnd) {
                         RF_ZONE_NAMED("RenderPass:EFBSplit");
-                        rfSDLGPUFlushRangeWithLogicOpSplits(renderTarget, cts, numCts, &dt, frameData,
-                                                           cmdStart, cmdEnd, rp);
-                    } else {
-                        SDL_EndGPURenderPass(rp);
+                        rfGPUFlushDrawCommandRange(s_cmdBuf, rp, s_vertexBuffer, frameData, cmdStart, cmdEnd);
                     }
+                    SDL_EndGPURenderPass(rp);
                 }
                 SDL_PopGPUDebugGroup(s_cmdBuf);
                 firstPass = false;
@@ -1642,8 +1492,9 @@ static void rfSDLGPUProcessFrame(RFGPUFrameData* frameData) {
                 }
                 rfEfbPokeZSDLApply(s_cmdBuf, rp, numCts, s_renderWidth, s_renderHeight);
                 RF_ZONE_NAMED("RenderPass:EFBTail");
-                rfSDLGPUFlushRangeWithLogicOpSplits(renderTarget, cts, numCts, &dt, frameData,
-                                                   cmdStart, frameData->commandCount, rp);
+                rfGPUFlushDrawCommandRange(s_cmdBuf, rp, s_vertexBuffer, frameData,
+                                           cmdStart, frameData->commandCount);
+                SDL_EndGPURenderPass(rp);
             }
             SDL_PopGPUDebugGroup(s_cmdBuf);
         }
@@ -1677,11 +1528,9 @@ static void rfSDLGPUProcessFrame(RFGPUFrameData* frameData) {
             RF_ZONE_NAMED("RenderPass:Main");
             rfEfbPokeZSDLApply(s_cmdBuf, rp, numCts, s_renderWidth, s_renderHeight);
             if (frameData->commandCount > 0 && s_pipelinesReady) {
-                rfSDLGPUFlushRangeWithLogicOpSplits(renderTarget, cts, numCts, &depthTarget,
-                                                   frameData, 0, frameData->commandCount, rp);
-            } else {
-                SDL_EndGPURenderPass(rp);
+                rfGPUFlushDrawCommands(s_cmdBuf, rp, s_vertexBuffer, frameData);
             }
+            SDL_EndGPURenderPass(rp);
         }
 
         if (s_offscreenColorSlots[s_curSlot]) {
@@ -2048,10 +1897,16 @@ extern "C" bool sdlgpu_rendererInit(const RFBackendInitParams* params) {
 
     RF_INFO("sdl", "sdl3gpu init: gameW=%d gameH=%d winW=%d winH=%d winAspect=%.3f", gameW, gameH, winW, winH, winAspect);
     RF_INFO("sdl", "sdl3gpu init: renderW=%d renderH=%d scale=%.2f gameBase=640/%d", s_renderWidth, s_renderHeight, scale, gameH);
+    RF_INFO("sdl", "sdl3gpu init: ownsWindow=%d DISPLAY=%s XDG_RUNTIME_DIR=%s SDL_VIDEO_DRIVER=%s SDL_GPU_DRIVER=%s",
+            (int)s_ownsWindow,
+            SDL_getenv("DISPLAY") ? SDL_getenv("DISPLAY") : "(unset)",
+            SDL_getenv("XDG_RUNTIME_DIR") ? SDL_getenv("XDG_RUNTIME_DIR") : "(unset)",
+            SDL_getenv("SDL_VIDEO_DRIVER") ? SDL_getenv("SDL_VIDEO_DRIVER") : "(unset)",
+            SDL_getenv("SDL_GPU_DRIVER") ? SDL_getenv("SDL_GPU_DRIVER") : "(unset)");
 
     if (s_ownsWindow) {
         if (!rfWindowInitSubsystem()) {
-            RF_ERROR("sdl", "rfWindowInitSubsystem failed");
+            RF_ERROR("sdl", "rfWindowInitSubsystem failed: %s", SDL_GetError());
             sdlgpu_releaseWindow();
             return false;
         }
@@ -2064,12 +1919,17 @@ extern "C" bool sdlgpu_rendererInit(const RFBackendInitParams* params) {
         }
 
         const char* title = params->windowTitle ? params->windowTitle : "Rainfall";
+        RF_INFO("sdl", "creating window '%s' %dx%d flags=0x%x", title, s_windowWidth, s_windowHeight,
+                windowFlags);
         if (!s_window->create(title, s_windowWidth, s_windowHeight, windowFlags)) {
-            RF_ERROR("sdl", "RFWindow::create failed");
+            RF_ERROR("sdl", "RFWindow::create failed: %s", SDL_GetError());
             sdlgpu_releaseWindow();
             return false;
         }
         SDL_PumpEvents();
+        RF_INFO("sdl", "window created, native=%p videoDriver=%s",
+                s_window->getNativeHandle(),
+                SDL_GetCurrentVideoDriver() ? SDL_GetCurrentVideoDriver() : "(null)");
 
 #if !defined(__ANDROID__) && !PLATFORM_IOS
         s_window->applyWindowMode(static_cast<RFWindowMode>(params->windowMode),
@@ -2120,9 +1980,20 @@ extern "C" bool sdlgpu_rendererInit(const RFBackendInitParams* params) {
     const SDL_GPUShaderFormat rfShaderFormats = SDL_GPU_SHADERFORMAT_SPIRV | SDL_GPU_SHADERFORMAT_DXIL |
                                                 SDL_GPU_SHADERFORMAT_MSL | SDL_GPU_SHADERFORMAT_METALLIB;
     const char* rfForcedDriver = SDL_getenv("SDL_GPU_DRIVER");
+    {
+        const int nDrivers = SDL_GetNumGPUDrivers();
+        RF_INFO("sdl", "SDL_GetNumGPUDrivers=%d formats=0x%x forcedDriver=%s debug=%d", nDrivers,
+                (unsigned)rfShaderFormats, rfForcedDriver ? rfForcedDriver : "(auto)",
+                (int)gpuDebugMode);
+        for (int i = 0; i < nDrivers; i++) {
+            const char* name = SDL_GetGPUDriver(i);
+            RF_INFO("sdl", "  gpu driver[%d]=%s", i, name ? name : "(null)");
+        }
+    }
     s_gpuDevice = NULL;
 #if defined(_WIN32)
     if (rfForcedDriver == NULL) {
+        RF_INFO("sdl", "trying SDL_CreateGPUDevice(driver=vulkan)");
         s_gpuDevice = SDL_CreateGPUDevice(rfShaderFormats, gpuDebugMode, "vulkan");
         if (!s_gpuDevice) {
             RF_WARN("sdl", "vulkan backend unavailable, falling back: %s", SDL_GetError());
@@ -2130,6 +2001,7 @@ extern "C" bool sdlgpu_rendererInit(const RFBackendInitParams* params) {
     }
 #endif
     if (!s_gpuDevice) {
+        RF_INFO("sdl", "trying SDL_CreateGPUDevice(driver=%s)", rfForcedDriver ? rfForcedDriver : "(auto)");
         s_gpuDevice = SDL_CreateGPUDevice(rfShaderFormats, gpuDebugMode, rfForcedDriver);
     }
     if (!s_gpuDevice) {
@@ -2142,6 +2014,8 @@ extern "C" bool sdlgpu_rendererInit(const RFBackendInitParams* params) {
 #endif
     const char* driver = SDL_GetGPUDeviceDriver(s_gpuDevice);
     snprintf(g_rfRenderState.backendName, sizeof(g_rfRenderState.backendName), "%s", driver ? driver : "");
+    RF_INFO("sdl", "GPU device ok driver=%s shaderFormats=0x%x", driver ? driver : "(null)",
+            (unsigned)SDL_GetGPUShaderFormats(s_gpuDevice));
 
     s_upscaleType = RF_UPSCALE_NONE;
     s_upscaleEnabled = false;
@@ -2168,6 +2042,7 @@ extern "C" bool sdlgpu_rendererInit(const RFBackendInitParams* params) {
     }
 
     SDL_Window* nativeWindow = static_cast<SDL_Window*>(s_window->getNativeHandle());
+    RF_INFO("sdl", "ClaimWindowForGPUDevice window=%p", (void*)nativeWindow);
     bool claimed = SDL_ClaimWindowForGPUDevice(s_gpuDevice, nativeWindow);
 #if PLATFORM_ANDROID
     for (int claimTry = 0; !claimed && claimTry < 20; claimTry++) {
@@ -2184,16 +2059,20 @@ extern "C" bool sdlgpu_rendererInit(const RFBackendInitParams* params) {
         sdlgpu_releaseWindow();
         return false;
     }
+    RF_INFO("sdl", "ClaimWindowForGPUDevice ok");
 
     rfSetActiveWindow(s_window);
 
     if (!SDL_SetGPUSwapchainParameters(s_gpuDevice, nativeWindow,
             SDL_GPU_SWAPCHAINCOMPOSITION_SDR, SDL_GPU_PRESENTMODE_VSYNC)) {
+        RF_ERROR("sdl", "SDL_SetGPUSwapchainParameters failed: %s", SDL_GetError());
         SDL_DestroyGPUDevice(s_gpuDevice);
         s_gpuDevice = nullptr;
         sdlgpu_releaseWindow();
         return false;
     }
+    RF_INFO("sdl", "swapchain ok format=%d",
+            (int)SDL_GetGPUSwapchainTextureFormat(s_gpuDevice, nativeWindow));
 
     createDepthTexture(s_renderWidth, s_renderHeight);
     SDL_GPUTextureFormat scFmt = SDL_GetGPUSwapchainTextureFormat(
@@ -2258,7 +2137,10 @@ extern "C" bool sdlgpu_rendererInit(const RFBackendInitParams* params) {
     pipelineConfig.callbacks.textureGetCacheSize = rfTextureCacheGetSize;
     pipelineConfig.callbacks.getRenderWidth = getRenderWidthCallback;
     pipelineConfig.callbacks.getRenderHeight = getRenderHeightCallback;
+    RF_INFO("sdl", "rfGPUPipelineInit begin colorFmt=%d depthFmt=%d", (int)s_colorFormat,
+            (int)s_depthFormat);
     rfGPUPipelineInit(s_gpuDevice, s_colorFormat, s_depthFormat, &pipelineConfig);
+    RF_INFO("sdl", "rfGPUPipelineInit returned");
 
     recalculateViewport(s_windowWidth, s_windowHeight);
 
@@ -2270,6 +2152,9 @@ extern "C" bool sdlgpu_rendererInit(const RFBackendInitParams* params) {
     rfGPUSetGameBase((float)s_initParams.gameWidth, (float)s_initParams.gameHeight);
 
     s_initialized = true;
+    RF_INFO("sdl", "sdl3gpu renderer init complete driver=%s %dx%d (render %dx%d)",
+            g_rfRenderState.backendName, s_windowWidth, s_windowHeight, s_renderWidth,
+            s_renderHeight);
     s_threadedState.currentWriteFrame =
         rfGPUThreadedAcquireWriteFrameIndexBlocking(&s_threadedState);
     if (s_threadedState.currentWriteFrame == 0xFFFFFFFFu) {
@@ -2415,7 +2300,6 @@ extern "C" void sdlgpu_rendererShutdown() {
         s_screenshotCallback = nullptr;
         s_screenshotUser = nullptr;
     }
-    rfSDLGPUDestroyLogicOpHistory();
     for (u32 slot = 0; slot < RF_GPU_FRAME_QUEUE_DEPTH; slot++) {
         if (s_offscreenColorSlots[slot]) {
             SDL_ReleaseGPUTexture(s_gpuDevice, s_offscreenColorSlots[slot]);

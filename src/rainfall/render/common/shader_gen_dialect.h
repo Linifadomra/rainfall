@@ -15,9 +15,6 @@ namespace rainfall::shader {
 std::string rfShaderGenPreamble(RFShaderLang language, bool explicitBindings,
                                 int maxDrawInstances, bool reversedDepth);
 
-std::string rfShaderGenFramebufferFetchDefines(RFShaderLang language, bool enabled,
-                                               int historySamplerSlot = -1);
-
 std::string rfShaderGenDepthToIA8Preamble(RFShaderLang language, bool explicitBindings,
                                           bool flipDepth);
 
