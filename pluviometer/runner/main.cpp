@@ -553,7 +553,12 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "pluviometer: renderer init failed for backend %s\n", backend->name);
         return 2;
     }
-    std::fprintf(stderr, "pluviometer: renderer init ok for backend %s\n", backend->name);
+    if (std::getenv("GXT_VERBOSE")) {
+        const char* gpu = rfRendererGetBackend();
+        const char* forced = std::getenv("SDL_GPU_DRIVER");
+        std::fprintf(stderr, "pluviometer: backend=%s gpu=%s SDL_GPU_DRIVER=%s\n", backend->name,
+                     gpu ? gpu : "(null)", forced && forced[0] ? forced : "(unset)");
+    }
 
     static unsigned char fifo[64 * 1024];
     GXInit(fifo, sizeof(fifo));

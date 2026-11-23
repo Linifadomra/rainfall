@@ -252,11 +252,7 @@ static void rfSDLGPUInitDepthToIA8Shaders(void) {
     if (!s_gpuDevice || !s_depthIsSampleable) return;
 
     rainfall::shader::RFShaderGenDepthToIA8Target target;
-#ifdef __APPLE__
-    target.language = RF_SHADER_LANG_MSL;
-#else
-    target.language = RF_SHADER_LANG_HLSL;
-#endif
+    target.language = (RFShaderLang)rfGPUGetShaderGenLanguage();
     target.explicitBindings = false;
     target.flipDepth = true;
     std::string vsSource = rainfall::shader::rfShaderGenDepthToIA8Vertex(target);
@@ -414,6 +410,79 @@ static void rfSDLGPUShutdownClearPipeline(void) {
 static SDL_GPUTexture* s_offscreenColorSlots[RF_GPU_FRAME_QUEUE_DEPTH] = {};
 static Uint32 s_offscreenWidth = 0;
 static Uint32 s_offscreenHeight = 0;
+
+static SDL_GPUTexture* s_logicOpHistory = nullptr;
+static SDL_GPUSampler* s_logicOpHistorySamp = nullptr;
+static Uint32 s_logicOpHistoryW = 0;
+static Uint32 s_logicOpHistoryH = 0;
+
+static void rfSDLGPUDestroyLogicOpHistory(void) {
+    rfGPUSetLogicOpHistory(nullptr, nullptr);
+    if (s_logicOpHistory && s_gpuDevice) {
+        SDL_ReleaseGPUTexture(s_gpuDevice, s_logicOpHistory);
+        s_logicOpHistory = nullptr;
+    }
+    if (s_logicOpHistorySamp && s_gpuDevice) {
+        SDL_ReleaseGPUSampler(s_gpuDevice, s_logicOpHistorySamp);
+        s_logicOpHistorySamp = nullptr;
+    }
+    s_logicOpHistoryW = 0;
+    s_logicOpHistoryH = 0;
+}
+
+static bool rfSDLGPUEnsureLogicOpHistory(Uint32 w, Uint32 h) {
+    if (s_logicOpHistory && s_logicOpHistoryW == w && s_logicOpHistoryH == h && s_logicOpHistorySamp)
+        return true;
+    rfSDLGPUDestroyLogicOpHistory();
+    if (!s_gpuDevice || w == 0 || h == 0)
+        return false;
+
+    SDL_GPUTextureCreateInfo ci = {};
+    ci.type = SDL_GPU_TEXTURETYPE_2D;
+    ci.format = s_colorFormat;
+    ci.width = w;
+    ci.height = h;
+    ci.layer_count_or_depth = 1;
+    ci.num_levels = 1;
+    ci.sample_count = SDL_GPU_SAMPLECOUNT_1;
+    ci.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
+    s_logicOpHistory = SDL_CreateGPUTexture(s_gpuDevice, &ci);
+    if (!s_logicOpHistory) {
+        RF_ERROR("sdl", "logic-op history texture failed: %s", SDL_GetError());
+        return false;
+    }
+
+    SDL_GPUSamplerCreateInfo sci = {};
+    sci.min_filter = SDL_GPU_FILTER_NEAREST;
+    sci.mag_filter = SDL_GPU_FILTER_NEAREST;
+    sci.mipmap_mode = SDL_GPU_SAMPLERMIPMAPMODE_NEAREST;
+    sci.address_mode_u = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
+    sci.address_mode_v = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
+    sci.address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
+    s_logicOpHistorySamp = SDL_CreateGPUSampler(s_gpuDevice, &sci);
+    if (!s_logicOpHistorySamp) {
+        RF_ERROR("sdl", "logic-op history sampler failed: %s", SDL_GetError());
+        rfSDLGPUDestroyLogicOpHistory();
+        return false;
+    }
+    s_logicOpHistoryW = w;
+    s_logicOpHistoryH = h;
+    return true;
+}
+
+static bool rfSDLGPUCmdIsLogicOp(const RFGPUDrawCommand& cmd) {
+    return cmd.renderState.blendMode == 2; // GX_BM_LOGIC
+}
+
+static bool rfSDLGPURangeNeedsLogicOpSample(const RFGPUFrameData* frame, u32 start, u32 end) {
+    if (!frame || rfGPUGetShaderGenLanguage() != RF_SHADER_LANG_HLSL)
+        return false;
+    for (u32 i = start; i < end; i++) {
+        if (rfSDLGPUCmdIsLogicOp(frame->commands[i]))
+            return true;
+    }
+    return false;
+}
 
 static SDL_GPUBuffer* s_vertexBufferSlots[RF_GPU_FRAME_QUEUE_DEPTH] = {};
 static SDL_GPUBuffer* s_indexBufferSlots[RF_GPU_FRAME_QUEUE_DEPTH] = {};
@@ -731,6 +800,7 @@ static void createDepthTexture(Uint32 w, Uint32 h) {
 
 static void createOffscreenColor(Uint32 w, Uint32 h) {
     RFGPUDeviceScopeLock lock;
+    rfSDLGPUDestroyLogicOpHistory();
     for (u32 slot = 0; slot < RF_GPU_FRAME_QUEUE_DEPTH; slot++) {
         if (s_offscreenColorSlots[slot]) {
             SDL_ReleaseGPUTexture(s_gpuDevice, s_offscreenColorSlots[slot]);
@@ -1124,6 +1194,84 @@ static void rfSDLGPUQueueScreenshotDownload(void) {
     }
 }
 
+static void rfSDLGPUBlitLogicOpHistory(SDL_GPUTexture* color) {
+    if (!s_cmdBuf || !color || !rfSDLGPUEnsureLogicOpHistory((Uint32)s_renderWidth, (Uint32)s_renderHeight))
+        return;
+    SDL_GPUBlitInfo blit = {};
+    blit.source.texture = color;
+    blit.source.w = (Uint32)s_renderWidth;
+    blit.source.h = (Uint32)s_renderHeight;
+    blit.destination.texture = s_logicOpHistory;
+    blit.destination.w = (Uint32)s_renderWidth;
+    blit.destination.h = (Uint32)s_renderHeight;
+    blit.filter = SDL_GPU_FILTER_NEAREST;
+    blit.load_op = SDL_GPU_LOADOP_DONT_CARE;
+    SDL_BlitGPUTexture(s_cmdBuf, &blit);
+}
+
+static void rfSDLGPUFlushRangeWithLogicOpSplits(SDL_GPUTexture* renderTarget,
+                                                SDL_GPUColorTargetInfo* cts, u32 numCts,
+                                                SDL_GPUDepthStencilTargetInfo* dt,
+                                                RFGPUFrameData* frame, u32 cmdStart, u32 cmdEnd,
+                                                SDL_GPURenderPass* rp) {
+    if (!frame || cmdStart >= cmdEnd) {
+        if (rp)
+            SDL_EndGPURenderPass(rp);
+        return;
+    }
+
+    if (!rfSDLGPURangeNeedsLogicOpSample(frame, cmdStart, cmdEnd)) {
+        rfGPUFlushDrawCommandRange(s_cmdBuf, rp, s_vertexBuffer, frame, cmdStart, cmdEnd);
+        SDL_EndGPURenderPass(rp);
+        return;
+    }
+
+    auto reopenPass = [&]() -> SDL_GPURenderPass* {
+        for (u32 i = 0; i < numCts; i++) {
+            cts[i].load_op = SDL_GPU_LOADOP_LOAD;
+            cts[i].store_op = SDL_GPU_STOREOP_STORE;
+        }
+        dt->load_op = SDL_GPU_LOADOP_LOAD;
+        dt->store_op = SDL_GPU_STOREOP_STORE;
+        return SDL_BeginGPURenderPass(s_cmdBuf, cts, numCts, dt);
+    };
+
+    u32 i = cmdStart;
+    SDL_GPURenderPass* pass = rp;
+    while (i < cmdEnd && pass) {
+        u32 j = i;
+        while (j < cmdEnd && !rfSDLGPUCmdIsLogicOp(frame->commands[j]))
+            j++;
+        if (i < j) {
+            rfGPUFlushDrawCommandRange(s_cmdBuf, pass, s_vertexBuffer, frame, i, j);
+        }
+        if (j >= cmdEnd)
+            break;
+
+        SDL_EndGPURenderPass(pass);
+        pass = nullptr;
+        SDL_PushGPUDebugGroup(s_cmdBuf, "logic-op-fb-snap");
+        rfSDLGPUBlitLogicOpHistory(renderTarget);
+        SDL_PopGPUDebugGroup(s_cmdBuf);
+        rfGPUSetLogicOpHistory(s_logicOpHistory, s_logicOpHistorySamp);
+
+        pass = reopenPass();
+        if (!pass) {
+            rfGPUSetLogicOpHistory(nullptr, nullptr);
+            return;
+        }
+
+        u32 k = j;
+        while (k < cmdEnd && rfSDLGPUCmdIsLogicOp(frame->commands[k]))
+            k++;
+        rfGPUFlushDrawCommandRange(s_cmdBuf, pass, s_vertexBuffer, frame, j, k);
+        rfGPUSetLogicOpHistory(nullptr, nullptr);
+        i = k;
+    }
+    if (pass)
+        SDL_EndGPURenderPass(pass);
+}
+
 static u32 rfSDLGPUFillSceneColorTargets(SDL_GPUColorTargetInfo out[2],
                                          SDL_GPUTexture* color,
                                          bool needsClear,
@@ -1377,9 +1525,11 @@ static void rfSDLGPUProcessFrame(RFGPUFrameData* frameData) {
                     rfEfbPokeZSDLApply(s_cmdBuf, rp, numCts, s_renderWidth, s_renderHeight);
                     if (cmdStart < cmdEnd) {
                         RF_ZONE_NAMED("RenderPass:EFBSplit");
-                        rfGPUFlushDrawCommandRange(s_cmdBuf, rp, s_vertexBuffer, frameData, cmdStart, cmdEnd);
+                        rfSDLGPUFlushRangeWithLogicOpSplits(renderTarget, cts, numCts, &dt, frameData,
+                                                           cmdStart, cmdEnd, rp);
+                    } else {
+                        SDL_EndGPURenderPass(rp);
                     }
-                    SDL_EndGPURenderPass(rp);
                 }
                 SDL_PopGPUDebugGroup(s_cmdBuf);
                 firstPass = false;
@@ -1492,9 +1642,8 @@ static void rfSDLGPUProcessFrame(RFGPUFrameData* frameData) {
                 }
                 rfEfbPokeZSDLApply(s_cmdBuf, rp, numCts, s_renderWidth, s_renderHeight);
                 RF_ZONE_NAMED("RenderPass:EFBTail");
-                rfGPUFlushDrawCommandRange(s_cmdBuf, rp, s_vertexBuffer, frameData,
-                                           cmdStart, frameData->commandCount);
-                SDL_EndGPURenderPass(rp);
+                rfSDLGPUFlushRangeWithLogicOpSplits(renderTarget, cts, numCts, &dt, frameData,
+                                                   cmdStart, frameData->commandCount, rp);
             }
             SDL_PopGPUDebugGroup(s_cmdBuf);
         }
@@ -1528,9 +1677,11 @@ static void rfSDLGPUProcessFrame(RFGPUFrameData* frameData) {
             RF_ZONE_NAMED("RenderPass:Main");
             rfEfbPokeZSDLApply(s_cmdBuf, rp, numCts, s_renderWidth, s_renderHeight);
             if (frameData->commandCount > 0 && s_pipelinesReady) {
-                rfGPUFlushDrawCommands(s_cmdBuf, rp, s_vertexBuffer, frameData);
+                rfSDLGPUFlushRangeWithLogicOpSplits(renderTarget, cts, numCts, &depthTarget,
+                                                   frameData, 0, frameData->commandCount, rp);
+            } else {
+                SDL_EndGPURenderPass(rp);
             }
-            SDL_EndGPURenderPass(rp);
         }
 
         if (s_offscreenColorSlots[s_curSlot]) {
@@ -2300,6 +2451,7 @@ extern "C" void sdlgpu_rendererShutdown() {
         s_screenshotCallback = nullptr;
         s_screenshotUser = nullptr;
     }
+    rfSDLGPUDestroyLogicOpHistory();
     for (u32 slot = 0; slot < RF_GPU_FRAME_QUEUE_DEPTH; slot++) {
         if (s_offscreenColorSlots[slot]) {
             SDL_ReleaseGPUTexture(s_gpuDevice, s_offscreenColorSlots[slot]);
