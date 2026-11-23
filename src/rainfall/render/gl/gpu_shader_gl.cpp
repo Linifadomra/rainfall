@@ -97,7 +97,8 @@ extern "C" bool rfGLShaderGetOrCreate(u64 hash, const RFShaderConfig* config,
             vsSource.insert(pos + strlen("// INJECT_BEFORE_TRANSFORM"), injection);
         }
     }
-    rfShaderGenInjectCustomFragment(fsSource, std::string(s_customFSSource.c_str()));
+    rainfall::shader::rfShaderGenInjectCustomFragment(fsSource, std::string(s_customFSSource.c_str()),
+                                                      RF_SHADER_LANG_GLSL);
 
     GLuint vs = rfGLCompileShaderStage(GL_VERTEX_SHADER,   vsSource.c_str());
     GLuint fs = rfGLCompileShaderStage(GL_FRAGMENT_SHADER, fsSource.c_str());
@@ -126,7 +127,7 @@ extern "C" bool rfGLShaderGetOrCreate(u64 hash, const RFShaderConfig* config,
 }
 
 // Stubs so dev mode doesn't fail linking
-#if RAINFALL_DEV_MODE && !HAS_SHADERCROSS
+#if RAINFALL_DEV_MODE && !HAS_SHADERCROSS && !HAS_SDL3_GPU
 extern "C" int rfDevShaderGetCacheSize(void) {
     return 0;
 }

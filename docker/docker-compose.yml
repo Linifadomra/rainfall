@@ -42,7 +42,11 @@ services:
           -DCMAKE_C_COMPILER_LAUNCHER=ccache \
           -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
         && cmake --build /build/pluviometer --target pluviometer --parallel $$(nproc) \
-        && { xvfb-run -a env GXT_WINDOWED=1 GXT_JSON=/out/results.json GXT_DIFF_DIR=/out \
+        && { mkdir -p /tmp/runtime-pluv && \
+             xvfb-run -a env \
+               XDG_RUNTIME_DIR=/tmp/runtime-pluv \
+               GXT_WINDOWED=1 GXT_VERBOSE=1 \
+               GXT_JSON=/out/results.json GXT_DIFF_DIR=/out \
                /build/pluviometer/pluviometer > /out/table.txt 2>&1; true; }
     volumes:
       - ..:/src:ro

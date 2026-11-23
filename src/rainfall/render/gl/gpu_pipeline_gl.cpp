@@ -13,6 +13,7 @@
 #include "rainfall/render/gpu/cache_io.h"
 #include "backend_gl_internal.h"
 #include "backend_gl.h"
+#include "rainfall/render/common/shader_gen_common.h"
 #include "rainfall/heap_diag.h"
 #include "rainfall/log.h"
 #include "rainfall/dev/tweaker.h"
@@ -26,6 +27,7 @@
 #include <thread>
 #include <stdio.h>
 #include <string.h>
+#include <string>
 #include <unordered_map>
 #include <unordered_set>
 #include <stddef.h>
@@ -336,71 +338,6 @@ extern "C" bool rfGLShaderGetOrCreate(u64 hash, const RFShaderConfig* config,
                                        GLuint* outVS, GLuint* outFS,
                                        u32* outNumSamplers);
 
-static const char s_bootstrapVSSource[] =
-RF_GL_GLSL_VERSION
-R"(
-layout(location = 0)  in vec3 a_position;
-layout(location = 1)  in vec3 a_normal;
-layout(location = 2)  in vec4 a_color0;
-layout(location = 3)  in vec4 a_color1;
-layout(location = 4)  in vec2 a_tex0;
-layout(location = 5)  in vec2 a_tex1;
-
-struct DrawXform {
-    mat4 modelView;
-)"
-#if RF_GPU_MOTION_VECTORS
-R"(    mat4 prevModelView;
-)"
-#endif
-R"(    vec4 normalMtx[3];
-};
-
-layout(std140) uniform DrawUniforms {
-    DrawXform u_draw[%d];
-};
-layout(std140) uniform BoneUniforms {
-    mat4 u_boneMtx[20];
-)"
-#if RF_GPU_MOTION_VECTORS
-R"(    mat4 u_prevBoneMtx[20];
-    mat4 u_prevProjection;
-)"
-#endif
-R"(    uint u_hasBones;
-    uint _bonePad0, _bonePad1, _bonePad2;
-};
-layout(std140) uniform StateUniforms {
-    mat4 u_projection;
-};
-
-layout(location = 6) in uint a_boneIdx;
-
-out vec4 v_color0;
-
-void main() {
-    mat4 mv = u_draw[gl_InstanceID].modelView;
-    vec4 worldPos;
-    if (u_hasBones != 0u) {
-        worldPos = u_boneMtx[a_boneIdx & 0xFFu] * vec4(a_position, 1.0);
-    } else {
-        worldPos = mv * vec4(a_position, 1.0);
-    }
-    gl_Position = u_projection * worldPos;
-    v_color0 = a_color0;
-}
-)";
-
-static const char s_bootstrapFSSource[] =
-RF_GL_GLSL_VERSION
-R"(
-in  vec4 v_color0;
-out vec4 fragColor;
-
-void main() {
-    fragColor = v_color0;
-}
-)";
 
 static void rfGLSetupVertexAttribPointers(u32 baseOffset) {
     struct FloatA { GLuint loc; GLint size; GLenum type; GLboolean norm; GLuint offset; };
@@ -1499,18 +1436,17 @@ extern "C" void rfGLBackendBootstrapInit(void) {
     if (uboAlign > 0)
         s_uniformBufferOffsetAlign = (u32)uboAlign;
 
-    char bootstrapVSSourceBuffer[sizeof(s_bootstrapVSSource) + 32];
-    static_assert(RF_GL_MAX_DRAW_INSTANCES <= 99999999,
-                  "Buffer too small, increase buffer size or decrease RF_GL_MAX_DRAW_INSTANCES");
-    const int vsPrinted =
-        snprintf(bootstrapVSSourceBuffer, sizeof(bootstrapVSSourceBuffer), s_bootstrapVSSource,
-                 RF_GL_MAX_DRAW_INSTANCES);
-    if (vsPrinted < 0 || (size_t)vsPrinted >= sizeof(bootstrapVSSourceBuffer)) {
-        RF_WARN("gl", "bootstrap VS format buffer overflow (%d bytes needed, %zu available)",
-                vsPrinted, sizeof(bootstrapVSSourceBuffer));
-        return;
-    }
-    s_bootstrapProgram = rfGLCompileProgramFromSources(bootstrapVSSourceBuffer, s_bootstrapFSSource);
+    rainfall::shader::RFShaderGenBootstrapTarget target;
+    target.language = RF_SHADER_LANG_GLSL;
+    target.maxDrawInstances = RF_GL_MAX_DRAW_INSTANCES;
+    target.explicitBindings = false;
+    target.boneWithPrev = true;
+    target.drawArray = true;
+    std::string bootstrapVSSource = std::string(RF_GL_GLSL_VERSION) +
+                                    rainfall::shader::rfShaderGenBootstrapVertex(target);
+    std::string bootstrapFSSource = std::string(RF_GL_GLSL_VERSION) +
+                                    rainfall::shader::rfShaderGenBootstrapFragment(target);
+    s_bootstrapProgram = rfGLCompileProgramFromSources(bootstrapVSSource.c_str(), bootstrapFSSource.c_str());
 
     if (!s_bootstrapProgram) {
         RF_ERROR("gl", "failed to compile bootstrap shaders");

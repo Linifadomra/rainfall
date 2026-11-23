@@ -8,6 +8,7 @@
 #include "rainfall/render/common/efb_copy_policy.h"
 #include "rainfall/render/common/efb_frame_split.h"
 #include "efb_poke_z_sdl.h"
+#include "rainfall/render/common/shader_gen_common.h"
 #include "rainfall/render/texture/texture_cache.h"
 #include "dolphin/gx.h"
 #include "rainfall/render/gx_internal/internal.h"
@@ -31,6 +32,7 @@ extern "C" bool rfGPUTextureHasDeferredMacOSWork(void);
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <string>
 #include <thread>
 #include <mutex>
 #include <atomic>
@@ -67,33 +69,6 @@ static SDL_GPUGraphicsPipeline* s_clearPipeline = nullptr;
 static SDL_GPUGraphicsPipeline* s_clearPipelineMRT = nullptr;
 static SDL_GPUBuffer* s_fullscreenVtxBuffer = nullptr;
 
-static const char* s_depthToIA8VSSource =
-    "struct VSOutput {\n"
-    "    float4 position : SV_Position;\n"
-    "    float2 texcoord : TEXCOORD0;\n"
-    "};\n"
-    "VSOutput VSMain(uint vertexID : SV_VertexID) {\n"
-    "    VSOutput o;\n"
-    "    float2 uv = float2((vertexID << 1) & 2, vertexID & 2);\n"
-    "    o.position = float4(uv * 2.0 - 1.0, 0.0, 1.0);\n"
-    "    o.texcoord = float2(uv.x, 1.0 - uv.y);\n"
-    "    return o;\n"
-    "}\n";
-
-static const char* s_depthToIA8FSSource =
-    "cbuffer DepthParams : register(b0, space3) {\n"
-    "    float4 srcRect;\n"
-    "};\n"
-    "Texture2D<float> depthTex : register(t0, space2);\n"
-    "SamplerState depthSamp : register(s0, space2);\n"
-    "float4 PSMain(float4 pos : SV_Position, float2 uv : TEXCOORD0) : SV_Target0 {\n"
-    "    float2 srcUV = srcRect.xy + uv * srcRect.zw;\n"
-    "    float depth = 1.0 - depthTex.Sample(depthSamp, srcUV);\n"
-    "    float z16 = depth * 65535.0;\n"
-    "    float intensity = floor(z16 / 256.0) / 255.0;\n"
-    "    float alpha = fmod(z16, 256.0) / 255.0;\n"
-    "    return float4(intensity, intensity, intensity, alpha);\n"
-    "}\n";
 
 static const char* s_clearVSSource =
     "struct VSInput {\n"
@@ -276,9 +251,20 @@ static void rfSDLGPUEFBClearRect(SDL_GPUCommandBuffer* cmdBuf, SDL_GPURenderPass
 static void rfSDLGPUInitDepthToIA8Shaders(void) {
     if (!s_gpuDevice || !s_depthIsSampleable) return;
 
-    s_depthToIA8VS = rfGPUCompileShaderFromHLSL(s_gpuDevice, s_depthToIA8VSSource,
+    rainfall::shader::RFShaderGenDepthToIA8Target target;
+#ifdef __APPLE__
+    target.language = RF_SHADER_LANG_MSL;
+#else
+    target.language = RF_SHADER_LANG_HLSL;
+#endif
+    target.explicitBindings = false;
+    target.flipDepth = true;
+    std::string vsSource = rainfall::shader::rfShaderGenDepthToIA8Vertex(target);
+    std::string fsSource = rainfall::shader::rfShaderGenDepthToIA8Fragment(target);
+
+    s_depthToIA8VS = rfGPUCompileShaderFromHLSL(s_gpuDevice, vsSource.c_str(),
         "VSMain", SDL_GPU_SHADERSTAGE_VERTEX, 0, 0);
-    s_depthToIA8FS = rfGPUCompileShaderFromHLSL(s_gpuDevice, s_depthToIA8FSSource,
+    s_depthToIA8FS = rfGPUCompileShaderFromHLSL(s_gpuDevice, fsSource.c_str(),
         "PSMain", SDL_GPU_SHADERSTAGE_FRAGMENT, 1, 1);
 
     if (s_depthToIA8VS && s_depthToIA8FS) {
@@ -1911,10 +1897,16 @@ extern "C" bool sdlgpu_rendererInit(const RFBackendInitParams* params) {
 
     RF_INFO("sdl", "sdl3gpu init: gameW=%d gameH=%d winW=%d winH=%d winAspect=%.3f", gameW, gameH, winW, winH, winAspect);
     RF_INFO("sdl", "sdl3gpu init: renderW=%d renderH=%d scale=%.2f gameBase=640/%d", s_renderWidth, s_renderHeight, scale, gameH);
+    RF_INFO("sdl", "sdl3gpu init: ownsWindow=%d DISPLAY=%s XDG_RUNTIME_DIR=%s SDL_VIDEO_DRIVER=%s SDL_GPU_DRIVER=%s",
+            (int)s_ownsWindow,
+            SDL_getenv("DISPLAY") ? SDL_getenv("DISPLAY") : "(unset)",
+            SDL_getenv("XDG_RUNTIME_DIR") ? SDL_getenv("XDG_RUNTIME_DIR") : "(unset)",
+            SDL_getenv("SDL_VIDEO_DRIVER") ? SDL_getenv("SDL_VIDEO_DRIVER") : "(unset)",
+            SDL_getenv("SDL_GPU_DRIVER") ? SDL_getenv("SDL_GPU_DRIVER") : "(unset)");
 
     if (s_ownsWindow) {
         if (!rfWindowInitSubsystem()) {
-            RF_ERROR("sdl", "rfWindowInitSubsystem failed");
+            RF_ERROR("sdl", "rfWindowInitSubsystem failed: %s", SDL_GetError());
             sdlgpu_releaseWindow();
             return false;
         }
@@ -1927,12 +1919,17 @@ extern "C" bool sdlgpu_rendererInit(const RFBackendInitParams* params) {
         }
 
         const char* title = params->windowTitle ? params->windowTitle : "Rainfall";
+        RF_INFO("sdl", "creating window '%s' %dx%d flags=0x%x", title, s_windowWidth, s_windowHeight,
+                windowFlags);
         if (!s_window->create(title, s_windowWidth, s_windowHeight, windowFlags)) {
-            RF_ERROR("sdl", "RFWindow::create failed");
+            RF_ERROR("sdl", "RFWindow::create failed: %s", SDL_GetError());
             sdlgpu_releaseWindow();
             return false;
         }
         SDL_PumpEvents();
+        RF_INFO("sdl", "window created, native=%p videoDriver=%s",
+                s_window->getNativeHandle(),
+                SDL_GetCurrentVideoDriver() ? SDL_GetCurrentVideoDriver() : "(null)");
 
 #if !defined(__ANDROID__) && !PLATFORM_IOS
         s_window->applyWindowMode(static_cast<RFWindowMode>(params->windowMode),
@@ -1983,9 +1980,20 @@ extern "C" bool sdlgpu_rendererInit(const RFBackendInitParams* params) {
     const SDL_GPUShaderFormat rfShaderFormats = SDL_GPU_SHADERFORMAT_SPIRV | SDL_GPU_SHADERFORMAT_DXIL |
                                                 SDL_GPU_SHADERFORMAT_MSL | SDL_GPU_SHADERFORMAT_METALLIB;
     const char* rfForcedDriver = SDL_getenv("SDL_GPU_DRIVER");
+    {
+        const int nDrivers = SDL_GetNumGPUDrivers();
+        RF_INFO("sdl", "SDL_GetNumGPUDrivers=%d formats=0x%x forcedDriver=%s debug=%d", nDrivers,
+                (unsigned)rfShaderFormats, rfForcedDriver ? rfForcedDriver : "(auto)",
+                (int)gpuDebugMode);
+        for (int i = 0; i < nDrivers; i++) {
+            const char* name = SDL_GetGPUDriver(i);
+            RF_INFO("sdl", "  gpu driver[%d]=%s", i, name ? name : "(null)");
+        }
+    }
     s_gpuDevice = NULL;
 #if defined(_WIN32)
     if (rfForcedDriver == NULL) {
+        RF_INFO("sdl", "trying SDL_CreateGPUDevice(driver=vulkan)");
         s_gpuDevice = SDL_CreateGPUDevice(rfShaderFormats, gpuDebugMode, "vulkan");
         if (!s_gpuDevice) {
             RF_WARN("sdl", "vulkan backend unavailable, falling back: %s", SDL_GetError());
@@ -1993,6 +2001,7 @@ extern "C" bool sdlgpu_rendererInit(const RFBackendInitParams* params) {
     }
 #endif
     if (!s_gpuDevice) {
+        RF_INFO("sdl", "trying SDL_CreateGPUDevice(driver=%s)", rfForcedDriver ? rfForcedDriver : "(auto)");
         s_gpuDevice = SDL_CreateGPUDevice(rfShaderFormats, gpuDebugMode, rfForcedDriver);
     }
     if (!s_gpuDevice) {
@@ -2005,6 +2014,8 @@ extern "C" bool sdlgpu_rendererInit(const RFBackendInitParams* params) {
 #endif
     const char* driver = SDL_GetGPUDeviceDriver(s_gpuDevice);
     snprintf(g_rfRenderState.backendName, sizeof(g_rfRenderState.backendName), "%s", driver ? driver : "");
+    RF_INFO("sdl", "GPU device ok driver=%s shaderFormats=0x%x", driver ? driver : "(null)",
+            (unsigned)SDL_GetGPUShaderFormats(s_gpuDevice));
 
     s_upscaleType = RF_UPSCALE_NONE;
     s_upscaleEnabled = false;
@@ -2031,6 +2042,7 @@ extern "C" bool sdlgpu_rendererInit(const RFBackendInitParams* params) {
     }
 
     SDL_Window* nativeWindow = static_cast<SDL_Window*>(s_window->getNativeHandle());
+    RF_INFO("sdl", "ClaimWindowForGPUDevice window=%p", (void*)nativeWindow);
     bool claimed = SDL_ClaimWindowForGPUDevice(s_gpuDevice, nativeWindow);
 #if PLATFORM_ANDROID
     for (int claimTry = 0; !claimed && claimTry < 20; claimTry++) {
@@ -2047,16 +2059,20 @@ extern "C" bool sdlgpu_rendererInit(const RFBackendInitParams* params) {
         sdlgpu_releaseWindow();
         return false;
     }
+    RF_INFO("sdl", "ClaimWindowForGPUDevice ok");
 
     rfSetActiveWindow(s_window);
 
     if (!SDL_SetGPUSwapchainParameters(s_gpuDevice, nativeWindow,
             SDL_GPU_SWAPCHAINCOMPOSITION_SDR, SDL_GPU_PRESENTMODE_VSYNC)) {
+        RF_ERROR("sdl", "SDL_SetGPUSwapchainParameters failed: %s", SDL_GetError());
         SDL_DestroyGPUDevice(s_gpuDevice);
         s_gpuDevice = nullptr;
         sdlgpu_releaseWindow();
         return false;
     }
+    RF_INFO("sdl", "swapchain ok format=%d",
+            (int)SDL_GetGPUSwapchainTextureFormat(s_gpuDevice, nativeWindow));
 
     createDepthTexture(s_renderWidth, s_renderHeight);
     SDL_GPUTextureFormat scFmt = SDL_GetGPUSwapchainTextureFormat(
@@ -2121,7 +2137,10 @@ extern "C" bool sdlgpu_rendererInit(const RFBackendInitParams* params) {
     pipelineConfig.callbacks.textureGetCacheSize = rfTextureCacheGetSize;
     pipelineConfig.callbacks.getRenderWidth = getRenderWidthCallback;
     pipelineConfig.callbacks.getRenderHeight = getRenderHeightCallback;
+    RF_INFO("sdl", "rfGPUPipelineInit begin colorFmt=%d depthFmt=%d", (int)s_colorFormat,
+            (int)s_depthFormat);
     rfGPUPipelineInit(s_gpuDevice, s_colorFormat, s_depthFormat, &pipelineConfig);
+    RF_INFO("sdl", "rfGPUPipelineInit returned");
 
     recalculateViewport(s_windowWidth, s_windowHeight);
 
@@ -2133,6 +2152,9 @@ extern "C" bool sdlgpu_rendererInit(const RFBackendInitParams* params) {
     rfGPUSetGameBase((float)s_initParams.gameWidth, (float)s_initParams.gameHeight);
 
     s_initialized = true;
+    RF_INFO("sdl", "sdl3gpu renderer init complete driver=%s %dx%d (render %dx%d)",
+            g_rfRenderState.backendName, s_windowWidth, s_windowHeight, s_renderWidth,
+            s_renderHeight);
     s_threadedState.currentWriteFrame =
         rfGPUThreadedAcquireWriteFrameIndexBlocking(&s_threadedState);
     if (s_threadedState.currentWriteFrame == 0xFFFFFFFFu) {

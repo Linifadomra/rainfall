@@ -7,6 +7,7 @@
 #include "backend_deko3d.h"
 #include "deko3d_context.h"
 #include "rainfall/render/common/shader_gen_glsl.h"
+#include "rainfall/render/common/shader_gen_common.h"
 #include "rainfall/render/common/efb_copy_policy.h"
 #include "rainfall/render/common/efb_dest_table.h"
 #include "rainfall/render/common/gx_render_maps.h"
@@ -19,6 +20,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <string>
 #include <unordered_map>
 #include <vector>
 #include <new>
@@ -1418,51 +1420,6 @@ static bool rfDeko3dCompileShaderStage(pipeline_stage stage, const char* glsl, D
                                    stage, glsl);
 }
 
-static const char s_bootstrapVSSource[] = R"(
-#version 460
-layout(location = 0) in vec3 a_position;
-layout(location = 1) in vec3 a_normal;
-layout(location = 2) in vec4 a_color0;
-layout(location = 3) in vec4 a_color1;
-layout(location = 4) in vec2 a_tex0;
-layout(location = 5) in vec2 a_tex1;
-struct DrawXform {
-    mat4 modelView;
-)"
-#if RF_GPU_MOTION_VECTORS
-R"(    mat4 prevModelView;
-)"
-#endif
-R"(    vec4 normalMtx[3];
-};
-layout(std140, binding = 0) uniform DrawUniforms { DrawXform u_draw[)" RF_GPU_STRINGIFY(RF_DEKO3D_MAX_DRAW_INSTANCES) R"(]; };
-layout(binding = 1) uniform StateUniforms { mat4 u_projection; };
-layout(binding = 2) uniform BoneUniforms {
-    mat4 u_boneMtx[20];
-    uint u_hasBones;
-    uint _bonePad0, _bonePad1, _bonePad2;
-};
-layout(location = 6) in uint a_boneIdx;
-layout(location = 0) out vec4 v_color0;
-void main() {
-    mat4 mv = u_draw[gl_InstanceID].modelView;
-    vec4 worldPos;
-    if (u_hasBones != 0u) {
-        worldPos = u_boneMtx[a_boneIdx & 0xFFu] * vec4(a_position, 1.0);
-    } else {
-        worldPos = mv * vec4(a_position, 1.0);
-    }
-    gl_Position = u_projection * worldPos;
-    v_color0 = a_color0;
-}
-)";
-
-static const char s_bootstrapFSSource[] = R"(
-#version 460
-layout(location = 0) in vec4 v_color0;
-layout(location = 0) out vec4 fragColor;
-void main() { fragColor = v_color0; }
-)";
 
 static void rfDeko3dSetupVertexLayout(void) {
     struct AttribDef { u32 offset; DkVtxAttribSize size; DkVtxAttribType type; };
@@ -2427,8 +2384,18 @@ extern "C" void rfDeko3dBackendBootstrapInit(void) {
     rfDeko3dInvalidateCachedDrawStateInternal();
     rfDeko3dSetupVertexLayout();
 
-    if (!rfDeko3dCompileShaderStage(pipeline_stage_vertex, s_bootstrapVSSource, &s_bootstrapVS) ||
-        !rfDeko3dCompileShaderStage(pipeline_stage_fragment, s_bootstrapFSSource, &s_bootstrapFS)) {
+    rainfall::shader::RFShaderGenBootstrapTarget bp;
+    bp.language = RF_SHADER_LANG_GLSL;
+    bp.maxDrawInstances = RF_DEKO3D_MAX_DRAW_INSTANCES;
+    bp.explicitBindings = true;
+    bp.boneWithPrev = false;
+    bp.drawArray = true;
+    std::string bootstrapVSSource = std::string("#version 460\n") +
+                                    rainfall::shader::rfShaderGenBootstrapVertex(bp);
+    std::string bootstrapFSSource = std::string("#version 460\n") +
+                                    rainfall::shader::rfShaderGenBootstrapFragment(bp);
+    if (!rfDeko3dCompileShaderStage(pipeline_stage_vertex, bootstrapVSSource.c_str(), &s_bootstrapVS) ||
+        !rfDeko3dCompileShaderStage(pipeline_stage_fragment, bootstrapFSSource.c_str(), &s_bootstrapFS)) {
         fprintf(stderr, "[deko3d] failed to compile bootstrap shaders\n");
         return;
     }

@@ -1,5 +1,7 @@
 set(RAINFALL_COMMON_RENDER_SOURCES
     src/rainfall/render/common/shader_config_hash.cpp
+    src/rainfall/render/common/shader_gen_common.cpp
+    src/rainfall/render/common/shader_gen_dialect.cpp
     src/rainfall/render/common/shader_gen_glsl.cpp
     src/rainfall/render/common/shader_gen_hlsl.cpp
     src/rainfall/render/common/efb_dest_table.cpp
