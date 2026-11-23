@@ -141,6 +141,11 @@ void rfGPUEFBSetContentLostCallback(void (*cb)(const void* destPtr));
 
 #ifdef __cplusplus
 }
+
+namespace rainfall::render::efb {
+void setCreateMipLevels(u8 levels);
+}
+
 class RFGPUDeviceScopeLock {
 public:
     RFGPUDeviceScopeLock() { rfGPUDeviceLock(); }

@@ -312,6 +312,7 @@ private:
         u16 srcLeft, srcTop, srcWd, srcHt;
         u16 dstWd, dstHt;
         GXTexFmt dstFmt;
+        u8 halfScale;
     } m_efbCopyParams = {};
 
     struct {
