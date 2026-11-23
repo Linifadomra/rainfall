@@ -28,10 +28,6 @@ const char* rfTexPackGetRootDir(void);
 void rfTexPackSetEnabled(int enabled);
 int rfTexPackIsEnabled(void);
 
-void rfTexPackSetPackEnabled(const char* name, int enabled);
-int rfTexPackIsPackEnabled(u32 index);
-void rfTexPackSetPackOrder(const char* const* names, u32 count);
-
 void rfTexPackSetDumpEnabled(int enabled);
 int rfTexPackIsDumpEnabled(void);
 const char* rfTexPackGetDumpDir(void);
@@ -49,6 +45,14 @@ void rfTexPackDumpTexture(const void* imagePtr, u16 width, u16 height, u8 format
                           const u8* paletteRGBA, u8 paletteFormat, u16 paletteEntries);
 
 #ifdef __cplusplus
+}
+
+namespace rainfall::texpack {
+
+void setPackEnabled(const char* name, bool enabled);
+bool isPackEnabled(u32 index);
+void setPackOrder(const char* const* names, u32 count);
+
 }
 #endif
 

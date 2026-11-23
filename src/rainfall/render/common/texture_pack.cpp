@@ -1094,7 +1094,9 @@ extern "C" int rfTexPackIsEnabled(void)
     return s_enabled ? 1 : 0;
 }
 
-extern "C" void rfTexPackSetPackEnabled(const char* name, int enabled)
+namespace rainfall::texpack {
+
+void setPackEnabled(const char* name, bool enabled)
 {
     std::lock_guard<std::recursive_mutex> lock(s_mutex);
     if (!name) {
@@ -1104,7 +1106,7 @@ extern "C" void rfTexPackSetPackEnabled(const char* name, int enabled)
     const RFPackString key(name);
     const auto found = std::find(s_disabledPacks.begin(), s_disabledPacks.end(), key);
     const bool disabled = found != s_disabledPacks.end();
-    if (disabled != (enabled != 0)) {
+    if (disabled != enabled) {
         return;
     }
 
@@ -1117,13 +1119,13 @@ extern "C" void rfTexPackSetPackEnabled(const char* name, int enabled)
     refreshOverridesLocked();
 }
 
-extern "C" int rfTexPackIsPackEnabled(u32 index)
+bool isPackEnabled(u32 index)
 {
     std::lock_guard<std::recursive_mutex> lock(s_mutex);
-    return index < s_packs.size() && s_packs[index].enabled ? 1 : 0;
+    return index < s_packs.size() && s_packs[index].enabled;
 }
 
-extern "C" void rfTexPackSetPackOrder(const char* const* names, u32 count)
+void setPackOrder(const char* const* names, u32 count)
 {
     std::lock_guard<std::recursive_mutex> lock(s_mutex);
     s_packOrder.clear();
@@ -1134,6 +1136,8 @@ extern "C" void rfTexPackSetPackOrder(const char* const* names, u32 count)
     }
     sortPacksLocked();
     refreshOverridesLocked();
+}
+
 }
 
 extern "C" void rfTexPackSetDumpEnabled(int enabled)
