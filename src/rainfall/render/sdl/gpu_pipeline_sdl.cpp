@@ -2645,6 +2645,7 @@ void rfGPUPipelineInit(SDL_GPUDevice* device, SDL_GPUTextureFormat swapchainForm
                  SDL_GetGPUDeviceDriver(device), (int)s_targetFormat);
         return;
     }
+    RF_INFO("sdl", "bootstrap shaders ok");
 
     s_bootstrapPipelineTriList = createPipelineWithState(
         s_bootstrapVS, s_bootstrapFS, SDL_GPU_PRIMITIVETYPE_TRIANGLELIST, nullptr);
@@ -2656,6 +2657,9 @@ void rfGPUPipelineInit(SDL_GPUDevice* device, SDL_GPUTextureFormat swapchainForm
         s_bootstrapVS, s_bootstrapFS, SDL_GPU_PRIMITIVETYPE_LINESTRIP, nullptr);
     s_bootstrapPipelinePoints = createPipelineWithState(
         s_bootstrapVS, s_bootstrapFS, SDL_GPU_PRIMITIVETYPE_POINTLIST, nullptr);
+    RF_INFO("sdl", "bootstrap pipelines triList=%p triStrip=%p lineList=%p",
+            (void*)s_bootstrapPipelineTriList, (void*)s_bootstrapPipelineTriStrip,
+            (void*)s_bootstrapPipelineLineList);
 
     {
         RFTextureCacheCallbacks texCb = {};
@@ -2669,6 +2673,7 @@ void rfGPUPipelineInit(SDL_GPUDevice* device, SDL_GPUTextureFormat swapchainForm
         texCb.efbInvalidateRange = rfGPUEFBInvalidateRange;
         g_rfTextureCache.init(texCb, (RFPaletteEntry*)g_palettes);
     }
+    RF_INFO("sdl", "rfGPUPipelineInit complete");
 }
 
 void rfGPUPipelineShutdown(void) {
