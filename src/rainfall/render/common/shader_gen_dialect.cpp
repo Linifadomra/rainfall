@@ -282,7 +282,8 @@ void emitLangTokens(std::string& out, RFShaderLang language) {
 
 } // namespace
 
-std::string rfShaderGenFramebufferFetchDefines(RFShaderLang language, bool enabled) {
+std::string rfShaderGenFramebufferFetchDefines(RFShaderLang language, bool enabled,
+                                               int historySamplerSlot) {
     if (!enabled)
         return {};
     if (language == RF_SHADER_LANG_MSL) {
@@ -291,6 +292,13 @@ std::string rfShaderGenFramebufferFetchDefines(RFShaderLang language, bool enabl
             "#define RF_FS_FBF_PARAM , float4 rfFramebuffer [[color(0)]]\n"
             "#undef RF_FRAMEBUFFER_LOAD\n"
             "#define RF_FRAMEBUFFER_LOAD() rfFramebuffer\n";
+    }
+    if (language == RF_SHADER_LANG_HLSL && historySamplerSlot >= 0) {
+        const std::string tex = "tex" + std::to_string(historySamplerSlot);
+        return
+            "#undef RF_FRAMEBUFFER_LOAD\n"
+            "#define RF_FRAMEBUFFER_LOAD() " + tex +
+            ".Load(int3((int)RF_FS_IN(position).x, (int)RF_FS_IN(position).y, 0))\n";
     }
     return {};
 }

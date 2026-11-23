@@ -796,6 +796,13 @@ static std::unordered_map<u64, SDL_GPUSampler*, std::hash<u64>, std::equal_to<u6
 static std::mutex s_samplerCacheMutex;
 static SDL_GPUTexture* s_whiteTexture = nullptr;
 static SDL_GPUSampler* s_defaultSampler = nullptr;
+static SDL_GPUTexture* s_logicOpHistoryTex = nullptr;
+static SDL_GPUSampler* s_logicOpHistorySamp = nullptr;
+
+void rfGPUSetLogicOpHistory(SDL_GPUTexture* texture, SDL_GPUSampler* sampler) {
+    s_logicOpHistoryTex = texture;
+    s_logicOpHistorySamp = sampler;
+}
 
 SDL_GPUDevice* rfGPUGetDevice(void) {
     return s_device;
@@ -2578,21 +2585,18 @@ void rfGPUPipelineInit(SDL_GPUDevice* device, SDL_GPUTextureFormat swapchainForm
     s_shadercrossReady = true;
     s_deviceFormats = SDL_GetGPUShaderFormats(device);
 
-#ifdef __APPLE__
     if (s_deviceFormats & SDL_GPU_SHADERFORMAT_MSL)
         s_targetFormat = SDL_GPU_SHADERFORMAT_MSL;
     else if (s_deviceFormats & SDL_GPU_SHADERFORMAT_METALLIB)
         s_targetFormat = SDL_GPU_SHADERFORMAT_METALLIB;
-    else
-        s_targetFormat = SDL_GPU_SHADERFORMAT_MSL;
-#else
-    if (s_deviceFormats & SDL_GPU_SHADERFORMAT_SPIRV)
+    else if (s_deviceFormats & SDL_GPU_SHADERFORMAT_SPIRV)
         s_targetFormat = SDL_GPU_SHADERFORMAT_SPIRV;
     else if (s_deviceFormats & SDL_GPU_SHADERFORMAT_DXIL)
         s_targetFormat = SDL_GPU_SHADERFORMAT_DXIL;
     else if (s_deviceFormats & SDL_GPU_SHADERFORMAT_DXBC)
         s_targetFormat = SDL_GPU_SHADERFORMAT_DXBC;
-#endif
+    else
+        s_targetFormat = SDL_GPU_SHADERFORMAT_INVALID;
 
     if (config && config->shaderCacheDir && config->shaderCacheDir[0]) {
         snprintf(s_shaderCacheDir, sizeof(s_shaderCacheDir), "%s", config->shaderCacheDir);
@@ -2600,6 +2604,16 @@ void rfGPUPipelineInit(SDL_GPUDevice* device, SDL_GPUTextureFormat swapchainForm
     }
 
 #endif
+    {
+        const char* driver = SDL_GetGPUDeviceDriver(device);
+        const char* forced = SDL_getenv("SDL_GPU_DRIVER");
+        RF_INFO("sdl",
+                "gpu driver=%s forced=%s formats=0x%x targetFormat=%d lang=%s cacheDir=%s",
+                driver ? driver : "(null)", forced && forced[0] ? forced : "(unset)",
+                (unsigned)s_deviceFormats, (int)s_targetFormat,
+                rfGPUGetShaderGenLanguage() == RF_SHADER_LANG_MSL ? "msl" : "hlsl",
+                s_shaderCacheDir[0] ? s_shaderCacheDir : "(none)");
+    }
     createWhiteTexture();
 
     rfGPUShaderInit(device);
@@ -2608,11 +2622,7 @@ void rfGPUPipelineInit(SDL_GPUDevice* device, SDL_GPUTextureFormat swapchainForm
     rfGPUPipelinePrewarmFromDisk();
 
     rainfall::shader::RFShaderGenBootstrapTarget target;
-#ifdef __APPLE__
-    target.language = RF_SHADER_LANG_MSL;
-#else
-    target.language = RF_SHADER_LANG_HLSL;
-#endif
+    target.language = (RFShaderLang)rfGPUGetShaderGenLanguage();
     target.maxDrawInstances = RF_SDL_MAX_DRAW_INSTANCES;
     target.explicitBindings = false;
     target.boneWithPrev = false;
@@ -2630,6 +2640,9 @@ void rfGPUPipelineInit(SDL_GPUDevice* device, SDL_GPUTextureFormat swapchainForm
                                                SDL_GPU_SHADERSTAGE_FRAGMENT, 0, 0);
 
     if (!s_bootstrapVS || !s_bootstrapFS) {
+        RF_ERROR("sdl", "bootstrap shader compile failed vs=%p fs=%p driver=%s targetFormat=%d",
+                 (void*)s_bootstrapVS, (void*)s_bootstrapFS,
+                 SDL_GetGPUDeviceDriver(device), (int)s_targetFormat);
         return;
     }
 
@@ -2764,6 +2777,13 @@ void rfGPUSetGameBase(float w, float h) {
 
 const char* rfGPUGetShaderCacheDir(void) {
     return s_shaderCacheDir;
+}
+
+int rfGPUGetShaderGenLanguage(void) {
+    if (s_targetFormat == SDL_GPU_SHADERFORMAT_MSL ||
+        s_targetFormat == SDL_GPU_SHADERFORMAT_METALLIB)
+        return RF_SHADER_LANG_MSL;
+    return RF_SHADER_LANG_HLSL;
 }
 
 extern "C" void rfGPUGetShaderDiskCacheStats(unsigned* outHits, unsigned* outMisses) {
@@ -3494,37 +3514,49 @@ static void rfGPUFlushDrawCommandRangeInternal(SDL_GPUCommandBuffer* cmdBuf,
                 lastFragPaletteOff = cmd.fragPaletteUniformOffset;
             }
 
+            const bool sampleLogicOp = (cmd.renderState.blendMode == 2) && s_logicOpHistoryTex &&
+                                       rfGPUGetShaderGenLanguage() == RF_SHADER_LANG_HLSL;
+            const RFGPUTexBinding* cmdBindings = nullptr;
+            u8 numToBind = 0;
             if (cmd.numTexBindings > 0 &&
                 cmd.texBindingsOffset != RF_GPU_TEXBINDINGS_OFFSET_NONE) {
-                const RFGPUTexBinding* cmdBindings =
+                cmdBindings =
                     (const RFGPUTexBinding*)(frame->texBindingsPool + cmd.texBindingsOffset);
-                u8 numToBind = cmd.numTexBindings;
+                numToBind = cmd.numTexBindings;
                 if (numToBind > 8)
                     numToBind = 8;
+            }
+            const u8 totalBind = (u8)(numToBind + (sampleLogicOp ? 1 : 0));
 
-                bool texChanged =
-                    !texBindingsSet || numToBind != lastNumTexBindings ||
-                    (cmd.texBindingsOffset != lastTexBindingsOffset &&
-                     !rfGPUTexBindingArrayEqual(cmdBindings, lastTexBindings, numToBind));
+            bool texChanged =
+                totalBind > 0 &&
+                (!texBindingsSet || numToBind != lastNumTexBindings || sampleLogicOp ||
+                 (cmd.texBindingsOffset != lastTexBindingsOffset && cmdBindings &&
+                  !rfGPUTexBindingArrayEqual(cmdBindings, lastTexBindings, numToBind)));
 
-                if (texChanged) {
-                    SDL_GPUTextureSamplerBinding bindings[8];
-                    for (int t = 0; t < numToBind; t++) {
-                        if (cmdBindings[t].texture && cmdBindings[t].sampler) {
-                            bindings[t].texture = (SDL_GPUTexture*)cmdBindings[t].texture;
-                            bindings[t].sampler = (SDL_GPUSampler*)cmdBindings[t].sampler;
-                        } else {
-                            bindings[t].texture = s_whiteTexture;
-                            bindings[t].sampler = s_defaultSampler;
-                        }
+            if (texChanged) {
+                SDL_GPUTextureSamplerBinding bindings[9];
+                for (int t = 0; t < numToBind; t++) {
+                    if (cmdBindings[t].texture && cmdBindings[t].sampler) {
+                        bindings[t].texture = (SDL_GPUTexture*)cmdBindings[t].texture;
+                        bindings[t].sampler = (SDL_GPUSampler*)cmdBindings[t].sampler;
+                    } else {
+                        bindings[t].texture = s_whiteTexture;
+                        bindings[t].sampler = s_defaultSampler;
                     }
-                    SDL_BindGPUFragmentSamplers(renderPass, 0, bindings, numToBind);
-                    memcpy(lastTexBindings, cmdBindings, numToBind * sizeof(RFGPUTexBinding));
-                    lastNumTexBindings = numToBind;
-                    lastTexBindingsOffset = cmd.texBindingsOffset;
-                    texBindingsSet = true;
-                    rfDevStatsRecordTextureSwitch();
                 }
+                if (sampleLogicOp) {
+                    bindings[numToBind].texture = s_logicOpHistoryTex;
+                    bindings[numToBind].sampler =
+                        s_logicOpHistorySamp ? s_logicOpHistorySamp : s_defaultSampler;
+                }
+                SDL_BindGPUFragmentSamplers(renderPass, 0, bindings, totalBind);
+                if (cmdBindings && numToBind > 0)
+                    memcpy(lastTexBindings, cmdBindings, numToBind * sizeof(RFGPUTexBinding));
+                lastNumTexBindings = numToBind;
+                lastTexBindingsOffset = cmd.texBindingsOffset;
+                texBindingsSet = true;
+                rfDevStatsRecordTextureSwitch();
             }
         }
 
