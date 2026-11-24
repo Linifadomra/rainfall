@@ -1,6 +1,7 @@
 #include "rainfall/input/backend/input_backend.h"
 #include "rainfall/input/backend/mouse/input_mouse.h"
 #include "rainfall/input/backend/gyro/gyro_aim.h"
+#include "rainfall/input/backend/touch/touch_overlay.h"
 #include "rainfall/input/gamepad.h"
 #include "rainfall/input/hooks.h"
 #include "rainfall/render/rf/renderer.h"
@@ -263,6 +264,7 @@ extern "C" void rfInputMouseGyroTick(void) {
 
 void rfInputProcessEvent(void* eventPtr) {
     if (!eventPtr) return;
+    if (TouchOverlay_ProcessEvent(eventPtr)) return;
     SDL_Event* event = static_cast<SDL_Event*>(eventPtr);
 
     switch (event->type) {

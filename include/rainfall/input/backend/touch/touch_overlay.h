@@ -21,22 +21,24 @@ enum TouchControlId {
     TOUCH_CTRL_DPAD_DOWN,
     TOUCH_CTRL_DPAD_LEFT,
     TOUCH_CTRL_DPAD_RIGHT,
+    TOUCH_CTRL_DPAD_TOGGLE,
 };
 
 struct TouchOverlay_ControlRect {
     float x, y, w, h;
     int controlId;
+    bool pressed;
+    float thumbX, thumbY;
 };
 
 void TouchOverlay_Install(void);
 void TouchOverlay_Shutdown(void);
 void TouchOverlay_SetVisible(bool visible);
 void TouchOverlay_ResetState(void);
-void TouchOverlay_SetScreenSize(float w, float h, float safeL, float safeT, float safeR, float safeB);
+void TouchOverlay_SetScreenSize(float w, float h, float safeL, float safeT, float safeR, float safeB, float density);
 
-void TouchOverlay_OnTouchDown(int touchId, float x, float y);
-void TouchOverlay_OnTouchMove(int touchId, float x, float y);
-void TouchOverlay_OnTouchUp(int touchId);
+bool TouchOverlay_ProcessEvent(void* event);
+bool TouchOverlay_IsDpadVisible(void);
 
 void TouchOverlay_FeedGyro(float rx, float ry, float dt);
 
