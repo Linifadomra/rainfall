@@ -31,6 +31,7 @@ option(RAINFALL_HOST_USES_SSYSTEM "Host uses the SSystem library" OFF)
 option(RAINFALL_HOST_USES_JSYSTEM "Host uses the JSystem library" OFF)
 option(RAINFALL_SWITCH_BUILD "Build for Nintendo Switch (deko3d, no SDL3)" OFF)
 option(RAINFALL_INSTALL "Generate install() and export() rules for packaging" OFF)
+option(RAINFALL_EFB_FIXED "depth aware indirect sampling of efb color copies" OFF)
 
 set(RAINFALL_OS_BUILD_VERSION "20011217" CACHE STRING "Dolphin SDK OS build date (YYYYMMDD)")
 
@@ -140,6 +141,10 @@ endif()
 
 if(RAINFALL_HOST_USES_JSYSTEM)
     target_compile_definitions(rainfall PUBLIC HOST_USES_JSYSTEM=1)
+endif()
+
+if(RAINFALL_EFB_FIXED)
+    target_compile_definitions(rainfall PUBLIC EFB_FIXED=1)
 endif()
 
 if(HAS_OPENGL)

@@ -21,7 +21,7 @@
 #define RF_GPU_TEXTURE_DESTROY_DELAY (2 * RF_GPU_FRAME_QUEUE_DEPTH + 2)
 #define RF_GPU_PEEKZ_MAX           64
 
-#define RF_PIPELINE_CACHE_VERSION 20
+#define RF_PIPELINE_CACHE_VERSION 24
 
 #define RF_GPU_FIXED_VERTEX_STRIDE 60
 #define RF_VTX_BONE_MASK           0xFFu
@@ -194,6 +194,9 @@ typedef struct RFGPUScissor {
 
 #define RF_DRAW_FLAG_CLONED_FROM_PREV  0x01u
 #define RF_DRAW_FLAG_HASH_FINALIZED    0x02u
+#if EFB_FIXED
+#define RF_DRAW_FLAG_SCENE_DEPTH       0x04u
+#endif
 #define RF_GPU_TEXBINDINGS_OFFSET_NONE  0xFFFFFFFFu
 #define RF_GPU_TEXBINDINGS_SLOT_STRIDE  ((u32)(8u * sizeof(RFGPUTexBinding)))
 
@@ -233,7 +236,16 @@ typedef struct RFGPUEFBCopyCmd {
     u8 nearestFilter;
     u8 isCtf;
     u8 clearR, clearG, clearB, clearA;
+#if EFB_FIXED
+    u8 kind;
+#endif
 } RFGPUEFBCopyCmd;
+
+#if EFB_FIXED
+#define RF_EFB_COPY_KIND_TEXTURE      0
+#define RF_EFB_COPY_KIND_SAVE_COLOR   1
+#define RF_EFB_COPY_KIND_RESTORE_COLOR 2
+#endif
 
 typedef enum RFGPURenderCommandOpcode {
     RF_GPU_CMD_INVALID = 0,

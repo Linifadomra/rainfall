@@ -132,6 +132,10 @@ void rfGPUDeviceUnlock(void);
 void rfGPUEFBNoteIsCtf(const void* destPtr, u8 isCtf);
 int  rfGPUEFBIsCtfDest(const void* destPtr);
 int  rfGPUEFBIsColorCopyDest(const void* destPtr);
+#if EFB_FIXED
+void rfGPUSetSceneDepthSnapshot(SDL_GPUTexture* snapshot);
+int  rfGPUDrawRangeSamplesSceneDepth(const RFGPUFrameData* frame, u32 startCmd, u32 endCmd);
+#endif
 void rfGPUEFBInvalidateRange(uintptr_t start, uintptr_t end);
 void rfGPUEFBSetContentLostCallback(void (*cb)(const void* destPtr));
 

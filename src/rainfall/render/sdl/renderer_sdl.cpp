@@ -63,6 +63,13 @@ static SDL_GPUShader* s_depthToIA8VS = nullptr;
 static SDL_GPUShader* s_depthToIA8FS = nullptr;
 static SDL_GPUGraphicsPipeline* s_depthToIA8Pipeline = nullptr;
 static SDL_GPUSampler* s_depthSampler = nullptr;
+#if EFB_FIXED
+static SDL_GPUTexture* s_efbSavedColor = nullptr;
+static SDL_GPUTexture* s_efbSavedVelocity = nullptr;
+static SDL_GPUShader* s_sceneDepthSnapshotFS = nullptr;
+static SDL_GPUGraphicsPipeline* s_sceneDepthSnapshotPipeline = nullptr;
+static SDL_GPUTexture* s_sceneDepthSnapshot = nullptr;
+#endif
 static SDL_GPUShader* s_clearVS = nullptr;
 static SDL_GPUShader* s_clearFS = nullptr;
 static SDL_GPUGraphicsPipeline* s_clearPipeline = nullptr;
@@ -198,6 +205,46 @@ static void rfSDLGPUDepthEFBCopy(SDL_GPUCommandBuffer* cmdBuf,
     }
 }
 
+#if EFB_FIXED
+static const char* s_sceneDepthSnapshotFSSource =
+    "Texture2D<float> depthTex : register(t0, space2);\n"
+    "SamplerState depthSamp : register(s0, space2);\n"
+    "float4 PSMain(float4 pos : SV_Position, float2 uv : TEXCOORD0) : SV_Target0 {\n"
+    "    float depth = depthTex.Load(int3(int2(pos.xy), 0));\n"
+    "    return float4(depth, 0.0, 0.0, 1.0);\n"
+    "}\n";
+
+static void rfSDLGPUSnapshotSceneDepth(SDL_GPUCommandBuffer* cmdBuf, const RFGPUFrameData* frameData,
+                                       u32 cmdStart, u32 cmdEnd, bool depthCleared) {
+    if (!rfGPUDrawRangeSamplesSceneDepth(frameData, cmdStart, cmdEnd))
+        return;
+
+    rfGPUSetSceneDepthSnapshot(nullptr);
+    if (depthCleared || !s_depthIsSampleable || !s_sceneDepthSnapshotPipeline ||
+        !s_sceneDepthSnapshot || !s_depthSampler || !s_depthTextureSlots[s_curSlot])
+        return;
+
+    SDL_GPUColorTargetInfo target = {};
+    target.texture = s_sceneDepthSnapshot;
+    target.load_op = SDL_GPU_LOADOP_DONT_CARE;
+    target.store_op = SDL_GPU_STOREOP_STORE;
+
+    SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(cmdBuf, &target, 1, nullptr);
+    if (!pass)
+        return;
+
+    SDL_GPUTextureSamplerBinding tsb = {};
+    tsb.texture = s_depthTextureSlots[s_curSlot];
+    tsb.sampler = s_depthSampler;
+    SDL_BindGPUGraphicsPipeline(pass, s_sceneDepthSnapshotPipeline);
+    SDL_BindGPUFragmentSamplers(pass, 0, &tsb, 1);
+    SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
+    SDL_EndGPURenderPass(pass);
+
+    rfGPUSetSceneDepthSnapshot(s_sceneDepthSnapshot);
+}
+#endif
+
 static void rfSDLGPUEFBClearRect(SDL_GPUCommandBuffer* cmdBuf, SDL_GPURenderPass* rp,
                                  u32 numColorTargets,
                                  u16 srcX, u16 srcY, u16 srcW, u16 srcH,
@@ -298,10 +345,45 @@ static void rfSDLGPUInitDepthToIA8Shaders(void) {
     sci.address_mode_v = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
     sci.address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
     s_depthSampler = SDL_CreateGPUSampler(s_gpuDevice, &sci);
+
+#if EFB_FIXED && !defined(__APPLE__)
+    s_sceneDepthSnapshotFS = rfGPUCompileShaderFromHLSL(s_gpuDevice, s_sceneDepthSnapshotFSSource,
+        "PSMain", SDL_GPU_SHADERSTAGE_FRAGMENT, 0, 1);
+    if (s_depthToIA8VS && s_sceneDepthSnapshotFS) {
+        SDL_GPUGraphicsPipelineCreateInfo pci = {};
+        pci.vertex_shader = s_depthToIA8VS;
+        pci.fragment_shader = s_sceneDepthSnapshotFS;
+        pci.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
+
+        SDL_GPUColorTargetDescription ctd = {};
+        ctd.format = SDL_GPU_TEXTUREFORMAT_R32_FLOAT;
+        pci.target_info.num_color_targets = 1;
+        pci.target_info.color_target_descriptions = &ctd;
+        pci.target_info.has_depth_stencil_target = false;
+
+        pci.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
+        pci.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
+
+        s_sceneDepthSnapshotPipeline = SDL_CreateGPUGraphicsPipeline(s_gpuDevice, &pci);
+    }
+    if (!s_sceneDepthSnapshotPipeline) {
+        RF_ERROR("sdl", "Failed to create scene depth snapshot pipeline: %s", SDL_GetError());
+    }
+#endif
 }
 
 static void rfSDLGPUShutdownDepthToIA8Shaders(void) {
     if (!s_gpuDevice) return;
+#if EFB_FIXED
+    if (s_sceneDepthSnapshotPipeline) {
+        SDL_ReleaseGPUGraphicsPipeline(s_gpuDevice, s_sceneDepthSnapshotPipeline);
+        s_sceneDepthSnapshotPipeline = nullptr;
+    }
+    if (s_sceneDepthSnapshotFS) {
+        SDL_ReleaseGPUShader(s_gpuDevice, s_sceneDepthSnapshotFS);
+        s_sceneDepthSnapshotFS = nullptr;
+    }
+#endif
     if (s_depthToIA8Pipeline) {
         SDL_ReleaseGPUGraphicsPipeline(s_gpuDevice, s_depthToIA8Pipeline);
         s_depthToIA8Pipeline = nullptr;
@@ -655,6 +737,13 @@ static void createDepthTexture(Uint32 w, Uint32 h) {
             s_depthTextureSlots[slot] = nullptr;
         }
     }
+#if EFB_FIXED
+    rfGPUSetSceneDepthSnapshot(nullptr);
+    if (s_sceneDepthSnapshot) {
+        SDL_ReleaseGPUTexture(s_gpuDevice, s_sceneDepthSnapshot);
+        s_sceneDepthSnapshot = nullptr;
+    }
+#endif
     if (s_depthDownloadBuffer) {
         SDL_ReleaseGPUTransferBuffer(s_gpuDevice, s_depthDownloadBuffer);
         s_depthDownloadBuffer = nullptr;
@@ -709,6 +798,14 @@ static void createDepthTexture(Uint32 w, Uint32 h) {
             RF_ERROR("sdl", "Failed to create depth texture: %s", SDL_GetError());
         }
     }
+#if EFB_FIXED && !defined(__APPLE__)
+    if (s_depthIsSampleable) {
+        SDL_GPUTextureCreateInfo snapshotInfo = ci;
+        snapshotInfo.format = SDL_GPU_TEXTUREFORMAT_R32_FLOAT;
+        snapshotInfo.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
+        s_sceneDepthSnapshot = SDL_CreateGPUTexture(s_gpuDevice, &snapshotInfo);
+    }
+#endif
     s_depthFormat = depthFmt;
     s_depthWidth = w;
     s_depthHeight = h;
@@ -741,6 +838,16 @@ static void createOffscreenColor(Uint32 w, Uint32 h) {
             s_velocityTextureSlots[slot] = nullptr;
         }
     }
+#if EFB_FIXED
+    if (s_efbSavedColor) {
+        SDL_ReleaseGPUTexture(s_gpuDevice, s_efbSavedColor);
+        s_efbSavedColor = nullptr;
+    }
+    if (s_efbSavedVelocity) {
+        SDL_ReleaseGPUTexture(s_gpuDevice, s_efbSavedVelocity);
+        s_efbSavedVelocity = nullptr;
+    }
+#endif
     SDL_GPUTextureCreateInfo ci = {};
     ci.type = SDL_GPU_TEXTURETYPE_2D;
     ci.format = s_colorFormat;
@@ -766,9 +873,48 @@ static void createOffscreenColor(Uint32 w, Uint32 h) {
             }
         }
     }
+#if EFB_FIXED
+    s_efbSavedColor = SDL_CreateGPUTexture(s_gpuDevice, &ci);
+    if (s_upscaleTemporal) {
+        SDL_GPUTextureCreateInfo vci = ci;
+        vci.format = SDL_GPU_TEXTUREFORMAT_R16G16_FLOAT;
+        s_efbSavedVelocity = SDL_CreateGPUTexture(s_gpuDevice, &vci);
+    }
+#endif
     s_offscreenWidth = w;
     s_offscreenHeight = h;
 }
+
+#if EFB_FIXED
+static void rfSDLGPUBlitFull(SDL_GPUTexture* src, SDL_GPUTexture* dst) {
+    if (!src || !dst || s_offscreenWidth == 0 || s_offscreenHeight == 0) return;
+    SDL_GPUBlitInfo blit = {};
+    blit.source.texture = src;
+    blit.source.w = s_offscreenWidth;
+    blit.source.h = s_offscreenHeight;
+    blit.destination.texture = dst;
+    blit.destination.w = s_offscreenWidth;
+    blit.destination.h = s_offscreenHeight;
+    blit.load_op = SDL_GPU_LOADOP_DONT_CARE;
+    blit.filter = SDL_GPU_FILTER_NEAREST;
+    SDL_BlitGPUTexture(s_cmdBuf, &blit);
+}
+
+static void rfSDLGPUEfbColorSnapshot(bool save, SDL_GPUTexture* renderTarget) {
+    SDL_GPUTexture* velocity = (s_upscaleTemporal && s_velocityTextureSlots[s_curSlot])
+                                   ? s_velocityTextureSlots[s_curSlot]
+                                   : nullptr;
+    SDL_PushGPUDebugGroup(s_cmdBuf, save ? "efb-save-color" : "efb-restore-color");
+    if (save) {
+        rfSDLGPUBlitFull(renderTarget, s_efbSavedColor);
+        if (velocity) rfSDLGPUBlitFull(velocity, s_efbSavedVelocity);
+    } else {
+        rfSDLGPUBlitFull(s_efbSavedColor, renderTarget);
+        if (velocity) rfSDLGPUBlitFull(s_efbSavedVelocity, velocity);
+    }
+    SDL_PopGPUDebugGroup(s_cmdBuf);
+}
+#endif
 
 static void snapshotFrameClearColor(RFGPUFrameData* frameData) {
     if (!frameData) return;
@@ -1368,6 +1514,9 @@ static void rfSDLGPUProcessFrame(RFGPUFrameData* frameData) {
                 char segLabel[64];
                 SDL_snprintf(segLabel, sizeof(segLabel), "seg %u-%u", cmdStart, cmdEnd);
                 SDL_PushGPUDebugGroup(s_cmdBuf, segLabel);
+#if EFB_FIXED
+                rfSDLGPUSnapshotSceneDepth(s_cmdBuf, frameData, cmdStart, cmdEnd, needsClear);
+#endif
                 SDL_GPURenderPass* rp = SDL_BeginGPURenderPass(s_cmdBuf, cts, numCts, &dt);
                 if (rp) {
                     if (efbClearPending) {
@@ -1388,6 +1537,14 @@ static void rfSDLGPUProcessFrame(RFGPUFrameData* frameData) {
 
             if (curEfb != RF_EFB_SPLIT_NONE) {
                 const RFGPUEFBCopyCmd& efb = frameData->efbCopies[curEfb];
+#if EFB_FIXED
+                if (efb.kind != RF_EFB_COPY_KIND_TEXTURE) {
+                    rfSDLGPUEfbColorSnapshot(efb.kind == RF_EFB_COPY_KIND_SAVE_COLOR, renderTarget);
+                    efbIdx = curEfb + 1;
+                    cmdStart = cmdEnd;
+                    continue;
+                }
+#endif
                 if (efb.isDepth && !s_onDepthEFBCopy) {
                     efbIdx = curEfb + 1;
                     cmdStart = cmdEnd;
@@ -1484,6 +1641,9 @@ static void rfSDLGPUProcessFrame(RFGPUFrameData* frameData) {
                                  s_initParams.gameWidth, s_initParams.gameHeight);
 
             SDL_PushGPUDebugGroup(s_cmdBuf, "seg-tail");
+#if EFB_FIXED
+            rfSDLGPUSnapshotSceneDepth(s_cmdBuf, frameData, cmdStart, frameData->commandCount, needsClear);
+#endif
             SDL_GPURenderPass* rp = SDL_BeginGPURenderPass(s_cmdBuf, cts, numCts, &dt);
             if (rp) {
                 if (efbClearPending) {
@@ -1523,6 +1683,9 @@ static void rfSDLGPUProcessFrame(RFGPUFrameData* frameData) {
         rfEfbPokeZSDLPrepare(s_cmdBuf, true, s_renderWidth, s_renderHeight,
                              s_initParams.gameWidth, s_initParams.gameHeight);
 
+#if EFB_FIXED
+        rfSDLGPUSnapshotSceneDepth(s_cmdBuf, frameData, 0, frameData->commandCount, true);
+#endif
         SDL_GPURenderPass* rp = SDL_BeginGPURenderPass(s_cmdBuf, cts, numCts, &depthTarget);
         if (rp) {
             RF_ZONE_NAMED("RenderPass:Main");
@@ -2262,6 +2425,20 @@ extern "C" void sdlgpu_rendererShutdown() {
             s_depthTextureSlots[slot] = nullptr;
         }
     }
+#if EFB_FIXED
+    if (s_sceneDepthSnapshot) {
+        SDL_ReleaseGPUTexture(s_gpuDevice, s_sceneDepthSnapshot);
+        s_sceneDepthSnapshot = nullptr;
+    }
+    if (s_efbSavedColor) {
+        SDL_ReleaseGPUTexture(s_gpuDevice, s_efbSavedColor);
+        s_efbSavedColor = nullptr;
+    }
+    if (s_efbSavedVelocity) {
+        SDL_ReleaseGPUTexture(s_gpuDevice, s_efbSavedVelocity);
+        s_efbSavedVelocity = nullptr;
+    }
+#endif
     if (s_depthFence || s_prevFrameFence) {
         std::lock_guard<std::mutex> lock(s_depthDownloadMutex);
         if (s_depthFence) {

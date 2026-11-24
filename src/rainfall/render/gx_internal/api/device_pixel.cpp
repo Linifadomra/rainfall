@@ -171,7 +171,31 @@ void Device::GXCopyTex(void* dest, GXBool clear) {
     cmd.clearG = m_copyClearParams.color.g;
     cmd.clearB = m_copyClearParams.color.b;
     cmd.clearA = m_copyClearParams.color.a;
+#if EFB_FIXED
+    cmd.kind = RF_EFB_COPY_KIND_TEXTURE;
+#endif
 }
+
+#if EFB_FIXED
+void Device::EfbColorSnapshot(u8 kind) {
+    if (!m_gpuFrameData) return;
+    if (m_gpuFrameData->efbCopyCount >= RF_GPU_MAX_EFB_COPIES) {
+        g_rfOverflowStats.efbCopyArrayFull++;
+        return;
+    }
+    RFGPUEFBCopyCmd& cmd = m_gpuFrameData->efbCopies[m_gpuFrameData->efbCopyCount++];
+    cmd = RFGPUEFBCopyCmd{};
+    cmd.afterCommandIndex = m_gpuFrameData->commandCount;
+    cmd.kind = kind;
+}
+
+void Device::SetForceNoDepthWrite(bool enable) {
+    const u8 value = enable ? 1 : 0;
+    if (m_forceNoDepthWrite == value) return;
+    m_forceNoDepthWrite = value;
+    state::setDirty(&m_submitState, RF_DIRTY_ZMODE);
+}
+#endif
 
 void Device::GXClearBoundingBox(void) { RF_STUB(); }
 void Device::GXReadBoundingBox(u16* left, u16* top, u16* right, u16* bottom) {
