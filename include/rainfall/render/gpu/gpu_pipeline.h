@@ -18,6 +18,9 @@ typedef struct RFGPUPipelineCallbacks {
     int (*getRenderWidth)(void);
     int (*getRenderHeight)(void);
     void (*efbContentLost)(const void* destPtr);
+#if DEPTH_AWARE_REFRACTION
+    SDL_GPUTexture* (*getSceneDepthSnapshot)(void);
+#endif
 } RFGPUPipelineCallbacks;
 
 typedef struct RFGPUPipelineConfig {
@@ -132,8 +135,7 @@ void rfGPUDeviceUnlock(void);
 void rfGPUEFBNoteIsCtf(const void* destPtr, u8 isCtf);
 int  rfGPUEFBIsCtfDest(const void* destPtr);
 int  rfGPUEFBIsColorCopyDest(const void* destPtr);
-#if EFB_FIXED
-void rfGPUSetSceneDepthSnapshot(SDL_GPUTexture* snapshot);
+#if DEPTH_AWARE_REFRACTION
 int  rfGPUDrawRangeSamplesSceneDepth(const RFGPUFrameData* frame, u32 startCmd, u32 endCmd);
 #endif
 void rfGPUEFBInvalidateRange(uintptr_t start, uintptr_t end);

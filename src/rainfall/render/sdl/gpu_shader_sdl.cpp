@@ -319,7 +319,7 @@ static void srcKeyPath(char* out, size_t n) {
 
 static void srcKeyLogRecord(const void* record, void* user) {
     const RFShaderSrcKeyRec* rec = (const RFShaderSrcKeyRec*)record;
-#if EFB_FIXED
+#if DEPTH_AWARE_REFRACTION
     if (rec->numSamplers > RF_SHADER_MAX_TEX_COORDS + 2 || rec->fsUBOs == 0 || rec->fsUBOs > 4)
 #else
     if (rec->numSamplers > RF_SHADER_MAX_TEX_COORDS || rec->fsUBOs == 0 || rec->fsUBOs > 4)

@@ -76,13 +76,9 @@ public:
     int efbIsColorCopy(const void* destPtr) override {
         return rfGPUEFBIsColorCopyDest(destPtr);
     }
-#if EFB_FIXED
-    bool supportsEfbDepthRefraction() override {
-#ifdef __APPLE__
-        return false;
-#else
-        return g_rfRenderState.depthIsSampleable;
-#endif
+#if DEPTH_AWARE_REFRACTION
+    bool supportsDepthAwareRefraction() override {
+        return sdlgpu_supportsDepthAwareRefraction();
     }
 #endif
     void efbCopyCleanup() override { rfGPUEFBCopyCleanup(); }

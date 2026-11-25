@@ -97,12 +97,6 @@ GXLIB_API GXBool rfGXIsItem3DDrawMode(void);
 GXLIB_API void rfSetDrawSubmitCallback(RFDrawSubmitCallback cb);
 GXLIB_API void rfSetGPUFrameData(RFGPUFrameData* frame);
 
-#if EFB_FIXED
-GXLIB_API void rfGXSetEfbCopyFallback(const void* dest, const void* fallbackDest);
-GXLIB_API const void* rfGXGetEfbCopyFallbackSource(void);
-GXLIB_API const void* rfGXGetEfbCopyFallback(void);
-#endif
-
 #ifdef __cplusplus
 }
 #endif

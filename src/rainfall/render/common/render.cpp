@@ -1,7 +1,7 @@
 #include "rainfall/render/rf/render.hpp"
 #include "rainfall/render/rf/renderer.h"
 #include "rainfall/render/gx_internal/internal.h"
-#if EFB_FIXED
+#if DEPTH_AWARE_REFRACTION
 #include "rainfall/render/backend.h"
 #include "rainfall/render/gx_internal/device.hpp"
 #endif
@@ -24,13 +24,13 @@ bool isItem3DDrawMode() {
     return rfGXIsItem3DDrawMode() != GX_FALSE;
 }
 
-#if EFB_FIXED
+#if DEPTH_AWARE_REFRACTION
 void setEfbCopyFallback(const void* dest, const void* fallbackDest) {
-    rfGXSetEfbCopyFallback(dest, fallbackDest);
+    rainfall::gx::SetEfbCopyFallback(dest, fallbackDest);
 }
 
-bool supportsEfbBackgroundLayer() {
-    return g_rfBackend && g_rfBackend->supportsEfbDepthRefraction();
+bool supportsDepthAwareRefraction() {
+    return g_rfBackend && g_rfBackend->supportsDepthAwareRefraction();
 }
 
 void saveEfbColor() {

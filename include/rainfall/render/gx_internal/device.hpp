@@ -56,7 +56,7 @@ public:
     void GXSetDispCopyGamma(GXGamma gamma);
     void GXCopyDisp(void* dest, GXBool clear);
     void GXCopyTex(void* dest, GXBool clear);
-#if EFB_FIXED
+#if DEPTH_AWARE_REFRACTION
     void EfbColorSnapshot(u8 kind);
     void SetForceNoDepthWrite(bool enable);
 #endif
@@ -311,7 +311,7 @@ public:
 
 private:
     u8 m_copyFilterDisabled = 0;
-#if EFB_FIXED
+#if DEPTH_AWARE_REFRACTION
     u8 m_forceNoDepthWrite = 0;
 #endif
 
@@ -390,5 +390,11 @@ public:
 };
 
 Device& GetDevice();
+
+#if DEPTH_AWARE_REFRACTION
+void SetEfbCopyFallback(const void* source, const void* fallback);
+const void* GetEfbCopyFallbackSource();
+const void* GetEfbCopyFallback();
+#endif
 
 } // namespace rainfall::gx

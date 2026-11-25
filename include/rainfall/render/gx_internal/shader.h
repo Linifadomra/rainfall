@@ -125,7 +125,7 @@ typedef struct RFShaderConfig {
     u8 texEfbLumaAlpha;
     u8 texEfbLuma4;
     u8 texCoordManualMask;
-#if EFB_FIXED
+#if DEPTH_AWARE_REFRACTION
     u8 efbIndirectDepthMask;
 #endif
 

@@ -171,12 +171,12 @@ void Device::GXCopyTex(void* dest, GXBool clear) {
     cmd.clearG = m_copyClearParams.color.g;
     cmd.clearB = m_copyClearParams.color.b;
     cmd.clearA = m_copyClearParams.color.a;
-#if EFB_FIXED
+#if DEPTH_AWARE_REFRACTION
     cmd.kind = RF_EFB_COPY_KIND_TEXTURE;
 #endif
 }
 
-#if EFB_FIXED
+#if DEPTH_AWARE_REFRACTION
 void Device::EfbColorSnapshot(u8 kind) {
     if (!m_gpuFrameData) return;
     if (m_gpuFrameData->efbCopyCount >= RF_GPU_MAX_EFB_COPIES) {
