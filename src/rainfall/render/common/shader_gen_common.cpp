@@ -698,8 +698,8 @@ static void writeSceneDepthSamplers(std::ostringstream& fs, RFShaderLang languag
     }
 }
 
-static void writeSceneDepthMacros(std::ostringstream& fs, RFShaderLang language) {
-    if (language == RF_SHADER_LANG_MSL) {
+static void writeSceneDepthMacros(std::ostringstream& fs, const RFShaderGenTarget& target) {
+    if (target.language == RF_SHADER_LANG_MSL) {
         fs << "#define RF_SCENE_DEPTH_PARAM texture2d<float> rfSceneDepth,\n";
         fs << "#define RF_SCENE_DEPTH_ARG rfSceneDepth,\n";
         fs << "#define RF_SCENE_DEPTH_MAIN_ARG samplers.rfSceneDepth,\n";
@@ -708,8 +708,10 @@ static void writeSceneDepthMacros(std::ostringstream& fs, RFShaderLang language)
         fs << "#define RF_SCENE_DEPTH_ARG\n";
         fs << "#define RF_SCENE_DEPTH_MAIN_ARG\n";
     }
-    if (language == RF_SHADER_LANG_GLSL)
-        fs << "#define RF_SCENE_DEPTH_FRAG_POS float4(gl_FragCoord.xy, 1.0 - RF_FRAG_Z, 1.0)\n";
+    if (target.language == RF_SHADER_LANG_GLSL && target.reversedDepth)
+        fs << "#define RF_SCENE_DEPTH_FRAG_POS float4(gl_FragCoord.xy, gl_FragCoord.z, 1.0)\n";
+    else if (target.language == RF_SHADER_LANG_GLSL)
+        fs << "#define RF_SCENE_DEPTH_FRAG_POS float4(gl_FragCoord.xy, 1.0 - gl_FragCoord.z, 1.0)\n";
     else
         fs << "#define RF_SCENE_DEPTH_FRAG_POS RF_FS_IN(position)\n";
 }
@@ -730,7 +732,7 @@ static void writeSceneDepthLoad(std::ostringstream& fs, const RFShaderGenTarget&
 }
 
 static void writeSceneDepthHelpers(std::ostringstream& fs, const RFShaderGenTarget& target) {
-    writeSceneDepthMacros(fs, target.language);
+    writeSceneDepthMacros(fs, target);
     fs << "float rfSceneDepthAt(RF_SCENE_DEPTH_PARAM float2 px) {\n";
     writeSceneDepthLoad(fs, target);
     fs << "}\n";

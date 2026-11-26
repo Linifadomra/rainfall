@@ -3,6 +3,7 @@
 #include "rainfall/render/backend.h"
 #include "rainfall/render/gpu/gpu.h"
 #include "rainfall/render/gpu/rf_overflow_log.h"
+#include "rainfall/render/rf/render.hpp"
 #include "rainfall/render/rf/renderer.h"
 
 namespace rainfall::gx {
@@ -175,7 +176,7 @@ void Device::GXCopyTex(void* dest, GXBool clear) {
 }
 
 void Device::EfbColorSnapshot(u8 kind) {
-    if (!m_gpuFrameData) return;
+    if (!m_gpuFrameData || !rainfall::render::supportsDepthAwareRefraction()) return;
     if (m_gpuFrameData->efbCopyCount >= RF_GPU_MAX_EFB_COPIES) {
         g_rfOverflowStats.efbCopyArrayFull++;
         return;
