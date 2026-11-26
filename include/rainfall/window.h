@@ -60,26 +60,23 @@ private:
     void* m_window = nullptr;
 };
 
-extern "C" {
-#else
-typedef struct RFWindow RFWindow;
 #endif
 
-void rfSetActiveWindow(RFWindow* window);
+namespace rainfall::window {
 
-void rfWindowConfigureGLAttributes(void);
+void setActive(RFWindow* window);
 
-bool rfWindowInitSubsystem(void);
-void rfWindowQuitSubsystem(void);
+void configureGLAttributes(void);
 
-bool rfWindowPollEvent(void (*onEvent)(void* event, void* userdata), void* userdata);
+bool initSubsystem(void);
+void quitSubsystem(void);
 
-void rfWindowPumpOSMessages(void);
+bool pollEvent(void (*onEvent)(void* event, void* userdata), void* userdata);
 
-bool rfWindowEventIsResized(void* event);
+void pumpOSMessages(void);
 
-#ifdef __cplusplus
-}
-#endif
+bool eventIsResized(void* event);
+
+} // namespace rainfall::window
 
 #endif

@@ -28,7 +28,7 @@ const char* levelPrefix(RFLogLevel level) {
 
 }
 
-extern "C" void rfLogWrite(RFLogLevel level, const char* tag, const char* fmt, ...) {
+void rainfall::logging::write(RFLogLevel level, const char* tag, const char* fmt, ...) {
     if (level < s_minLevel) return;
 
     char stackBuf[1024];
@@ -61,10 +61,10 @@ extern "C" void rfLogWrite(RFLogLevel level, const char* tag, const char* fmt, .
     if (msg != stackBuf) free(msg);
 }
 
-extern "C" void rfLogSetMinLevel(RFLogLevel level) {
+void rainfall::logging::setMinLevel(RFLogLevel level) {
     s_minLevel.store(level, std::memory_order_relaxed);
 }
 
-extern "C" RFLogLevel rfLogGetMinLevel(void) {
+RFLogLevel rainfall::logging::getMinLevel(void) {
     return s_minLevel.load(std::memory_order_relaxed);
 }

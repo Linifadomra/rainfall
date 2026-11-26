@@ -2,10 +2,6 @@
 
 #include "dolphin/types.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 struct SDL_GPUDevice;
 struct SDL_Window;
 
@@ -19,7 +15,11 @@ typedef struct RFSplashConfig {
     u8   _pad[2];
 } RFSplashConfig;
 
-RFSplashConfig rfSplashDefaultConfig(void);
+namespace rainfall::splash {
+
+RFSplashConfig defaultConfig(void);
+
+} // namespace rainfall::splash
 
 typedef struct RFPerfResult {
     f32  avgFrameTimeMs;
@@ -28,9 +28,10 @@ typedef struct RFPerfResult {
     u32  suggestedScale;
 } RFPerfResult;
 
-RFPerfResult rfSplashRun(struct SDL_GPUDevice* device, struct SDL_Window* window,
+namespace rainfall::splash {
+
+RFPerfResult run(struct SDL_GPUDevice* device, struct SDL_Window* window,
                           const RFSplashConfig* config);
 
-#ifdef __cplusplus
-}
-#endif
+} // namespace rainfall::splash
+

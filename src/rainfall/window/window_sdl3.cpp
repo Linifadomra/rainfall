@@ -214,7 +214,7 @@ void* RFWindow::getGLProcAddress(const char* name) {
     return reinterpret_cast<void*>(SDL_GL_GetProcAddress(name));
 }
 
-extern "C" void rfWindowConfigureGLAttributes(void) {
+void rainfall::window::configureGLAttributes(void) {
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
@@ -223,7 +223,7 @@ extern "C" void rfWindowConfigureGLAttributes(void) {
     SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
 }
 
-extern "C" bool rfWindowInitSubsystem(void) {
+bool rainfall::window::initSubsystem(void) {
     if (SDL_WasInit(SDL_INIT_VIDEO)) return true;
 #ifdef SDL_HINT_MAC_PRESS_AND_HOLD
     SDL_SetHint(SDL_HINT_MAC_PRESS_AND_HOLD, "0");
@@ -240,11 +240,11 @@ extern "C" bool rfWindowInitSubsystem(void) {
     return true;
 }
 
-extern "C" void rfWindowQuitSubsystem(void) {
+void rainfall::window::quitSubsystem(void) {
     SDL_Quit();
 }
 
-extern "C" bool rfWindowPollEvent(void (*onEvent)(void* event, void* userdata), void* userdata) {
+bool rainfall::window::pollEvent(void (*onEvent)(void* event, void* userdata), void* userdata) {
     static bool s_quitLatched = false;
     if (s_quitLatched) {
         return false;
@@ -264,45 +264,45 @@ extern "C" bool rfWindowPollEvent(void (*onEvent)(void* event, void* userdata), 
     return true;
 }
 
-extern "C" void rfWindowPumpOSMessages(void) {
+void rainfall::window::pumpOSMessages(void) {
     SDL_PumpEvents();
 }
 
-extern "C" bool rfWindowEventIsResized(void* event) {
+bool rainfall::window::eventIsResized(void* event) {
     if (!event) return false;
     return static_cast<SDL_Event*>(event)->type == SDL_EVENT_WINDOW_RESIZED;
 }
 
-extern "C" const char* rfPlatformGetBasePath(void) {
+const char* rainfall::platform::getBasePath(void) {
     const char* base = SDL_GetBasePath();
     if (!base) return nullptr;
     return SDL_strdup(base);
 }
 
-extern "C" const char* rfPlatformGetPrefPath(const char* org, const char* app) {
+const char* rainfall::platform::getPrefPath(const char* org, const char* app) {
     return SDL_GetPrefPath(org, app);
 }
 
-extern "C" void rfPlatformFree(const char* path) {
+void rainfall::platform::freePath(const char* path) {
     if (path) SDL_free(const_cast<char*>(path));
 }
 
-extern "C" u64 rfPlatformGetPerformanceCounter(void) {
+u64 rainfall::platform::getPerformanceCounter(void) {
     return static_cast<u64>(SDL_GetPerformanceCounter());
 }
 
-extern "C" u64 rfPlatformGetPerformanceFrequency(void) {
+u64 rainfall::platform::getPerformanceFrequency(void) {
     return static_cast<u64>(SDL_GetPerformanceFrequency());
 }
 
-extern "C" u64 rfPlatformGetTicks(void) {
+u64 rainfall::platform::getTicks(void) {
     return static_cast<u64>(SDL_GetTicks());
 }
 
-extern "C" u64 rfPlatformGetTicksNS(void) {
+u64 rainfall::platform::getTicksNS(void) {
     return static_cast<u64>(SDL_GetTicksNS());
 }
 
-extern "C" void rfPlatformDelayNS(u64 nanoseconds) {
+void rainfall::platform::delayNS(u64 nanoseconds) {
     SDL_DelayNS(nanoseconds);
 }

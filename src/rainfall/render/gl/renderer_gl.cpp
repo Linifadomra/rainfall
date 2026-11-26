@@ -210,11 +210,11 @@ static constexpr u64 RF_GL_VERTEX_FENCE_MAX_WAIT_NS = 100000000ULL;
 
 static void rfGLWaitAndClearVertexBufferFence(GLsync* fence) {
     if (!fence || !*fence) return;
-    const u64 deadlineNs = rfPlatformGetTicksNS() + RF_GL_VERTEX_FENCE_MAX_WAIT_NS;
+    const u64 deadlineNs = rainfall::platform::getTicksNS() + RF_GL_VERTEX_FENCE_MAX_WAIT_NS;
     GLenum waitResult =
         glClientWaitSync(*fence, GL_SYNC_FLUSH_COMMANDS_BIT, 0);
     while (waitResult == GL_TIMEOUT_EXPIRED) {
-        if (rfPlatformGetTicksNS() >= deadlineNs) break;
+        if (rainfall::platform::getTicksNS() >= deadlineNs) break;
         std::this_thread::yield();
         waitResult =
             glClientWaitSync(*fence, GL_SYNC_FLUSH_COMMANDS_BIT, 500000ULL); // 500µs
@@ -1697,7 +1697,7 @@ static void executeColorCopyBlit(const RFGPUEFBCopyCmd& efb, GLuint destTexture)
                       0, (int)dstH, (int)dstW, 0,
                       GL_COLOR_BUFFER_BIT, filter);
 
-    const int bloomRadius = rfEfbCopyBloomBlurRadius(rfRendererIsBloomBlurEnabled(), efb.isCtf, efb.dstW, efb.dstH, dstW);
+    const int bloomRadius = rfEfbCopyBloomBlurRadius(rainfall::renderer::isBloomBlurEnabled(), efb.isCtf, efb.dstW, efb.dstH, dstW);
     if (bloomRadius > 0) {
         rfEfbBloomBlurGL((unsigned int)destTexture, dstW, dstH, bloomRadius);
     }
@@ -2052,7 +2052,7 @@ static void rfGLPresentOverlayAndSwap(void* imguiDrawData) {
         }
 #if RAINFALL_DEV_MODE
         glViewport(0, 0, s_windowWidth, s_windowHeight);
-        rfDevOverlayRenderGL(imguiDrawData);
+        rainfall::dev::overlayRenderGL(imguiDrawData);
 #endif
         s_window->swapGLBuffers();
         rfGLReleaseContext();
@@ -2064,7 +2064,7 @@ static void rfGLPresentOverlayAndSwap(void* imguiDrawData) {
     }
 #if RAINFALL_DEV_MODE
     glViewport(0, 0, s_windowWidth, s_windowHeight);
-    rfDevOverlayRenderGL(imguiDrawData);
+    rainfall::dev::overlayRenderGL(imguiDrawData);
 #endif
     s_window->swapGLBuffers();
 }
@@ -2123,7 +2123,7 @@ static void rfGLProcessFrame(RFGPUFrameData* frameData) {
     if (!frameData) return;
 
 #if RAINFALL_DEV_MODE
-    rfDevStatsBeginFrame();
+    rainfall::dev::statsBeginFrame();
 #endif
 
     rfGLSetInstancingAllowed(true);
@@ -2256,7 +2256,7 @@ static void rfGLProcessFrame(RFGPUFrameData* frameData) {
 
     bool needDepthResolve = (frameData->peekZRequestCount > 0);
 #if RF_POST_PROCESSING
-    needDepthResolve = needDepthResolve || (rfPostProcessIsActive());
+    needDepthResolve = needDepthResolve || (rainfall::postprocess::isActive());
 #endif
     rfGLResolveOffscreen(needDepthResolve);
     rfGLServiceScreenshot();
@@ -2286,14 +2286,14 @@ static void rfGLRenderThreadMain(void) {
             std::unique_lock<std::mutex> lock(s_threadedState.frameMutex);
             u64 waitStartNs = 0;
             if (!s_threadedState.renderThreadStop && s_threadedState.frameSubmitQueueCount == 0) {
-                waitStartNs = rfPlatformGetTicksNS();
+                waitStartNs = rainfall::platform::getTicksNS();
             }
             s_threadedState.frameCv.wait(lock, []() {
                 return s_threadedState.renderThreadStop ||
                        s_threadedState.frameSubmitQueueCount > 0;
             });
             if (waitStartNs != 0) {
-                u64 nowNs = rfPlatformGetTicksNS();
+                u64 nowNs = rainfall::platform::getTicksNS();
                 s_threadedState.renderThreadWaitAccumMs +=
                     rfGPUThreadedNsToMs(nowNs - waitStartNs);
                 rfGPUThreadedPublishRenderThreadStats(&s_threadedState, nowNs);
@@ -2314,25 +2314,25 @@ static void rfGLRenderThreadMain(void) {
             continue;
         }
 
-        u64 frameStartNs = rfPlatformGetTicksNS();
+        u64 frameStartNs = rainfall::platform::getTicksNS();
         RFGPUFrameData* processedFrame = &s_frameQueue.frames[frameIndex];
 
 #if RAINFALL_DEV_MODE
-        rfDevOverlayBeginFrame();
-        processedFrame->imguiDrawData = rfDevOverlayEndFrameUI();
+        rainfall::dev::overlayBeginFrame();
+        processedFrame->imguiDrawData = rainfall::dev::overlayEndFrameUI();
 #endif
 
         rfGLProcessFrame(processedFrame);
 
 #if RAINFALL_DEV_MODE
-        rfDevStatsEndFrame(processedFrame->preMergeCommandCount, processedFrame->postMergeCommandCount,
+        rainfall::dev::statsEndFrame(processedFrame->preMergeCommandCount, processedFrame->postMergeCommandCount,
                            processedFrame->cpuWriteOffset, processedFrame->uniformWriteOffset,
                            RF_GPU_RING_BUFFER_SIZE, RF_GPU_UNIFORM_BUFFER_SIZE);
 #endif
 
         rfGLPresentOverlayAndSwap(processedFrame->imguiDrawData);
 #if RAINFALL_DEV_MODE
-        rfDevOverlayFreeDrawData(processedFrame->imguiDrawData);
+        rainfall::dev::overlayFreeDrawData(processedFrame->imguiDrawData);
         processedFrame->imguiDrawData = nullptr;
 #endif
 
@@ -2344,13 +2344,13 @@ static void rfGLRenderThreadMain(void) {
         }
         s_threadedState.frameCv.notify_all();
 
-        u64 frameEndNs = rfPlatformGetTicksNS();
+        u64 frameEndNs = rainfall::platform::getTicksNS();
         s_threadedState.renderFrameAccumMs += rfGPUThreadedNsToMs(frameEndNs - frameStartNs);
         s_threadedState.renderFrameAccumCount++;
         rfGPUThreadedPublishRenderThreadStats(&s_threadedState, frameEndNs);
 
 #if RAINFALL_DEV_MODE
-        rfDevOverlaySetRenderStats(g_rfRenderState.lastRenderFrameMs, g_rfRenderState.lastRenderThreadWaitMs,
+        rainfall::dev::overlaySetRenderStats(g_rfRenderState.lastRenderFrameMs, g_rfRenderState.lastRenderThreadWaitMs,
                                    processedFrame->postMergeCommandCount, processedFrame->preMergeCommandCount);
 #endif
 
@@ -2359,7 +2359,7 @@ static void rfGLRenderThreadMain(void) {
 }
 
 static void rfGLReleaseWindow() {
-    rfSetActiveWindow(nullptr);
+    rainfall::window::setActive(nullptr);
     if (s_window && s_ownsWindow) {
         s_window->destroy();
     }
@@ -2430,13 +2430,13 @@ bool RFBackendGL::init(const RFBackendInitParams* params) {
             gameW, gameH, winW, winH, s_renderWidth, s_renderHeight);
 
     if (s_ownsWindow) {
-        if (!rfWindowInitSubsystem()) {
+        if (!rainfall::window::initSubsystem()) {
             RF_ERROR("gl", "rfWindowInitSubsystem failed");
             rfGLReleaseWindow();
             return false;
         }
 
-        rfWindowConfigureGLAttributes();
+        rainfall::window::configureGLAttributes();
 
         u32 windowFlags = RF_WINDOW_FLAG_OPENGL | RF_WINDOW_FLAG_RESIZABLE;
         if (params->windowMode == RF_WINDOW_MODE_BORDERLESS) {
@@ -2494,11 +2494,11 @@ bool RFBackendGL::init(const RFBackendInitParams* params) {
         return false;
     }
 
-    rfSetActiveWindow(s_window);
+    rainfall::window::setActive(s_window);
 
 #if RAINFALL_DEV_MODE
-    if (rfDevCommonInit()) {
-        rfDevOverlayInitGL(static_cast<SDL_Window*>(s_window->getNativeHandle()));
+    if (rainfall::dev::commonInit()) {
+        rainfall::dev::overlayInitGL(static_cast<SDL_Window*>(s_window->getNativeHandle()));
     }
     s_devInitialized = true;
 #endif
@@ -2642,7 +2642,7 @@ void RFBackendGL::shutdown() {
 
 #if RAINFALL_DEV_MODE
         if (s_devInitialized) {
-            rfDevCommonShutdown();
+            rainfall::dev::commonShutdown();
             s_devInitialized = false;
         }
 #endif
@@ -2701,7 +2701,7 @@ void RFBackendGL::shutdown() {
 bool RFBackendGL::beginFrame() {
     if (!s_initialized) return false;
 #if RAINFALL_DEV_MODE
-    rfDevStatsBeginFrame();
+    rainfall::dev::statsBeginFrame();
 #endif
     return s_threadedState.currentWriteFrame != 0xFFFFFFFFu;
 }
@@ -2747,7 +2747,7 @@ void RFBackendGL::endFrame() {
 static void gl_onWindowEvent(void* event, void* userdata) {
     (void)userdata;
 #if RAINFALL_DEV_MODE
-    rfDevOverlayProcessEvent(static_cast<SDL_Event*>(event));
+    rainfall::dev::overlayProcessEvent(static_cast<SDL_Event*>(event));
 #endif
     if (s_onEvent) s_onEvent(event);
 }
@@ -2755,7 +2755,7 @@ static void gl_onWindowEvent(void* event, void* userdata) {
 bool RFBackendGL::processEvents() {
     if (!s_initialized) return false;
     if (!s_ownsWindow) return true;
-    return rfWindowPollEvent(gl_onWindowEvent, nullptr);
+    return rainfall::window::pollEvent(gl_onWindowEvent, nullptr);
 }
 
 void RFBackendGL::setGameAspectRatio(float aspect) {

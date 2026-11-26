@@ -494,9 +494,8 @@ void freeSlot(int slot) {
 
 }
 
-extern "C" {
 
-void rfSnapDefaultConfig(RFSnapConfig* out) {
+void rainfall::snapshot::defaultConfig(RFSnapConfig* out) {
     if (!out) return;
     memset(out, 0, sizeof(*out));
     out->ringBudgetBytes = (size_t)256 << 20;
@@ -505,11 +504,11 @@ void rfSnapDefaultConfig(RFSnapConfig* out) {
     out->useCompression = 1;
 }
 
-int rfSnapInit(const RFSnapConfig* cfg) {
+int rainfall::snapshot::init(const RFSnapConfig* cfg) {
     if (e.ready) return 1;
     PhaseGuard pg;
     RFSnapConfig defaults;
-    rfSnapDefaultConfig(&defaults);
+    rainfall::snapshot::defaultConfig(&defaults);
     e.cfg = cfg ? *cfg : defaults;
     if (e.cfg.captureEveryNTicks < 1) e.cfg.captureEveryNTicks = 1;
     if (e.cfg.ringBudgetBytes < ((size_t)16 << 20)) e.cfg.ringBudgetBytes = (size_t)16 << 20;
@@ -543,7 +542,7 @@ int rfSnapInit(const RFSnapConfig* cfg) {
 
 static void resetTimelineLocked(void);
 
-void rfSnapShutdown(void) {
+void rainfall::snapshot::shutdown(void) {
     if (!e.ready) return;
     PhaseGuard pg;
     std::lock_guard<std::mutex> guard(e.lock);
@@ -558,18 +557,18 @@ void rfSnapShutdown(void) {
     e.ready = false;
 }
 
-int rfSnapIsReady(void) { return e.ready ? 1 : 0; }
+int rainfall::snapshot::isReady(void) { return e.ready ? 1 : 0; }
 
-void rfSnapSetBudget(size_t ringBudgetBytes) {
+void rainfall::snapshot::setBudget(size_t ringBudgetBytes) {
     if (ringBudgetBytes < ((size_t)16 << 20)) ringBudgetBytes = (size_t)16 << 20;
     e.cfg.ringBudgetBytes = ringBudgetBytes;
 }
 
-void rfSnapSetCaptureInterval(int everyNTicks) {
+void rainfall::snapshot::setCaptureInterval(int everyNTicks) {
     e.cfg.captureEveryNTicks = everyNTicks < 1 ? 1 : everyNTicks;
 }
 
-int rfSnapRegisterRegion(const char* name, void* base, size_t size, unsigned flags) {
+int rainfall::snapshot::registerRegion(const char* name, void* base, size_t size, unsigned flags) {
     if (!e.ready || e.regionCount >= RF_SNAP_MAX_REGIONS || !base || !size) return -1;
     PhaseGuard pg;
     std::lock_guard<std::mutex> guard(e.lock);
@@ -593,7 +592,7 @@ int rfSnapRegisterRegion(const char* name, void* base, size_t size, unsigned fla
     return idx;
 }
 
-void rfSnapSetRegionExtent(int region, size_t bytes) {
+void rainfall::snapshot::setRegionExtent(int region, size_t bytes) {
     if (!e.ready || region < 0 || region >= e.regionCount) return;
     Region& r = e.regions[region];
     size_t pages = (bytes + e.pageSize - 1) / e.pageSize;
@@ -601,7 +600,7 @@ void rfSnapSetRegionExtent(int region, size_t bytes) {
     if (pages > r.activePages) r.activePages = pages;
 }
 
-int rfSnapDiffAgainstTick(uint32_t tick, unsigned regionMask, uintptr_t* outAddrs, int maxOut) {
+int rainfall::snapshot::diffAgainstTick(uint32_t tick, unsigned regionMask, uintptr_t* outAddrs, int maxOut) {
     if (!e.ready || !e.baselineDone) return -1;
     PhaseGuard pg;
     std::lock_guard<std::mutex> guard(e.lock);
@@ -646,37 +645,37 @@ int rfSnapDiffAgainstTick(uint32_t tick, unsigned regionMask, uintptr_t* outAddr
     return found;
 }
 
-void rfSnapSetRestoreMask(unsigned mask) { e.restoreMask = mask; }
+void rainfall::snapshot::setRestoreMask(unsigned mask) { e.restoreMask = mask; }
 
-unsigned rfSnapGetRestoreMask(void) { return e.restoreMask; }
+unsigned rainfall::snapshot::getRestoreMask(void) { return e.restoreMask; }
 
-int rfSnapRegionCount(void) { return e.ready ? e.regionCount : 0; }
+int rainfall::snapshot::regionCount(void) { return e.ready ? e.regionCount : 0; }
 
-const char* rfSnapRegionName(int region) {
+const char* rainfall::snapshot::regionName(int region) {
     if (!e.ready || region < 0 || region >= e.regionCount) return "";
     return e.regions[region].name;
 }
 
-void rfSnapNotifyCommit(int region, void* addr, size_t len) {
+void rainfall::snapshot::notifyCommit(int region, void* addr, size_t len) {
     (void)region;
     (void)addr;
     (void)len;
 }
 
-void rfSnapNotifyDecommit(int region, void* addr, size_t len) {
+void rainfall::snapshot::notifyDecommit(int region, void* addr, size_t len) {
     (void)region;
     (void)addr;
     (void)len;
-    rfSnapResetTimelineEx("solid-heap decommit");
+    rainfall::snapshot::resetTimelineEx("solid-heap decommit");
 }
 
-void rfSnapMarkDirty(int region, const void* addr, size_t len) {
+void rainfall::snapshot::markDirty(int region, const void* addr, size_t len) {
     (void)region;
     (void)addr;
     (void)len;
 }
 
-uint32_t rfSnapCaptureTick(void) {
+uint32_t rainfall::snapshot::captureTick(void) {
     if (!e.ready || e.regionCount == 0) return 0;
     PhaseGuard pg;
     std::lock_guard<std::mutex> guard(e.lock);
@@ -765,7 +764,7 @@ uint32_t rfSnapCaptureTick(void) {
     return tickId;
 }
 
-int rfSnapRestoreTick(uint32_t tick) {
+int rainfall::snapshot::restoreTick(uint32_t tick) {
     if (!e.ready || e.regionCount == 0) return 0;
     PhaseGuard pg;
     std::lock_guard<std::mutex> guard(e.lock);
@@ -824,22 +823,22 @@ int rfSnapRestoreTick(uint32_t tick) {
     return 1;
 }
 
-uint32_t rfSnapOldestTick(void) {
+uint32_t rainfall::snapshot::oldestTick(void) {
     if (!e.ready) return 0;
     return oldestRestorable();
 }
 
-uint32_t rfSnapNewestTick(void) { return e.ready ? e.currentTick : 0; }
-uint32_t rfSnapCurrentTick(void) { return e.ready ? e.currentTick : 0; }
+uint32_t rainfall::snapshot::newestTick(void) { return e.ready ? e.currentTick : 0; }
+uint32_t rainfall::snapshot::currentTick(void) { return e.ready ? e.currentTick : 0; }
 
-uint32_t rfSnapTickCount(void) {
+uint32_t rainfall::snapshot::tickCount(void) {
     if (!e.ready || !e.baselineDone) return 0;
     uint32_t oldest = oldestRestorable();
     if (e.currentTick < oldest) return 0;
     return e.currentTick - oldest + 1;
 }
 
-void rfSnapTruncateAfter(uint32_t tick) {
+void rainfall::snapshot::truncateAfter(uint32_t tick) {
     if (!e.ready) return;
     PhaseGuard pg;
     std::lock_guard<std::mutex> guard(e.lock);
@@ -890,7 +889,7 @@ static void resetTimelineLocked(void) {
     }
 }
 
-void rfSnapResetTimelineEx(const char* reason) {
+void rainfall::snapshot::resetTimelineEx(const char* reason) {
     if (!e.ready) return;
     PhaseGuard pg;
     std::lock_guard<std::mutex> guard(e.lock);
@@ -906,9 +905,9 @@ void rfSnapResetTimelineEx(const char* reason) {
     resetTimelineLocked();
 }
 
-void rfSnapResetTimeline(void) { rfSnapResetTimelineEx("unspecified"); }
+void rainfall::snapshot::resetTimeline(void) { rainfall::snapshot::resetTimelineEx("unspecified"); }
 
-int rfSnapSaveSlot(int slot) {
+int rainfall::snapshot::saveSlot(int slot) {
     if (!e.ready || slot < 0 || slot >= RF_SNAP_MAX_SLOTS) return 0;
     PhaseGuard pg;
     std::lock_guard<std::mutex> guard(e.lock);
@@ -957,7 +956,7 @@ int rfSnapSaveSlot(int slot) {
     return 1;
 }
 
-int rfSnapLoadSlot(int slot) {
+int rainfall::snapshot::loadSlot(int slot) {
     if (!e.ready || slot < 0 || slot >= RF_SNAP_MAX_SLOTS) return 0;
     Slot& s = e.slots[slot];
     if (!s.valid) return 0;
@@ -995,23 +994,23 @@ int rfSnapLoadSlot(int slot) {
     return 1;
 }
 
-int rfSnapSlotValid(int slot) {
+int rainfall::snapshot::slotValid(int slot) {
     if (!e.ready || slot < 0 || slot >= RF_SNAP_MAX_SLOTS) return 0;
     return e.slots[slot].valid ? 1 : 0;
 }
 
-void rfSnapClearSlot(int slot) {
+void rainfall::snapshot::clearSlot(int slot) {
     if (!e.ready || slot < 0 || slot >= RF_SNAP_MAX_SLOTS) return;
     PhaseGuard pg;
     std::lock_guard<std::mutex> guard(e.lock);
     freeSlot(slot);
 }
 
-void rfSnapGetStats(RFSnapStats* out) {
+void rainfall::snapshot::getStats(RFSnapStats* out) {
     if (!out) return;
     memset(out, 0, sizeof(*out));
     if (!e.ready) return;
-    out->tickCount = rfSnapTickCount();
+    out->tickCount = rainfall::snapshot::tickCount();
     out->oldestTick = oldestRestorable();
     out->newestTick = e.currentTick;
     out->currentTick = e.currentTick;
@@ -1043,7 +1042,7 @@ void rfSnapGetStats(RFSnapStats* out) {
     }
 }
 
-uint64_t rfSnapHashRegionsMasked(uint32_t includeFlags, int restorableOnly) {
+uint64_t rainfall::snapshot::hashRegionsMasked(uint32_t includeFlags, int restorableOnly) {
     if (!e.ready) return 0;
     uint64_t h = 1469598103934665603ull;
     for (int ri = 0; ri < e.regionCount; ++ri) {
@@ -1064,9 +1063,9 @@ uint64_t rfSnapHashRegionsMasked(uint32_t includeFlags, int restorableOnly) {
     return h;
 }
 
-uint64_t rfSnapHashRegions(void) { return rfSnapHashRegionsMasked(0, 0); }
+uint64_t rainfall::snapshot::hashRegions(void) { return rainfall::snapshot::hashRegionsMasked(0, 0); }
 
-uint64_t rfSnapHashRegionIndex(int region) {
+uint64_t rainfall::snapshot::hashRegionIndex(int region) {
     if (!e.ready || region < 0 || region >= e.regionCount) return 0;
     Region& r = e.regions[region];
     if (!r.valid) return 0;
@@ -1083,12 +1082,12 @@ uint64_t rfSnapHashRegionIndex(int region) {
     return h;
 }
 
-int rfSnapRegionIsRestorable(int region) {
+int rainfall::snapshot::regionIsRestorable(int region) {
     if (!e.ready || region < 0 || region >= e.regionCount) return 0;
     return (e.restoreMask & (1u << region)) ? 1 : 0;
 }
 
-int rfSnapSelfTest(void) {
+int rainfall::snapshot::selfTest(void) {
     if (!e.ready || e.regionCount == 0) return 0;
 
     for (int i = 0; i < 4096; ++i) {
@@ -1117,12 +1116,11 @@ int rfSnapSelfTest(void) {
 
     if (!e.baselineDone) return 2;
 
-    uint64_t before = rfSnapHashRegionsMasked(0, 1);
-    uint32_t tick = rfSnapCaptureTick();
+    uint64_t before = rainfall::snapshot::hashRegionsMasked(0, 1);
+    uint32_t tick = rainfall::snapshot::captureTick();
     if (tick == 0) return 0;
-    if (!rfSnapRestoreTick(tick)) return 0;
-    uint64_t after = rfSnapHashRegionsMasked(0, 1);
+    if (!rainfall::snapshot::restoreTick(tick)) return 0;
+    uint64_t after = rainfall::snapshot::hashRegionsMasked(0, 1);
     return before == after ? 1 : 0;
 }
 
-}

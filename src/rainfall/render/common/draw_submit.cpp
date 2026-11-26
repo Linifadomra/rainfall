@@ -99,7 +99,7 @@ static void rfCopyMat4(float dst[16], const float src[16]) {
 
 static void rfBuildProjectionForMotion(float out[16]) {
     memcpy(out, g_gxState.projection, 64);
-    if (rfRendererClipDepthRemapEnabled()) {
+    if (rainfall::renderer::clipDepthRemapEnabled()) {
         const bool glClipDepth = (g_rfBackend != nullptr &&
                                   g_rfBackend->kind == RF_BACKEND_KIND_OPENGL &&
                                   !g_rfBackend->reversedDepth);
@@ -276,18 +276,18 @@ void rfSubmitDrawWithVertexBuffer(u64 vertexBufferHandle, u32 ringOffset,
         return;
 
 #if RAINFALL_DEV_MODE
-    rfDevStatsRecordDraw();
+    rainfall::dev::statsRecordDraw();
 
-    if (rfDevTweakerShouldSkipDraw(s_shaderHash)) {
+    if (rainfall::dev::tweakerShouldSkipDraw(s_shaderHash)) {
         g_gxState.dirtyFlags = 0;
-        rfDevIncrementDrawIndex();
+        rainfall::dev::incrementDrawIndex();
         return;
     }
 
-    if (rfDevGetConfig() && rfDevGetConfig()->enableValidation) {
-        RFDevValidationResult vr = rfDevValidateDrawState(&g_gxState, rfDevGetDrawIndex());
-        if (vr.errorCount > 0 && rfDevGetConfig()->dumpOnValidationError) {
-            rfDevCaptureTrigger();
+    if (rainfall::dev::getConfig() && rainfall::dev::getConfig()->enableValidation) {
+        RFDevValidationResult vr = rainfall::dev::validateDrawState(&g_gxState, rainfall::dev::getDrawIndex());
+        if (vr.errorCount > 0 && rainfall::dev::getConfig()->dumpOnValidationError) {
+            rainfall::dev::captureTrigger();
         }
     }
 #endif
@@ -309,7 +309,7 @@ void rfSubmitDrawWithVertexBuffer(u64 vertexBufferHandle, u32 ringOffset,
         if (s_shaderHash != prevHash) {
             rfInvalidatePipelineKeys();
 #if RAINFALL_DEV_MODE
-            rfDevStatsRecordShaderSwitch();
+            rainfall::dev::statsRecordShaderSwitch();
 #endif
         }
 
@@ -459,21 +459,21 @@ void rfSubmitDrawWithVertexBuffer(u64 vertexBufferHandle, u32 ringOffset,
     g_gxState.dirtyFlags = 0;
 
 #if RAINFALL_DEV_MODE
-    if (rfDevCaptureIsCapturing()) {
-        rfDevCaptureRecordDraw(&g_gxState, &s_shaderConfig, s_shaderHash, sdlPrim, ringOffset,
+    if (rainfall::dev::captureIsCapturing()) {
+        rainfall::dev::captureRecordDraw(&g_gxState, &s_shaderConfig, s_shaderHash, sdlPrim, ringOffset,
                                vertCount, &s_renderState, s_texBindings, s_numTexBindings,
                                &s_viewport);
     }
-    rfDevTweakerApplyRenderState(&s_renderState, s_shaderHash);
-    rfDevTweakerApplyTextures((void**)s_texBindings, s_numTexBindings);
+    rainfall::dev::tweakerApplyRenderState(&s_renderState, s_shaderHash);
+    rainfall::dev::tweakerApplyTextures((void**)s_texBindings, s_numTexBindings);
 #endif
 
     u8 orthoProj = (g_gxState.projType != GX_PERSPECTIVE) ? 1u : 0u;
 
     RFGPUScissor scissorEff = s_scissor;
-    if (orthoProj && rfWidescreenIsEnabled()
-        && rfWidescreenGetOrthoMode() == RF_WIDESCREEN_ORTHO_PILLARBOX) {
-        float wscale = rfWidescreenGetScale();
+    if (orthoProj && rainfall::widescreen::isEnabled()
+        && rainfall::widescreen::getOrthoMode() == RF_WIDESCREEN_ORTHO_PILLARBOX) {
+        float wscale = rainfall::widescreen::getScale();
         float vpLeft = s_viewport.x;
         float vpRight = s_viewport.x + s_viewport.w;
         bool subRegion = ((float)s_scissor.x > vpLeft + 0.5f)
@@ -550,7 +550,7 @@ void rfSubmitDrawWithVertexBuffer(u64 vertexBufferHandle, u32 ringOffset,
     s_boneVtxDirty = false;
 
 #if RAINFALL_DEV_MODE
-    rfDevIncrementDrawIndex();
+    rainfall::dev::incrementDrawIndex();
 #endif
 }
 

@@ -613,7 +613,7 @@ static void sdlgpu_applyRenderScaleNow(float scale) {
 extern "C" bool sdlgpu_setVSync(void*, bool enabled) {
     RFGPUDeviceScopeLock deviceLock;
     if (!s_gpuDevice) return false;
-    SDL_Window* nativeWindow = static_cast<SDL_Window*>(rfRendererGetWindow().getNativeHandle());
+    SDL_Window* nativeWindow = static_cast<SDL_Window*>(rainfall::renderer::getWindow().getNativeHandle());
     SDL_GPUPresentMode mode;
     if (enabled) {
         mode = SDL_GPU_PRESENTMODE_VSYNC;
@@ -848,7 +848,7 @@ static bool rfSDLGPUAcquireSwapchainForPresent(void) {
             static_cast<SDL_Window*>(s_window->getNativeHandle()),
             &s_swapchainTexture, &swW, &swH)) {
         static u64 s_lastAcquireErrorMs = 0;
-        const u64 nowMs = rfPlatformGetTicks();
+        const u64 nowMs = rainfall::platform::getTicks();
         if (nowMs - s_lastAcquireErrorMs > 1000) {
             s_lastAcquireErrorMs = nowMs;
             RF_ERROR("sdl", "Failed to acquire swapchain texture: %s", SDL_GetError());
@@ -1239,9 +1239,9 @@ static void rfSDLGPUProcessFrame(RFGPUFrameData* frameData) {
     if (!rfSDLGPUAcquireFrameCommandBuffer()) return;
 
 #if RAINFALL_DEV_MODE
-    rfDevBeginFrame();
-    rfDevStatsBeginFrame();
-    rfDevCaptureBeginFrame();
+    rainfall::dev::beginFrame();
+    rainfall::dev::statsBeginFrame();
+    rainfall::dev::captureBeginFrame();
 #endif
 
     g_rfRenderState.lastPreMergeCount = s_lastPreMergeCount;
@@ -1427,7 +1427,7 @@ static void rfSDLGPUProcessFrame(RFGPUFrameData* frameData) {
                         blit.load_op = SDL_GPU_LOADOP_DONT_CARE;
                         SDL_BlitGPUTexture(s_cmdBuf, &blit);
                         const int bloomRadius =
-                            rfEfbCopyBloomBlurRadius(rfRendererIsBloomBlurEnabled(), efb.isCtf, efb.dstW, efb.dstH, efbCapW);
+                            rfEfbCopyBloomBlurRadius(rainfall::renderer::isBloomBlurEnabled(), efb.isCtf, efb.dstW, efb.dstH, efbCapW);
                         if (bloomRadius > 0) {
                             rfEfbBloomBlurSDL3(s_gpuDevice, s_cmdBuf, s_colorFormat, efbTex, efbCapW, efbCapH, bloomRadius);
                         }
@@ -1473,7 +1473,7 @@ static void rfSDLGPUProcessFrame(RFGPUFrameData* frameData) {
             dt.clear_depth = 0.0f;
             dt.load_op = needsClear ? SDL_GPU_LOADOP_CLEAR : SDL_GPU_LOADOP_LOAD;
             const bool tailKeepDepth = s_upscaleEnabled ||
-                (s_depthDownloadBuffer && frameData->peekZRequestCount > 0) || rfPostProcessNeedsDepth();
+                (s_depthDownloadBuffer && frameData->peekZRequestCount > 0) || rainfall::postprocess::needsDepth();
             dt.store_op = tailKeepDepth ? SDL_GPU_STOREOP_STORE : SDL_GPU_STOREOP_DONT_CARE;
             if (s_hasStencil) {
                 dt.stencil_load_op = needsClear ? SDL_GPU_LOADOP_CLEAR : SDL_GPU_LOADOP_DONT_CARE;
@@ -1513,7 +1513,7 @@ static void rfSDLGPUProcessFrame(RFGPUFrameData* frameData) {
         depthTarget.clear_depth = 0.0f;
         depthTarget.load_op = SDL_GPU_LOADOP_CLEAR;
         const bool keepDepth = s_upscaleEnabled ||
-            (s_depthDownloadBuffer && frameData->peekZRequestCount > 0) || rfPostProcessNeedsDepth();
+            (s_depthDownloadBuffer && frameData->peekZRequestCount > 0) || rainfall::postprocess::needsDepth();
         depthTarget.store_op = keepDepth ? SDL_GPU_STOREOP_STORE : SDL_GPU_STOREOP_DONT_CARE;
         if (s_hasStencil) {
             depthTarget.stencil_load_op = SDL_GPU_LOADOP_CLEAR;
@@ -1540,12 +1540,12 @@ static void rfSDLGPUProcessFrame(RFGPUFrameData* frameData) {
     }
 
 #if RAINFALL_DEV_MODE
-    rfDevStatsEndFrame(frameData->preMergeCommandCount, frameData->postMergeCommandCount,
+    rainfall::dev::statsEndFrame(frameData->preMergeCommandCount, frameData->postMergeCommandCount,
                         frameData->cpuWriteOffset, frameData->uniformWriteOffset,
                         RF_GPU_RING_BUFFER_SIZE, RF_GPU_UNIFORM_BUFFER_SIZE);
-    rfDevCaptureEndFrame();
-    rfDevOverlayRender(s_cmdBuf, s_swapchainTexture, frameData->imguiDrawData);
-    rfDevEndFrame();
+    rainfall::dev::captureEndFrame();
+    rainfall::dev::overlayRender(s_cmdBuf, s_swapchainTexture, frameData->imguiDrawData);
+    rainfall::dev::endFrame();
 #endif
 
     if (s_onSwapchainOverlay && s_swapchainTexture) {
@@ -1752,7 +1752,7 @@ static void rfSDLGPURenderThreadMain(void) {
             u64 waitStartNs = 0;
             if (!s_threadedState.renderThreadStop &&
                 s_threadedState.frameSubmitQueueCount == 0) {
-                waitStartNs = rfPlatformGetTicksNS();
+                waitStartNs = rainfall::platform::getTicksNS();
             }
             auto wakeup = []() {
                 return s_threadedState.renderThreadStop ||
@@ -1768,7 +1768,7 @@ static void rfSDLGPURenderThreadMain(void) {
                 s_threadedState.frameCv.wait(lock, wakeup);
             }
             if (waitStartNs != 0) {
-                u64 nowNs = rfPlatformGetTicksNS();
+                u64 nowNs = rainfall::platform::getTicksNS();
                 s_threadedState.renderThreadWaitAccumMs +=
                     rfGPUThreadedNsToMs(nowNs - waitStartNs);
                 rfGPUThreadedPublishRenderThreadStats(&s_threadedState, nowNs);
@@ -1785,15 +1785,15 @@ static void rfSDLGPURenderThreadMain(void) {
             if (!rfGPUThreadedTryDequeueFrameIndexLocked(&s_threadedState, &frameIndex)) continue;
         }
 
-        u64 frameStartNs = rfPlatformGetTicksNS();
+        u64 frameStartNs = rainfall::platform::getTicksNS();
         rfSDLGPUProcessFrame(&s_frameQueue.frames[frameIndex]);
-        u64 frameEndNs = rfPlatformGetTicksNS();
+        u64 frameEndNs = rainfall::platform::getTicksNS();
         s_threadedState.renderFrameAccumMs += rfGPUThreadedNsToMs(frameEndNs - frameStartNs);
         s_threadedState.renderFrameAccumCount++;
         rfGPUThreadedPublishRenderThreadStats(&s_threadedState, frameEndNs);
 
 #if RAINFALL_DEV_MODE
-        rfDevOverlaySetRenderStats(g_rfRenderState.lastRenderFrameMs, g_rfRenderState.lastRenderThreadWaitMs,
+        rainfall::dev::overlaySetRenderStats(g_rfRenderState.lastRenderFrameMs, g_rfRenderState.lastRenderThreadWaitMs,
                                    s_frameQueue.frames[frameIndex].postMergeCommandCount,
                                    s_frameQueue.frames[frameIndex].preMergeCommandCount);
 #endif
@@ -1802,7 +1802,7 @@ static void rfSDLGPURenderThreadMain(void) {
             std::lock_guard<std::mutex> lock(s_threadedState.frameMutex);
 #if RAINFALL_DEV_MODE
             if (s_frameQueue.frames[frameIndex].imguiDrawData) {
-                rfDevOverlayFreeDrawData(s_frameQueue.frames[frameIndex].imguiDrawData);
+                rainfall::dev::overlayFreeDrawData(s_frameQueue.frames[frameIndex].imguiDrawData);
                 s_frameQueue.frames[frameIndex].imguiDrawData = nullptr;
             }
 #endif
@@ -1821,7 +1821,7 @@ static int getRenderWidthCallback(void)  { return s_renderWidth; }
 static int getRenderHeightCallback(void) { return s_renderHeight; }
 
 static void sdlgpu_releaseWindow() {
-    rfSetActiveWindow(nullptr);
+    rainfall::window::setActive(nullptr);
     if (s_window && s_ownsWindow) {
         s_window->destroy();
     }
@@ -1905,7 +1905,7 @@ extern "C" bool sdlgpu_rendererInit(const RFBackendInitParams* params) {
             SDL_getenv("SDL_GPU_DRIVER") ? SDL_getenv("SDL_GPU_DRIVER") : "(unset)");
 
     if (s_ownsWindow) {
-        if (!rfWindowInitSubsystem()) {
+        if (!rainfall::window::initSubsystem()) {
             RF_ERROR("sdl", "rfWindowInitSubsystem failed: %s", SDL_GetError());
             sdlgpu_releaseWindow();
             return false;
@@ -2061,7 +2061,7 @@ extern "C" bool sdlgpu_rendererInit(const RFBackendInitParams* params) {
     }
     RF_INFO("sdl", "ClaimWindowForGPUDevice ok");
 
-    rfSetActiveWindow(s_window);
+    rainfall::window::setActive(s_window);
 
     if (!SDL_SetGPUSwapchainParameters(s_gpuDevice, nativeWindow,
             SDL_GPU_SWAPCHAINCOMPOSITION_SDR, SDL_GPU_PRESENTMODE_VSYNC)) {
@@ -2172,8 +2172,8 @@ extern "C" bool sdlgpu_rendererInit(const RFBackendInitParams* params) {
     rfEfbPokeZSDLInit(s_gpuDevice, s_colorFormat, s_depthFormat);
 
 #if RAINFALL_DEV_MODE
-    if (rfDevCommonInit()) {
-        rfDevOverlayInit(s_gpuDevice, static_cast<SDL_Window*>(s_window->getNativeHandle()));
+    if (rainfall::dev::commonInit()) {
+        rainfall::dev::overlayInit(s_gpuDevice, static_cast<SDL_Window*>(s_window->getNativeHandle()));
     }
     s_devInitialized = true;
 #endif
@@ -2216,7 +2216,7 @@ extern "C" void sdlgpu_rendererShutdown() {
 
 #if RAINFALL_DEV_MODE
     if (s_devInitialized) {
-        rfDevCommonShutdown();
+        rainfall::dev::commonShutdown();
         s_devInitialized = false;
     }
 #endif
@@ -2345,7 +2345,7 @@ extern "C" bool sdlgpu_rendererBeginFrame() {
     if (!s_initialized || !s_gpuDevice) return false;
 
 #if RAINFALL_DEV_MODE
-    rfDevOverlayBeginFrame();
+    rainfall::dev::overlayBeginFrame();
 #endif
 
     rfSDLGPUResolvePendingDepthDownload();
@@ -2440,7 +2440,7 @@ extern "C" void sdlgpu_rendererEndFrame() {
     submitFrame->postMergeCommandCount = s_lastDrawCount;
 
 #if RAINFALL_DEV_MODE
-    submitFrame->imguiDrawData = rfDevOverlayEndFrameUI();
+    submitFrame->imguiDrawData = rainfall::dev::overlayEndFrameUI();
 #endif
     {
         std::lock_guard<std::mutex> lock(s_threadedState.frameMutex);
@@ -2458,7 +2458,7 @@ extern "C" void sdlgpu_rendererEndFrame() {
 
 #if RAINFALL_DEV_MODE
     {
-        RFDevGXOverrides* ov = rfDevTweakerGetOverrides();
+        RFDevGXOverrides* ov = rainfall::dev::tweakerGetOverrides();
         if (!ov || !ov->freezeFrame) {
             reset(&s_frameQueue.frames[nextFrame]);
         }
@@ -2480,7 +2480,7 @@ static void sdl_onWindowEvent(void* event, void* userdata) {
         g_rfTextureCache.invalidateAll();
     }
 #if RAINFALL_DEV_MODE
-    rfDevOverlayProcessEvent(static_cast<SDL_Event*>(event));
+    rainfall::dev::overlayProcessEvent(static_cast<SDL_Event*>(event));
 #endif
     if (s_onEvent) {
         s_onEvent(event);
@@ -2490,18 +2490,18 @@ static void sdl_onWindowEvent(void* event, void* userdata) {
 extern "C" bool sdlgpu_rendererProcessEvents() {
     if (!s_initialized) return false;
     if (!s_ownsWindow) return true;
-    return rfWindowPollEvent(sdl_onWindowEvent, nullptr);
+    return rainfall::window::pollEvent(sdl_onWindowEvent, nullptr);
 }
 
 extern "C" void* sdlgpu_getIndexBuffer(void)       { return s_indexBuffer; }
-extern "C" void* rfRendererGetDevice(void)         { return s_gpuDevice; }
-extern "C" void* rfRendererGetCommandBuffer(void)  { return s_cmdBuf; }
-extern "C" void* rfRendererGetOffscreenColor(void) { return s_offscreenColorSlots[s_curSlot]; }
-extern "C" void* rfRendererGetDepthTexture(void)   { return s_depthTextureSlots[s_curSlot]; }
-extern "C" void* rfRendererGetVertexBuffer(void)   { return s_vertexBuffer; }
+void* rainfall::renderer::getDevice(void)         { return s_gpuDevice; }
+void* rainfall::renderer::getCommandBuffer(void)  { return s_cmdBuf; }
+void* rainfall::renderer::getOffscreenColor(void) { return s_offscreenColorSlots[s_curSlot]; }
+void* rainfall::renderer::getDepthTexture(void)   { return s_depthTextureSlots[s_curSlot]; }
+void* rainfall::renderer::getVertexBuffer(void)   { return s_vertexBuffer; }
 
-extern "C" int rfRendererGetDepthFormat(void)    { return (int)s_depthFormat; }
-extern "C" int rfRendererGetColorFormat(void)    { return (int)s_colorFormat; }
+int rainfall::renderer::getDepthFormat(void)    { return (int)s_depthFormat; }
+int rainfall::renderer::getColorFormat(void)    { return (int)s_colorFormat; }
 
 extern "C" bool sdlgpu_requestScreenshot(RFScreenshotCallback callback, void* user) {
     if (!s_initialized || !s_gpuDevice || !callback) return false;

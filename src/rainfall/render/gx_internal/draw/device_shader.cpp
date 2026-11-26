@@ -176,7 +176,7 @@ void Device::GetShaderConfig(RFShaderConfig* config, int uniformMtx) {
     config->zTexFmt = (u8)m_submitState.zTexture.fmt;
     config->zTexBias = m_submitState.zTexture.bias;
     config->zCompLoc = (u8)m_submitState.zCompLoc;
-    config->pixelFmt = rfRendererIsPixelFormatEmulationEnabled() ? m_submitState.pixel.fmt : (u8)GX_PF_RGB8_Z24;
+    config->pixelFmt = rainfall::renderer::isPixelFormatEmulationEnabled() ? m_submitState.pixel.fmt : (u8)GX_PF_RGB8_Z24;
 
     config->preTransformedPos = m_submitState.usePreTransformedPos ? 1 : 0;
     config->useBones = (m_submitState.vtxDesc[GX_VA_PNMTXIDX] == GX_DIRECT && uniformMtx < 0) ? 1 : 0;

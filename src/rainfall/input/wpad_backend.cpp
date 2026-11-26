@@ -68,7 +68,7 @@ void moveHostPointer(s32 chan, rainfall::wpad::HostState& host, bool center) {
 	}
 
 	float gyroX, gyroY;
-	if (chan == 0 && !center && !rfInputMouseIsGyroSource() && GyroAim_GetStickOverride(&gyroX, &gyroY)) {
+	if (chan == 0 && !center && !rainfall::input::mouseIsGyroSource() && GyroAim_GetStickOverride(&gyroX, &gyroY)) {
 		const float gain = kGyroPointerUnitsPerRadian * GyroAim_GetSensitivity() / kGyroReferenceSensitivity * frameSeconds;
 		pointer.x = std::clamp(pointer.x + gyroX * gain, -1.f, 1.f);
 		pointer.y = std::clamp(pointer.y + gyroY * gain, -1.f, 1.f);
@@ -102,7 +102,7 @@ void mapHost(s32 chan, rainfall::wpad::HostState& host, const rainfall::pad::Loc
 	applyShake(chan, host, shaking);
 
 	float accelX, accelY, accelZ;
-	if (chan == 0 && !shaking && rfInputGetAccelerationG(&accelX, &accelY, &accelZ)) {
+	if (chan == 0 && !shaking && rainfall::input::getAccelerationG(&accelX, &accelY, &accelZ)) {
 		host.coreAcc = {accelX, -accelY, -accelZ};
 	}
 }

@@ -41,14 +41,22 @@ public:
     virtual int  getQueuedAudioFrames() = 0;
 };
 
-IRFAudioBackend* rfAudioBackendCreate_SDL3();
-IRFAudioBackend* rfAudioBackendCreate_NX();
-
-IRFAudioBackend* rfAudioBackendSelect(RFAudioBackendChoice choice);
-
 extern IRFAudioBackend* g_rfAudioBackend;
 
-IRFAudioBackend& rfAudioBackend();
+namespace rainfall::audio {
+
+IRFAudioBackend* backendCreateSDL3();
+IRFAudioBackend* backendCreateNX();
+
+IRFAudioBackend* backendSelect(RFAudioBackendChoice choice);
+
+IRFAudioBackend& backend();
+
+void mixerLock(void);
+
+void mixerUnlock(void);
+
+} // namespace rainfall::audio
 
 extern "C" {
 #endif
@@ -70,10 +78,6 @@ bool PC_IsPCMPlaying(int handle);
 void PC_StopAllPCM(void);
 
 void PC_DspPanic(void);
-
-void rfAudioMixerLock(void);
-
-void rfAudioMixerUnlock(void);
 
 int PC_AddPCMSource(PCPCMSourceFn callback, void* user);
 

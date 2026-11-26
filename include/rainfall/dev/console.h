@@ -5,10 +5,6 @@
 
 #include "dolphin/types.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 #define RF_CONSOLE_MAX_INPUT     256
 #define RF_CONSOLE_MAX_HISTORY    64
 #define RF_CONSOLE_MAX_OUTPUT    512
@@ -33,36 +29,40 @@ typedef enum RFConsoleOutputType {
 
 #if RAINFALL_DEV_MODE
 
-void rfDevConsoleInit(void);
-void rfDevConsoleShutdown(void);
-void rfDevConsoleToggle(void);
-bool rfDevConsoleIsOpen(void);
+namespace rainfall::dev {
 
-void rfDevConsoleRegisterCommand(const char* name, const char* help, RFConsoleCommandFn fn);
-void rfDevConsolePrint(RFConsoleOutputType type, const char* fmt, ...);
-void rfDevConsoleExec(const char* cmdLine);
+void consoleInit(void);
+void consoleShutdown(void);
+void consoleToggle(void);
+bool consoleIsOpen(void);
 
-bool rfDevConsoleWantsInput(void);
+void consoleRegisterCommand(const char* name, const char* help, RFConsoleCommandFn fn);
+void consolePrint(RFConsoleOutputType type, const char* fmt, ...);
+void consoleExec(const char* cmdLine);
+
+bool consoleWantsInput(void);
 
 #ifdef RAINFALL_HAS_IMGUI
-void rfDevConsoleDrawImGui(void);
+void consoleDrawImGui(void);
 #endif
+
+} // namespace rainfall::dev
 
 #else
 
-static inline void rfDevConsoleInit(void) {}
-static inline void rfDevConsoleShutdown(void) {}
-static inline void rfDevConsoleToggle(void) {}
-static inline bool rfDevConsoleIsOpen(void) { return false; }
-static inline void rfDevConsoleRegisterCommand(const char* n, const char* h, RFConsoleCommandFn f) { (void)n; (void)h; (void)f; }
-static inline void rfDevConsolePrint(RFConsoleOutputType t, const char* fmt, ...) { (void)t; (void)fmt; }
-static inline void rfDevConsoleExec(const char* c) { (void)c; }
-static inline bool rfDevConsoleWantsInput(void) { return false; }
+namespace rainfall::dev {
 
-#endif
+static inline void consoleInit(void) {}
+static inline void consoleShutdown(void) {}
+static inline void consoleToggle(void) {}
+static inline bool consoleIsOpen(void) { return false; }
+static inline void consoleRegisterCommand(const char* n, const char* h, RFConsoleCommandFn f) { (void)n; (void)h; (void)f; }
+static inline void consolePrint(RFConsoleOutputType t, const char* fmt, ...) { (void)t; (void)fmt; }
+static inline void consoleExec(const char* c) { (void)c; }
+static inline bool consoleWantsInput(void) { return false; }
 
-#ifdef __cplusplus
-}
+} // namespace rainfall::dev
+
 #endif
 
 #endif

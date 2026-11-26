@@ -5,12 +5,12 @@
 namespace rainfall::pad {
 
 LocalSource::LocalSource() {
-    rfInputHooks_InitState(&m_state);
-    rfInputHooks_SetActionPadTable(&m_state, kRfDefaultActionPadTable, kRfDefaultActionPadTableCount);
+    rainfall::input::hooksInitState(&m_state);
+    rainfall::input::hooksSetActionPadTable(&m_state, kRfDefaultActionPadTable, kRfDefaultActionPadTableCount);
 }
 
 bool LocalSource::IsConnected() {
-    return rfGamepadIsConnected(m_state.gamepadDeviceIndex) || m_state.keyboardEnabled;
+    return rainfall::input::gamepadIsConnected(m_state.gamepadDeviceIndex) || m_state.keyboardEnabled;
 }
 
 void LocalSource::SetMotor(u32 command) {
@@ -23,7 +23,7 @@ void LocalSource::SetMotor(u32 command) {
 
 void LocalSource::Read(Status* out) {
     PADStatus pad{};
-    rfInputHooks_ReadState(&pad, &m_state);
+    rainfall::input::hooksReadState(&pad, &m_state);
     out->button    = pad.button;
     out->stickX    = pad.stickX;    out->stickY    = pad.stickY;
     out->substickX = pad.substickX; out->substickY = pad.substickY;
@@ -32,44 +32,44 @@ void LocalSource::Read(Status* out) {
 }
 
 void LocalSource::Reset() {
-    rfInputHooks_ResetState(&m_state); // config/bindings untouched
+    rainfall::input::hooksResetState(&m_state); // config/bindings untouched
 }
 
 bool LocalSource::IsActionHeld(int action) const {
-    return rfInputHooks_IsActionHeld(&m_state, action);
+    return rainfall::input::hooksIsActionHeld(&m_state, action);
 }
 
 void LocalSource::SetBindings(RF_InputBinding* bindings, int actionCount, int slotCount) {
-    rfInputHooks_SetBindingSlots(&m_state, slotCount);
-    rfInputHooks_SetBindings(&m_state, bindings, actionCount);
+    rainfall::input::hooksSetBindingSlots(&m_state, slotCount);
+    rainfall::input::hooksSetBindings(&m_state, bindings, actionCount);
 }
 void LocalSource::SetActionPadTable(const RF_ActionBinding* table, int count) {
-    rfInputHooks_SetActionPadTable(&m_state, table, count);
+    rainfall::input::hooksSetActionPadTable(&m_state, table, count);
 }
 void LocalSource::SetDeadzones(float left, float right) {
-    rfInputHooks_SetDeadzones(&m_state, left, right);
+    rainfall::input::hooksSetDeadzones(&m_state, left, right);
 }
 void LocalSource::SetMouseSensitivity(float sensitivity) {
-    rfInputHooks_SetMouseSensitivity(&m_state, sensitivity);
+    rainfall::input::hooksSetMouseSensitivity(&m_state, sensitivity);
 }
 void LocalSource::SetVirtualNotches(bool enabled) {
-    rfInputHooks_SetVirtualNotches(&m_state, enabled);
+    rainfall::input::hooksSetVirtualNotches(&m_state, enabled);
 }
 void LocalSource::SetVirtualNotchIntensity(float intensity) {
-    rfInputHooks_SetVirtualNotchIntensity(&m_state, intensity);
+    rainfall::input::hooksSetVirtualNotchIntensity(&m_state, intensity);
 }
 void LocalSource::SetGyroMirror(bool mirror) {
-    rfInputHooks_SetGyroMirror(&m_state, mirror);
+    rainfall::input::hooksSetGyroMirror(&m_state, mirror);
 }
 void LocalSource::SetGamepadDevice(int deviceIndex) {
-    rfInputHooks_SetGamepadDevice(&m_state, deviceIndex);
+    rainfall::input::hooksSetGamepadDevice(&m_state, deviceIndex);
 }
 void LocalSource::SetKeyboardEnabled(bool enabled) {
-    rfInputHooks_SetKeyboardEnabled(&m_state, enabled);
+    rainfall::input::hooksSetKeyboardEnabled(&m_state, enabled);
 }
-void LocalSource::LockMouse()           { rfInputHooks_LockMouse(&m_state); }
-void LocalSource::UnlockMouse()         { rfInputHooks_UnlockMouse(&m_state); }
-bool LocalSource::IsMouseLocked() const { return rfInputHooks_IsLockMouse(&m_state); }
+void LocalSource::LockMouse()           { rainfall::input::hooksLockMouse(&m_state); }
+void LocalSource::UnlockMouse()         { rainfall::input::hooksUnlockMouse(&m_state); }
+bool LocalSource::IsMouseLocked() const { return rainfall::input::hooksIsLockMouse(&m_state); }
 void LocalSource::Tick() { pcRumbleTick(m_rumble, m_state.gamepadDeviceIndex); }
 
 LocalSource* GetLocalSource(int channel) {
@@ -87,7 +87,7 @@ void pcRumblePreview(float strength) {
 
     rainfall::pad::LocalSource* source = rainfall::pad::GetLocalSource(0);
     const int device = source->m_state.gamepadDeviceIndex;
-    if (device == RF_NO_GAMEPAD_DEVICE || !rfGamepadIsConnected(device)) return;
+    if (device == RF_NO_GAMEPAD_DEVICE || !rainfall::input::gamepadIsConnected(device)) return;
 
     source->SetMotor(2);
     source->SetMotor(1);
@@ -114,14 +114,14 @@ void UpdateGamepadAssignments() {
 
     for (int ch = 0; ch < RF_INPUT_MAX_GAMEPADS; ch++) {
         int dev = s_channelDevice[ch];
-        if (dev != RF_NO_GAMEPAD_DEVICE && !rfGamepadIsConnected(dev)) {
+        if (dev != RF_NO_GAMEPAD_DEVICE && !rainfall::input::gamepadIsConnected(dev)) {
             s_channelDevice[ch] = RF_NO_GAMEPAD_DEVICE;
             GetLocalSource(ch)->SetGamepadDevice(RF_NO_GAMEPAD_DEVICE);
         }
     }
 
     for (int dev = 0; dev < RF_INPUT_MAX_GAMEPADS; dev++) {
-        if (!rfGamepadIsConnected(dev)) continue;
+        if (!rainfall::input::gamepadIsConnected(dev)) continue;
 
         bool claimed = false;
         for (int ch = 0; ch < RF_INPUT_MAX_GAMEPADS; ch++) {

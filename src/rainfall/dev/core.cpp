@@ -49,7 +49,7 @@ static const char* s_levelNames[] = {
     "DEBUG", "INFO", "WARN", "ERROR", "FATAL"
 };
 
-void rfDevInit(const RFDevConfig* config) {
+void rainfall::dev::init(const RFDevConfig* config) {
     if (s_initialized) return;
     if (config) s_config = *config;
 
@@ -72,7 +72,7 @@ void rfDevInit(const RFDevConfig* config) {
             s_config.enableCapture ? "ON" : "OFF");
 }
 
-void rfDevShutdown(void) {
+void rainfall::dev::shutdown(void) {
     if (!s_initialized) return;
 
     free(s_logRing);
@@ -81,12 +81,12 @@ void rfDevShutdown(void) {
     s_initialized = false;
 }
 
-bool rfDevCommonInit(void) {
+bool rainfall::dev::commonInit(void) {
     if (s_commonInitialized) return s_config.enableOverlay;
 
     static char devDumpPath[512];
     devDumpPath[0] = '\0';
-    const char* devPref = rfPlatformGetPrefPath("Linifadomra", "Rainfall");
+    const char* devPref = rainfall::platform::getPrefPath("Linifadomra", "Rainfall");
     if (devPref && devPref[0]) {
         snprintf(devDumpPath, sizeof(devDumpPath), "%sdev", devPref);
         RF_DEV_MKDIR(devDumpPath);
@@ -95,7 +95,7 @@ bool rfDevCommonInit(void) {
         RF_DEV_MKDIR(devDumpPath);
     }
     if (devPref)
-        rfPlatformFree(devPref);
+        rainfall::platform::freePath(devPref);
 
     RFDevConfig devCfg = {};
     devCfg.dumpPath = devDumpPath;
@@ -106,41 +106,41 @@ bool rfDevCommonInit(void) {
     devCfg.enableStats = true;
     devCfg.dumpOnValidationError = false;
 
-    rfDevInit(&devCfg);
-    rfDevStatsInit();
-    rfDevCaptureInit(8192);
-    rfDevTweakerInit();
+    rainfall::dev::init(&devCfg);
+    rainfall::dev::statsInit();
+    rainfall::dev::captureInit(8192);
+    rainfall::dev::tweakerInit();
     if (devCfg.enableCrashHandler)
-        rfDevCrashHandlerInstall(devCfg.dumpPath);
-    rfDevConsoleInit();
+        rainfall::dev::crashHandlerInstall(devCfg.dumpPath);
+    rainfall::dev::consoleInit();
 
     s_commonInitialized = true;
     return devCfg.enableOverlay;
 }
 
-void rfDevCommonShutdown(void) {
+void rainfall::dev::commonShutdown(void) {
     if (!s_commonInitialized) return;
 
-    rfDevConsoleShutdown();
-    rfDevOverlayShutdown();
-    rfDevCrashHandlerRemove();
-    rfDevTweakerShutdown();
-    rfDevCaptureShutdown();
-    rfDevStatsShutdown();
-    rfDevShutdown();
+    rainfall::dev::consoleShutdown();
+    rainfall::dev::overlayShutdown();
+    rainfall::dev::crashHandlerRemove();
+    rainfall::dev::tweakerShutdown();
+    rainfall::dev::captureShutdown();
+    rainfall::dev::statsShutdown();
+    rainfall::dev::shutdown();
 
     s_commonInitialized = false;
 }
 
-void rfDevBeginFrame(void) {
+void rainfall::dev::beginFrame(void) {
     s_drawIndex = 0;
 }
 
-void rfDevEndFrame(void) {
+void rainfall::dev::endFrame(void) {
     s_frameNumber++;
 
     if ((s_frameNumber % 300) == 0) {
-        const RFDevStats* st = rfDevStatsGet();
+        const RFDevStats* st = rainfall::dev::statsGet();
         if (st) {
             RF_LOG(RF_LOG_CAT_PERF, RF_LOG_INFO, "F%u: %u draws, %u shaders, VB %.0f%%, UB %.0f%%",
                    s_frameNumber, st->drawCalls, st->shaderSwitches,
@@ -149,11 +149,11 @@ void rfDevEndFrame(void) {
     }
 }
 
-u32 rfDevGetFrameNumber(void) { return s_frameNumber; }
-u32 rfDevGetDrawIndex(void)   { return s_drawIndex; }
-void rfDevIncrementDrawIndex(void) { s_drawIndex++; }
+u32 rainfall::dev::getFrameNumber(void) { return s_frameNumber; }
+u32 rainfall::dev::getDrawIndex(void)   { return s_drawIndex; }
+void rainfall::dev::incrementDrawIndex(void) { s_drawIndex++; }
 
-void rfDevLogImpl(RFDevLogCategory cat, RFDevLogLevel level,
+void rainfall::dev::logImpl(RFDevLogCategory cat, RFDevLogLevel level,
                   const char* file, u32 line, const char* fmt, ...) {
     if (!s_initialized) return;
     if (level < s_minLogLevel) return;
@@ -192,14 +192,14 @@ void rfDevLogImpl(RFDevLogCategory cat, RFDevLogLevel level,
         }
         if (s_printCountThisFrame < 10) {
             const char* catName = (cat < RF_LOG_CAT_COUNT) ? s_catNames[cat] : "???";
-            rfLogWrite(level, catName, "F%u D%u: %s",
+            rainfall::logging::write(level, catName, "F%u D%u: %s",
                        s_frameNumber, s_drawIndex, entry->message);
             s_printCountThisFrame++;
         }
     }
 }
 
-void rfDevAssertImpl(bool cond, const char* file, u32 line,
+void rainfall::dev::assertImpl(bool cond, const char* file, u32 line,
                      const char* func, const char* fmt, ...) {
     if (cond) return;
 
@@ -209,24 +209,24 @@ void rfDevAssertImpl(bool cond, const char* file, u32 line,
     vsnprintf(msg, sizeof(msg), fmt, args);
     va_end(args);
 
-    rfDevLogImpl(RF_LOG_CAT_CRASH, RF_LOG_FATAL, file, line,
+    rainfall::dev::logImpl(RF_LOG_CAT_CRASH, RF_LOG_FATAL, file, line,
                  "ASSERT FAILED in %s: %s", func, msg);
 
     RF_FATAL("dev", "assertion failed: %s:%u (%s): %s", file, line, func, msg);
     DEBUG_TRAP();
 }
 
-const RFDevConfig* rfDevGetConfig(void) {
+const RFDevConfig* rainfall::dev::getConfig(void) {
     return &s_config;
 }
 
-const RFDevLogEntry* rfDevGetLogRing(u32* outCount, u32* outHead) {
+const RFDevLogEntry* rainfall::dev::getLogRing(u32* outCount, u32* outHead) {
     if (outCount) *outCount = s_logRingCount;
     if (outHead)  *outHead  = s_logRingHead;
     return s_logRing;
 }
 
-void rfDevFlushLogToFile(const char* path) {
+void rainfall::dev::flushLogToFile(const char* path) {
     if (!s_logRing || s_logRingCount == 0) return;
 
     FILE* f = fopen(path, "w");
@@ -252,15 +252,15 @@ void rfDevFlushLogToFile(const char* path) {
     fclose(f);
 }
 
-void rfDevSetCategoryEnabled(RFDevLogCategory cat, bool enabled) {
+void rainfall::dev::setCategoryEnabled(RFDevLogCategory cat, bool enabled) {
     if (cat < RF_LOG_CAT_COUNT) s_categoryEnabled[cat] = enabled;
 }
 
-bool rfDevIsCategoryEnabled(RFDevLogCategory cat) {
+bool rainfall::dev::isCategoryEnabled(RFDevLogCategory cat) {
     return (cat < RF_LOG_CAT_COUNT) ? s_categoryEnabled[cat] : false;
 }
 
-void rfDevSetMinLogLevel(RFDevLogLevel level) {
+void rainfall::dev::setMinLogLevel(RFDevLogLevel level) {
     s_minLogLevel = level;
 }
 

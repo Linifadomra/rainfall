@@ -40,22 +40,20 @@ double spikeThresholdMs()
 
 }
 
-extern "C" {
-
 const char* volatile g_rfPhaseName = "idle";
 
-void rfPhaseSet(const char* name)
+void rainfall::phase::set(const char* name)
 {
     g_rfPhaseName = name ? name : "idle";
 }
 
-const char* rfPhaseCurrent(void)
+const char* rainfall::phase::current(void)
 {
     const char* name = g_rfPhaseName;
     return name ? name : "idle";
 }
 
-const char* rfPhaseStatName(int idx)
+const char* rainfall::phase::statName(int idx)
 {
     if (idx < 0 || idx >= RF_PHASE_STAT_COUNT) {
         return "?";
@@ -63,7 +61,7 @@ const char* rfPhaseStatName(int idx)
     return s_statNames[idx];
 }
 
-void rfPhaseStatAdd(int idx, double millis)
+void rainfall::phase::statAdd(int idx, double millis)
 {
     if (idx < 0 || idx >= RF_PHASE_STAT_COUNT) {
         return;
@@ -79,7 +77,7 @@ void rfPhaseStatAdd(int idx, double millis)
     }
 }
 
-void rfPhaseStatSnapshot(int idx, unsigned* outCount, double* outMillis, double* outWorstMillis)
+void rainfall::phase::statSnapshot(int idx, unsigned* outCount, double* outMillis, double* outWorstMillis)
 {
     if (idx < 0 || idx >= RF_PHASE_STAT_COUNT) {
         if (outCount) *outCount = 0;
@@ -90,6 +88,4 @@ void rfPhaseStatSnapshot(int idx, unsigned* outCount, double* outMillis, double*
     if (outCount) *outCount = s_stats[idx].count;
     if (outMillis) *outMillis = s_stats[idx].totalMillis;
     if (outWorstMillis) *outWorstMillis = s_stats[idx].worstMillis;
-}
-
 }

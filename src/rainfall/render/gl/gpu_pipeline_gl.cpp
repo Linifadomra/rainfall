@@ -1,5 +1,6 @@
 
 #include "rainfall/render/backend.h"
+#include "rainfall/render/rf/renderer.h"
 #include "rainfall/render/rf_host_alloc.h"
 #include "dolphin/gx.h"
 #include "rainfall/render/gx_internal/internal.h"
@@ -724,7 +725,7 @@ static void applyRenderState(const RFGLPipeline* p) {
     GLenum polygonMode = GL_FILL;
 #if RAINFALL_DEV_MODE
     {
-        RFDevGXOverrides* ov = rfDevTweakerGetOverrides();
+        RFDevGXOverrides* ov = rainfall::dev::tweakerGetOverrides();
         if (ov && ov->forceWireframe)
             polygonMode = GL_LINE;
     }
@@ -773,13 +774,13 @@ static void rfGLInitShaderCacheDir() {
     if (s_shaderCacheDir[0])
         return;
 
-    const char* pref = rfPlatformGetPrefPath("Linifadomra", "CourageReborn");
+    const char* pref = rainfall::platform::getPrefPath("Linifadomra", "CourageReborn");
     if (!pref || !pref[0])
         return;
 
     snprintf(s_shaderCacheDir, sizeof(s_shaderCacheDir), "%sshader_cache", pref);
     RF_GL_MKDIR(s_shaderCacheDir);
-    rfPlatformFree(pref);
+    rainfall::platform::freePath(pref);
 }
 
 static void rfGLBuildPipelineCachePath(char* out, size_t outSize) {
@@ -1284,12 +1285,10 @@ void RFBackendGL::efbFlushDeferredDestroy() {
     rfEfbDestTableAdvanceFrame(&s_efbTable);
 }
 
-extern "C" int rfRendererGetGameWidth(void);
-extern "C" int rfRendererGetGameHeight(void);
 
 void gl_efbComputeCap(u8 isDepth, u16 w, u16 h, u16* uw, u16* uh) {
-    int gw = rfRendererGetGameWidth();
-    int gh = rfRendererGetGameHeight();
+    int gw = rainfall::renderer::getGameWidth();
+    int gh = rainfall::renderer::getGameHeight();
     rfEfbCopyComputeExtent(isDepth, w, h, g_rfRenderState.renderWidth, g_rfRenderState.renderHeight,
                            gw, gh, 0, uw, uh);
 }
@@ -1960,7 +1959,7 @@ extern "C" void rfGLFlushDrawCommandRangeInternal(unsigned int vertexBuffer,
             applyRenderState(pipeline);
             lastPipeline = pipeline;
 #if RAINFALL_DEV_MODE
-            rfDevStatsRecordPipelineSwitch();
+            rainfall::dev::statsRecordPipelineSwitch();
 #endif
         }
 
@@ -2175,7 +2174,7 @@ extern "C" void rfGLFlushDrawCommandRangeInternal(unsigned int vertexBuffer,
                 lastTexBindingsOffset = cmd.texBindingsOffset;
                 texBindingsSet = true;
 #if RAINFALL_DEV_MODE
-                rfDevStatsRecordTextureSwitch();
+                rainfall::dev::statsRecordTextureSwitch();
 #endif
             }
         }

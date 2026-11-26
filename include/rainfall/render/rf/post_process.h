@@ -6,10 +6,6 @@
 #include "dolphin/types.h"
 #include "rainfall/rf_export.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 #define RF_PP_MAX_UNIFORM_SIZE 256
 #define RF_PP_MAX_EFFECTS 16
 
@@ -25,21 +21,21 @@ typedef struct RFPostProcessEffectDesc {
 typedef u32 RFPostProcessEffectID;
 #define RF_PP_EFFECT_INVALID ((RFPostProcessEffectID)0)
 
-RF_EXPORT void rfPostProcessInit(void);
-RF_EXPORT void rfPostProcessShutdown(void);
-RF_EXPORT void rfPostProcessBeginFrame(void);
+namespace rainfall::postprocess {
 
-RF_EXPORT RFPostProcessEffectID rfPostProcessRegisterEffect(const RFPostProcessEffectDesc* desc);
-RF_EXPORT void rfPostProcessUnregisterEffect(RFPostProcessEffectID id);
-RF_EXPORT void rfPostProcessSetEnabled(RFPostProcessEffectID id, bool enabled);
-RF_EXPORT bool rfPostProcessIsEnabled(RFPostProcessEffectID id);
-RF_EXPORT void* rfPostProcessEffectGetUniforms(RFPostProcessEffectID id);
-RF_EXPORT bool rfPostProcessIsActive(void);
-RF_EXPORT bool rfPostProcessNeedsDepth(void);
-RF_EXPORT void rfPostProcessClearAll(void);
+RF_EXPORT void init(void);
+RF_EXPORT void shutdown(void);
+RF_EXPORT void beginFrame(void);
 
-#ifdef __cplusplus
-}
-#endif
+RF_EXPORT RFPostProcessEffectID registerEffect(const RFPostProcessEffectDesc* desc);
+RF_EXPORT void unregisterEffect(RFPostProcessEffectID id);
+RF_EXPORT void setEnabled(RFPostProcessEffectID id, bool enabled);
+RF_EXPORT bool isEnabled(RFPostProcessEffectID id);
+RF_EXPORT void* effectGetUniforms(RFPostProcessEffectID id);
+RF_EXPORT bool isActive(void);
+RF_EXPORT bool needsDepth(void);
+RF_EXPORT void clearAll(void);
+
+} // namespace rainfall::postprocess
 
 #endif

@@ -8,19 +8,17 @@
 #include "rainfall/render/gx_internal/shader.h"
 #include "rainfall/render/gpu/gpu.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 #if RAINFALL_DEV_MODE
 
-void rfDevCaptureInit(u32 maxDrawsPerCapture);
-void rfDevCaptureShutdown(void);
+namespace rainfall::dev {
 
-void rfDevCaptureBeginFrame(void);
-void rfDevCaptureEndFrame(void);
+void captureInit(u32 maxDrawsPerCapture);
+void captureShutdown(void);
 
-void rfDevCaptureRecordDraw(const RFGXState* state,
+void captureBeginFrame(void);
+void captureEndFrame(void);
+
+void captureRecordDraw(const RFGXState* state,
                              const RFShaderConfig* shaderConfig,
                              u64 shaderHash,
                              u8 primitive, u32 vertexOffset, u32 vertCount,
@@ -28,22 +26,24 @@ void rfDevCaptureRecordDraw(const RFGXState* state,
                              const RFGPUTexBinding* texBindings, u8 numTexBindings,
                              const RFGPUViewport* viewport);
 
-void rfDevCaptureTrigger(void);
-bool rfDevCaptureIsCapturing(void);
+void captureTrigger(void);
+bool captureIsCapturing(void);
+
+} // namespace rainfall::dev
 
 #else
 
-static inline void rfDevCaptureInit(u32 m) { (void)m; }
-static inline void rfDevCaptureShutdown(void) {}
-static inline void rfDevCaptureBeginFrame(void) {}
-static inline void rfDevCaptureEndFrame(void) {}
-static inline void rfDevCaptureTrigger(void) {}
-static inline bool rfDevCaptureIsCapturing(void) { return false; }
+namespace rainfall::dev {
 
-#endif
+static inline void captureInit(u32 m) { (void)m; }
+static inline void captureShutdown(void) {}
+static inline void captureBeginFrame(void) {}
+static inline void captureEndFrame(void) {}
+static inline void captureTrigger(void) {}
+static inline bool captureIsCapturing(void) { return false; }
 
-#ifdef __cplusplus
-}
+} // namespace rainfall::dev
+
 #endif
 
 #endif

@@ -5,11 +5,11 @@
 namespace rainfall::render {
 
 void setMirrored(bool val) {
-    rfRendererSetMirrorMode(val);
+    rainfall::renderer::setMirrorMode(val);
 }
 
 bool isMirrored() {
-    return rfRendererIsMirrorModeEnabled();
+    return rainfall::renderer::isMirrorModeEnabled();
 }
 
 void setItem3DDrawMode(bool val) {

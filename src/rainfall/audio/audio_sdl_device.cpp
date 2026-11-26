@@ -34,7 +34,7 @@ static void closeLocked() {
 }
 #endif
 
-bool rfAudioSDLDeviceOpen(u32 sampleRate, int channels) {
+bool rainfall::audio::sDLDeviceOpen(u32 sampleRate, int channels) {
 #if HAS_SDL3
     g_sdlDeviceLock = getOrCreateLock();
     SDL_LockMutex(g_sdlDeviceLock);
@@ -98,7 +98,7 @@ bool rfAudioSDLDeviceOpen(u32 sampleRate, int channels) {
 #endif
 }
 
-void rfAudioSDLDeviceClose() {
+void rainfall::audio::sDLDeviceClose() {
 #if HAS_SDL3
     if (!g_sdlDeviceLock) return;
     SDL_LockMutex(g_sdlDeviceLock);
@@ -107,7 +107,7 @@ void rfAudioSDLDeviceClose() {
 #endif
 }
 
-bool rfAudioSDLDeviceIsOpen() {
+bool rainfall::audio::sDLDeviceIsOpen() {
 #if HAS_SDL3
     if (!g_sdlDeviceLock) return false;
     SDL_LockMutex(g_sdlDeviceLock);
@@ -119,7 +119,7 @@ bool rfAudioSDLDeviceIsOpen() {
 #endif
 }
 
-bool rfAudioSDLDevicePush(const s16* interleaved, int numFrames) {
+bool rainfall::audio::sDLDevicePush(const s16* interleaved, int numFrames) {
 #if HAS_SDL3
     if (!interleaved || numFrames <= 0) return false;
     if (!g_sdlDeviceLock) {
@@ -147,7 +147,7 @@ bool rfAudioSDLDevicePush(const s16* interleaved, int numFrames) {
 #endif
 }
 
-int rfAudioSDLDeviceGetQueuedFrames() {
+int rainfall::audio::sDLDeviceGetQueuedFrames() {
 #if HAS_SDL3
     if (!g_sdlDeviceLock) return 0;
     SDL_LockMutex(g_sdlDeviceLock);
@@ -169,7 +169,7 @@ int rfAudioSDLDeviceGetQueuedFrames() {
 #endif
 }
 
-bool rfAudioSDLDeviceClear() {
+bool rainfall::audio::sDLDeviceClear() {
 #if HAS_SDL3
     if (!g_sdlDeviceLock) {
         RF_ERROR("audio", "rfAudioSDLDeviceClear: device not open");
@@ -192,7 +192,7 @@ bool rfAudioSDLDeviceClear() {
 #endif
 }
 
-bool rfAudioSDLDeviceDrain(u32 timeoutMs) {
+bool rainfall::audio::sDLDeviceDrain(u32 timeoutMs) {
 #if HAS_SDL3
     if (!g_sdlDeviceLock) {
         RF_ERROR("audio", "rfAudioSDLDeviceDrain: device not open");
@@ -245,7 +245,7 @@ bool rfAudioSDLDeviceDrain(u32 timeoutMs) {
 #endif
 }
 
-bool rfAudioSDLDevicePause() {
+bool rainfall::audio::sDLDevicePause() {
 #if HAS_SDL3
     if (!g_sdlDeviceLock) {
         RF_ERROR("audio", "rfAudioSDLDevicePause: device not open");
@@ -268,7 +268,7 @@ bool rfAudioSDLDevicePause() {
 #endif
 }
 
-bool rfAudioSDLDeviceResume() {
+bool rainfall::audio::sDLDeviceResume() {
 #if HAS_SDL3
     if (!g_sdlDeviceLock) {
         RF_ERROR("audio", "rfAudioSDLDeviceResume: device not open");
@@ -291,7 +291,7 @@ bool rfAudioSDLDeviceResume() {
 #endif
 }
 
-bool rfAudioSDLDeviceSetMuted(bool muted) {
+bool rainfall::audio::sDLDeviceSetMuted(bool muted) {
     g_sdlDeviceMuted = muted;
 #if HAS_SDL3
     if (!g_sdlDeviceLock) return true;
@@ -310,6 +310,6 @@ bool rfAudioSDLDeviceSetMuted(bool muted) {
 #endif
 }
 
-bool rfAudioSDLDeviceGetMuted() {
+bool rainfall::audio::sDLDeviceGetMuted() {
     return g_sdlDeviceMuted;
 }

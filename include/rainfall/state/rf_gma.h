@@ -4,44 +4,40 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 extern uintptr_t rfGmaBeginAddr;
 extern uintptr_t rfGmaEndAddr;
 
-int rfGmaInit(size_t reserveBytes, void* preferredBase);
-void rfGmaShutdown(void);
-int rfGmaIsEnabled(void);
-void rfGmaLock(void);
-void rfGmaUnlock(void);
+namespace rainfall::gma {
 
-void* rfGmaAlloc(size_t size, size_t align);
-void* rfGmaAllocZ(size_t size, size_t align);
-void* rfGmaRealloc(void* ptr, size_t size);
-void rfGmaFree(void* ptr);
-size_t rfGmaBlockSize(const void* ptr);
+int init(size_t reserveBytes, void* preferredBase);
+void shutdown(void);
+int isEnabled(void);
+void lock(void);
+void unlock(void);
 
-void rfGmaStateRegion(void** base, size_t* size);
-void* rfGmaBase(void);
-size_t rfGmaReserveSize(void);
-size_t rfGmaUsedBytes(void);
-size_t rfGmaPeakBytes(void);
-size_t rfGmaLiveBlocks(void);
-size_t rfGmaHighWaterOffset(void);
+void* alloc(size_t size, size_t align);
+void* allocZ(size_t size, size_t align);
+void* resize(void* ptr, size_t size);
+void release(void* ptr);
+size_t blockSize(const void* ptr);
 
-int rfGmaBlockLooksValid(const void* ptr);
-int rfGmaValidate(void);
-int rfGmaSelfTest(void);
+void stateRegion(void** base, size_t* size);
+void* base(void);
+size_t reserveSize(void);
+size_t usedBytes(void);
+size_t peakBytes(void);
+size_t liveBlocks(void);
+size_t highWaterOffset(void);
 
-static inline int rfGmaContains(const void* p) {
+int blockLooksValid(const void* ptr);
+int validate(void);
+int selfTest(void);
+
+static inline int contains(const void* p) {
     uintptr_t a = (uintptr_t)p;
     return a >= rfGmaBeginAddr && a < rfGmaEndAddr;
 }
 
-#ifdef __cplusplus
-}
-#endif
+} // namespace rainfall::gma
 
 #endif

@@ -85,7 +85,7 @@ static u32 buildRainVerts(RFSplashVertex* out, const Drop* d, u32 n, f32 t) {
     return vi;
 }
 
-RFSplashConfig rfSplashDefaultConfig(void) {
+RFSplashConfig rainfall::splash::defaultConfig(void) {
     RFSplashConfig c;
     memset(&c, 0, sizeof(c));
     c.durationSec = 3.0f;
@@ -97,13 +97,13 @@ RFSplashConfig rfSplashDefaultConfig(void) {
     return c;
 }
 
-RFPerfResult rfSplashRun(SDL_GPUDevice* device, SDL_Window* window,
+RFPerfResult rainfall::splash::run(SDL_GPUDevice* device, SDL_Window* window,
                           const RFSplashConfig* config) {
     RFPerfResult result;
     memset(&result, 0, sizeof(result));
     if (!device || !window) return result;
 
-    RFSplashConfig cfg = config ? *config : rfSplashDefaultConfig();
+    RFSplashConfig cfg = config ? *config : rainfall::splash::defaultConfig();
     if (cfg.skipSplash) return result;
     if (cfg.raindropCount > SPLASH_MAX_DROPS) cfg.raindropCount = SPLASH_MAX_DROPS;
     if (cfg.raindropCount == 0) cfg.raindropCount = 400;
@@ -310,14 +310,14 @@ done:
 
 #else
 
-RFSplashConfig rfSplashDefaultConfig(void) {
+RFSplashConfig rainfall::splash::defaultConfig(void) {
     RFSplashConfig c;
     memset(&c, 0, sizeof(c));
     c.skipSplash = 1;
     return c;
 }
 
-RFPerfResult rfSplashRun(SDL_GPUDevice* device, SDL_Window* window,
+RFPerfResult rainfall::splash::run(SDL_GPUDevice* device, SDL_Window* window,
                           const RFSplashConfig* config) {
     (void)device; (void)window; (void)config;
     RFPerfResult r;

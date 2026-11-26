@@ -5,10 +5,6 @@
 
 #include "rainfall/rf_export.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 typedef enum RFLogLevel {
     RF_LOG_DEBUG,
     RF_LOG_INFO,
@@ -23,28 +19,28 @@ typedef enum RFLogLevel {
 #define RF_LOG_PRINTF_FMT
 #endif
 
-RF_EXPORT void       rfLogWrite(RFLogLevel level, const char* tag, const char* fmt, ...)
-    RF_LOG_PRINTF_FMT;
-RF_EXPORT void       rfLogSetMinLevel(RFLogLevel level);
-RF_EXPORT RFLogLevel rfLogGetMinLevel(void);
+namespace rainfall::logging {
 
-#define RF_DEBUG(tag, ...) rfLogWrite(RF_LOG_DEBUG, tag, __VA_ARGS__)
-#define RF_INFO(tag, ...)  rfLogWrite(RF_LOG_INFO,  tag, __VA_ARGS__)
-#define RF_WARN(tag, ...)  rfLogWrite(RF_LOG_WARN,  tag, __VA_ARGS__)
-#define RF_ERROR(tag, ...) rfLogWrite(RF_LOG_ERROR, tag, __VA_ARGS__)
-#define RF_FATAL(tag, ...) rfLogWrite(RF_LOG_FATAL, tag, __VA_ARGS__)
+RF_EXPORT void       write(RFLogLevel level, const char* tag, const char* fmt, ...)
+    RF_LOG_PRINTF_FMT;
+RF_EXPORT void       setMinLevel(RFLogLevel level);
+RF_EXPORT RFLogLevel getMinLevel(void);
+
+} // namespace rainfall::logging
+
+#define RF_DEBUG(tag, ...) rainfall::logging::write(RF_LOG_DEBUG, tag, __VA_ARGS__)
+#define RF_INFO(tag, ...)  rainfall::logging::write(RF_LOG_INFO,  tag, __VA_ARGS__)
+#define RF_WARN(tag, ...)  rainfall::logging::write(RF_LOG_WARN,  tag, __VA_ARGS__)
+#define RF_ERROR(tag, ...) rainfall::logging::write(RF_LOG_ERROR, tag, __VA_ARGS__)
+#define RF_FATAL(tag, ...) rainfall::logging::write(RF_LOG_FATAL, tag, __VA_ARGS__)
 
 #define RF_STUB() \
     do { \
         static bool rfStubReported = false; \
         if (!rfStubReported) { \
             rfStubReported = true; \
-            rfLogWrite(RF_LOG_WARN, "stub", "%s is a stub PLEASE FIX ME!!!", __func__); \
+            rainfall::logging::write(RF_LOG_WARN, "stub", "%s is a stub PLEASE FIX ME!!!", __func__); \
         } \
     } while (0)
-
-#ifdef __cplusplus
-}
-#endif
 
 #endif

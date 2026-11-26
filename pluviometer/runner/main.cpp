@@ -130,8 +130,8 @@ static bool capture(const GxtTest* test, const unsigned char* list, unsigned siz
             shot.done.store(false, std::memory_order_release);
             requested = false;
         }
-        rfRendererProcessEvents();
-        if (!rfRendererBeginFrame()) {
+        rainfall::renderer::processEvents();
+        if (!rainfall::renderer::beginFrame()) {
             continue;
         }
         GXInvalidateTexAll();
@@ -142,9 +142,9 @@ static bool capture(const GxtTest* test, const unsigned char* list, unsigned siz
             gxt_run(test);
         }
         if (frame >= warmupFrames() && !requested) {
-            requested = rfRendererRequestScreenshot(onShot, &shot);
+            requested = rainfall::renderer::requestScreenshot(onShot, &shot);
         }
-        rfRendererEndFrame();
+        rainfall::renderer::endFrame();
     }
     return !shot.rgba.empty();
 }
@@ -545,11 +545,11 @@ int main(int argc, char** argv) {
     };
 
     if (!std::getenv("GXT_VERBOSE")) {
-        rfLogSetMinLevel(RF_LOG_ERROR);
+        rainfall::logging::setMinLevel(RF_LOG_ERROR);
     }
-    rfRendererSetClipDepthRemapEnabled(1);
-    rfRendererSetPixelFormatEmulation(true);
-    if (!rfRendererInit(&config)) {
+    rainfall::renderer::setClipDepthRemapEnabled(1);
+    rainfall::renderer::setPixelFormatEmulation(true);
+    if (!rainfall::renderer::init(&config)) {
         std::fprintf(stderr, "pluviometer: renderer init failed for backend %s\n", backend->name);
         return 2;
     }
@@ -605,7 +605,7 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "\r\x1b[2K");
     }
 
-    rfRendererShutdown();
+    rainfall::renderer::shutdown();
     if (const char* path = std::getenv("GXT_JSON")) {
         writeJson(path, scenes);
     }

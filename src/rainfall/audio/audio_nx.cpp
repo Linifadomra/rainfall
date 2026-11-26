@@ -86,11 +86,11 @@ static Mutex g_audioStateLock = 0;
 static Mutex g_audioMixerLock = 0;
 static float g_resamplePos = 0.0f;
 
-extern "C" void rfAudioMixerLock(void) {
+void rainfall::audio::mixerLock(void) {
     mutexLock(&g_audioMixerLock);
 }
 
-extern "C" void rfAudioMixerUnlock(void) {
+void rainfall::audio::mixerUnlock(void) {
     mutexUnlock(&g_audioMixerLock);
 }
 
@@ -907,6 +907,6 @@ public:
 
 static RFAudioBackendNX s_audioBackend;
 
-IRFAudioBackend* rfAudioBackendCreate_NX() {
+IRFAudioBackend* rainfall::audio::backendCreateNX() {
     return &s_audioBackend;
 }

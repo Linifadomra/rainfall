@@ -322,9 +322,8 @@ void releaseBlock(Blk* b) {
 
 }
 
-extern "C" {
 
-int rfGmaInit(size_t reserveBytes, void* preferredBase) {
+int rainfall::gma::init(size_t reserveBytes, void* preferredBase) {
     if (g.enabled) return 1;
     size_t pageSz = osPageSize();
     reserveBytes = alignUp(reserveBytes, kCommitGranule);
@@ -371,7 +370,7 @@ int rfGmaInit(size_t reserveBytes, void* preferredBase) {
     return 1;
 }
 
-void rfGmaShutdown(void) {
+void rainfall::gma::shutdown(void) {
     if (!g.enabled) return;
     g.enabled = false;
     rfGmaBeginAddr = 0;
@@ -381,15 +380,15 @@ void rfGmaShutdown(void) {
     gs.committed = 0;
 }
 
-int rfGmaIsEnabled(void) { return g.enabled ? 1 : 0; }
+int rainfall::gma::isEnabled(void) { return g.enabled ? 1 : 0; }
 
-void rfGmaLock(void) {
+void rainfall::gma::lock(void) {
     if (!g.enabled) return;
     g.lock.lock();
     g.externallyHeld = true;
 }
 
-void rfGmaUnlock(void) {
+void rainfall::gma::unlock(void) {
     if (!g.enabled) return;
     g.externallyHeld = false;
     g.lock.unlock();
@@ -406,19 +405,19 @@ int rfGmaReentryCheck(const char* what) {
     return 0;
 }
 
-void rfGmaStateRegion(void** base, size_t* size) {
+void rainfall::gma::stateRegion(void** base, size_t* size) {
     if (base) *base = &gs;
     if (size) *size = sizeof(gs);
 }
 
-void* rfGmaBase(void) { return g.base; }
-size_t rfGmaReserveSize(void) { return g.reserveSize; }
-size_t rfGmaUsedBytes(void) { return gs.used; }
-size_t rfGmaPeakBytes(void) { return gs.peak; }
-size_t rfGmaLiveBlocks(void) { return gs.live; }
-size_t rfGmaHighWaterOffset(void) { return gs.committed; }
+void* rainfall::gma::base(void) { return g.base; }
+size_t rainfall::gma::reserveSize(void) { return g.reserveSize; }
+size_t rainfall::gma::usedBytes(void) { return gs.used; }
+size_t rainfall::gma::peakBytes(void) { return gs.peak; }
+size_t rainfall::gma::liveBlocks(void) { return gs.live; }
+size_t rainfall::gma::highWaterOffset(void) { return gs.committed; }
 
-void* rfGmaAlloc(size_t size, size_t align) {
+void* rainfall::gma::alloc(size_t size, size_t align) {
     if (!g.enabled) return nullptr;
     if (rfGmaReentryCheck("rfGmaAlloc")) return nullptr;
     if (align < kAlignment) align = kAlignment;
@@ -470,13 +469,13 @@ void* rfGmaAlloc(size_t size, size_t align) {
     return blkPayload(b);
 }
 
-void* rfGmaAllocZ(size_t size, size_t align) {
-    void* p = rfGmaAlloc(size, align);
+void* rainfall::gma::allocZ(size_t size, size_t align) {
+    void* p = rainfall::gma::alloc(size, align);
     if (p) memset(p, 0, size);
     return p;
 }
 
-int rfGmaBlockLooksValid(const void* ptr) {
+int rainfall::gma::blockLooksValid(const void* ptr) {
     if (!ptr || !g.enabled) return 0;
     uintptr_t a = (uintptr_t)ptr;
     if (a < (uintptr_t)g.base + kHeaderSize) return 0;
@@ -491,11 +490,11 @@ int rfGmaBlockLooksValid(const void* ptr) {
     return 1;
 }
 
-void rfGmaFree(void* ptr) {
+void rainfall::gma::release(void* ptr) {
     if (!ptr || !g.enabled) return;
     if (rfGmaReentryCheck("rfGmaFree")) return;
     std::lock_guard<std::mutex> guard(g.lock);
-    if (!rfGmaBlockLooksValid(ptr)) {
+    if (!rainfall::gma::blockLooksValid(ptr)) {
         static int s_dumped = 0;
         if (s_dumped++ < 8) {
             uint8_t* p = (uint8_t*)ptr;
@@ -521,16 +520,16 @@ void rfGmaFree(void* ptr) {
     releaseBlock(b);
 }
 
-size_t rfGmaBlockSize(const void* ptr) {
+size_t rainfall::gma::blockSize(const void* ptr) {
     if (!ptr || !g.enabled) return 0;
     const Blk* b = (const Blk*)((const uint8_t*)ptr - kHeaderSize);
     return (size_t)blkSize(b) - kHeaderSize;
 }
 
-void* rfGmaRealloc(void* ptr, size_t size) {
-    if (!ptr) return rfGmaAlloc(size, kAlignment);
+void* rainfall::gma::resize(void* ptr, size_t size) {
+    if (!ptr) return rainfall::gma::alloc(size, kAlignment);
     if (!g.enabled) return nullptr;
-    if (size == 0) { rfGmaFree(ptr); return nullptr; }
+    if (size == 0) { rainfall::gma::release(ptr); return nullptr; }
 
     uint64_t need = (uint64_t)alignUp(size + kHeaderSize, kAlignment);
     if (need < kMinBlock) need = kMinBlock;
@@ -563,15 +562,15 @@ void* rfGmaRealloc(void* ptr, size_t size) {
         }
     }
 
-    size_t oldPayload = rfGmaBlockSize(ptr);
-    void* np = rfGmaAlloc(size, kAlignment);
+    size_t oldPayload = rainfall::gma::blockSize(ptr);
+    void* np = rainfall::gma::alloc(size, kAlignment);
     if (!np) return nullptr;
     memcpy(np, ptr, oldPayload < size ? oldPayload : size);
-    rfGmaFree(ptr);
+    rainfall::gma::release(ptr);
     return np;
 }
 
-int rfGmaValidate(void) {
+int rainfall::gma::validate(void) {
     if (!g.enabled) return 1;
     if (rfGmaReentryCheck("rfGmaValidate")) return 1;
     std::lock_guard<std::mutex> guard(g.lock);
@@ -602,7 +601,7 @@ int rfGmaValidate(void) {
     return 1;
 }
 
-int rfGmaSelfTest(void) {
+int rainfall::gma::selfTest(void) {
     if (!g.enabled) return 0;
     enum { kSlots = 512, kIters = 20000 };
     void** slots = (void**)calloc(kSlots, sizeof(void*));
@@ -621,13 +620,13 @@ int rfGmaSelfTest(void) {
             for (size_t k = 0; k < sizes[slot]; ++k) {
                 if (p[k] != (uint8_t)(slot & 0xFF)) { ok = 0; break; }
             }
-            rfGmaFree(slots[slot]);
+            rainfall::gma::release(slots[slot]);
             slots[slot] = nullptr;
             sizes[slot] = 0;
         } else if (slots[slot] && op < 6) {
             rng = rng * 1664525u + 1013904223u;
             size_t ns = 1 + (rng % 8192);
-            void* np = rfGmaRealloc(slots[slot], ns);
+            void* np = rainfall::gma::resize(slots[slot], ns);
             if (!np) { ok = 0; break; }
             size_t keep = sizes[slot] < ns ? sizes[slot] : ns;
             uint8_t* p = (uint8_t*)np;
@@ -638,13 +637,13 @@ int rfGmaSelfTest(void) {
             slots[slot] = np;
             sizes[slot] = ns;
         } else {
-            if (slots[slot]) { rfGmaFree(slots[slot]); slots[slot] = nullptr; sizes[slot] = 0; }
+            if (slots[slot]) { rainfall::gma::release(slots[slot]); slots[slot] = nullptr; sizes[slot] = 0; }
             rng = rng * 1664525u + 1013904223u;
             size_t ns = 1 + (rng % 16384);
             size_t align = kAlignment;
             if ((rng >> 16) % 8 == 0) align = 32;
             if ((rng >> 16) % 16 == 0) align = 64;
-            void* p = rfGmaAlloc(ns, align);
+            void* p = rainfall::gma::alloc(ns, align);
             if (!p) { ok = 0; break; }
             if (((uintptr_t)p & (align - 1)) != 0) { ok = 0; break; }
             memset(p, (uint8_t)(slot & 0xFF), ns);
@@ -652,16 +651,15 @@ int rfGmaSelfTest(void) {
             sizes[slot] = ns;
         }
 
-        if ((i & 0x3FF) == 0 && !rfGmaValidate()) { ok = 0; break; }
+        if ((i & 0x3FF) == 0 && !rainfall::gma::validate()) { ok = 0; break; }
     }
 
     for (int s = 0; s < kSlots; ++s) {
-        if (slots[s]) rfGmaFree(slots[s]);
+        if (slots[s]) rainfall::gma::release(slots[s]);
     }
-    if (ok && !rfGmaValidate()) ok = 0;
+    if (ok && !rainfall::gma::validate()) ok = 0;
     free(slots);
     free(sizes);
     return ok;
 }
 
-}

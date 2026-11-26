@@ -5,10 +5,6 @@
 
 #include "dolphin/types.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 typedef enum RFGpuResType {
     RF_GPU_RES_TEXTURE = 0,
     RF_GPU_RES_BUFFER,
@@ -45,31 +41,37 @@ typedef struct RFGpuResSummary {
 
 #if RAINFALL_DEV_MODE
 
-void rfGpuTrackerRecord(RFGpuResType type, void* handle, size_t bytes,
-                         const char* file, int line);
-bool rfGpuTrackerRemove(RFGpuResType type, void* handle);
+namespace rainfall::dev {
 
-size_t   rfGpuTrackerGetLiveCount(void);
-size_t   rfGpuTrackerGetLiveBytes(void);
-u32      rfGpuTrackerGetTotalSerial(void);
-size_t   rfGpuTrackerCollectByType(RFGpuResTypeEntry* out, size_t maxEntries);
-size_t   rfGpuTrackerCollectBySite(RFGpuResSiteEntry* out, size_t maxEntries);
-size_t   rfGpuTrackerCollectLargest(RFGpuResSummary* out, size_t maxEntries);
-const char* rfGpuTrackerTypeName(RFGpuResType type);
+void gpuTrackerRecord(RFGpuResType type, void* handle, size_t bytes,
+                         const char* file, int line);
+bool gpuTrackerRemove(RFGpuResType type, void* handle);
+
+size_t   gpuTrackerGetLiveCount(void);
+size_t   gpuTrackerGetLiveBytes(void);
+u32      gpuTrackerGetTotalSerial(void);
+size_t   gpuTrackerCollectByType(RFGpuResTypeEntry* out, size_t maxEntries);
+size_t   gpuTrackerCollectBySite(RFGpuResSiteEntry* out, size_t maxEntries);
+size_t   gpuTrackerCollectLargest(RFGpuResSummary* out, size_t maxEntries);
+const char* gpuTrackerTypeName(RFGpuResType type);
 
 #define RF_GPU_TRACK(type, handle, bytes) \
-    rfGpuTrackerRecord((type), (void*)(handle), (size_t)(bytes), __FILE__, __LINE__)
+    gpuTrackerRecord((type), (void*)(handle), (size_t)(bytes), __FILE__, __LINE__)
 
 #define RF_GPU_UNTRACK(type, handle) \
-    rfGpuTrackerRemove((type), (void*)(handle))
+    gpuTrackerRemove((type), (void*)(handle))
+
+} // namespace rainfall::dev
 
 #else
 
-static inline void rfGpuTrackerRecord(RFGpuResType type, void* handle, size_t bytes,
+namespace rainfall::dev {
+
+static inline void gpuTrackerRecord(RFGpuResType type, void* handle, size_t bytes,
                                        const char* file, int line) {
     (void)type; (void)handle; (void)bytes; (void)file; (void)line;
 }
-static inline bool rfGpuTrackerRemove(RFGpuResType type, void* handle) {
+static inline bool gpuTrackerRemove(RFGpuResType type, void* handle) {
     (void)type; (void)handle;
     return false;
 }
@@ -77,10 +79,8 @@ static inline bool rfGpuTrackerRemove(RFGpuResType type, void* handle) {
 #define RF_GPU_TRACK(type, handle, bytes) ((void)0)
 #define RF_GPU_UNTRACK(type, handle)      ((void)0)
 
-#endif
+} // namespace rainfall::dev
 
-#ifdef __cplusplus
-}
 #endif
 
 #endif

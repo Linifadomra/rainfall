@@ -607,7 +607,7 @@ extern "C" bool rfGPUShaderGetOrCreate(u64 hash, const void* configPtr,
 
     saveShaderConfig(hash, config);
     s_cacheMisses++;
-    rfDevStatsRecordShaderCompile();
+    rainfall::dev::statsRecordShaderCompile();
     return publish(vs, fs, numSamplers, &vsSource, &fsSource);
 }
 

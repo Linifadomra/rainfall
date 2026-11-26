@@ -77,14 +77,14 @@ u32 rfGPUThreadedAcquireWriteFrameIndexBlocking(RFGPUThreadedSubmissionState* st
     std::unique_lock<std::mutex> lock(state->frameMutex);
     u64 waitStartNs = 0;
     if (!state->renderThreadStop && !rfGPUThreadedHasFreeFrameLocked(state)) {
-        waitStartNs = rfPlatformGetTicksNS();
+        waitStartNs = rainfall::platform::getTicksNS();
     }
 
 #if defined(__APPLE__)
     if (state->macosWaitPumpEvent) {
         while (!state->renderThreadStop && !rfGPUThreadedHasFreeFrameLocked(state)) {
             lock.unlock();
-            rfWindowPollEvent(
+            rainfall::window::pollEvent(
                 [](void* event, void* userdata) {
                     auto* st = static_cast<RFGPUThreadedSubmissionState*>(userdata);
                     if (st && st->macosWaitPumpEvent) {
@@ -108,7 +108,7 @@ u32 rfGPUThreadedAcquireWriteFrameIndexBlocking(RFGPUThreadedSubmissionState* st
 #elif defined(_WIN32)
     while (!state->renderThreadStop && !rfGPUThreadedHasFreeFrameLocked(state)) {
         lock.unlock();
-        rfWindowPumpOSMessages();
+        rainfall::window::pumpOSMessages();
         lock.lock();
         if (state->renderThreadStop || rfGPUThreadedHasFreeFrameLocked(state)) break;
         state->frameCv.wait_for(lock, std::chrono::milliseconds(2), [state]() {
@@ -121,7 +121,7 @@ u32 rfGPUThreadedAcquireWriteFrameIndexBlocking(RFGPUThreadedSubmissionState* st
     });
 #endif
 
-    u64 nowNs = rfPlatformGetTicksNS();
+    u64 nowNs = rainfall::platform::getTicksNS();
     if (waitStartNs != 0) {
         state->gameThreadWaitAccumMs += rfGPUThreadedNsToMs(nowNs - waitStartNs);
         state->gameThreadWaitCountAccum++;

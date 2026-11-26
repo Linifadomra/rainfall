@@ -525,7 +525,7 @@ void Device::GXLoadTlut(const GXTlutObj* obj, u32 id) {
         for (u16 i = 0; i < entries; i++) {
             GX_DecodePaletteEntry(src + i * 2, fmt, g_palettes[id].rgba[i]);
         }
-        rfTexPackNoteTlutData(id, data, (u32)entries * 2u, (const u8*)g_palettes[id].rgba, entries);
+        rainfall::texpack::noteTlutData(id, data, (u32)entries * 2u, (const u8*)g_palettes[id].rgba, entries);
     }
 }
 

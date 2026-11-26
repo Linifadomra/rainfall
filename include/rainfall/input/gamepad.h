@@ -5,21 +5,17 @@
 #include "dolphin/types.h"
 #include "rainfall/input/backend/input_backend.h" // RF_INPUT_MAX_GAMEPADS
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+namespace rainfall::input {
 
-bool rfGamepadIsConnected(int device);
+bool gamepadIsConnected(int device);
 
-void rfGamepadInitAttached(void);
+void gamepadInitAttached(void);
 
-void rfGamepadRumble(int device, u16 lowFreq, u16 highFreq, u32 durationMs);
-void rfGamepadStopRumble(int device);
+void gamepadRumble(int device, u16 lowFreq, u16 highFreq, u32 durationMs);
+void gamepadStopRumble(int device);
 
-const char* rfGamepadGetName(int device);
+const char* gamepadGetName(int device);
 
-#ifdef __cplusplus
-}
-#endif
+} // namespace rainfall::input
 
 #endif

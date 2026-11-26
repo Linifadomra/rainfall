@@ -98,7 +98,7 @@ void Device::GXPeekZ(u16 x, u16 y, u32* z) {
     if (efb::pokeZTryPeek(x, y, z))
         return;
     bool hit = false;
-    float depth = rfRendererReadDepth(x, y, &hit);
+    float depth = rainfall::renderer::readDepth(x, y, &hit);
     *z = hit ? (u32)(depth * 16777215.0f) : 0x00FFFFFFu;
 }
 void Device::GXPokeZ(u16 x, u16 y, u32 z) {

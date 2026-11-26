@@ -29,7 +29,7 @@ u32    s_serial = 0;
 
 }
 
-void rfGpuTrackerRecord(RFGpuResType type, void* handle, size_t bytes,
+void rainfall::dev::gpuTrackerRecord(RFGpuResType type, void* handle, size_t bytes,
                          const char* file, int line) {
     if (!handle) return;
 
@@ -39,7 +39,7 @@ void rfGpuTrackerRecord(RFGpuResType type, void* handle, size_t bytes,
     s_liveBytes += bytes;
 }
 
-bool rfGpuTrackerRemove(RFGpuResType type, void* handle) {
+bool rainfall::dev::gpuTrackerRemove(RFGpuResType type, void* handle) {
     if (!handle) return false;
 
     std::lock_guard<std::mutex> lock(s_mutex);
@@ -53,22 +53,22 @@ bool rfGpuTrackerRemove(RFGpuResType type, void* handle) {
     return true;
 }
 
-size_t rfGpuTrackerGetLiveCount(void) {
+size_t rainfall::dev::gpuTrackerGetLiveCount(void) {
     std::lock_guard<std::mutex> lock(s_mutex);
     return s_live.size();
 }
 
-size_t rfGpuTrackerGetLiveBytes(void) {
+size_t rainfall::dev::gpuTrackerGetLiveBytes(void) {
     std::lock_guard<std::mutex> lock(s_mutex);
     return s_liveBytes;
 }
 
-u32 rfGpuTrackerGetTotalSerial(void) {
+u32 rainfall::dev::gpuTrackerGetTotalSerial(void) {
     std::lock_guard<std::mutex> lock(s_mutex);
     return s_serial;
 }
 
-size_t rfGpuTrackerCollectByType(RFGpuResTypeEntry* out, size_t maxEntries) {
+size_t rainfall::dev::gpuTrackerCollectByType(RFGpuResTypeEntry* out, size_t maxEntries) {
     std::lock_guard<std::mutex> lock(s_mutex);
 
     RFGpuResTypeEntry totals[RF_GPU_RES_COUNT] = {};
@@ -90,7 +90,7 @@ size_t rfGpuTrackerCollectByType(RFGpuResTypeEntry* out, size_t maxEntries) {
     return n;
 }
 
-size_t rfGpuTrackerCollectBySite(RFGpuResSiteEntry* out, size_t maxEntries) {
+size_t rainfall::dev::gpuTrackerCollectBySite(RFGpuResSiteEntry* out, size_t maxEntries) {
     std::lock_guard<std::mutex> lock(s_mutex);
 
     std::unordered_map<uint64_t, RFGpuResSiteEntry> bySite;
@@ -127,7 +127,7 @@ size_t rfGpuTrackerCollectBySite(RFGpuResSiteEntry* out, size_t maxEntries) {
     return n;
 }
 
-size_t rfGpuTrackerCollectLargest(RFGpuResSummary* out, size_t maxEntries) {
+size_t rainfall::dev::gpuTrackerCollectLargest(RFGpuResSummary* out, size_t maxEntries) {
     std::lock_guard<std::mutex> lock(s_mutex);
 
     std::vector<std::pair<void*, GpuAllocEntry>> sorted(s_live.begin(), s_live.end());
@@ -144,7 +144,7 @@ size_t rfGpuTrackerCollectLargest(RFGpuResSummary* out, size_t maxEntries) {
     return n;
 }
 
-const char* rfGpuTrackerTypeName(RFGpuResType type) {
+const char* rainfall::dev::gpuTrackerTypeName(RFGpuResType type) {
     switch (type) {
     case RF_GPU_RES_TEXTURE:         return "Texture";
     case RF_GPU_RES_BUFFER:          return "Buffer";

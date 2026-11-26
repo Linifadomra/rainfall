@@ -53,9 +53,9 @@ static void addOutput(RFConsoleOutputType type, const char* text) {
 
 static void cmdHelp(int argc, const char** argv) {
     (void)argc; (void)argv;
-    rfDevConsolePrint(RF_CON_INFO, "=== Available Commands ===");
+    rainfall::dev::consolePrint(RF_CON_INFO, "=== Available Commands ===");
     for (int i = 0; i < s_commandCount; i++) {
-        rfDevConsolePrint(RF_CON_TEXT, "  %-20s %s", s_commands[i].name, s_commands[i].help);
+        rainfall::dev::consolePrint(RF_CON_TEXT, "  %-20s %s", s_commands[i].name, s_commands[i].help);
     }
 }
 
@@ -67,87 +67,87 @@ static void cmdClear(int argc, const char** argv) {
 
 static void cmdStats(int argc, const char** argv) {
     (void)argc; (void)argv;
-    const RFDevStats* st = rfDevStatsGet();
-    if (!st) { rfDevConsolePrint(RF_CON_ERROR, "Stats not available"); return; }
-    rfDevConsolePrint(RF_CON_INFO, "=== Frame Stats ===");
-    rfDevConsolePrint(RF_CON_TEXT, "  Frame: %u", st->frameNumber);
-    rfDevConsolePrint(RF_CON_TEXT, "  Draw calls: %u", st->drawCalls);
-    rfDevConsolePrint(RF_CON_TEXT, "  GPU cmds: %u (merged: %u)", st->gpuCommands, st->gpuCommandsMerged);
-    rfDevConsolePrint(RF_CON_TEXT, "  Shader switches: %u", st->shaderSwitches);
-    rfDevConsolePrint(RF_CON_TEXT, "  Texture switches: %u", st->textureSwitches);
-    rfDevConsolePrint(RF_CON_TEXT, "  Vertex bytes: %u (%.1f%%)", st->vertexBytesUsed, st->ringBufferUsagePercent);
-    rfDevConsolePrint(RF_CON_TEXT, "  Uniform bytes: %u (%.1f%%)", st->uniformBytesUsed, st->uniformBufferUsagePercent);
-    rfDevConsolePrint(RF_CON_TEXT, "  Shaders compiled: %u", st->shadersCompiled);
-    rfDevConsolePrint(RF_CON_TEXT, "  Validation: %u errors, %u warnings", st->validationErrors, st->validationWarnings);
+    const RFDevStats* st = rainfall::dev::statsGet();
+    if (!st) { rainfall::dev::consolePrint(RF_CON_ERROR, "Stats not available"); return; }
+    rainfall::dev::consolePrint(RF_CON_INFO, "=== Frame Stats ===");
+    rainfall::dev::consolePrint(RF_CON_TEXT, "  Frame: %u", st->frameNumber);
+    rainfall::dev::consolePrint(RF_CON_TEXT, "  Draw calls: %u", st->drawCalls);
+    rainfall::dev::consolePrint(RF_CON_TEXT, "  GPU cmds: %u (merged: %u)", st->gpuCommands, st->gpuCommandsMerged);
+    rainfall::dev::consolePrint(RF_CON_TEXT, "  Shader switches: %u", st->shaderSwitches);
+    rainfall::dev::consolePrint(RF_CON_TEXT, "  Texture switches: %u", st->textureSwitches);
+    rainfall::dev::consolePrint(RF_CON_TEXT, "  Vertex bytes: %u (%.1f%%)", st->vertexBytesUsed, st->ringBufferUsagePercent);
+    rainfall::dev::consolePrint(RF_CON_TEXT, "  Uniform bytes: %u (%.1f%%)", st->uniformBytesUsed, st->uniformBufferUsagePercent);
+    rainfall::dev::consolePrint(RF_CON_TEXT, "  Shaders compiled: %u", st->shadersCompiled);
+    rainfall::dev::consolePrint(RF_CON_TEXT, "  Validation: %u errors, %u warnings", st->validationErrors, st->validationWarnings);
 }
 
 static void cmdCapture(int argc, const char** argv) {
     (void)argc; (void)argv;
-    rfDevCaptureTrigger();
-    rfDevConsolePrint(RF_CON_SUCCESS, "Frame capture armed - will capture next frame");
+    rainfall::dev::captureTrigger();
+    rainfall::dev::consolePrint(RF_CON_SUCCESS, "Frame capture armed - will capture next frame");
 }
 
 static void cmdValidate(int argc, const char** argv) {
     if (argc < 2) {
-        rfDevConsolePrint(RF_CON_INFO, "Usage: validate <on|off>");
+        rainfall::dev::consolePrint(RF_CON_INFO, "Usage: validate <on|off>");
         return;
     }
-    const RFDevConfig* cfg = rfDevGetConfig();
+    const RFDevConfig* cfg = rainfall::dev::getConfig();
     if (!cfg) return;
     bool enable = (strcmp(argv[1], "on") == 0 || strcmp(argv[1], "1") == 0 || strcmp(argv[1], "true") == 0);
     ((RFDevConfig*)cfg)->enableValidation = enable;
-    rfDevConsolePrint(RF_CON_SUCCESS, "Validation %s", enable ? "enabled" : "disabled");
+    rainfall::dev::consolePrint(RF_CON_SUCCESS, "Validation %s", enable ? "enabled" : "disabled");
 }
 
 static void cmdWireframe(int argc, const char** argv) {
-    RFDevGXOverrides* ov = rfDevTweakerGetOverrides();
+    RFDevGXOverrides* ov = rainfall::dev::tweakerGetOverrides();
     if (!ov) return;
     if (argc < 2) {
-        rfDevConsolePrint(RF_CON_INFO, "wireframe is %s", ov->forceWireframe ? "ON" : "OFF");
+        rainfall::dev::consolePrint(RF_CON_INFO, "wireframe is %s", ov->forceWireframe ? "ON" : "OFF");
         return;
     }
     ov->forceWireframe = (strcmp(argv[1], "on") == 0 || strcmp(argv[1], "1") == 0);
-    rfDevConsolePrint(RF_CON_SUCCESS, "Wireframe %s", ov->forceWireframe ? "ON" : "OFF");
+    rainfall::dev::consolePrint(RF_CON_SUCCESS, "Wireframe %s", ov->forceWireframe ? "ON" : "OFF");
 }
 
 static void cmdNoTextures(int argc, const char** argv) {
-    RFDevGXOverrides* ov = rfDevTweakerGetOverrides();
+    RFDevGXOverrides* ov = rainfall::dev::tweakerGetOverrides();
     if (!ov) return;
     if (argc < 2) {
-        rfDevConsolePrint(RF_CON_INFO, "notex is %s", ov->forceNoTextures ? "ON" : "OFF");
+        rainfall::dev::consolePrint(RF_CON_INFO, "notex is %s", ov->forceNoTextures ? "ON" : "OFF");
         return;
     }
     ov->forceNoTextures = (strcmp(argv[1], "on") == 0 || strcmp(argv[1], "1") == 0);
-    rfDevConsolePrint(RF_CON_SUCCESS, "No-textures %s", ov->forceNoTextures ? "ON" : "OFF");
+    rainfall::dev::consolePrint(RF_CON_SUCCESS, "No-textures %s", ov->forceNoTextures ? "ON" : "OFF");
 }
 
 static void cmdNoBlend(int argc, const char** argv) {
-    RFDevGXOverrides* ov = rfDevTweakerGetOverrides();
+    RFDevGXOverrides* ov = rainfall::dev::tweakerGetOverrides();
     if (!ov) return;
     if (argc < 2) {
-        rfDevConsolePrint(RF_CON_INFO, "noblend is %s", ov->forceNoBlend ? "ON" : "OFF");
+        rainfall::dev::consolePrint(RF_CON_INFO, "noblend is %s", ov->forceNoBlend ? "ON" : "OFF");
         return;
     }
     ov->forceNoBlend = (strcmp(argv[1], "on") == 0 || strcmp(argv[1], "1") == 0);
-    rfDevConsolePrint(RF_CON_SUCCESS, "No-blend %s", ov->forceNoBlend ? "ON" : "OFF");
+    rainfall::dev::consolePrint(RF_CON_SUCCESS, "No-blend %s", ov->forceNoBlend ? "ON" : "OFF");
 }
 
 static void cmdNoCull(int argc, const char** argv) {
-    RFDevGXOverrides* ov = rfDevTweakerGetOverrides();
+    RFDevGXOverrides* ov = rainfall::dev::tweakerGetOverrides();
     if (!ov) return;
     if (argc < 2) {
-        rfDevConsolePrint(RF_CON_INFO, "nocull is %s", ov->forceNoCull ? "ON" : "OFF");
+        rainfall::dev::consolePrint(RF_CON_INFO, "nocull is %s", ov->forceNoCull ? "ON" : "OFF");
         return;
     }
     ov->forceNoCull = (strcmp(argv[1], "on") == 0 || strcmp(argv[1], "1") == 0);
-    rfDevConsolePrint(RF_CON_SUCCESS, "No-cull %s", ov->forceNoCull ? "ON" : "OFF");
+    rainfall::dev::consolePrint(RF_CON_SUCCESS, "No-cull %s", ov->forceNoCull ? "ON" : "OFF");
 }
 
 static void cmdNoDepth(int argc, const char** argv) {
-    RFDevGXOverrides* ov = rfDevTweakerGetOverrides();
+    RFDevGXOverrides* ov = rainfall::dev::tweakerGetOverrides();
     if (!ov) return;
     if (argc < 2) {
-        rfDevConsolePrint(RF_CON_INFO, "nodepth: test=%s write=%s",
+        rainfall::dev::consolePrint(RF_CON_INFO, "nodepth: test=%s write=%s",
                           ov->forceNoDepthTest ? "OFF" : "on",
                           ov->forceNoDepthWrite ? "OFF" : "on");
         return;
@@ -155,77 +155,77 @@ static void cmdNoDepth(int argc, const char** argv) {
     bool val = (strcmp(argv[1], "on") == 0 || strcmp(argv[1], "1") == 0);
     ov->forceNoDepthTest = val;
     ov->forceNoDepthWrite = val;
-    rfDevConsolePrint(RF_CON_SUCCESS, "No-depth %s", val ? "ON (test+write disabled)" : "OFF");
+    rainfall::dev::consolePrint(RF_CON_SUCCESS, "No-depth %s", val ? "ON (test+write disabled)" : "OFF");
 }
 
 static void cmdNoFog(int argc, const char** argv) {
-    RFDevGXOverrides* ov = rfDevTweakerGetOverrides();
+    RFDevGXOverrides* ov = rainfall::dev::tweakerGetOverrides();
     if (!ov) return;
     if (argc < 2) {
-        rfDevConsolePrint(RF_CON_INFO, "nofog is %s", ov->forceNoFog ? "ON" : "OFF");
+        rainfall::dev::consolePrint(RF_CON_INFO, "nofog is %s", ov->forceNoFog ? "ON" : "OFF");
         return;
     }
     ov->forceNoFog = (strcmp(argv[1], "on") == 0 || strcmp(argv[1], "1") == 0);
-    rfDevConsolePrint(RF_CON_SUCCESS, "No-fog %s", ov->forceNoFog ? "ON" : "OFF");
+    rainfall::dev::consolePrint(RF_CON_SUCCESS, "No-fog %s", ov->forceNoFog ? "ON" : "OFF");
 }
 
 static void cmdNoLighting(int argc, const char** argv) {
-    RFDevGXOverrides* ov = rfDevTweakerGetOverrides();
+    RFDevGXOverrides* ov = rainfall::dev::tweakerGetOverrides();
     if (!ov) return;
     if (argc < 2) {
-        rfDevConsolePrint(RF_CON_INFO, "nolight is %s", ov->forceNoLighting ? "ON" : "OFF");
+        rainfall::dev::consolePrint(RF_CON_INFO, "nolight is %s", ov->forceNoLighting ? "ON" : "OFF");
         return;
     }
     ov->forceNoLighting = (strcmp(argv[1], "on") == 0 || strcmp(argv[1], "1") == 0);
-    rfDevConsolePrint(RF_CON_SUCCESS, "No-lighting %s", ov->forceNoLighting ? "ON" : "OFF");
+    rainfall::dev::consolePrint(RF_CON_SUCCESS, "No-lighting %s", ov->forceNoLighting ? "ON" : "OFF");
 }
 
 static void cmdFreeze(int argc, const char** argv) {
-    RFDevGXOverrides* ov = rfDevTweakerGetOverrides();
+    RFDevGXOverrides* ov = rainfall::dev::tweakerGetOverrides();
     if (!ov) return;
     if (argc < 2) {
         ov->freezeFrame = !ov->freezeFrame;
     } else {
         ov->freezeFrame = (strcmp(argv[1], "on") == 0 || strcmp(argv[1], "1") == 0);
     }
-    rfDevConsolePrint(RF_CON_SUCCESS, "Freeze frame %s", ov->freezeFrame ? "ON" : "OFF");
+    rainfall::dev::consolePrint(RF_CON_SUCCESS, "Freeze frame %s", ov->freezeFrame ? "ON" : "OFF");
 }
 
 static void cmdTweakReset(int argc, const char** argv) {
     (void)argc; (void)argv;
-    rfDevTweakerReset();
-    rfDevConsolePrint(RF_CON_SUCCESS, "All tweaker overrides reset");
+    rainfall::dev::tweakerReset();
+    rainfall::dev::consolePrint(RF_CON_SUCCESS, "All tweaker overrides reset");
 }
 
 static void cmdIsolateTev(int argc, const char** argv) {
-    RFDevGXOverrides* ov = rfDevTweakerGetOverrides();
+    RFDevGXOverrides* ov = rainfall::dev::tweakerGetOverrides();
     if (!ov) return;
     if (argc < 2) {
-        rfDevConsolePrint(RF_CON_INFO, "isolate_tev = %d (-1 = off)", ov->isolateTevStage);
+        rainfall::dev::consolePrint(RF_CON_INFO, "isolate_tev = %d (-1 = off)", ov->isolateTevStage);
         return;
     }
     ov->isolateTevStage = atoi(argv[1]);
     if (ov->isolateTevStage < -1) ov->isolateTevStage = -1;
     if (ov->isolateTevStage > 15) ov->isolateTevStage = 15;
-    rfDevConsolePrint(RF_CON_SUCCESS, "Isolate TEV stage: %d", ov->isolateTevStage);
+    rainfall::dev::consolePrint(RF_CON_SUCCESS, "Isolate TEV stage: %d", ov->isolateTevStage);
 }
 
 static void cmdFilterShader(int argc, const char** argv) {
-    RFDevGXOverrides* ov = rfDevTweakerGetOverrides();
+    RFDevGXOverrides* ov = rainfall::dev::tweakerGetOverrides();
     if (!ov) return;
     if (argc < 2) {
-        rfDevConsolePrint(RF_CON_INFO, "filter_shader = 0x%016llX (%s)",
+        rainfall::dev::consolePrint(RF_CON_INFO, "filter_shader = 0x%016llX (%s)",
                           (unsigned long long)ov->filterShaderHash,
                           ov->filterShaderHash ? "active" : "off");
         return;
     }
     if (strcmp(argv[1], "off") == 0 || strcmp(argv[1], "0") == 0) {
         ov->filterShaderHash = 0;
-        rfDevConsolePrint(RF_CON_SUCCESS, "Shader filter cleared");
+        rainfall::dev::consolePrint(RF_CON_SUCCESS, "Shader filter cleared");
     } else {
         ov->filterShaderHash = strtoull(argv[1], NULL, 0);
         ov->invertShaderFilter = (argc > 2 && strcmp(argv[2], "invert") == 0);
-        rfDevConsolePrint(RF_CON_SUCCESS, "Filtering shader 0x%016llX%s",
+        rainfall::dev::consolePrint(RF_CON_SUCCESS, "Filtering shader 0x%016llX%s",
                           (unsigned long long)ov->filterShaderHash,
                           ov->invertShaderFilter ? " (inverted)" : "");
     }
@@ -233,18 +233,18 @@ static void cmdFilterShader(int argc, const char** argv) {
 
 static void cmdLogLevel(int argc, const char** argv) {
     if (argc < 2) {
-        rfDevConsolePrint(RF_CON_INFO, "Usage: loglevel <debug|info|warn|error>");
+        rainfall::dev::consolePrint(RF_CON_INFO, "Usage: loglevel <debug|info|warn|error>");
         return;
     }
-    if (strcmp(argv[1], "debug") == 0) rfDevSetMinLogLevel(RF_LOG_DEBUG);
-    else if (strcmp(argv[1], "info") == 0) rfDevSetMinLogLevel(RF_LOG_INFO);
-    else if (strcmp(argv[1], "warn") == 0) rfDevSetMinLogLevel(RF_LOG_WARN);
-    else if (strcmp(argv[1], "error") == 0) rfDevSetMinLogLevel(RF_LOG_ERROR);
-    else { rfDevConsolePrint(RF_CON_ERROR, "Unknown level: %s", argv[1]); return; }
-    rfDevConsolePrint(RF_CON_SUCCESS, "Log level set to: %s", argv[1]);
+    if (strcmp(argv[1], "debug") == 0) rainfall::dev::setMinLogLevel(RF_LOG_DEBUG);
+    else if (strcmp(argv[1], "info") == 0) rainfall::dev::setMinLogLevel(RF_LOG_INFO);
+    else if (strcmp(argv[1], "warn") == 0) rainfall::dev::setMinLogLevel(RF_LOG_WARN);
+    else if (strcmp(argv[1], "error") == 0) rainfall::dev::setMinLogLevel(RF_LOG_ERROR);
+    else { rainfall::dev::consolePrint(RF_CON_ERROR, "Unknown level: %s", argv[1]); return; }
+    rainfall::dev::consolePrint(RF_CON_SUCCESS, "Log level set to: %s", argv[1]);
 }
 
-void rfDevConsoleInit(void) {
+void rainfall::dev::consoleInit(void) {
     if (s_initialized) return;
 
     memset(s_inputBuf, 0, sizeof(s_inputBuf));
@@ -255,40 +255,40 @@ void rfDevConsoleInit(void) {
     s_commandCount = 0;
     s_open = false;
 
-    rfDevConsoleRegisterCommand("help",          "List all commands",                cmdHelp);
-    rfDevConsoleRegisterCommand("clear",         "Clear console output",             cmdClear);
-    rfDevConsoleRegisterCommand("stats",         "Show frame statistics",            cmdStats);
-    rfDevConsoleRegisterCommand("capture",       "Capture next frame to file",       cmdCapture);
-    rfDevConsoleRegisterCommand("validate",      "Toggle validation (on/off)",       cmdValidate);
-    rfDevConsoleRegisterCommand("wireframe",     "Toggle wireframe (on/off)",        cmdWireframe);
-    rfDevConsoleRegisterCommand("notex",         "Toggle no-textures (on/off)",      cmdNoTextures);
-    rfDevConsoleRegisterCommand("noblend",       "Toggle no-blend (on/off)",         cmdNoBlend);
-    rfDevConsoleRegisterCommand("nocull",        "Toggle no-cull (on/off)",          cmdNoCull);
-    rfDevConsoleRegisterCommand("nodepth",       "Toggle no-depth (on/off)",         cmdNoDepth);
-    rfDevConsoleRegisterCommand("nofog",         "Toggle no-fog (on/off)",           cmdNoFog);
-    rfDevConsoleRegisterCommand("nolight",       "Toggle no-lighting (on/off)",      cmdNoLighting);
-    rfDevConsoleRegisterCommand("freeze",        "Toggle freeze frame",              cmdFreeze);
-    rfDevConsoleRegisterCommand("tweak_reset",   "Reset all tweaker overrides",      cmdTweakReset);
-    rfDevConsoleRegisterCommand("isolate_tev",   "Isolate TEV stage (-1=off, 0-15)", cmdIsolateTev);
-    rfDevConsoleRegisterCommand("filter_shader", "Filter by shader hash (hex/off)",  cmdFilterShader);
-    rfDevConsoleRegisterCommand("loglevel",      "Set log level (debug/info/warn/error)", cmdLogLevel);
+    rainfall::dev::consoleRegisterCommand("help",          "List all commands",                cmdHelp);
+    rainfall::dev::consoleRegisterCommand("clear",         "Clear console output",             cmdClear);
+    rainfall::dev::consoleRegisterCommand("stats",         "Show frame statistics",            cmdStats);
+    rainfall::dev::consoleRegisterCommand("capture",       "Capture next frame to file",       cmdCapture);
+    rainfall::dev::consoleRegisterCommand("validate",      "Toggle validation (on/off)",       cmdValidate);
+    rainfall::dev::consoleRegisterCommand("wireframe",     "Toggle wireframe (on/off)",        cmdWireframe);
+    rainfall::dev::consoleRegisterCommand("notex",         "Toggle no-textures (on/off)",      cmdNoTextures);
+    rainfall::dev::consoleRegisterCommand("noblend",       "Toggle no-blend (on/off)",         cmdNoBlend);
+    rainfall::dev::consoleRegisterCommand("nocull",        "Toggle no-cull (on/off)",          cmdNoCull);
+    rainfall::dev::consoleRegisterCommand("nodepth",       "Toggle no-depth (on/off)",         cmdNoDepth);
+    rainfall::dev::consoleRegisterCommand("nofog",         "Toggle no-fog (on/off)",           cmdNoFog);
+    rainfall::dev::consoleRegisterCommand("nolight",       "Toggle no-lighting (on/off)",      cmdNoLighting);
+    rainfall::dev::consoleRegisterCommand("freeze",        "Toggle freeze frame",              cmdFreeze);
+    rainfall::dev::consoleRegisterCommand("tweak_reset",   "Reset all tweaker overrides",      cmdTweakReset);
+    rainfall::dev::consoleRegisterCommand("isolate_tev",   "Isolate TEV stage (-1=off, 0-15)", cmdIsolateTev);
+    rainfall::dev::consoleRegisterCommand("filter_shader", "Filter by shader hash (hex/off)",  cmdFilterShader);
+    rainfall::dev::consoleRegisterCommand("loglevel",      "Set log level (debug/info/warn/error)", cmdLogLevel);
 
     s_initialized = true;
     addOutput(RF_CON_INFO, "Rainfall Dev Console initialized. Type 'help' for commands.");
 }
 
-void rfDevConsoleShutdown(void) {
+void rainfall::dev::consoleShutdown(void) {
     s_initialized = false;
 }
 
-void rfDevConsoleToggle(void) {
+void rainfall::dev::consoleToggle(void) {
     s_open = !s_open;
     if (s_open) s_focusInput = true;
 }
 
-bool rfDevConsoleIsOpen(void) { return s_open; }
+bool rainfall::dev::consoleIsOpen(void) { return s_open; }
 
-void rfDevConsoleRegisterCommand(const char* name, const char* help, RFConsoleCommandFn fn) {
+void rainfall::dev::consoleRegisterCommand(const char* name, const char* help, RFConsoleCommandFn fn) {
     if (s_commandCount >= RF_CONSOLE_MAX_COMMANDS) return;
     RFConsoleCommand* cmd = &s_commands[s_commandCount++];
     strncpy(cmd->name, name, 63); cmd->name[63] = '\0';
@@ -296,7 +296,7 @@ void rfDevConsoleRegisterCommand(const char* name, const char* help, RFConsoleCo
     cmd->fn = fn;
 }
 
-void rfDevConsolePrint(RFConsoleOutputType type, const char* fmt, ...) {
+void rainfall::dev::consolePrint(RFConsoleOutputType type, const char* fmt, ...) {
     char buf[256];
     va_list args;
     va_start(args, fmt);
@@ -305,7 +305,7 @@ void rfDevConsolePrint(RFConsoleOutputType type, const char* fmt, ...) {
     addOutput(type, buf);
 }
 
-void rfDevConsoleExec(const char* cmdLine) {
+void rainfall::dev::consoleExec(const char* cmdLine) {
     if (!cmdLine || !cmdLine[0]) return;
 
     char line[RF_CONSOLE_MAX_INPUT];
@@ -341,10 +341,10 @@ void rfDevConsoleExec(const char* cmdLine) {
         }
     }
 
-    rfDevConsolePrint(RF_CON_ERROR, "Unknown command: '%s'. Type 'help' for available commands.", argv[0]);
+    rainfall::dev::consolePrint(RF_CON_ERROR, "Unknown command: '%s'. Type 'help' for available commands.", argv[0]);
 }
 
-bool rfDevConsoleWantsInput(void) {
+bool rainfall::dev::consoleWantsInput(void) {
     return s_open;
 }
 
@@ -386,10 +386,10 @@ static int inputCallback(ImGuiInputTextCallbackData* data) {
             data->InsertChars(0, s_commands[lastMatch].name);
             data->InsertChars(data->BufTextLen, " ");
         } else if (matchCount > 1) {
-            rfDevConsolePrint(RF_CON_TEXT, "Matches:");
+            rainfall::dev::consolePrint(RF_CON_TEXT, "Matches:");
             for (int i = 0; i < s_commandCount; i++) {
                 if (strncasecmp(s_commands[i].name, wordStart, data->BufTextLen) == 0) {
-                    rfDevConsolePrint(RF_CON_TEXT, "  %s", s_commands[i].name);
+                    rainfall::dev::consolePrint(RF_CON_TEXT, "  %s", s_commands[i].name);
                 }
             }
         }
@@ -397,7 +397,7 @@ static int inputCallback(ImGuiInputTextCallbackData* data) {
     return 0;
 }
 
-void rfDevConsoleDrawImGui(void) {
+void rainfall::dev::consoleDrawImGui(void) {
     if (!s_open) return;
 
     ImGuiIO& io = ImGui::GetIO();
@@ -458,7 +458,7 @@ void rfDevConsoleDrawImGui(void) {
         ImGui::PushStyleColor(ImGuiCol_FrameBg, ImVec4(0.1f, 0.1f, 0.15f, 1.0f));
         if (ImGui::InputText("##ConsoleInput", s_inputBuf, RF_CONSOLE_MAX_INPUT, inputFlags, inputCallback)) {
             if (s_inputBuf[0]) {
-                rfDevConsoleExec(s_inputBuf);
+                rainfall::dev::consoleExec(s_inputBuf);
                 s_inputBuf[0] = '\0';
             }
             s_focusInput = true;

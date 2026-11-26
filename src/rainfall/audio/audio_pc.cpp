@@ -102,16 +102,16 @@ static void audioShutdownAtExit(void) {
         }
         g_audioThread = nullptr;
     }
-    rfAudioSDLDeviceClose();
+    rainfall::audio::sDLDeviceClose();
 }
 
 static std::mutex g_audioMixerMutex;
 
-extern "C" void rfAudioMixerLock(void) {
+void rainfall::audio::mixerLock(void) {
     g_audioMixerMutex.lock();
 }
 
-extern "C" void rfAudioMixerUnlock(void) {
+void rainfall::audio::mixerUnlock(void) {
     g_audioMixerMutex.unlock();
 }
 
@@ -121,23 +121,23 @@ static bool initSDLAudio() {
         atexit(audioShutdownAtExit);
         registeredAtExit = true;
     }
-    return rfAudioSDLDeviceOpen(PC_AUDIO_SAMPLE_RATE, PC_AUDIO_CHANNELS);
+    return rainfall::audio::sDLDeviceOpen(PC_AUDIO_SAMPLE_RATE, PC_AUDIO_CHANNELS);
 }
 
 static void pushAudioToSDL(s16* data, int numStereoFrames) {
     static const s16 silence[PC_AUDIO_PREROLL_FRAMES * PC_AUDIO_CHANNELS] = {};
-    int queued = rfAudioSDLDeviceGetQueuedFrames();
+    int queued = rainfall::audio::sDLDeviceGetQueuedFrames();
     if (queued < PC_AUDIO_MIN_QUEUE_FRAMES) {
-        rfAudioSDLDevicePush(silence, PC_AUDIO_PREROLL_FRAMES - queued);
+        rainfall::audio::sDLDevicePush(silence, PC_AUDIO_PREROLL_FRAMES - queued);
     }
     if (g_pcAudioMuted) {
         memset(data, 0, numStereoFrames * PC_AUDIO_CHANNELS * sizeof(s16));
     }
-    rfAudioSDLDevicePush(data, numStereoFrames);
+    rainfall::audio::sDLDevicePush(data, numStereoFrames);
 }
 
 int PC_GetQueuedAudioFrames(void) {
-    return rfAudioSDLDeviceGetQueuedFrames();
+    return rainfall::audio::sDLDeviceGetQueuedFrames();
 }
 
 static int SDLCALL audioThreadProc(void* param) {
@@ -257,7 +257,7 @@ bool rfAudioEngineInit() {
     if (!g_audioPumpCond) {
         g_audioPumpCond = SDL_CreateCondition();
     }
-    if (!rfAudioSDLDeviceIsOpen()) {
+    if (!rainfall::audio::sDLDeviceIsOpen()) {
         if (!initSDLAudio()) {
             return false;
         }
@@ -276,7 +276,7 @@ void rfAudioEngineReset() {
             g_audioThread = nullptr;
         }
     }
-    rfAudioSDLDeviceClear();
+    rainfall::audio::sDLDeviceClear();
     g_audioInitialized = false;
     g_audioRunning = false;
 }
@@ -308,7 +308,7 @@ void rfAudioEngineStopDMA() {
         SDL_WaitThread(g_audioThread, NULL);
         g_audioThread = nullptr;
     }
-    rfAudioSDLDeviceClear();
+    rainfall::audio::sDLDeviceClear();
 }
 
 bool rfAudioEngineDMAEnabled() {
@@ -349,7 +349,7 @@ extern "C" int pcAudioGetMuted(void) {
 
 extern "C" void pcAudioSetMuted(int muted) {
     g_pcAudioMuted = (muted != 0);
-    rfAudioSDLDeviceSetMuted(g_pcAudioMuted);
+    rainfall::audio::sDLDeviceSetMuted(g_pcAudioMuted);
 }
 
 struct ASTHeader {
@@ -1234,6 +1234,6 @@ public:
 
 static RFAudioBackendPC s_audioBackend;
 
-IRFAudioBackend* rfAudioBackendCreate_SDL3() {
+IRFAudioBackend* rainfall::audio::backendCreateSDL3() {
     return &s_audioBackend;
 }

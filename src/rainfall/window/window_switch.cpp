@@ -91,7 +91,7 @@ int s_windowHeight = RF_SWITCH_DEFAULT_HEIGHT;
 
 }
 
-extern "C" void rfWindowConfigureGLAttributes(void) {
+void rainfall::window::configureGLAttributes(void) {
 }
 
 RFWindow::~RFWindow() {
@@ -240,7 +240,7 @@ void* RFWindow::getGLProcAddress(const char*) {
     return nullptr;
 }
 
-extern "C" bool rfWindowInitSubsystem(void) {
+bool rainfall::window::initSubsystem(void) {
     if (s_libnxWindowReady) {
         return true;
     }
@@ -248,13 +248,13 @@ extern "C" bool rfWindowInitSubsystem(void) {
     return true;
 }
 
-extern "C" void rfWindowQuitSubsystem(void) {
+void rainfall::window::quitSubsystem(void) {
     s_libnxWindowReady = false;
 }
 
 extern "C" void nxOnSwitchAppletPumped(void) __attribute__((weak));
 
-extern "C" bool rfWindowPollEvent(void (*onEvent)(void* event, void* userdata),
+bool rainfall::window::pollEvent(void (*onEvent)(void* event, void* userdata),
                                   void* userdata) {
     if (onEvent) {
         onEvent(nullptr, userdata);
@@ -271,41 +271,41 @@ extern "C" bool rfWindowPollEvent(void (*onEvent)(void* event, void* userdata),
     return true;
 }
 
-extern "C" void rfWindowPumpOSMessages(void) {
+void rainfall::window::pumpOSMessages(void) {
 }
 
-extern "C" bool rfWindowEventIsResized(void*) {
+bool rainfall::window::eventIsResized(void*) {
     return false;
 }
 
-extern "C" const char* rfPlatformGetBasePath(void) {
+const char* rainfall::platform::getBasePath(void) {
     return "/switch/tpnx/";
 }
 
-extern "C" const char* rfPlatformGetPrefPath(const char*, const char*) {
+const char* rainfall::platform::getPrefPath(const char*, const char*) {
     return "/switch/tpnx/";
 }
 
-extern "C" void rfPlatformFree(const char*) {
+void rainfall::platform::freePath(const char*) {
 }
 
-extern "C" u64 rfPlatformGetPerformanceCounter(void) {
+u64 rainfall::platform::getPerformanceCounter(void) {
     return armGetSystemTick();
 }
 
-extern "C" u64 rfPlatformGetPerformanceFrequency(void) {
+u64 rainfall::platform::getPerformanceFrequency(void) {
     return armGetSystemTickFreq();
 }
 
-extern "C" u64 rfPlatformGetTicks(void) {
+u64 rainfall::platform::getTicks(void) {
     return armTicksToNs(armGetSystemTick()) / 1000000ull;
 }
 
-extern "C" u64 rfPlatformGetTicksNS(void) {
+u64 rainfall::platform::getTicksNS(void) {
     return armTicksToNs(armGetSystemTick());
 }
 
-extern "C" void rfPlatformDelayNS(u64 nanoseconds) {
+void rainfall::platform::delayNS(u64 nanoseconds) {
     if (nanoseconds == 0) {
         return;
     }

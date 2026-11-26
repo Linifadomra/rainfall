@@ -118,7 +118,7 @@ extern "C" bool rfGLShaderGetOrCreate(u64 hash, const RFShaderConfig* config,
     GPUCachedShaderEntry entry = { vs, fs, (u32)numSamplersInt };
     s_shaderCache[cacheKey] = entry;
 #if RAINFALL_DEV_MODE
-    rfDevStatsRecordShaderCompile();
+    rainfall::dev::statsRecordShaderCompile();
 #endif
     if (outVS) *outVS = vs;
     if (outFS) *outFS = fs;

@@ -2731,7 +2731,7 @@ static void rfJARootTick(RFJASeq* s)
 	rfJAUpdateTrackParams(s, s->rootTrack);
 }
 
-RFJASeq* rfJASeqCreate(const RFJASeqConfig* config)
+RFJASeq* rainfall::jaseq::create(const RFJASeqConfig* config)
 {
 	if (config == nullptr || config->seqData == nullptr || config->bankData == nullptr) {
 		return nullptr;
@@ -2815,7 +2815,7 @@ RFJASeq* rfJASeqCreate(const RFJASeqConfig* config)
 	return s;
 }
 
-void rfJASeqDestroy(RFJASeq* s)
+void rainfall::jaseq::destroy(RFJASeq* s)
 {
 	if (s == nullptr) {
 		return;
@@ -2827,12 +2827,12 @@ void rfJASeqDestroy(RFJASeq* s)
 	free(s);
 }
 
-int rfJASeqStart(RFJASeq* s, unsigned int seqOffset, unsigned int seqLength, int bankNumber)
+int rainfall::jaseq::start(RFJASeq* s, unsigned int seqOffset, unsigned int seqLength, int bankNumber)
 {
 	if (s == nullptr) {
 		return 0;
 	}
-	rfJASeqStop(s);
+	rainfall::jaseq::stop(s);
 
 	if ((size_t)seqOffset >= s->seqSize) {
 		return 0;
@@ -2894,7 +2894,7 @@ static int rfJAPrefetchVmap(RFJASeq* s, unsigned int ibnkBase, int physBank, uns
 	return rfJAGetWave(s, wsysPhys, waveId, wave) != nullptr ? 1 : 0;
 }
 
-int rfJASeqPrefetchBank(RFJASeq* s, int bankNumber)
+int rainfall::jaseq::prefetchBank(RFJASeq* s, int bankNumber)
 {
 	if (s == nullptr || bankNumber < 0 || bankNumber > 255) {
 		return 0;
@@ -2968,7 +2968,7 @@ int rfJASeqPrefetchBank(RFJASeq* s, int bankNumber)
 	return cached;
 }
 
-void rfJASeqStop(RFJASeq* s)
+void rainfall::jaseq::stop(RFJASeq* s)
 {
 	if (s == nullptr) {
 		return;
@@ -2983,9 +2983,9 @@ void rfJASeqStop(RFJASeq* s)
 	s->playing   = false;
 }
 
-int rfJASeqIsPlaying(const RFJASeq* s) { return (s != nullptr && s->playing) ? 1 : 0; }
+int rainfall::jaseq::isPlaying(const RFJASeq* s) { return (s != nullptr && s->playing) ? 1 : 0; }
 
-void rfJASeqSetVolume(RFJASeq* s, float volume)
+void rainfall::jaseq::setVolume(RFJASeq* s, float volume)
 {
 	if (s == nullptr) {
 		return;
@@ -2993,7 +2993,7 @@ void rfJASeqSetVolume(RFJASeq* s, float volume)
 	s->masterVolume = clamp01(volume);
 }
 
-void rfJASeqSetTempoScale(RFJASeq* s, float scale)
+void rainfall::jaseq::setTempoScale(RFJASeq* s, float scale)
 {
 	if (s == nullptr || !(scale > 0.05f) || !(scale < 8.0f)) {
 		return;
@@ -3004,7 +3004,7 @@ void rfJASeqSetTempoScale(RFJASeq* s, float scale)
 	}
 }
 
-void rfJASeqWritePort(RFJASeq* s, int port, unsigned short value)
+void rainfall::jaseq::writePort(RFJASeq* s, int port, unsigned short value)
 {
 	if (s == nullptr || port < 0 || port >= RFJA_PORT_COUNT) {
 		return;
@@ -3013,7 +3013,7 @@ void rfJASeqWritePort(RFJASeq* s, int port, unsigned short value)
 	s->pendingPortSet[port] = 1;
 }
 
-int rfJASeqRender(RFJASeq* s, s16* out, int numStereoFrames)
+int rainfall::jaseq::render(RFJASeq* s, s16* out, int numStereoFrames)
 {
 	if (s == nullptr || out == nullptr || numStereoFrames <= 0) {
 		return 0;
@@ -3062,7 +3062,7 @@ int rfJASeqRender(RFJASeq* s, s16* out, int numStereoFrames)
 	return done;
 }
 
-int rfJASeqActiveVoices(const RFJASeq* s)
+int rainfall::jaseq::activeVoices(const RFJASeq* s)
 {
 	if (s == nullptr) {
 		return 0;
@@ -3076,5 +3076,5 @@ int rfJASeqActiveVoices(const RFJASeq* s)
 	return n;
 }
 
-int rfJASeqNotesPlayed(const RFJASeq* s) { return s ? s->notesPlayed : 0; }
-int rfJASeqNotesDropped(const RFJASeq* s) { return s ? s->notesDropped : 0; }
+int rainfall::jaseq::notesPlayed(const RFJASeq* s) { return s ? s->notesPlayed : 0; }
+int rainfall::jaseq::notesDropped(const RFJASeq* s) { return s ? s->notesDropped : 0; }

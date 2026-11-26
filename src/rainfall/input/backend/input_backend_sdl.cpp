@@ -123,18 +123,18 @@ constexpr u64 kRefreshIntervalNs = 1000000000ull;
 void mouseMotion(float x, float y, float dx, float dy) {
     rfInputBackend_NoteActiveDevice(RF_INPUT_DEVICE_KEYBOARD_MOUSE);
     int vx, vy, vw, vh;
-    rfRendererGetViewport(&vx, &vy, &vw, &vh);
+    rainfall::renderer::getViewport(&vx, &vy, &vw, &vh);
     mouseUpdateTransform(vx, vy, vw, vh);
     mouseSetDelta(dx, dy);
     mouseUpdatePosWithTransform(x, y);
 
-    if (rfInputMouseIsGyroSource()) {
+    if (rainfall::input::mouseIsGyroSource()) {
         u64 nowNs = SDL_GetTicksNS();
         float dt = lastGyroMotionNs > 0 ? (float)(nowNs - lastGyroMotionNs) * 1e-9f : 1.0f / 60.0f;
         lastGyroMotionNs = nowNs;
         if (dt > 0.25f) dt = 0.25f;
 
-        float sens = rfInput_GetGyroMouseSensitivity();
+        float sens = rainfall::input::getGyroMouseSensitivity();
         GyroAim_FeedRotationRate(dx * sens, dy * sens, dt, 0.0f, 0.0f, 0.0f);
     }
 }
@@ -170,9 +170,9 @@ void keyUp(SDL_Keycode key) {
 
 } // namespace
 
-extern "C" void rfInput_SetGyroUseMouse(bool enabled) { gyroUseMouse = enabled; }
+void rainfall::input::setGyroUseMouse(bool enabled) { gyroUseMouse = enabled; }
 
-extern "C" bool rfInputGetPointerOnScreen(float* outX, float* outY) {
+bool rainfall::input::getPointerOnScreen(float* outX, float* outY) {
     SDL_Window* window = SDL_GetMouseFocus();
     if (window == nullptr) return false;
 
@@ -185,7 +185,7 @@ extern "C" bool rfInputGetPointerOnScreen(float* outX, float* outY) {
     if (windowW <= 0 || windowH <= 0) return false;
 
     int vx, vy, vw, vh;
-    rfRendererGetViewport(&vx, &vy, &vw, &vh);
+    rainfall::renderer::getViewport(&vx, &vy, &vw, &vh);
     if (vw <= 0 || vh <= 0) return false;
 
     const float px = mouseX * (float)pixelW / (float)windowW;
@@ -195,22 +195,22 @@ extern "C" bool rfInputGetPointerOnScreen(float* outX, float* outY) {
     return true;
 }
 
-extern "C" bool rfInputMouseIsGyroSource(void) {
+bool rainfall::input::mouseIsGyroSource(void) {
     return gyroUseMouse && GyroAim_IsEnabled();
 }
 
-extern "C" bool rfGamepadIsConnected(int device) {
+bool rainfall::input::gamepadIsConnected(int device) {
     if (device < 0 || device >= RF_INPUT_MAX_GAMEPADS) return false;
     return gamepads[device] != nullptr;
 }
 
-extern "C" const char* rfGamepadGetName(int device) {
+const char* rainfall::input::gamepadGetName(int device) {
     if (device < 0 || device >= RF_INPUT_MAX_GAMEPADS || !gamepads[device]) return "";
     const char* name = SDL_GetGamepadName(gamepads[device]);
     return name ? name : "";
 }
 
-extern "C" void rfGamepadInitAttached(void) {
+void rainfall::input::gamepadInitAttached(void) {
     int count = 0;
     SDL_JoystickID* pads = SDL_GetGamepads(&count);
     if (pads) {
@@ -221,7 +221,7 @@ extern "C" void rfGamepadInitAttached(void) {
     }
 }
 
-extern "C" void rfGamepadRefreshDevices(void) {
+void rainfall::input::gamepadRefreshDevices(void) {
     const u64 nowNs = SDL_GetTicksNS();
     if (nowNs - lastRefreshNs < kRefreshIntervalNs) return;
     lastRefreshNs = nowNs;
@@ -244,18 +244,18 @@ extern "C" void rfGamepadRefreshDevices(void) {
     }
 }
 
-extern "C" void rfGamepadRumble(int device, u16 lowFreq, u16 highFreq, u32 durationMs) {
+void rainfall::input::gamepadRumble(int device, u16 lowFreq, u16 highFreq, u32 durationMs) {
     if (device < 0 || device >= RF_INPUT_MAX_GAMEPADS || !gamepads[device]) return;
     SDL_RumbleGamepad(gamepads[device], lowFreq, highFreq, durationMs);
 }
 
-extern "C" void rfGamepadStopRumble(int device) {
+void rainfall::input::gamepadStopRumble(int device) {
     if (device < 0 || device >= RF_INPUT_MAX_GAMEPADS || !gamepads[device]) return;
     SDL_RumbleGamepad(gamepads[device], 0, 0, 0);
 }
 
-extern "C" void rfInputMouseGyroTick(void) {
-    if (!rfInputMouseIsGyroSource()) return;
+void rainfall::input::mouseGyroTick(void) {
+    if (!rainfall::input::mouseIsGyroSource()) return;
     if (lastGyroMotionNs == 0) return;
     u64 nowNs = SDL_GetTicksNS();
     float idleSec = (float)(nowNs - lastGyroMotionNs) * 1e-9f;
@@ -311,7 +311,7 @@ std::uint32_t gamepadIdForSlot(int slot) {
 
 } // namespace rainfall::input
 
-void rfInputProcessEvent(void* eventPtr) {
+void rainfall::input::processEvent(void* eventPtr) {
     if (!eventPtr) return;
     SDL_Event* event = static_cast<SDL_Event*>(eventPtr);
 

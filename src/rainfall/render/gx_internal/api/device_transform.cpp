@@ -5,13 +5,13 @@
 namespace rainfall::gx {
 
 void Device::GXSetProjection(const f32 mtx[4][4], GXProjectionType type) {
-    const bool mirror = rfRendererIsMirrorModeEnabled() && type == GX_ORTHOGRAPHIC;
-    const bool wide   = rfWidescreenIsEnabled() && type == GX_ORTHOGRAPHIC;
+    const bool mirror = rainfall::renderer::isMirrorModeEnabled() && type == GX_ORTHOGRAPHIC;
+    const bool wide   = rainfall::widescreen::isEnabled() && type == GX_ORTHOGRAPHIC;
     if (mirror || wide) {
         f32 adjusted[4][4];
         memcpy(adjusted, mtx, sizeof(adjusted));
         if (wide) {
-            rfWidescreenApplyOrtho(adjusted);
+            rainfall::widescreen::applyOrtho(adjusted);
         }
         if (mirror) {
             adjusted[0][0] = -adjusted[0][0];

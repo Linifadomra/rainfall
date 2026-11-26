@@ -9,47 +9,47 @@
 #include <stdarg.h>
 #include <math.h>
 
-bool rfDevIsGarbageU32(u32 val) {
+bool rainfall::dev::isGarbageU32(u32 val) {
     return val == 0xCCCCCCCC || val == 0xCDCDCDCD ||
            val == 0xDDDDDDDD || val == 0xFDFDFDFD ||
            val == 0xFEEEFEEE || val == 0xABABABAB ||
            val == 0xBAADF00D || val == 0xDEADBEEF;
 }
 
-bool rfDevIsGarbageF32(f32 val) {
+bool rainfall::dev::isGarbageF32(f32 val) {
     u32 bits;
     memcpy(&bits, &val, 4);
     u32 exp = (bits >> 23) & 0xFF;
     u32 mantissa = bits & 0x7FFFFF;
     if (exp == 0xFF) return true;
     if (exp == 0 && mantissa != 0) return true;
-    if (rfDevIsGarbageU32(bits)) return true;
+    if (rainfall::dev::isGarbageU32(bits)) return true;
     if (fabsf(val) > 1e15f) return true;
     return false;
 }
 
-bool rfDevIsGarbagePtr(const void* ptr) {
+bool rainfall::dev::isGarbagePtr(const void* ptr) {
     if (!ptr) return false;
     uintptr_t p = (uintptr_t)ptr;
-    if (rfDevIsGarbageU32((u32)(p & 0xFFFFFFFF))) return true;
+    if (rainfall::dev::isGarbageU32((u32)(p & 0xFFFFFFFF))) return true;
     if (p < 0x10000) return true;
 #if defined(_WIN64) || defined(__LP64__)
-    if (rfDevIsGarbageU32((u32)(p >> 32))) return true;
+    if (rainfall::dev::isGarbageU32((u32)(p >> 32))) return true;
 #endif
     return false;
 }
 
-bool rfDevIsGarbageMtx34(const f32 mtx[3][4]) {
+bool rainfall::dev::isGarbageMtx34(const f32 mtx[3][4]) {
     for (int r = 0; r < 3; r++)
         for (int c = 0; c < 4; c++)
-            if (rfDevIsGarbageF32(mtx[r][c])) return true;
+            if (rainfall::dev::isGarbageF32(mtx[r][c])) return true;
     return false;
 }
 
-bool rfDevIsGarbageMtx44(const f32 mtx[4][4]) {
+bool rainfall::dev::isGarbageMtx44(const f32 mtx[4][4]) {
     for (int r = 0; r < 4; r++)
         for (int c = 0; c < 4; c++)
-            if (rfDevIsGarbageF32(mtx[r][c])) return true;
+            if (rainfall::dev::isGarbageF32(mtx[r][c])) return true;
     return false;
 }
 
@@ -71,7 +71,7 @@ static void addWarning(RFDevValidationResult* r, const char* fmt, ...) {
     r->warningCount++;
 }
 
-RFDevValidationResult rfDevValidateDrawState(const RFGXState* state, u32 drawIndex) {
+RFDevValidationResult rainfall::dev::validateDrawState(const RFGXState* state, u32 drawIndex) {
     RFDevValidationResult result = {};
 
     if (state->numTevStages == 0) {
@@ -95,7 +95,7 @@ RFDevValidationResult rfDevValidateDrawState(const RFGXState* state, u32 drawInd
 
     for (int i = 0; i < 8; i++) {
         if (!state->textures[i].valid) continue;
-        if (rfDevIsGarbagePtr(state->textures[i].data)) {
+        if (rainfall::dev::isGarbagePtr(state->textures[i].data)) {
             addError(&result, "texture[%d].data=0x%016llX looks like garbage", i, (unsigned long long)(uintptr_t)state->textures[i].data);
         }
         if (state->textures[i].width == 0 || state->textures[i].height == 0) {
@@ -108,13 +108,13 @@ RFDevValidationResult rfDevValidateDrawState(const RFGXState* state, u32 drawInd
         }
     }
 
-    if (rfDevIsGarbageMtx44((const f32(*)[4])state->projection)) {
+    if (rainfall::dev::isGarbageMtx44((const f32(*)[4])state->projection)) {
         addError(&result, "projection matrix contains garbage/NaN");
     }
 
     u32 pnIdx = state->currentPnMtx;
     if (pnIdx < RF_MAX_PNMTX) {
-        if (rfDevIsGarbageMtx34(state->pnMtx[pnIdx].pos)) {
+        if (rainfall::dev::isGarbageMtx34(state->pnMtx[pnIdx].pos)) {
             addError(&result, "modelview matrix (pnMtx[%u].pos) contains garbage/NaN", pnIdx);
         }
     } else {
@@ -154,13 +154,13 @@ RFDevValidationResult rfDevValidateDrawState(const RFGXState* state, u32 drawInd
     }
 
     if (result.errorCount > 0) {
-        rfDevStatsRecordValidationError();
+        rainfall::dev::statsRecordValidationError();
         for (u32 i = 0; i < result.errorCount; i++) {
             RF_LOG(RF_LOG_CAT_VALIDATE, RF_LOG_ERROR, "Draw #%u: %s", drawIndex, result.errors[i]);
         }
     }
     if (result.warningCount > 0) {
-        rfDevStatsRecordValidationWarning();
+        rainfall::dev::statsRecordValidationWarning();
         for (u32 i = 0; i < result.warningCount; i++) {
             RF_LOG(RF_LOG_CAT_VALIDATE, RF_LOG_WARN, "Draw #%u: %s", drawIndex, result.warnings[i]);
         }

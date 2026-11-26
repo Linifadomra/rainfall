@@ -793,8 +793,8 @@ RFTexture RFTextureCache::decodeEntryOutsideLock(const void* imagePtr, u16 width
     if (callbacks.textureOverride) {
         u16 ovW = width, ovH = height;
         u32 ovMipLevels = 1;
-        rfTexPackNoteTlutIndex(tlutIdx, format);
-        rfTexPackNotePaletteHash(paletteHash);
+        rainfall::texpack::noteTlutIndex(tlutIdx, format);
+        rainfall::texpack::notePaletteHash(paletteHash);
         void* ovTex = callbacks.textureOverride(imagePtr, width, height, format, &ovW, &ovH, &ovMipLevels);
         if (ovTex) {
             result.gpuTexture = ovTex;
@@ -817,8 +817,8 @@ RFTexture RFTextureCache::decodeEntryOutsideLock(const void* imagePtr, u16 width
     u8 palFmt = paletteFormat;
     u16 palEntries = paletteEntries;
 
-    if (rfTexPackIsDumpEnabled()) {
-        rfTexPackDumpTexture(imagePtr, width, height, format, tlutIdx,
+    if (rainfall::texpack::isDumpEnabled()) {
+        rainfall::texpack::dumpTexture(imagePtr, width, height, format, tlutIdx,
                              (minFilter >= 2 && maxLOD > 0) ? 1 : 0,
                              paletteRGBA, palFmt, palEntries);
     }
@@ -939,7 +939,7 @@ void rfTextureCacheInvalidateRange(uintptr_t start, uintptr_t end) {
 
 void rfTextureCacheFlushDeferred(void) {
 #if RAINFALL_DEV_MODE
-    RFDevGXOverrides* ov = rfDevTweakerGetOverrides();
+    RFDevGXOverrides* ov = rainfall::dev::tweakerGetOverrides();
     if (ov && ov->freezeFrame) return;
 #endif
     g_rfTextureCache.flushDeferred();

@@ -35,87 +35,87 @@ void setActiveDevice(RF_InputDevice device) {
 
 } // namespace
 
-void rfInputSetMouseModeEnabled(bool enabled) {
+void rainfall::input::setMouseModeEnabled(bool enabled) {
     mouseModeEnabled = enabled;
     if (!enabled) {
-        rfInputSetRelativeMouseMode(false);
+        rainfall::input::setRelativeMouseMode(false);
     }
 }
 
-bool rfInputIsMouseModeEnabled(void) {
+bool rainfall::input::isMouseModeEnabled(void) {
     return mouseModeEnabled;
 }
 
-bool rfInputUseMouse(void) {
+bool rainfall::input::useMouse(void) {
     return mouseModeEnabled && s_inputContext.activeDevice == RF_INPUT_DEVICE_KEYBOARD_MOUSE;
 }
 
-bool rfInputUseGyro(void) {
+bool rainfall::input::useGyro(void) {
     float x, y;
     return GyroAim_GetStickOverride(&x, &y);
 }
 
-void rfInputSetRelativeMouseMode(bool enabled) {
+void rainfall::input::setRelativeMouseMode(bool enabled) {
     static bool s_currentRelativeMode = false;
     if (enabled == s_currentRelativeMode) {
         return;
     }
 
-    RFWindow& window = rfRendererGetWindow();
+    RFWindow& window = rainfall::renderer::getWindow();
     if (window && window.setRelativeMouseMode(enabled)) {
         s_currentRelativeMode = enabled;
     }
 }
 
-bool rfInputIsWindowFocused(void) {
-    RFWindow& window = rfRendererGetWindow();
+bool rainfall::input::isWindowFocused(void) {
+    RFWindow& window = rainfall::renderer::getWindow();
     return window && window.hasInputFocus();
 }
 
-bool rfInputKeyHeld(int code) {
+bool rainfall::input::keyHeld(int code) {
     if (code < 0 || code >= RF_INPUT_KEY_COUNT) return false;
     return s_input.keys[code];
 }
 
-bool rfInputGamepadButtonHeld(int device, int code) {
+bool rainfall::input::gamepadButtonHeld(int device, int code) {
     if (device < 0 || device >= RF_INPUT_MAX_GAMEPADS) return false;
     if (code < 0 || code >= RF_INPUT_GAMEPAD_BUTTON_COUNT) return false;
     return s_input.gamepads[device].connected && s_input.gamepads[device].buttons[code];
 }
 
-float rfInputGamepadAxisValue(int device, int code) {
+float rainfall::input::gamepadAxisValue(int device, int code) {
     if (device < 0 || device >= RF_INPUT_MAX_GAMEPADS) return 0.0f;
     if (code < 0 || code >= RF_INPUT_GAMEPAD_AXIS_COUNT) return 0.0f;
     if (!s_input.gamepads[device].connected) return 0.0f;
     return s_input.gamepads[device].axes[code];
 }
 
-bool rfInputIsGamepadConnected(int device) {
+bool rainfall::input::isGamepadConnected(int device) {
     if (device < 0 || device >= RF_INPUT_MAX_GAMEPADS) return false;
     return s_input.gamepads[device].connected;
 }
 
-int rfInputGetGamepadDeviceCount(void) {
+int rainfall::input::getGamepadDeviceCount(void) {
     return RF_INPUT_MAX_GAMEPADS;
 }
 
-bool rfInputIsBindingHeld(RF_InputBinding binding) {
+bool rainfall::input::isBindingHeld(RF_InputBinding binding) {
     switch (binding.type) {
         case RF_SRC_NONE:
             return false;
         case RF_SRC_KEYBOARD:
-            return rfInputKeyHeld(binding.code);
+            return rainfall::input::keyHeld(binding.code);
         case RF_SRC_GAMEPAD_BUTTON:
             for (int d = 0; d < RF_INPUT_MAX_GAMEPADS; d++)
-                if (rfInputGamepadButtonHeld(d, binding.code)) return true;
+                if (rainfall::input::gamepadButtonHeld(d, binding.code)) return true;
             return false;
         case RF_SRC_GAMEPAD_AXIS_POS:
             for (int d = 0; d < RF_INPUT_MAX_GAMEPADS; d++)
-                if (rfInputGamepadAxisValue(d, binding.code) > 0.5f) return true;
+                if (rainfall::input::gamepadAxisValue(d, binding.code) > 0.5f) return true;
             return false;
         case RF_SRC_GAMEPAD_AXIS_NEG:
             for (int d = 0; d < RF_INPUT_MAX_GAMEPADS; d++)
-                if (rfInputGamepadAxisValue(d, binding.code) < -0.5f) return true;
+                if (rainfall::input::gamepadAxisValue(d, binding.code) < -0.5f) return true;
             return false;
         case RF_SRC_GYRO: {
             float x, y;
@@ -128,7 +128,7 @@ bool rfInputIsBindingHeld(RF_InputBinding binding) {
     }
 }
 
-void rfInputClearData(void) {
+void rainfall::input::clearData(void) {
     mouseUpdateStates();
     s_input.gyroX = 0.0f;
     s_input.gyroY = 0.0f;
@@ -141,7 +141,7 @@ void rfInputClearData(void) {
     lastGpAxisFresh       = false;
 }
 
-bool rfInputPollLastPressedKey(int* out) {
+bool rainfall::input::pollLastPressedKey(int* out) {
     if (!lastPressedKeyFresh)
         return false;
     *out = lastPressedKey;
@@ -149,7 +149,7 @@ bool rfInputPollLastPressedKey(int* out) {
     return true;
 }
 
-bool rfInputPollLastScancode(int* outScancode) {
+bool rainfall::input::pollLastScancode(int* outScancode) {
     if (!lastScancodeFresh)
         return false;
     *outScancode = lastScancodePoll;
@@ -157,7 +157,7 @@ bool rfInputPollLastScancode(int* outScancode) {
     return true;
 }
 
-bool rfInputPollLastGamepadButton(int* outDevice, int* outButton) {
+bool rainfall::input::pollLastGamepadButton(int* outDevice, int* outButton) {
     if (!lastGpButtonFresh)
         return false;
     *outDevice = lastGpDevicePoll;
@@ -166,7 +166,7 @@ bool rfInputPollLastGamepadButton(int* outDevice, int* outButton) {
     return true;
 }
 
-bool rfInputPollLastGamepadAxis(int* outDevice, int* outAxis, bool* outPositive) {
+bool rainfall::input::pollLastGamepadAxis(int* outDevice, int* outAxis, bool* outPositive) {
     if (!lastGpAxisFresh)
         return false;
     *outDevice = lastGpDevicePoll;
@@ -176,7 +176,7 @@ bool rfInputPollLastGamepadAxis(int* outDevice, int* outAxis, bool* outPositive)
     return true;
 }
 
-bool rfInputPollLastGamepadInput(int* outDevice, RF_InputBinding* out) {
+bool rainfall::input::pollLastGamepadInput(int* outDevice, RF_InputBinding* out) {
     if (!lastGamepadInputFresh)
         return false;
     *outDevice = lastGamepadInputDevice;
@@ -282,7 +282,7 @@ extern "C" void rfInputBackend_NoteAccel(float x, float y, float z) {
     s_hasAccel = true;
 }
 
-bool rfInputGetAccelerationG(float* outX, float* outY, float* outZ) {
+bool rainfall::input::getAccelerationG(float* outX, float* outY, float* outZ) {
     constexpr float kStandardGravity = 9.80665f;
     constexpr double kStaleSeconds = 0.5;
 

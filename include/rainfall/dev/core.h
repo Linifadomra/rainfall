@@ -6,10 +6,6 @@
 #include "rainfall/log.h"
 #include "dolphin/types.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 typedef enum RFDevLogCategory {
     RF_LOG_CAT_GX,
     RF_LOG_CAT_TEV,
@@ -53,39 +49,41 @@ typedef struct RFDevLogEntry {
 
 #if RAINFALL_DEV_MODE
 
-void rfDevInit(const RFDevConfig* config);
-void rfDevShutdown(void);
-void rfDevBeginFrame(void);
-void rfDevEndFrame(void);
+namespace rainfall::dev {
 
-bool rfDevCommonInit(void);
-void rfDevCommonShutdown(void);
+void init(const RFDevConfig* config);
+void shutdown(void);
+void beginFrame(void);
+void endFrame(void);
 
-u32  rfDevGetFrameNumber(void);
-u32  rfDevGetDrawIndex(void);
-void rfDevIncrementDrawIndex(void);
+bool commonInit(void);
+void commonShutdown(void);
 
-void rfDevLogImpl(RFDevLogCategory cat, RFDevLogLevel level,
+u32  getFrameNumber(void);
+u32  getDrawIndex(void);
+void incrementDrawIndex(void);
+
+void logImpl(RFDevLogCategory cat, RFDevLogLevel level,
                   const char* file, u32 line, const char* fmt, ...);
-void rfDevAssertImpl(bool cond, const char* file, u32 line,
+void assertImpl(bool cond, const char* file, u32 line,
                      const char* func, const char* fmt, ...);
 
-const RFDevConfig* rfDevGetConfig(void);
-const RFDevLogEntry* rfDevGetLogRing(u32* outCount, u32* outHead);
-void rfDevFlushLogToFile(const char* path);
+const RFDevConfig* getConfig(void);
+const RFDevLogEntry* getLogRing(u32* outCount, u32* outHead);
+void flushLogToFile(const char* path);
 
-void rfDevSetCategoryEnabled(RFDevLogCategory cat, bool enabled);
-bool rfDevIsCategoryEnabled(RFDevLogCategory cat);
-void rfDevSetMinLogLevel(RFDevLogLevel level);
+void setCategoryEnabled(RFDevLogCategory cat, bool enabled);
+bool isCategoryEnabled(RFDevLogCategory cat);
+void setMinLogLevel(RFDevLogLevel level);
 
 #define RF_ASSERT(cond, fmt, ...) \
-    rfDevAssertImpl(!!(cond), __FILE__, __LINE__, __func__, fmt, ##__VA_ARGS__)
+    assertImpl(!!(cond), __FILE__, __LINE__, __func__, fmt, ##__VA_ARGS__)
 
 #define RF_CHECK(cond, fmt, ...) \
-    do { if (!(cond)) rfDevLogImpl(RF_LOG_CAT_VALIDATE, RF_LOG_WARN, __FILE__, __LINE__, fmt, ##__VA_ARGS__); } while(0)
+    do { if (!(cond)) logImpl(RF_LOG_CAT_VALIDATE, RF_LOG_WARN, __FILE__, __LINE__, fmt, ##__VA_ARGS__); } while(0)
 
 #define RF_LOG(cat, level, fmt, ...) \
-    rfDevLogImpl(cat, level, __FILE__, __LINE__, fmt, ##__VA_ARGS__)
+    logImpl(cat, level, __FILE__, __LINE__, fmt, ##__VA_ARGS__)
 
 #define RF_LOG_GX(fmt, ...)       RF_LOG(RF_LOG_CAT_GX,       RF_LOG_INFO, fmt, ##__VA_ARGS__)
 #define RF_LOG_TEV(fmt, ...)      RF_LOG(RF_LOG_CAT_TEV,      RF_LOG_INFO, fmt, ##__VA_ARGS__)
@@ -93,6 +91,8 @@ void rfDevSetMinLogLevel(RFDevLogLevel level);
 #define RF_LOG_PIPELINE(fmt, ...) RF_LOG(RF_LOG_CAT_PIPELINE, RF_LOG_INFO, fmt, ##__VA_ARGS__)
 #define RF_LOG_DRAW(fmt, ...)     RF_LOG(RF_LOG_CAT_DRAW,     RF_LOG_INFO, fmt, ##__VA_ARGS__)
 #define RF_LOG_PERF(fmt, ...)     RF_LOG(RF_LOG_CAT_PERF,     RF_LOG_INFO, fmt, ##__VA_ARGS__)
+
+} // namespace rainfall::dev
 
 #else
 
@@ -106,20 +106,20 @@ void rfDevSetMinLogLevel(RFDevLogLevel level);
 #define RF_LOG_DRAW(fmt, ...)           ((void)0)
 #define RF_LOG_PERF(fmt, ...)           ((void)0)
 
-static inline void rfDevInit(const void* c)  { (void)c; }
-static inline void rfDevShutdown(void)       {}
-static inline void rfDevBeginFrame(void)     {}
-static inline void rfDevEndFrame(void)       {}
-static inline bool rfDevCommonInit(void)     { return false; }
-static inline void rfDevCommonShutdown(void) {}
-static inline u32  rfDevGetFrameNumber(void) { return 0; }
-static inline u32  rfDevGetDrawIndex(void)   { return 0; }
-static inline void rfDevIncrementDrawIndex(void) {}
+namespace rainfall::dev {
 
-#endif
+static inline void init(const void* c)  { (void)c; }
+static inline void shutdown(void)       {}
+static inline void beginFrame(void)     {}
+static inline void endFrame(void)       {}
+static inline bool commonInit(void)     { return false; }
+static inline void commonShutdown(void) {}
+static inline u32  getFrameNumber(void) { return 0; }
+static inline u32  getDrawIndex(void)   { return 0; }
+static inline void incrementDrawIndex(void) {}
 
-#ifdef __cplusplus
-}
+} // namespace rainfall::dev
+
 #endif
 
 #endif

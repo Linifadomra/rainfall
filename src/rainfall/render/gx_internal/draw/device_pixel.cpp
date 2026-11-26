@@ -15,7 +15,7 @@ void Device::GetRenderState(RFGPURenderState* out) {
     out->depthWrite = m_submitState.zMode.updateEnable ? 1 : 0;
 
     u8 cullMode = (u8)m_submitState.cullMode;
-    if (rfRendererIsMirrorModeEnabled()) {
+    if (rainfall::renderer::isMirrorModeEnabled()) {
         // Mirroring reverses winding order, so FRONT/BACK culling must swap for flipped draws.
         bool isFlipped = IsItem3DDrawMode();
         if (m_submitState.projType == GX_ORTHOGRAPHIC && !m_submitState.zMode.enable) {

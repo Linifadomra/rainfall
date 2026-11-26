@@ -7,16 +7,16 @@
 static RFDevStats s_stats = {};
 static bool s_initialized = false;
 
-void rfDevStatsInit(void) {
+void rainfall::dev::statsInit(void) {
     memset(&s_stats, 0, sizeof(s_stats));
     s_initialized = true;
 }
 
-void rfDevStatsShutdown(void) {
+void rainfall::dev::statsShutdown(void) {
     s_initialized = false;
 }
 
-void rfDevStatsBeginFrame(void) {
+void rainfall::dev::statsBeginFrame(void) {
     if (!s_initialized) return;
 
     s_stats.drawCalls = 0;
@@ -32,7 +32,7 @@ void rfDevStatsBeginFrame(void) {
     s_stats.validationWarnings = 0;
 }
 
-void rfDevStatsEndFrame(u32 preMergeDraws, u32 postMergeDraws, u32 vertexBytes,
+void rainfall::dev::statsEndFrame(u32 preMergeDraws, u32 postMergeDraws, u32 vertexBytes,
                          u32 uniformBytes, u32 ringCapacity, u32 uniformCapacity) {
     if (!s_initialized) return;
 
@@ -51,16 +51,16 @@ void rfDevStatsEndFrame(u32 preMergeDraws, u32 postMergeDraws, u32 vertexBytes,
     s_stats.historyIndex++;
 }
 
-void rfDevStatsRecordDraw(void)             { s_stats.drawCalls++; }
-void rfDevStatsRecordShaderSwitch(void)     { s_stats.shaderSwitches++; }
-void rfDevStatsRecordTextureSwitch(void)    { s_stats.textureSwitches++; }
-void rfDevStatsRecordPipelineSwitch(void)   { s_stats.pipelineSwitches++; }
-void rfDevStatsRecordShaderCompile(void)    { s_stats.shadersCompiled++; }
-void rfDevStatsRecordTextureCacheHit(void)  { s_stats.textureCacheHits++; }
-void rfDevStatsRecordTextureCacheMiss(void) { s_stats.textureCacheMisses++; }
-void rfDevStatsRecordValidationError(void)  { s_stats.validationErrors++; }
-void rfDevStatsRecordValidationWarning(void){ s_stats.validationWarnings++; }
+void rainfall::dev::statsRecordDraw(void)             { s_stats.drawCalls++; }
+void rainfall::dev::statsRecordShaderSwitch(void)     { s_stats.shaderSwitches++; }
+void rainfall::dev::statsRecordTextureSwitch(void)    { s_stats.textureSwitches++; }
+void rainfall::dev::statsRecordPipelineSwitch(void)   { s_stats.pipelineSwitches++; }
+void rainfall::dev::statsRecordShaderCompile(void)    { s_stats.shadersCompiled++; }
+void rainfall::dev::statsRecordTextureCacheHit(void)  { s_stats.textureCacheHits++; }
+void rainfall::dev::statsRecordTextureCacheMiss(void) { s_stats.textureCacheMisses++; }
+void rainfall::dev::statsRecordValidationError(void)  { s_stats.validationErrors++; }
+void rainfall::dev::statsRecordValidationWarning(void){ s_stats.validationWarnings++; }
 
-const RFDevStats* rfDevStatsGet(void) { return &s_stats; }
+const RFDevStats* rainfall::dev::statsGet(void) { return &s_stats; }
 
 #endif

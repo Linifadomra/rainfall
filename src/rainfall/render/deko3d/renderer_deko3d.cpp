@@ -1080,7 +1080,7 @@ bool RFBackendDeko3d::init(const RFBackendInitParams* params) {
     g_rfRenderState.peekZWidth = 0;
     g_rfRenderState.peekZHeight = 0;
 
-    if (!rfWindowInitSubsystem()) {
+    if (!rainfall::window::initSubsystem()) {
         fprintf(stderr, "[deko3d] rfWindowInitSubsystem failed\n");
         return false;
     }
@@ -1089,18 +1089,18 @@ bool RFBackendDeko3d::init(const RFBackendInitParams* params) {
     const char* title = params->windowTitle ? params->windowTitle : "Rainfall";
     if (!s_window.create(title, winW, winH, windowFlags)) {
         fprintf(stderr, "[deko3d] RFWindow::create failed\n");
-        rfWindowQuitSubsystem();
+        rainfall::window::quitSubsystem();
         return false;
     }
 
-    rfSetActiveWindow(&s_window);
+    rainfall::window::setActive(&s_window);
 
     deko3dContextInit();
     if (!deko3dContextIsReady()) {
         fprintf(stderr, "[deko3d] deko3dContextInit failed\n");
         s_window.destroy();
-        rfSetActiveWindow(nullptr);
-        rfWindowQuitSubsystem();
+        rainfall::window::setActive(nullptr);
+        rainfall::window::quitSubsystem();
         return false;
     }
 
@@ -1203,8 +1203,8 @@ void RFBackendDeko3d::shutdown() {
     rainfall::frame::shutdown(&s_frameData);
 
     s_window.destroy();
-    rfSetActiveWindow(nullptr);
-    rfWindowQuitSubsystem();
+    rainfall::window::setActive(nullptr);
+    rainfall::window::quitSubsystem();
 
     g_rfRenderState.frameData = nullptr;
     g_rfRenderState.cpuDepthBuffer = nullptr;
@@ -1238,7 +1238,7 @@ bool RFBackendDeko3d::processEvents() {
     if (!s_initialized) {
         return false;
     }
-    const bool alive = rfWindowPollEvent(deko3d_onWindowEvent, nullptr);
+    const bool alive = rainfall::window::pollEvent(deko3d_onWindowEvent, nullptr);
     return alive;
 }
 

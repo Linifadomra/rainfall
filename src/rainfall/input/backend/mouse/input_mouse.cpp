@@ -158,16 +158,16 @@ void mousePollInputs() {
 #endif
 }
 
-void rfInputGetMouseDelta(float* dx, float* dy) {
+void rainfall::input::getMouseDelta(float* dx, float* dy) {
     *dx = mouseGetDeltaX();
     *dy = mouseGetDeltaY();
 }
 
-void rfInputGetMousePosition(float* x, float* y) {
+void rainfall::input::getMousePosition(float* x, float* y) {
     *x = mouseGetX();
     *y = mouseGetY();
 }
 
-bool rfInputIsMouseButtonDown(int button) {
+bool rainfall::input::isMouseButtonDown(int button) {
     return mouseGetDown(mapButton(button));
 }

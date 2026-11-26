@@ -28,7 +28,7 @@ size_t s_liveBytes = 0;
 
 }
 
-void rfCpuTrackerRecord(void* ptr, size_t bytes, const char* file, int line) {
+void rainfall::dev::cpuTrackerRecord(void* ptr, size_t bytes, const char* file, int line) {
     if (!ptr) return;
     if (!s_enabled.load(std::memory_order_relaxed)) return;
 
@@ -37,7 +37,7 @@ void rfCpuTrackerRecord(void* ptr, size_t bytes, const char* file, int line) {
     s_liveBytes += bytes;
 }
 
-void rfCpuTrackerRemove(void* ptr) {
+void rainfall::dev::cpuTrackerRemove(void* ptr) {
     if (!ptr) return;
     if (!s_enabled.load(std::memory_order_relaxed)) return;
 
@@ -48,19 +48,19 @@ void rfCpuTrackerRemove(void* ptr) {
     s_live.erase(it);
 }
 
-size_t rfCpuTrackerGetLiveCount(void) {
+size_t rainfall::dev::cpuTrackerGetLiveCount(void) {
     s_enabled.store(true, std::memory_order_relaxed);
     std::lock_guard<std::mutex> lock(s_mutex);
     return s_live.size();
 }
 
-size_t rfCpuTrackerGetLiveBytes(void) {
+size_t rainfall::dev::cpuTrackerGetLiveBytes(void) {
     s_enabled.store(true, std::memory_order_relaxed);
     std::lock_guard<std::mutex> lock(s_mutex);
     return s_liveBytes;
 }
 
-size_t rfCpuTrackerCollectBySite(RFCpuAllocSiteEntry* out, size_t maxEntries) {
+size_t rainfall::dev::cpuTrackerCollectBySite(RFCpuAllocSiteEntry* out, size_t maxEntries) {
     s_enabled.store(true, std::memory_order_relaxed);
     std::lock_guard<std::mutex> lock(s_mutex);
 

@@ -42,7 +42,7 @@ void Device::GetBoneVtxUniforms(RFGPUBoneVtxUniforms* bu) {
 
 void Device::GetStateVtxUniformsProjection(RFGPUStateVtxUniforms* su) {
     memcpy(su->projection, m_submitState.projection, 64);
-    if (rfRendererClipDepthRemapEnabled()) {
+    if (rainfall::renderer::clipDepthRemapEnabled()) {
         const bool glClipDepth = (g_rfBackend != nullptr &&
                                   g_rfBackend->kind == RF_BACKEND_KIND_OPENGL &&
                                   !g_rfBackend->reversedDepth);
@@ -56,12 +56,12 @@ void Device::GetStateVtxUniformsProjection(RFGPUStateVtxUniforms* su) {
             }
         }
     }
-    if (rfRendererReversedDepthActive()) {
+    if (rainfall::renderer::reversedDepthActive()) {
         for (int i = 0; i < 4; i++) {
             su->projection[8 + i] = su->projection[12 + i] - su->projection[8 + i];
         }
     }
-    if (rfRendererIsMirrorModeEnabled()) {
+    if (rainfall::renderer::isMirrorModeEnabled()) {
         bool isOrthoUI = (m_submitState.projType == GX_ORTHOGRAPHIC) &&
                          !m_submitState.zMode.enable &&
                          !m_submitState.zMode.updateEnable &&

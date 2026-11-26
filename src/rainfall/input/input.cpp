@@ -10,7 +10,7 @@
 namespace rainfall::input {
 
 void init() {
-    rfGamepadInitAttached();
+    rainfall::input::gamepadInitAttached();
     pad::InitLocalSources();
 
     pad::UpdateGamepadAssignments();
@@ -23,7 +23,7 @@ void tick() {
     static bool  hasLast = false;
 
     float x, y;
-    if (rfInputGetPointerOnScreen(&x, &y)) {
+    if (rainfall::input::getPointerOnScreen(&x, &y)) {
         if (!hasLast || x != lastX || y != lastY) {
             wpad::setHostPointer(0, x, y);
         }
@@ -35,7 +35,7 @@ void tick() {
     }
 #endif
 
-    GyroAim_SetAiming(rfInput_ActiveProfile() == RF_PROFILE_WII);
+    GyroAim_SetAiming(rainfall::input::activeProfile() == RF_PROFILE_WII);
 
     pad::TickAll();
     pad::UpdateGamepadAssignments();
@@ -43,103 +43,103 @@ void tick() {
 }
 
 bool isBindingHeld(RF_InputBinding binding) {
-    return rfInputIsBindingHeld(binding);
+    return rainfall::input::isBindingHeld(binding);
 }
 
 bool isKeyHeld(int code) {
-    return rfInputKeyHeld(code);
+    return rainfall::input::keyHeld(code);
 }
 
 bool isGamepadButtonHeld(int device, int code) {
-    return rfInputGamepadButtonHeld(device, code);
+    return rainfall::input::gamepadButtonHeld(device, code);
 }
 
 float gamepadAxisValue(int device, int code) {
-    return rfInputGamepadAxisValue(device, code);
+    return rainfall::input::gamepadAxisValue(device, code);
 }
 
 bool isGamepadConnected(int device) {
-    return rfInputIsGamepadConnected(device);
+    return rainfall::input::isGamepadConnected(device);
 }
 
 int gamepadDeviceCount() {
-    return rfInputGetGamepadDeviceCount();
+    return rainfall::input::getGamepadDeviceCount();
 }
 
 bool isWindowFocused() {
-    return rfInputIsWindowFocused();
+    return rainfall::input::isWindowFocused();
 }
 
 void setRelativeMouseMode(bool enabled) {
-    rfInputSetRelativeMouseMode(enabled);
+    rainfall::input::setRelativeMouseMode(enabled);
 }
 
 void getMouseDelta(float* dx, float* dy) {
-    rfInputGetMouseDelta(dx, dy);
+    rainfall::input::getMouseDelta(dx, dy);
 }
 
 void getMousePosition(float* x, float* y) {
-    rfInputGetMousePosition(x, y);
+    rainfall::input::getMousePosition(x, y);
 }
 
 bool isMouseButtonDown(int button) {
-    return rfInputIsMouseButtonDown(button);
+    return rainfall::input::isMouseButtonDown(button);
 }
 
 void setMouseModeEnabled(bool enabled) {
-    rfInputSetMouseModeEnabled(enabled);
+    rainfall::input::setMouseModeEnabled(enabled);
 }
 
 bool isMouseModeEnabled() {
-    return rfInputIsMouseModeEnabled();
+    return rainfall::input::isMouseModeEnabled();
 }
 
 bool useMouse() {
-    return rfInputUseMouse();
+    return rainfall::input::useMouse();
 }
 
 bool useGyro() {
-    return rfInputUseGyro();
+    return rainfall::input::useGyro();
 }
 
 void setGyroUseMouse(bool enabled) {
-    rfInput_SetGyroUseMouse(enabled);
+    rainfall::input::setGyroUseMouse(enabled);
 }
 
 bool mouseIsGyroSource() {
-    return rfInputMouseIsGyroSource();
+    return rainfall::input::mouseIsGyroSource();
 }
 
 void mouseGyroTick() {
-    rfInputMouseGyroTick();
+    rainfall::input::mouseGyroTick();
 }
 
 void processEvent(void* event) {
-    rfInputProcessEvent(event);
+    rainfall::input::processEvent(event);
 }
 
 void clearData() {
-    rfInputClearData();
+    rainfall::input::clearData();
 }
 
 bool pollLastPressedKey(int* outKey) {
-    return rfInputPollLastPressedKey(outKey);
+    return rainfall::input::pollLastPressedKey(outKey);
 }
 
 bool pollLastScancode(int* outScancode) {
-    return rfInputPollLastScancode(outScancode);
+    return rainfall::input::pollLastScancode(outScancode);
 }
 
 bool pollLastGamepadButton(int* outDevice, int* outButton) {
-    return rfInputPollLastGamepadButton(outDevice, outButton);
+    return rainfall::input::pollLastGamepadButton(outDevice, outButton);
 }
 
 bool pollLastGamepadAxis(int* outDevice, int* outAxis, bool* outPositive) {
-    return rfInputPollLastGamepadAxis(outDevice, outAxis, outPositive);
+    return rainfall::input::pollLastGamepadAxis(outDevice, outAxis, outPositive);
 }
 
 bool pollLastGamepadInput(int* outDevice, RF_InputBinding* out) {
-    return rfInputPollLastGamepadInput(outDevice, out);
+    return rainfall::input::pollLastGamepadInput(outDevice, out);
 }
 
 } // namespace rainfall::input

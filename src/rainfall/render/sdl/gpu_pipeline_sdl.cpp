@@ -4,6 +4,7 @@
 #include "rainfall/render/gpu/gpu.h"
 #include "rainfall/render/gpu/gpu_hash.h"
 #include "rainfall/render/gpu/gpu_pipeline.h"
+#include "rainfall/render/rf/renderer.h"
 #include "rainfall/render/common/efb_copy_policy.h"
 #include "rainfall/render/common/efb_dest_table.h"
 #include "rainfall/render/common/gx_render_maps.h"
@@ -39,9 +40,6 @@ extern "C" bool rfGPUTextureHasDeferredMacOSWork(void);
 
 #include <math.h>
 
-extern "C" int rfRendererGetGameWidth(void);
-extern "C" int rfRendererGetGameHeight(void);
-extern "C" int rfRendererGetRenderWidth(void);
 extern "C" void rfGPUShaderInit(SDL_GPUDevice* device);
 extern "C" void rfGPUShaderPrecompile(void);
 extern "C" void rfGPUShaderPrecompileBegin(void);
@@ -546,7 +544,7 @@ static SDL_GPUGraphicsPipeline* createPipelineWithState(SDL_GPUShader* vs, SDL_G
     SDL_GPURasterizerState rasterizer = {};
 #if RAINFALL_DEV_MODE
     {
-        RFDevGXOverrides* ov = rfDevTweakerGetOverrides();
+        RFDevGXOverrides* ov = rainfall::dev::tweakerGetOverrides();
         rasterizer.fill_mode =
             (ov && ov->forceWireframe) ? SDL_GPU_FILLMODE_LINE : SDL_GPU_FILLMODE_FILL;
     }
@@ -1430,7 +1428,7 @@ u64 rfGPUHashPipelineKey(u64 shaderHash, u8 primType, const RFGPURenderState* st
     u64 key = RFPipelineCache::hashKey(shaderHash, primType, state);
 #if RAINFALL_DEV_MODE
     {
-        RFDevGXOverrides* ov = rfDevTweakerGetOverrides();
+        RFDevGXOverrides* ov = rainfall::dev::tweakerGetOverrides();
         if (ov && ov->forceWireframe)
             key ^= (u64)1 << 22;
     }
@@ -2474,8 +2472,8 @@ static void rfGPUPrepareDrawCommandRangeInternal(RFGPUFrameData* frame, u32 star
     if (!frame || startCmd >= endCmd)
         return;
 
-    int gwForBias = rfRendererGetGameWidth();
-    int rwForBias = rfRendererGetRenderWidth();
+    int gwForBias = rainfall::renderer::getGameWidth();
+    int rwForBias = rainfall::renderer::getRenderWidth();
     f32 resolutionLodBias = 0.0f;
     if (gwForBias > 0 && rwForBias > gwForBias) {
         resolutionLodBias = log2f((float)rwForBias / (float)gwForBias);
@@ -2488,7 +2486,7 @@ static void rfGPUPrepareDrawCommandRangeInternal(RFGPUFrameData* frame, u32 star
 
         bool frozen = false;
 #if RAINFALL_DEV_MODE
-        RFDevGXOverrides* ov = rfDevTweakerGetOverrides();
+        RFDevGXOverrides* ov = rainfall::dev::tweakerGetOverrides();
         if (ov && ov->freezeFrame)
             frozen = true;
 
@@ -2533,7 +2531,7 @@ static void rfGPUPrepareDrawCommandRangeInternal(RFGPUFrameData* frame, u32 star
             const int applySmallEfbLod =
                 !isCtf && !binding.texture && binding.sourceData && binding.width > 0 &&
                 rfGPUEFBIsKnownDest(binding.sourceData);
-            int gw = rfRendererGetGameWidth();
+            int gw = rainfall::renderer::getGameWidth();
             if (gw <= 0)
                 gw = 640;
             rfEfbApplyTexSamplerPolicy(applySmallEfbLod, binding.width, gw,
@@ -3053,7 +3051,7 @@ static void rfGPUEFBTableSyncFrameLocked(void) {
 
 void rfGPUEFBFlushDeferredDestroy(void) {
 #if RAINFALL_DEV_MODE
-    RFDevGXOverrides* ov = rfDevTweakerGetOverrides();
+    RFDevGXOverrides* ov = rainfall::dev::tweakerGetOverrides();
     if (ov && ov->freezeFrame)
         return;
 #endif
@@ -3143,8 +3141,8 @@ static void rfGPUEFBComputeCap(u8 isDepth, u16 w, u16 h, u16* uw, u16* uh) {
         rw = s_config.callbacks.getRenderWidth();
     if (s_config.callbacks.getRenderHeight)
         rh = s_config.callbacks.getRenderHeight();
-    int gw = rfRendererGetGameWidth();
-    int gh = rfRendererGetGameHeight();
+    int gw = rainfall::renderer::getGameWidth();
+    int gh = rainfall::renderer::getGameHeight();
     rfEfbCopyComputeExtentScaled(isDepth, w, h, rw, rh, gw, gh, RF_EFB_COPY_MAX_DIM, uw, uh);
 }
 
@@ -3415,7 +3413,7 @@ static void rfGPUFlushDrawCommandRangeInternal(SDL_GPUCommandBuffer* cmdBuf,
         if (pipeline != lastPipeline) {
             SDL_BindGPUGraphicsPipeline(renderPass, pipeline);
             lastPipeline = pipeline;
-            rfDevStatsRecordPipelineSwitch();
+            rainfall::dev::statsRecordPipelineSwitch();
         }
 
         if (!vpSet || memcmp(&cmd.viewport, &lastVp, sizeof(RFGPUViewport)) != 0) {
@@ -3574,7 +3572,7 @@ static void rfGPUFlushDrawCommandRangeInternal(SDL_GPUCommandBuffer* cmdBuf,
                     lastNumTexBindings = numToBind;
                     lastTexBindingsOffset = cmd.texBindingsOffset;
                     texBindingsSet = true;
-                    rfDevStatsRecordTextureSwitch();
+                    rainfall::dev::statsRecordTextureSwitch();
                 }
             }
         }

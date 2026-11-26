@@ -7,43 +7,42 @@
 
 #include <stdint.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 #define RF_TEXPACK_DIR_NAME  "mods"
 #define RF_TEXPACK_SUBDIR    "texturepacks"
 #define RF_TEXPACK_DUMP_DIR  "dump"
 
-void rfTexPackInit(const char* baseDir);
-void rfTexPackInitCustom(const char* packDir, const char* dumpDir);
-void rfTexPackShutdown(void);
-void rfTexPackRescan(void);
+namespace rainfall::texpack {
 
-u32 rfTexPackGetPackCount(void);
-u32 rfTexPackGetTextureCount(void);
-const char* rfTexPackGetPackName(u32 index);
-const char* rfTexPackGetRootDir(void);
+void init(const char* baseDir);
+void initCustom(const char* packDir, const char* dumpDir);
+void shutdown(void);
+void rescan(void);
 
-void rfTexPackSetEnabled(int enabled);
-int rfTexPackIsEnabled(void);
+u32 getPackCount(void);
+u32 getTextureCount(void);
+const char* getPackName(u32 index);
+const char* getRootDir(void);
 
-void rfTexPackSetDumpEnabled(int enabled);
-int rfTexPackIsDumpEnabled(void);
-const char* rfTexPackGetDumpDir(void);
+void setEnabled(int enabled);
+int isEnabled(void);
 
-u64 rfTexPackHashImage(const void* imagePtr, u16 width, u16 height, u8 format);
+void setDumpEnabled(int enabled);
+int isDumpEnabled(void);
+const char* getDumpDir(void);
 
-void rfTexPackNoteTlutData(u32 tlutIdx, const void* data, u32 byteSize, const u8* rgba, u16 entries);
-void rfTexPackNoteTlutIndex(u32 tlutIdx, u8 format);
-void rfTexPackNotePaletteHash(u64 paletteContentHash);
+u64 hashImage(const void* imagePtr, u16 width, u16 height, u8 format);
 
-void rfTexPackDumpTexture(const void* imagePtr, u16 width, u16 height, u8 format,
+void noteTlutData(u32 tlutIdx, const void* data, u32 byteSize, const u8* rgba, u16 entries);
+void noteTlutIndex(u32 tlutIdx, u8 format);
+void notePaletteHash(u64 paletteContentHash);
+
+void dumpTexture(const void* imagePtr, u16 width, u16 height, u8 format,
                           u32 tlutIdx, int hasMips,
                           const u8* paletteRGBA, u8 paletteFormat, u16 paletteEntries);
 
+} // namespace rainfall::texpack
+
 #ifdef __cplusplus
-}
 
 namespace rainfall::texpack {
 

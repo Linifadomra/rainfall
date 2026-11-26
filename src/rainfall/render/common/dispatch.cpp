@@ -42,11 +42,11 @@ extern "C" void rfRendererResetDepthCache(void) {
     }
 }
 
-extern "C" void rfSetActiveWindow(RFWindow* window) {
+void rainfall::window::setActive(RFWindow* window) {
     g_rfActiveWindow = window;
 }
 
-RFWindow& rfRendererGetWindow(void) {
+RFWindow& rainfall::renderer::getWindow(void) {
     static RFWindow s_fallback;
     return g_rfActiveWindow ? *g_rfActiveWindow : s_fallback;
 }
@@ -162,34 +162,34 @@ IRFBackend* rfBackendSelect(RFBackendChoice          choice,
     return nullptr;
 }
 
-extern "C" bool rfRendererSetVSync(bool enabled) {
+bool rainfall::renderer::setVSync(bool enabled) {
     s_pendingVSync.store(enabled ? 1 : 0, std::memory_order_release);
     return true;
 }
 
-extern "C" void rfRendererSetBloomBlur(bool enabled) {
+void rainfall::renderer::setBloomBlur(bool enabled) {
     s_bloomBlur.store(enabled, std::memory_order_release);
 }
 
-extern "C" bool rfRendererIsBloomBlurEnabled(void) {
+bool rainfall::renderer::isBloomBlurEnabled(void) {
     return s_bloomBlur.load(std::memory_order_acquire);
 }
 
-extern "C" void rfRendererSetPixelFormatEmulation(bool enabled) {
+void rainfall::renderer::setPixelFormatEmulation(bool enabled) {
     s_pixelFmtEmulation.store(enabled, std::memory_order_release);
 }
 
-extern "C" bool rfRendererIsPixelFormatEmulationEnabled(void) {
+bool rainfall::renderer::isPixelFormatEmulationEnabled(void) {
     return s_pixelFmtEmulation.load(std::memory_order_acquire);
 }
 
-extern "C" void rfRendererSetMirrorMode(bool enabled) {
+void rainfall::renderer::setMirrorMode(bool enabled) {
     s_mirrorMode.store(enabled, std::memory_order_release);
 }
 
-extern "C" bool rfRendererIsMirrorModeEnabled(void) {
+bool rainfall::renderer::isMirrorModeEnabled(void) {
     if (s_frameRecording.load(std::memory_order_acquire)) {
-        RFGPUFrameData* frameData = rfRendererGetFrameData();
+        RFGPUFrameData* frameData = rainfall::renderer::getFrameData();
         if (frameData) return frameData->mirrorMode != 0;
     }
     return s_mirrorMode.load(std::memory_order_acquire);
@@ -231,7 +231,7 @@ extern "C" u32 rfRendererCopyPublishedDepthSamples(u32 capacity, u32* px,
     return count;
 }
 
-extern "C" bool rfRendererInit(const RFRendererConfig* config) {
+bool rainfall::renderer::init(const RFRendererConfig* config) {
     if (!config) return false;
     if (g_rfBackend) {
         RF_WARN("render", "rfRendererInit called twice");
@@ -260,8 +260,8 @@ extern "C" bool rfRendererInit(const RFRendererConfig* config) {
 
     rfTexPackSetBackend(g_rfBackend->texturePackBackend());
 
-    rfRendererSetMirrorMode(config->mirrorMode);
-    rfPostProcessInit();
+    rainfall::renderer::setMirrorMode(config->mirrorMode);
+    rainfall::postprocess::init();
 
     g_rfRendererResourceGeneration++;
     if (g_rfRendererResourceGeneration == 0) {
@@ -272,8 +272,8 @@ extern "C" bool rfRendererInit(const RFRendererConfig* config) {
     return true;
 }
 
-extern "C" void rfRendererShutdown(void) {
-    rfPostProcessShutdown();
+void rainfall::renderer::shutdown(void) {
+    rainfall::postprocess::shutdown();
     rfTexPackSetBackend(nullptr);
     if (g_rfBackend) {
         g_rfBackend->shutdown();
@@ -282,69 +282,69 @@ extern "C" void rfRendererShutdown(void) {
     g_rfRenderState.initialized = false;
     s_frameRecording.store(false, std::memory_order_release);
     rfRendererResetDepthCache();
-    rfRendererSetMirrorMode(false);
+    rainfall::renderer::setMirrorMode(false);
 }
 
-extern "C" bool rfRendererBeginFrame(void) {
+bool rainfall::renderer::beginFrame(void) {
     RF_ZONE_NAMED("rfRendererBeginFrame");
     if (!g_rfBackend) return false;
-    rfWidescreenUpdate();
+    rainfall::widescreen::update();
     if (!g_rfBackend->beginFrame()) return false;
 
-    RFGPUFrameData* frameData = rfRendererGetFrameData();
+    RFGPUFrameData* frameData = rainfall::renderer::getFrameData();
     if (!frameData) return false;
     frameData->mirrorMode = s_mirrorMode.load(std::memory_order_acquire) ? 1 : 0;
     s_frameRecording.store(true, std::memory_order_release);
     return true;
 }
 
-extern "C" void rfRendererEndFrame(void) {
+void rainfall::renderer::endFrame(void) {
     RF_ZONE_NAMED("rfRendererEndFrame");
     if (!g_rfBackend) return;
     s_frameRecording.store(false, std::memory_order_release);
     g_rfBackend->endFrame();
 }
 
-extern "C" bool rfRendererProcessEvents(void) {
+bool rainfall::renderer::processEvents(void) {
     if (!g_rfBackend) return false;
     return g_rfBackend->processEvents();
 }
 
-extern "C" bool rfRendererRequestScreenshot(RFScreenshotCallback callback, void* user) {
+bool rainfall::renderer::requestScreenshot(RFScreenshotCallback callback, void* user) {
     return g_rfBackend && callback && g_rfBackend->requestScreenshot(callback, user);
 }
 
-extern "C" int  rfRendererGetRenderWidth(void)  { return g_rfRenderState.renderWidth;  }
-extern "C" int  rfRendererGetRenderHeight(void) { return g_rfRenderState.renderHeight; }
-extern "C" int  rfRendererGetWindowWidth(void)  { return g_rfRenderState.windowWidth;  }
-extern "C" int  rfRendererGetWindowHeight(void) { return g_rfRenderState.windowHeight; }
-extern "C" int  rfRendererGetGameWidth(void)    { return g_rfRenderState.gameWidth;    }
-extern "C" int  rfRendererGetGameHeight(void)   { return g_rfRenderState.gameHeight;   }
+int  rainfall::renderer::getRenderWidth(void)  { return g_rfRenderState.renderWidth;  }
+int  rainfall::renderer::getRenderHeight(void) { return g_rfRenderState.renderHeight; }
+int  rainfall::renderer::getWindowWidth(void)  { return g_rfRenderState.windowWidth;  }
+int  rainfall::renderer::getWindowHeight(void) { return g_rfRenderState.windowHeight; }
+int  rainfall::renderer::getGameWidth(void)    { return g_rfRenderState.gameWidth;    }
+int  rainfall::renderer::getGameHeight(void)   { return g_rfRenderState.gameHeight;   }
 
-extern "C" void rfRendererGetViewport(int* x, int* y, int* w, int* h) {
+void rainfall::renderer::getViewport(int* x, int* y, int* w, int* h) {
     if (x) *x = g_rfRenderState.viewportX;
     if (y) *y = g_rfRenderState.viewportY;
     if (w) *w = g_rfRenderState.viewportWidth;
     if (h) *h = g_rfRenderState.viewportHeight;
 }
 
-extern "C" bool rfRendererIsInitialized(void)   { return g_rfRenderState.initialized;       }
-extern "C" const char* rfRendererGetBackend(void) { return g_rfRenderState.backendName;      }
-extern "C" bool rfRendererDepthIsSampleable(void) { return g_rfRenderState.depthIsSampleable; }
-extern "C" bool rfRendererHasStencil(void)      { return g_rfRenderState.hasStencil;        }
+bool rainfall::renderer::isInitialized(void)   { return g_rfRenderState.initialized;       }
+const char* rainfall::renderer::getBackend(void) { return g_rfRenderState.backendName;      }
+bool rainfall::renderer::depthIsSampleable(void) { return g_rfRenderState.depthIsSampleable; }
+bool rainfall::renderer::hasStencil(void)      { return g_rfRenderState.hasStencil;        }
 
-extern "C" float* rfRendererGetCPUDepthBuffer(void) { return g_rfRenderState.cpuDepthBuffer; }
-extern "C" u32 rfRendererGetDepthBufferWidth(void)  { return g_rfRenderState.peekZWidth;     }
-extern "C" u32 rfRendererGetDepthBufferHeight(void) { return g_rfRenderState.peekZHeight;    }
+float* rainfall::renderer::getCPUDepthBuffer(void) { return g_rfRenderState.cpuDepthBuffer; }
+u32 rainfall::renderer::getDepthBufferWidth(void)  { return g_rfRenderState.peekZWidth;     }
+u32 rainfall::renderer::getDepthBufferHeight(void) { return g_rfRenderState.peekZHeight;    }
 
 static const int s_peekZSlotMatchDistSq = 32 * 32;
 
-extern "C" float rfRendererReadDepth(u16 x, u16 y, bool* hit) {
+float rainfall::renderer::readDepth(u16 x, u16 y, bool* hit) {
     float result = 1.0f;
     int bestDistSq = 999999;
     int bestIdx = -1;
 
-    RFGPUFrameData* frameData = rfRendererGetFrameData();
+    RFGPUFrameData* frameData = rainfall::renderer::getFrameData();
     u32 slot = frameData ? frameData->peekZRequestCount : RF_GPU_PEEKZ_MAX;
 
     {
@@ -386,13 +386,13 @@ extern "C" float rfRendererReadDepth(u16 x, u16 y, bool* hit) {
     return result;
 }
 
-extern "C" void rfRendererGetStats(u32* drawCount, u32* preMergeCount, u32* vertexBytes) {
+void rainfall::renderer::getStats(u32* drawCount, u32* preMergeCount, u32* vertexBytes) {
     if (drawCount)    *drawCount    = g_rfRenderState.lastDrawCount;
     if (preMergeCount) *preMergeCount = g_rfRenderState.lastPreMergeCount;
     if (vertexBytes)  *vertexBytes  = g_rfRenderState.lastVertexBytes;
 }
 
-extern "C" void rfRendererGetDebugStats(float* renderFrameMs, float* gameThreadWaitMs,
+void rainfall::renderer::getDebugStats(float* renderFrameMs, float* gameThreadWaitMs,
                                         u32* gameThreadWaitCount, float* renderThreadWaitMs) {
     if (renderFrameMs)       *renderFrameMs = g_rfRenderState.lastRenderFrameMs;
     if (gameThreadWaitMs)    *gameThreadWaitMs = g_rfRenderState.lastGameThreadWaitMs;
@@ -400,7 +400,7 @@ extern "C" void rfRendererGetDebugStats(float* renderFrameMs, float* gameThreadW
     if (renderThreadWaitMs)  *renderThreadWaitMs = g_rfRenderState.lastRenderThreadWaitMs;
 }
 
-extern "C" void rfRendererSetGameAspectRatio(float aspect) {
+void rainfall::renderer::setGameAspectRatio(float aspect) {
     if (aspect > 0.01f) {
         g_rfRenderState.gameAspectRatio = aspect;
     }
@@ -411,19 +411,19 @@ extern "C" void rfRendererSetGameAspectRatio(float aspect) {
 
 static std::atomic<int> s_clipDepthRemapEnabled{0};
 
-extern "C" void rfRendererSetClipDepthRemapEnabled(int enabled) {
+void rainfall::renderer::setClipDepthRemapEnabled(int enabled) {
     s_clipDepthRemapEnabled.store(enabled ? 1 : 0, std::memory_order_relaxed);
 }
 
-extern "C" int rfRendererClipDepthRemapEnabled(void) {
+int rainfall::renderer::clipDepthRemapEnabled(void) {
     return s_clipDepthRemapEnabled.load(std::memory_order_relaxed);
 }
 
-extern "C" int rfRendererReversedDepthActive(void) {
+int rainfall::renderer::reversedDepthActive(void) {
     return (g_rfBackend != nullptr && g_rfBackend->reversedDepth) ? 1 : 0;
 }
 
-extern "C" void rfRendererSetWindowMode(int mode) {
+void rainfall::renderer::setWindowMode(int mode) {
     if (mode < RF_WINDOW_MODE_WINDOWED || mode > RF_WINDOW_MODE_FULLSCREEN) {
         mode = RF_WINDOW_MODE_WINDOWED;
     }
@@ -435,19 +435,19 @@ extern "C" void rfRendererSetWindowMode(int mode) {
     int h = g_rfRenderState.windowHeight;
     if (w <= 0) w = 1280;
     if (h <= 0) h = 720;
-    rfRendererGetWindow().applyWindowMode(static_cast<RFWindowMode>(mode), w, h);
+    rainfall::renderer::getWindow().applyWindowMode(static_cast<RFWindowMode>(mode), w, h);
 }
 
-extern "C" int rfRendererGetWindowMode(void) {
+int rainfall::renderer::getWindowMode(void) {
     return s_windowMode.load(std::memory_order_relaxed);
 }
 
-extern "C" bool rfRendererSetRenderScale(float scale) {
+bool rainfall::renderer::setRenderScale(float scale) {
     s_pendingRenderScale.store(scale, std::memory_order_release);
     return true;
 }
 
-extern "C" RFGPUFrameData* rfRendererGetFrameData(void) {
+RFGPUFrameData* rainfall::renderer::getFrameData(void) {
     return g_rfRenderState.frameData;
 }
 

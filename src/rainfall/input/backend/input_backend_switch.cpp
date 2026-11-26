@@ -16,11 +16,11 @@ extern "C" void rfInputBackend_NoteGamepadAxisPoll(int device, int axis, bool po
 extern "C" void rfInputBackend_NoteGyro(float x, float y, float z, u64 timestampNs);
 extern "C" void rfInputBackend_NoteAccel(float x, float y, float z);
 
-extern "C" bool rfInputMouseIsGyroSource(void) { return false; }
-extern "C" void rfInputMouseGyroTick(void) {}
-extern "C" void rfGamepadRefreshDevices(void) {}
-extern "C" void rfInput_SetGyroUseMouse(bool) {}
-extern "C" bool rfInputGetPointerOnScreen(float*, float*) { return false; }
+bool rainfall::input::mouseIsGyroSource(void) { return false; }
+void rainfall::input::mouseGyroTick(void) {}
+void rainfall::input::gamepadRefreshDevices(void) {}
+void rainfall::input::setGyroUseMouse(bool) {}
+bool rainfall::input::getPointerOnScreen(float*, float*) { return false; }
 
 
 namespace {
@@ -156,7 +156,7 @@ static float stickToAxis(s32 raw) {
 
 } // namespace
 
-extern "C" void rfInputProcessEvent(void* event) {
+void rainfall::input::processEvent(void* event) {
     (void)event;
     if (!s_padInitialised) {
         rfInputInitPad();
@@ -235,21 +235,21 @@ extern "C" void rfInputProcessEvent(void* event) {
     rfInputPollSixAxis();
 }
 
-extern "C" bool rfGamepadIsConnected(int device) {
+bool rainfall::input::gamepadIsConnected(int device) {
     if (device != kSwitchDevice) return false;
     return s_connected;
 }
 
-extern "C" const char* rfGamepadGetName(int device) {
+const char* rainfall::input::gamepadGetName(int device) {
     if (device != kSwitchDevice) return "";
     return "Switch Controller";
 }
 
-extern "C" void rfGamepadInitAttached(void) {
+void rainfall::input::gamepadInitAttached(void) {
     rfInputInitPad();
 }
 
-extern "C" void rfGamepadRumble(int device, u16 lowFreq, u16 highFreq, u32 durationMs) {
+void rainfall::input::gamepadRumble(int device, u16 lowFreq, u16 highFreq, u32 durationMs) {
     (void)device;
     if (!s_padInitialised || !s_vibHandlesValid || s_vibHandleCount == 0)
         return;
@@ -270,7 +270,7 @@ extern "C" void rfGamepadRumble(int device, u16 lowFreq, u16 highFreq, u32 durat
     (void)durationMs;
 }
 
-extern "C" void rfGamepadStopRumble(int device) {
+void rainfall::input::gamepadStopRumble(int device) {
     (void)device;
     if (!s_padInitialised || !s_vibHandlesValid || s_vibHandleCount == 0)
         return;

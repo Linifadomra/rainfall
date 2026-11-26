@@ -113,8 +113,8 @@ static LONG WINAPI rfCrashHandler(EXCEPTION_POINTERS* exInfo) {
     if (f) {
         fprintf(f, "=== RAINFALL CRASH DUMP ===\n");
         fprintf(f, "Time: %s", ctime(&now));
-        fprintf(f, "Frame: %u\n", rfDevGetFrameNumber());
-        fprintf(f, "Draw index: %u\n", rfDevGetDrawIndex());
+        fprintf(f, "Frame: %u\n", rainfall::dev::getFrameNumber());
+        fprintf(f, "Draw index: %u\n", rainfall::dev::getDrawIndex());
         fprintf(f, "\nException: %s (0x%08lX)\n",
                 exceptionName(exInfo->ExceptionRecord->ExceptionCode),
                 exInfo->ExceptionRecord->ExceptionCode);
@@ -157,7 +157,7 @@ static LONG WINAPI rfCrashHandler(EXCEPTION_POINTERS* exInfo) {
         fprintf(f, "  EIP=0x%08lX\n", exInfo->ContextRecord->Eip);
 #endif
 
-        const RFDevStats* stats = rfDevStatsGet();
+        const RFDevStats* stats = rainfall::dev::statsGet();
         if (stats) {
             fprintf(f, "\nFRAME STATS:\n");
             fprintf(f, "  draws: %u (mid-frame)\n", stats->drawCalls);
@@ -168,12 +168,12 @@ static LONG WINAPI rfCrashHandler(EXCEPTION_POINTERS* exInfo) {
 
         fprintf(f, "\nLAST LOG ENTRIES:\n");
         u32 logCount = 0, logHead = 0;
-        const RFDevLogEntry* ring = rfDevGetLogRing(&logCount, &logHead);
+        const RFDevLogEntry* ring = rainfall::dev::getLogRing(&logCount, &logHead);
         u32 showCount = logCount < 50 ? logCount : 50;
         u32 start = logHead >= showCount ? logHead - showCount : 0;
         for (u32 i = start; i < logHead && i < start + showCount; i++) {
             u32 cap = 0;
-            rfDevGetLogRing(&cap, NULL);
+            rainfall::dev::getLogRing(&cap, NULL);
             u32 idx = i % cap;
             const RFDevLogEntry* e = &ring[idx];
             fprintf(f, "  [F%u D%u] %s\n", e->frameNumber, e->drawCallIndex, e->message);
@@ -183,9 +183,9 @@ static LONG WINAPI rfCrashHandler(EXCEPTION_POINTERS* exInfo) {
         RF_INFO("dev", "Crash dump written: %s", path);
     }
 
-    rfDevFlushLogToFile(path);
+    rainfall::dev::flushLogToFile(path);
 
-    const RFDevConfig* cfg = rfDevGetConfig();
+    const RFDevConfig* cfg = rainfall::dev::getConfig();
     if (cfg && cfg->crashCallback)
         cfg->crashCallback(path);
 
@@ -239,7 +239,7 @@ static LONG CALLBACK rfVectoredFaultLogger(EXCEPTION_POINTERS* info) {
 }
 #endif
 
-void rfDevCrashHandlerInstall(const char* dumpPath) {
+void rainfall::dev::crashHandlerInstall(const char* dumpPath) {
     if (s_installed) return;
     strncpy(s_dumpPath, dumpPath ? dumpPath : ".", sizeof(s_dumpPath) - 1);
 
@@ -252,7 +252,7 @@ void rfDevCrashHandlerInstall(const char* dumpPath) {
     RF_INFO("dev", "Crash handler installed (dump path: %s)", s_dumpPath);
 }
 
-void rfDevCrashHandlerRemove(void) {
+void rainfall::dev::crashHandlerRemove(void) {
     if (!s_installed) return;
 
 #ifdef _WIN32
@@ -263,7 +263,7 @@ void rfDevCrashHandlerRemove(void) {
     s_installed = false;
 }
 
-void rfDevCrashDumpState(const char* reason) {
+void rainfall::dev::crashDumpState(const char* reason) {
     char path[512];
     time_t now = time(NULL);
     struct tm* t = localtime(&now);
@@ -275,9 +275,9 @@ void rfDevCrashDumpState(const char* reason) {
     if (f) {
         fprintf(f, "=== RAINFALL MANUAL DUMP ===\n");
         fprintf(f, "Reason: %s\n", reason ? reason : "(none)");
-        fprintf(f, "Frame: %u, Draw: %u\n", rfDevGetFrameNumber(), rfDevGetDrawIndex());
+        fprintf(f, "Frame: %u, Draw: %u\n", rainfall::dev::getFrameNumber(), rainfall::dev::getDrawIndex());
 
-        const RFDevStats* stats = rfDevStatsGet();
+        const RFDevStats* stats = rainfall::dev::statsGet();
         if (stats) {
             fprintf(f, "Draws: %u, Shader switches: %u\n", stats->drawCalls, stats->shaderSwitches);
             fprintf(f, "Validation: %u errors, %u warnings\n",
@@ -287,7 +287,7 @@ void rfDevCrashDumpState(const char* reason) {
         fclose(f);
     }
 
-    rfDevFlushLogToFile(path);
+    rainfall::dev::flushLogToFile(path);
     RF_INFO("dev", "Manual dump written: %s", path);
 }
 

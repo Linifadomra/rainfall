@@ -17,10 +17,6 @@
 #define RF_SNAP_SHADOW_DIFF 2u
 #define RF_SNAP_SPARSE 4u
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 typedef size_t (*RFSnapCompressFn)(const void* src, size_t srcBytes, void* dst, size_t dstCapacity);
 typedef int (*RFSnapDecompressFn)(const void* src, size_t srcBytes, void* dst, size_t dstBytes);
 
@@ -54,68 +50,79 @@ typedef struct RFSnapStats {
     uint32_t lastRestoreSkipped;
 } RFSnapStats;
 
-void rfSnapDefaultConfig(RFSnapConfig* out);
-int rfSnapInit(const RFSnapConfig* cfg);
-void rfSnapShutdown(void);
-int rfSnapIsReady(void);
-void rfSnapSetBudget(size_t ringBudgetBytes);
-void rfSnapSetCaptureInterval(int everyNTicks);
+namespace rainfall::snapshot {
 
-int rfSnapRegisterRegion(const char* name, void* base, size_t size, unsigned flags);
-void rfSnapSetRegionExtent(int region, size_t bytes);
-void rfSnapSetRestoreMask(unsigned mask);
-unsigned rfSnapGetRestoreMask(void);
-const char* rfSnapRegionName(int region);
-int rfSnapRegionCount(void);
-int rfSnapDiffAgainstTick(uint32_t tick, unsigned regionMask, uintptr_t* outAddrs, int maxOut);
-void rfSnapNotifyCommit(int region, void* addr, size_t len);
-void rfSnapNotifyDecommit(int region, void* addr, size_t len);
-void rfSnapMarkDirty(int region, const void* addr, size_t len);
+void defaultConfig(RFSnapConfig* out);
+int init(const RFSnapConfig* cfg);
+void shutdown(void);
+int isReady(void);
+void setBudget(size_t ringBudgetBytes);
+void setCaptureInterval(int everyNTicks);
 
-uint32_t rfSnapCaptureTick(void);
-int rfSnapRestoreTick(uint32_t tick);
-uint32_t rfSnapOldestTick(void);
-uint32_t rfSnapNewestTick(void);
-uint32_t rfSnapCurrentTick(void);
-uint32_t rfSnapTickCount(void);
-void rfSnapTruncateAfter(uint32_t tick);
-void rfSnapResetTimeline(void);
-void rfSnapResetTimelineEx(const char* reason);
+int registerRegion(const char* name, void* base, size_t size, unsigned flags);
+void setRegionExtent(int region, size_t bytes);
+void setRestoreMask(unsigned mask);
+unsigned getRestoreMask(void);
+const char* regionName(int region);
+int regionCount(void);
+int diffAgainstTick(uint32_t tick, unsigned regionMask, uintptr_t* outAddrs, int maxOut);
+void notifyCommit(int region, void* addr, size_t len);
+void notifyDecommit(int region, void* addr, size_t len);
+void markDirty(int region, const void* addr, size_t len);
 
-int rfSnapSaveSlot(int slot);
-int rfSnapLoadSlot(int slot);
-int rfSnapSlotValid(int slot);
-void rfSnapClearSlot(int slot);
+uint32_t captureTick(void);
+int restoreTick(uint32_t tick);
+uint32_t oldestTick(void);
+uint32_t newestTick(void);
+uint32_t currentTick(void);
+uint32_t tickCount(void);
+void truncateAfter(uint32_t tick);
+void resetTimeline(void);
+void resetTimelineEx(const char* reason);
 
-void rfSnapGetStats(RFSnapStats* out);
-uint64_t rfSnapHashRegions(void);
-uint64_t rfSnapHashRegionsMasked(uint32_t includeFlags, int restorableOnly);
-uint64_t rfSnapHashRegionIndex(int region);
-int rfSnapRegionIsRestorable(int region);
-int rfSnapSelfTest(void);
+int saveSlot(int slot);
+int loadSlot(int slot);
+int slotValid(int slot);
+void clearSlot(int slot);
 
-#if defined(RAINFALL_HAS_STATE) && RAINFALL_HAS_STATE
+void getStats(RFSnapStats* out);
+uint64_t hashRegions(void);
+uint64_t hashRegionsMasked(uint32_t includeFlags, int restorableOnly);
+uint64_t hashRegionIndex(int region);
+int regionIsRestorable(int region);
+int selfTest(void);
+
+} // namespace rainfall::snapshot
 
 extern RF_SNAP_TLS int rfSnapPhaseDepth;
 
-static inline void rfSnapPhaseEnter(void) { ++rfSnapPhaseDepth; }
-static inline void rfSnapPhaseLeave(void) { --rfSnapPhaseDepth; }
-static inline int rfSnapInPhase(void) { return rfSnapPhaseDepth > 0; }
+#if defined(RAINFALL_HAS_STATE) && RAINFALL_HAS_STATE
+
+namespace rainfall::snapshot {
+
+static inline void phaseEnter(void) { ++rfSnapPhaseDepth; }
+static inline void phaseLeave(void) { --rfSnapPhaseDepth; }
+static inline int inPhase(void) { return rfSnapPhaseDepth > 0; }
+
+} // namespace rainfall::snapshot
 
 #else
 
-static inline void rfSnapPhaseEnter(void) {}
-static inline void rfSnapPhaseLeave(void) {}
-static inline int rfSnapInPhase(void) { return 0; }
+namespace rainfall::snapshot {
+
+static inline void phaseEnter(void) {}
+static inline void phaseLeave(void) {}
+static inline int inPhase(void) { return 0; }
+
+} // namespace rainfall::snapshot
 
 #endif
 
 #ifdef __cplusplus
-}
 
 struct RFSnapPhaseScope {
-    RFSnapPhaseScope() { rfSnapPhaseEnter(); }
-    ~RFSnapPhaseScope() { rfSnapPhaseLeave(); }
+    RFSnapPhaseScope() { rainfall::snapshot::phaseEnter(); }
+    ~RFSnapPhaseScope() { rainfall::snapshot::phaseLeave(); }
     RFSnapPhaseScope(const RFSnapPhaseScope&) = delete;
     RFSnapPhaseScope& operator=(const RFSnapPhaseScope&) = delete;
 };

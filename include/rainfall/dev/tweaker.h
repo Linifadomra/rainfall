@@ -7,10 +7,6 @@
 #include "rainfall/render/gx_internal/state.h"
 #include "rainfall/render/gpu/gpu.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 #if RAINFALL_DEV_MODE
 
 typedef struct RFDevGXOverrides {
@@ -46,26 +42,30 @@ typedef struct RFDevGXOverrides {
     bool outputFPS;
 } RFDevGXOverrides;
 
-void rfDevTweakerInit(void);
-void rfDevTweakerShutdown(void);
-void rfDevTweakerReset(void);
+namespace rainfall::dev {
 
-RFDevGXOverrides* rfDevTweakerGetOverrides(void);
+void tweakerInit(void);
+void tweakerShutdown(void);
+void tweakerReset(void);
 
-bool rfDevTweakerShouldSkipDraw(u64 shaderHash);
-void rfDevTweakerApplyRenderState(RFGPURenderState* rs, u64 shaderHash);
-void rfDevTweakerApplyTextures(void** texBindings, u8 numBindings);
+RFDevGXOverrides* tweakerGetOverrides(void);
+
+bool tweakerShouldSkipDraw(u64 shaderHash);
+void tweakerApplyRenderState(RFGPURenderState* rs, u64 shaderHash);
+void tweakerApplyTextures(void** texBindings, u8 numBindings);
+
+} // namespace rainfall::dev
 
 #else
 
-static inline void rfDevTweakerInit(void) {}
-static inline void rfDevTweakerShutdown(void) {}
-static inline void rfDevTweakerReset(void) {}
+namespace rainfall::dev {
 
-#endif
+static inline void tweakerInit(void) {}
+static inline void tweakerShutdown(void) {}
+static inline void tweakerReset(void) {}
 
-#ifdef __cplusplus
-}
+} // namespace rainfall::dev
+
 #endif
 
 #endif

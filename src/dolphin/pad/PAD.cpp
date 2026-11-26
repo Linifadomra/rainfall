@@ -138,12 +138,12 @@ float pcRumbleGetStrength(void)
 
 void pcRumbleStart(RFRumbleState& state, int device)
 {
-    if (!rfGamepadIsConnected(device) || s_rumbleStrength <= 0.0f) {
+    if (!rainfall::input::gamepadIsConnected(device) || s_rumbleStrength <= 0.0f) {
         return;
     }
     const uint16_t magnitude = (uint16_t)(0xFFFF * s_rumbleStrength);
-    rfGamepadRumble(device, magnitude, magnitude, kRumbleDurationMs);
-    state.startTime   = rfPlatformGetTicks();
+    rainfall::input::gamepadRumble(device, magnitude, magnitude, kRumbleDurationMs);
+    state.startTime   = rainfall::platform::getTicks();
     state.on          = true;
     state.stopPending = false;
 }
@@ -153,10 +153,10 @@ void pcRumbleStopSoft(RFRumbleState& state, int device)
     if (!state.on) {
         return;
     }
-    uint64_t now = rfPlatformGetTicks();
+    uint64_t now = rainfall::platform::getTicks();
     if (now - state.startTime >= kRumbleMinPulseMs) {
-        if (rfGamepadIsConnected(device)) {
-            rfGamepadStopRumble(device);
+        if (rainfall::input::gamepadIsConnected(device)) {
+            rainfall::input::gamepadStopRumble(device);
         }
         state.on          = false;
         state.stopPending = false;
@@ -167,8 +167,8 @@ void pcRumbleStopSoft(RFRumbleState& state, int device)
 
 void pcRumbleStopHard(RFRumbleState& state, int device)
 {
-    if (rfGamepadIsConnected(device)) {
-        rfGamepadStopRumble(device);
+    if (rainfall::input::gamepadIsConnected(device)) {
+        rainfall::input::gamepadStopRumble(device);
     }
     state.on          = false;
     state.stopPending = false;
@@ -180,9 +180,9 @@ void pcRumbleTick(RFRumbleState& state, int device)
     if (!state.on || !state.stopPending) {
         return;
     }
-    if (rfPlatformGetTicks() - state.startTime >= kRumbleMinPulseMs) {
-        if (rfGamepadIsConnected(device)) {
-            rfGamepadStopRumble(device);
+    if (rainfall::platform::getTicks() - state.startTime >= kRumbleMinPulseMs) {
+        if (rainfall::input::gamepadIsConnected(device)) {
+            rainfall::input::gamepadStopRumble(device);
         }
         state.on          = false;
         state.stopPending = false;

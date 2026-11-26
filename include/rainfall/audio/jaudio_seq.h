@@ -4,10 +4,6 @@
 
 #include "dolphin/types.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 typedef struct RFJASeq RFJASeq;
 
 typedef const unsigned char* (*RFJAWaveArchiveFn)(void* user, const char* name, size_t* outSize);
@@ -24,25 +20,26 @@ typedef struct RFJASeqConfig {
 	size_t waveCacheBytes;
 } RFJASeqConfig;
 
-RFJASeq* rfJASeqCreate(const RFJASeqConfig* config);
-void rfJASeqDestroy(RFJASeq* seq);
+namespace rainfall::jaseq {
 
-int rfJASeqStart(RFJASeq* seq, unsigned int seqOffset, unsigned int seqLength, int bankNumber);
+RFJASeq* create(const RFJASeqConfig* config);
+void destroy(RFJASeq* seq);
 
-int rfJASeqPrefetchBank(RFJASeq* seq, int bankNumber);
-void rfJASeqStop(RFJASeq* seq);
-int rfJASeqIsPlaying(const RFJASeq* seq);
+int start(RFJASeq* seq, unsigned int seqOffset, unsigned int seqLength, int bankNumber);
 
-void rfJASeqSetVolume(RFJASeq* seq, float volume);
-void rfJASeqSetTempoScale(RFJASeq* seq, float scale);
-void rfJASeqWritePort(RFJASeq* seq, int port, unsigned short value);
+int prefetchBank(RFJASeq* seq, int bankNumber);
+void stop(RFJASeq* seq);
+int isPlaying(const RFJASeq* seq);
 
-int rfJASeqRender(RFJASeq* seq, s16* out, int numStereoFrames);
+void setVolume(RFJASeq* seq, float volume);
+void setTempoScale(RFJASeq* seq, float scale);
+void writePort(RFJASeq* seq, int port, unsigned short value);
 
-int rfJASeqActiveVoices(const RFJASeq* seq);
-int rfJASeqNotesPlayed(const RFJASeq* seq);
-int rfJASeqNotesDropped(const RFJASeq* seq);
+int render(RFJASeq* seq, s16* out, int numStereoFrames);
 
-#ifdef __cplusplus
-}
-#endif
+int activeVoices(const RFJASeq* seq);
+int notesPlayed(const RFJASeq* seq);
+int notesDropped(const RFJASeq* seq);
+
+} // namespace rainfall::jaseq
+

@@ -19,7 +19,7 @@ extern "C" {
 uint32_t pcEmbeddedBlobByteSize(const void* ptr);
 }
 
-extern "C" u64 rfTexPackHashImage(const void* imagePtr, u16 width, u16 height, u8 format)
+u64 rainfall::texpack::hashImage(const void* imagePtr, u16 width, u16 height, u8 format)
 {
     if (!imagePtr || width == 0 || height == 0) {
         return 0;
@@ -828,7 +828,7 @@ void* overrideCallback(const void* imagePtr, u16 width, u16 height, u8 format,
         return nullptr;
     }
 
-    const u64 texHash = rfTexPackHashImage(imagePtr, width, height, format);
+    const u64 texHash = rainfall::texpack::hashImage(imagePtr, width, height, format);
     if (texHash == 0) {
         return nullptr;
     }
@@ -916,7 +916,7 @@ void rfTexPackSetBackend(IRFTexturePackBackend* backend)
     s_backend = backend;
 }
 
-extern "C" void rfTexPackNoteTlutData(u32 tlutIdx, const void* data, u32 byteSize,
+void rainfall::texpack::noteTlutData(u32 tlutIdx, const void* data, u32 byteSize,
                                       const u8* rgba, u16 entries)
 {
     if (!s_hasPacks && !s_dumpEnabled) {
@@ -944,18 +944,18 @@ extern "C" void rfTexPackNoteTlutData(u32 tlutIdx, const void* data, u32 byteSiz
     }
 }
 
-extern "C" void rfTexPackNotePaletteHash(u64 paletteContentHash)
+void rainfall::texpack::notePaletteHash(u64 paletteContentHash)
 {
     t_currentPaletteHash = paletteContentHash;
 }
 
-extern "C" void rfTexPackNoteTlutIndex(u32 tlutIdx, u8 format)
+void rainfall::texpack::noteTlutIndex(u32 tlutIdx, u8 format)
 {
     t_currentTlutIdx = tlutIdx;
     t_currentFormat  = format;
 }
 
-extern "C" void rfTexPackRescan(void)
+void rainfall::texpack::rescan(void)
 {
     std::lock_guard<std::recursive_mutex> lock(s_mutex);
     if (!s_initialized) {
@@ -1003,16 +1003,16 @@ extern "C" void rfTexPackRescan(void)
             s_hasPacks ? "" : " (override path disabled, no hashing performed)");
 }
 
-extern "C" void rfTexPackInit(const char* baseDir)
+void rainfall::texpack::init(const char* baseDir)
 {
     std::lock_guard<std::recursive_mutex> lock(s_mutex);
 
     RFPackString base;
     if (baseDir && baseDir[0]) {
         base = baseDir;
-    } else if (const char* platformBase = rfPlatformGetBasePath()) {
+    } else if (const char* platformBase = rainfall::platform::getBasePath()) {
         base = platformBase;
-        rfPlatformFree(platformBase);
+        rainfall::platform::freePath(platformBase);
     } else {
         base = ".";
     }
@@ -1036,11 +1036,11 @@ extern "C" void rfTexPackInit(const char* baseDir)
     s_initialized = true;
     s_enabled     = true;
 
-    rfTexPackRescan();
+    rainfall::texpack::rescan();
     g_rfTextureCache.setOverride(overrideCallback);
 }
 
-extern "C" void rfTexPackInitCustom(const char* packDir, const char* dumpDir)
+void rainfall::texpack::initCustom(const char* packDir, const char* dumpDir)
 {
     std::lock_guard<std::recursive_mutex> lock(s_mutex);
     if (s_initialized) {
@@ -1063,11 +1063,11 @@ extern "C" void rfTexPackInitCustom(const char* packDir, const char* dumpDir)
     s_initialized = true;
     s_enabled     = true;
 
-    rfTexPackRescan();
+    rainfall::texpack::rescan();
     g_rfTextureCache.setOverride(overrideCallback);
 }
 
-extern "C" void rfTexPackShutdown(void)
+void rainfall::texpack::shutdown(void)
 {
     std::lock_guard<std::recursive_mutex> lock(s_mutex);
     g_rfTextureCache.setOverride(nullptr);
@@ -1079,13 +1079,13 @@ extern "C" void rfTexPackShutdown(void)
     s_initialized = false;
 }
 
-extern "C" u32 rfTexPackGetPackCount(void)
+u32 rainfall::texpack::getPackCount(void)
 {
     std::lock_guard<std::recursive_mutex> lock(s_mutex);
     return (u32)s_packs.size();
 }
 
-extern "C" u32 rfTexPackGetTextureCount(void)
+u32 rainfall::texpack::getTextureCount(void)
 {
     std::lock_guard<std::recursive_mutex> lock(s_mutex);
     u32 total = 0;
@@ -1095,7 +1095,7 @@ extern "C" u32 rfTexPackGetTextureCount(void)
     return total;
 }
 
-extern "C" const char* rfTexPackGetPackName(u32 index)
+const char* rainfall::texpack::getPackName(u32 index)
 {
     std::lock_guard<std::recursive_mutex> lock(s_mutex);
     if (index >= s_packs.size()) {
@@ -1104,12 +1104,12 @@ extern "C" const char* rfTexPackGetPackName(u32 index)
     return s_packs[index].name.c_str();
 }
 
-extern "C" const char* rfTexPackGetRootDir(void)
+const char* rainfall::texpack::getRootDir(void)
 {
     return s_rootDir.c_str();
 }
 
-extern "C" void rfTexPackSetEnabled(int enabled)
+void rainfall::texpack::setEnabled(int enabled)
 {
     std::lock_guard<std::recursive_mutex> lock(s_mutex);
     if (s_enabled == (enabled != 0)) {
@@ -1119,7 +1119,7 @@ extern "C" void rfTexPackSetEnabled(int enabled)
     g_rfTextureCache.invalidateRange(0, UINTPTR_MAX);
 }
 
-extern "C" int rfTexPackIsEnabled(void)
+int rainfall::texpack::isEnabled(void)
 {
     return s_enabled ? 1 : 0;
 }
@@ -1170,7 +1170,7 @@ void setPackOrder(const char* const* names, u32 count)
 
 }
 
-extern "C" void rfTexPackSetDumpEnabled(int enabled)
+void rainfall::texpack::setDumpEnabled(int enabled)
 {
     std::lock_guard<std::recursive_mutex> lock(s_mutex);
     if (enabled && s_dumpDir.empty()) {
@@ -1185,17 +1185,17 @@ extern "C" void rfTexPackSetDumpEnabled(int enabled)
     s_dumpEnabled = (enabled != 0);
 }
 
-extern "C" int rfTexPackIsDumpEnabled(void)
+int rainfall::texpack::isDumpEnabled(void)
 {
     return s_dumpEnabled ? 1 : 0;
 }
 
-extern "C" const char* rfTexPackGetDumpDir(void)
+const char* rainfall::texpack::getDumpDir(void)
 {
     return s_dumpDir.c_str();
 }
 
-extern "C" void rfTexPackDumpTexture(const void* imagePtr, u16 width, u16 height, u8 format,
+void rainfall::texpack::dumpTexture(const void* imagePtr, u16 width, u16 height, u8 format,
                                      u32 tlutIdx, int hasMips, const u8* paletteRGBA,
                                      u8 paletteFormat, u16 paletteEntries)
 {
@@ -1203,7 +1203,7 @@ extern "C" void rfTexPackDumpTexture(const void* imagePtr, u16 width, u16 height
         return;
     }
 
-    const u64 texHash = rfTexPackHashImage(imagePtr, width, height, format);
+    const u64 texHash = rainfall::texpack::hashImage(imagePtr, width, height, format);
     if (texHash == 0) {
         return;
     }
