@@ -1083,10 +1083,8 @@ static bool textureLevel0HasStorage(GLuint texId) {
     glBindTexture(GL_TEXTURE_2D, 0);
     return levelW > 0;
 }
-} // namespace rainfall::gl
 
-
-void gl_textureFlushUploads() {
+void textureFlushUploads() {
     if (rainfall::gl::isContextHeld()) {
         rainfall::gl::textureFlushUploadsInternal();
         return;
@@ -1096,7 +1094,6 @@ void gl_textureFlushUploads() {
     rainfall::gl::releaseContext();
 }
 
-namespace rainfall::gl {
 static GLuint textureCreateInternal(u16 width, u16 height,
                                         const u8* rgbaData, int numLevels) {
     if (!rgbaData || width == 0 || height == 0) return 0;
@@ -1143,7 +1140,7 @@ static GLuint textureCreateInternal(u16 width, u16 height,
 } // namespace rainfall::gl
 
 
-void RFBackendGL::textureFlushUploads() { gl_textureFlushUploads(); }
+void RFBackendGL::textureFlushUploads() { rainfall::gl::textureFlushUploads(); }
 
 namespace {
 constexpr size_t kTexNamePoolTarget = 512;
@@ -1250,7 +1247,7 @@ static std::recursive_mutex s_efbTableMutex;
 static GLuint s_efbDeferredDestroy[RF_GPU_MAX_EFB_COPIES];
 static int s_efbDeferredDestroyCount = 0;
 
-static void gl_efbDeferDestroy(GLuint tex) {
+static void efbDeferDestroy(GLuint tex) {
     if (!tex) return;
     for (int i = 0; i < s_efbDeferredDestroyCount; i++) {
         if (s_efbDeferredDestroy[i] == tex) return;
@@ -1262,7 +1259,7 @@ static void gl_efbDeferDestroy(GLuint tex) {
     }
 }
 
-static RFEfbTexHandle gl_efbTableCreate(u16 w, u16 h, u8 isDepth, void* ctx) {
+static RFEfbTexHandle efbTableCreate(u16 w, u16 h, u8 isDepth, void* ctx) {
     (void)ctx;
     (void)isDepth;
     GLuint tex = 0;
@@ -1279,22 +1276,22 @@ static RFEfbTexHandle gl_efbTableCreate(u16 w, u16 h, u8 isDepth, void* ctx) {
     return (RFEfbTexHandle)tex;
 }
 
-static void gl_efbTableDestroy(RFEfbTexHandle handle, RFEfbDestroyMode mode, void* ctx) {
+static void efbTableDestroy(RFEfbTexHandle handle, RFEfbDestroyMode mode, void* ctx) {
     (void)ctx;
     GLuint tex = (GLuint)handle;
     if (!tex) return;
     if (mode == RF_EFB_DESTROY_NOW)
         glDeleteTextures(1, &tex);
     else
-        gl_efbDeferDestroy(tex);
+        efbDeferDestroy(tex);
 }
 
-static void gl_efbTableEnsureInit(void) {
+static void efbTableEnsureInit(void) {
     static bool s_inited = false;
     if (s_inited) return;
     RFEfbDestTableOps ops = {};
-    ops.create = gl_efbTableCreate;
-    ops.destroy = gl_efbTableDestroy;
+    ops.create = efbTableCreate;
+    ops.destroy = efbTableDestroy;
     rainfall::efb::destTableInit(&s_efbTable, &ops, 0, 0);
     s_inited = true;
 }
@@ -1308,90 +1305,102 @@ void RFBackendGL::efbFlushDeferredDestroy() {
     }
     s_efbDeferredDestroyCount = 0;
     std::lock_guard<std::recursive_mutex> tableLock(s_efbTableMutex);
-    gl_efbTableEnsureInit();
+    efbTableEnsureInit();
     rainfall::efb::destTableAdvanceFrame(&s_efbTable);
 }
 
 
-void gl_efbComputeCap(u8 isDepth, u16 w, u16 h, u16* uw, u16* uh) {
+namespace rainfall::gl {
+void efbComputeCap(u8 isDepth, u16 w, u16 h, u16* uw, u16* uh) {
     int gw = rainfall::renderer::getGameWidth();
     int gh = rainfall::renderer::getGameHeight();
     rainfall::efb::copyComputeExtent(isDepth, w, h, g_rfRenderState.renderWidth, g_rfRenderState.renderHeight,
                            gw, gh, 0, uw, uh);
 }
 
-RFGPUHandle gl_efbGetOrCreate(const void* destPtr, u16 w, u16 h, u8 isDepth) {
+RFGPUHandle efbGetOrCreate(const void* destPtr, u16 w, u16 h, u8 isDepth) {
     const bool haveContext = rainfall::gl::acquireContext();
     std::lock_guard<std::recursive_mutex> tableLock(s_efbTableMutex);
-    gl_efbTableEnsureInit();
+    efbTableEnsureInit();
     u16 uw, uh;
-    gl_efbComputeCap(isDepth, w, h, &uw, &uh);
+    rainfall::gl::efbComputeCap(isDepth, w, h, &uw, &uh);
     RFGPUHandle handle = (RFGPUHandle)rainfall::efb::destTableGetOrCreate(&s_efbTable, destPtr, w, h, uw, uh, isDepth);
     if (haveContext) rainfall::gl::releaseContext();
     return handle;
 }
+} // namespace rainfall::gl
+
 
 RFGPUHandle RFBackendGL::efbGetOrCreate(const void* destPtr, u16 w, u16 h, u8 isDepth) {
-    return gl_efbGetOrCreate(destPtr, w, h, isDepth);
+    return rainfall::gl::efbGetOrCreate(destPtr, w, h, isDepth);
 }
 
-void gl_efbNoteIsCtf(const void* destPtr, u8 isCtf) {
+namespace rainfall::gl {
+void efbNoteIsCtf(const void* destPtr, u8 isCtf) {
     std::lock_guard<std::recursive_mutex> tableLock(s_efbTableMutex);
-    gl_efbTableEnsureInit();
+    efbTableEnsureInit();
     rainfall::efb::destTableNoteIsCtf(&s_efbTable, destPtr, isCtf);
 }
 
-int gl_efbIsCtfDest(const void* destPtr) {
+int efbIsCtfDest(const void* destPtr) {
     std::lock_guard<std::recursive_mutex> tableLock(s_efbTableMutex);
-    gl_efbTableEnsureInit();
+    efbTableEnsureInit();
     return rainfall::efb::destTableIsCtfDest(&s_efbTable, destPtr);
 }
 
-static int gl_efbIsKnownDest(const void* destPtr) {
+static int efbIsKnownDest(const void* destPtr) {
     std::lock_guard<std::recursive_mutex> tableLock(s_efbTableMutex);
-    gl_efbTableEnsureInit();
+    efbTableEnsureInit();
     return rainfall::efb::destTableIsKnownDest(&s_efbTable, destPtr);
 }
+} // namespace rainfall::gl
+
 
 int RFBackendGL::efbIsKnownDest(const void* destPtr) {
-    return gl_efbIsKnownDest(destPtr);
+    return rainfall::gl::efbIsKnownDest(destPtr);
 }
 
-static RFGPUHandle gl_efbLookupEx(const void* destPtr, u16 w, u16 h, int* outIsColorCopy) {
+namespace rainfall::gl {
+static RFGPUHandle efbLookupEx(const void* destPtr, u16 w, u16 h, int* outIsColorCopy) {
     std::lock_guard<std::recursive_mutex> tableLock(s_efbTableMutex);
-    gl_efbTableEnsureInit();
+    efbTableEnsureInit();
     return (RFGPUHandle)rainfall::efb::destTableLookupEx(&s_efbTable, destPtr, w, h, outIsColorCopy);
 }
 
-static RFGPUHandle gl_efbLookup(const void* destPtr, u16 w, u16 h) {
-    return gl_efbLookupEx(destPtr, w, h, nullptr);
+static RFGPUHandle efbLookup(const void* destPtr, u16 w, u16 h) {
+    return rainfall::gl::efbLookupEx(destPtr, w, h, nullptr);
 }
+} // namespace rainfall::gl
+
 
 RFGPUHandle RFBackendGL::efbLookup(const void* destPtr, u16 w, u16 h) {
-    return gl_efbLookup(destPtr, w, h);
+    return rainfall::gl::efbLookup(destPtr, w, h);
 }
 
 RFGPUHandle RFBackendGL::efbLookupEx(const void* destPtr, u16 w, u16 h, int* outIsColorCopy) {
-    return gl_efbLookupEx(destPtr, w, h, outIsColorCopy);
+    return rainfall::gl::efbLookupEx(destPtr, w, h, outIsColorCopy);
 }
 
 int RFBackendGL::efbIsColorCopy(const void* destPtr) {
     std::lock_guard<std::recursive_mutex> tableLock(s_efbTableMutex);
-    gl_efbTableEnsureInit();
+    efbTableEnsureInit();
     return rainfall::efb::destTableIsColorCopy(&s_efbTable, destPtr);
 }
 
 void RFBackendGL::efbCopyCleanup() {
     std::lock_guard<std::recursive_mutex> tableLock(s_efbTableMutex);
-    gl_efbTableEnsureInit();
+    efbTableEnsureInit();
     rainfall::efb::destTableCleanup(&s_efbTable);
 }
 
-static void gl_efbInvalidateRange(uintptr_t start, uintptr_t end) {
+namespace rainfall::gl {
+static void efbInvalidateRange(uintptr_t start, uintptr_t end) {
     std::lock_guard<std::recursive_mutex> tableLock(s_efbTableMutex);
-    gl_efbTableEnsureInit();
+    efbTableEnsureInit();
     rainfall::efb::destTableInvalidateRange(&s_efbTable, start, end);
 }
+} // namespace rainfall::gl
+
 
 static int glTexCacheCreateDeferralExpected(void) {
     return !rainfall::gl::isContextHeld();
@@ -1442,15 +1451,15 @@ static void glTexCacheDestroy(SDL_GPUTexture* tex) {
     rainfall::gl::releaseContext();
 }
 static SDL_GPUTexture* glTexCacheEFBLookup(const void* destPtr, u16 w, u16 h) {
-    return (SDL_GPUTexture*)(uintptr_t)gl_efbLookup(destPtr, w, h);
+    return (SDL_GPUTexture*)(uintptr_t)rainfall::gl::efbLookup(destPtr, w, h);
 }
 
-extern "C" void gl_shaderInit();
-extern "C" void gl_shaderPrecompile();
-
 namespace rainfall::gl {
+void shaderInit();
+void shaderPrecompile();
+
 void backendBootstrapInit(void) {
-    gl_shaderInit();
+    rainfall::gl::shaderInit();
 
     RFPipelineCacheCallbacks pipelineCb = {};
     pipelineCb.createPipelineWithState = pipelineCacheCreate;
@@ -1508,8 +1517,8 @@ void backendBootstrapInit(void) {
         texCb.textureCreateExplicit = glTexCacheCreateExplicit;
         texCb.textureDestroy = glTexCacheDestroy;
         texCb.efbLookup      = glTexCacheEFBLookup;
-        texCb.efbIsKnownDest = gl_efbIsKnownDest;
-        texCb.efbInvalidateRange = gl_efbInvalidateRange;
+        texCb.efbIsKnownDest = rainfall::gl::efbIsKnownDest;
+        texCb.efbInvalidateRange = rainfall::gl::efbInvalidateRange;
         texCb.textureCreateDeferralExpected = glTexCacheCreateDeferralExpected;
         g_rfTextureCache.init(texCb, (RFPaletteEntry*)g_palettes);
     }
@@ -1626,7 +1635,7 @@ static RFGLResolvedTextureBinding resolveTextureBinding(const RFGPUFrameData* fr
         return resolved;
     }
 
-    GLuint efbTex = (GLuint)gl_efbLookup(binding.sourceData, binding.width, binding.height);
+    GLuint efbTex = (GLuint)rainfall::gl::efbLookup(binding.sourceData, binding.width, binding.height);
     if (efbTex) {
         resolved.texture = efbTex;
         resolved.clampToEdge = true;
@@ -1695,7 +1704,7 @@ namespace rainfall::gl {
 static void prepareTexBinding(const RFGPUFrameData* frame, RFGPUTexBinding* binding) {
     if (!binding) return;
 
-    const int isCtf = binding->sourceData && gl_efbIsCtfDest(binding->sourceData);
+    const int isCtf = binding->sourceData && rainfall::gl::efbIsCtfDest(binding->sourceData);
     const int applySmallEfbLod =
         !isCtf && !binding->texture && binding->sourceData && binding->width > 0 && g_rfBackend &&
         g_rfBackend->efbIsKnownDest(binding->sourceData);
@@ -1719,7 +1728,7 @@ static void prepareTexBinding(const RFGPUFrameData* frame, RFGPUTexBinding* bind
         resolved.texture = texId;
         if (binding->sourceData) {
             GLuint efbTex =
-                (GLuint)gl_efbLookup(binding->sourceData, binding->width, binding->height);
+                (GLuint)rainfall::gl::efbLookup(binding->sourceData, binding->width, binding->height);
             if (efbTex) {
                 resolved.texture = efbTex;
                 resolved.clampToEdge = true;

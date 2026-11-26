@@ -3673,7 +3673,7 @@ static void flushDrawCommandRangeInternal(SDL_GPUCommandBuffer* cmdBuf,
         if (cmd.indexCount > 0) {
             if (!indexBufferBound) {
                 SDL_GPUBufferBinding ibBinding = {};
-                ibBinding.buffer = (SDL_GPUBuffer*)sdlgpu_getIndexBuffer();
+                ibBinding.buffer = (SDL_GPUBuffer*)rainfall::sdlgpu::getIndexBuffer();
                 ibBinding.offset = 0;
                 SDL_BindGPUIndexBuffer(renderPass, &ibBinding, SDL_GPU_INDEXELEMENTSIZE_32BIT);
                 indexBufferBound = true;

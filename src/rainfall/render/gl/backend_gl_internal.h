@@ -10,18 +10,17 @@
 #define RF_GL_MAX_DRAW_INSTANCES RF_GPU_MAX_DRAW_INSTANCES
 #define RF_GL_GLSL_VERSION "#version 330 core\n"
 
-extern "C" {
-void gl_efbNoteIsCtf(const void* destPtr, u8 isCtf);
-int  gl_efbIsCtfDest(const void* destPtr);
-
-RFGPUHandle gl_efbGetOrCreate(const void* destPtr, u16 w, u16 h, u8 isDepth);
-void gl_efbComputeCap(u8 isDepth, u16 w, u16 h, u16* outW, u16* outH);
-void gl_textureFlushUploads();
-
-void gl_resetPersistentVertices(void* state);
-}
 
 namespace rainfall::gl {
+void efbNoteIsCtf(const void* destPtr, u8 isCtf);
+int  efbIsCtfDest(const void* destPtr);
+
+RFGPUHandle efbGetOrCreate(const void* destPtr, u16 w, u16 h, u8 isDepth);
+void efbComputeCap(u8 isDepth, u16 w, u16 h, u16* outW, u16* outH);
+void textureFlushUploads();
+
+void resetPersistentVertices(void* state);
+
 void pipelineSetShaderCacheDir(const char* dir);
 void pipelineSetGameBase(float w, float h);
 void backendBootstrapInit(void);

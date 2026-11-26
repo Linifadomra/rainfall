@@ -161,10 +161,10 @@ static void waitFrameFence(void) {
 
 static void recycleFrameResources(void) {
     waitFrameFence();
-    deko3d_textureFlushDeferredDestroy();
+    rainfall::deko3d::textureFlushDeferredDestroy();
     if (s_frameResourcesNeedReset) {
         deko3dResetCmdBuf();
-        deko3d_textureStagingReset();
+        rainfall::deko3d::textureStagingReset();
         s_frameResourcesNeedReset = false;
     }
 }
@@ -317,8 +317,8 @@ static void destroyDepthToIA8Pipeline(void) {
 
 static void registerOffscreenDepthSampling(void) {
     s_offscreenDepthTexIndex =
-        deko3d_registerTransientImageDescriptor(&s_offscreenDepthImage, true);
-    s_depthCopySamplerIndex = deko3d_getDefaultSamplerIndex();
+        rainfall::deko3d::registerTransientImageDescriptor(&s_offscreenDepthImage, true);
+    s_depthCopySamplerIndex = rainfall::deko3d::getDefaultSamplerIndex();
 }
 
 static void createDepthToIA8Pipeline(void) {
@@ -506,20 +506,20 @@ static void primeFrameEFBTextures(const RFGPUFrameData* frameData) {
         if (!efb.destPtr) {
             continue;
         }
-        deko3d_efbGetOrCreate(efb.destPtr, efb.dstW, efb.dstH, efb.isDepth);
-        deko3d_efbNoteIsCtf(efb.destPtr, efb.isCtf);
+        rainfall::deko3d::efbGetOrCreate(efb.destPtr, efb.dstW, efb.dstH, efb.isDepth);
+        rainfall::deko3d::efbNoteIsCtf(efb.destPtr, efb.isCtf);
     }
 }
 
 static void executeColorCopyBlit(const RFGPUEFBCopyCmd& efb, u32 destTexIndex) {
     DkImage destImage;
-    if (!deko3d_lookupTextureImage(destTexIndex, &destImage)) {
+    if (!rainfall::deko3d::lookupTextureImage(destTexIndex, &destImage)) {
         return;
     }
 
     u16 destW = 0;
     u16 destH = 0;
-    if (!deko3d_lookupTextureExtents(destTexIndex, &destW, &destH, nullptr) ||
+    if (!rainfall::deko3d::lookupTextureExtents(destTexIndex, &destW, &destH, nullptr) ||
         destW == 0 || destH == 0) {
         destW = static_cast<u16>(s_renderWidth);
         destH = static_cast<u16>(s_renderHeight);
@@ -562,7 +562,7 @@ static void executeDepthCopyIA8(const RFGPUEFBCopyCmd& efb, u32 destTexIndex) {
     }
 
     DkImage destImage;
-    if (!deko3d_lookupTextureImage(destTexIndex, &destImage)) {
+    if (!rainfall::deko3d::lookupTextureImage(destTexIndex, &destImage)) {
         return;
     }
 
@@ -803,7 +803,7 @@ static void processFrame(RFGPUFrameData* frameData) {
     }
     rainfall::deko3d::flushPersistentVertexUploads();
 
-    deko3d_textureFlushUploads();
+    rainfall::deko3d::textureFlushUploads();
     primeFrameEFBTextures(frameData);
 
     const float clearR = frameData->clearColor[0];
@@ -866,8 +866,8 @@ static void processFrame(RFGPUFrameData* frameData) {
                 const RFGPUEFBCopyCmd& efb = frameData->efbCopies[curEfb];
                 const u32 destTexIndex = static_cast<u32>(
                     reinterpret_cast<uintptr_t>(
-                        deko3d_efbGetOrCreate(efb.destPtr, efb.dstW, efb.dstH, efb.isDepth)));
-                deko3d_efbNoteIsCtf(efb.destPtr, efb.isCtf);
+                        rainfall::deko3d::efbGetOrCreate(efb.destPtr, efb.dstW, efb.dstH, efb.isDepth)));
+                rainfall::deko3d::efbNoteIsCtf(efb.destPtr, efb.isCtf);
 
                 DkCmdBuf cmdbuf = deko3dGetCmdBuf();
                 dkCmdBufBarrier(cmdbuf, DkBarrier_Primitives, DkInvalidateFlags_Image);
@@ -919,7 +919,7 @@ static void processFrame(RFGPUFrameData* frameData) {
     const int slot = dkQueueAcquireImage(deko3dGetQueue(), g_swapchain);
     if (slot < 0) {
         deko3dResetCmdBuf();
-        deko3d_textureStagingReset();
+        rainfall::deko3d::textureStagingReset();
         s_frameResourcesNeedReset = false;
         return;
     }
@@ -958,7 +958,7 @@ static void processFrame(RFGPUFrameData* frameData) {
     }
 }
 
-static void deko3d_onWindowEvent(void* event, void* userdata) {
+static void onWindowEvent(void* event, void* userdata) {
     (void)userdata;
     if (s_onEvent) {
         s_onEvent(event);
@@ -1179,7 +1179,7 @@ void RFBackendDeko3d::shutdown() {
     dkQueueWaitIdle(deko3dGetQueue());
 
     rainfall::texturecache::flushDeferred();
-    deko3d_textureFlushDeferredDestroy();
+    rainfall::deko3d::textureFlushDeferredDestroy();
     rainfall::deko3d::backendBootstrapShutdown();
     shaderShutdown();
 
@@ -1238,7 +1238,7 @@ bool RFBackendDeko3d::processEvents() {
     if (!s_initialized) {
         return false;
     }
-    const bool alive = rainfall::window::pollEvent(deko3d_onWindowEvent, nullptr);
+    const bool alive = rainfall::window::pollEvent(onWindowEvent, nullptr);
     return alive;
 }
 

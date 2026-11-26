@@ -423,12 +423,9 @@ static bool texStagingInit(void) {
     s_texStagingCursor = 0;
     return s_texStagingCpu != nullptr;
 }
-} // namespace rainfall::deko3d
 
+void textureStagingReset(void) { s_texStagingCursor = 0; }
 
-void deko3d_textureStagingReset(void) { s_texStagingCursor = 0; }
-
-namespace rainfall::deko3d {
 static void texStagingRecycle(void) {
     DkCmdBuf cmdbuf = deko3dGetCmdBuf();
     DkQueue queue = deko3dGetQueue();
@@ -1099,11 +1096,12 @@ RFGPUHandle RFBackendDeko3d::samplerGetOrCreate(u8 wrapS, u8 wrapT, u8 minFilter
     return static_cast<RFGPUHandle>(index);
 }
 
-void deko3d_textureFlushUploads(void) {
+namespace rainfall::deko3d {
+void textureFlushUploads(void) {
     rainfall::deko3d::textureFlushUploadsInternal();
 }
 
-bool deko3d_lookupTextureImage(u32 textureIndex, DkImage* outImage) {
+bool lookupTextureImage(u32 textureIndex, DkImage* outImage) {
     if (!outImage || textureIndex == 0) {
         return false;
     }
@@ -1115,7 +1113,7 @@ bool deko3d_lookupTextureImage(u32 textureIndex, DkImage* outImage) {
     return true;
 }
 
-bool deko3d_lookupTextureExtents(u32 textureIndex, u16* outWidth, u16* outHeight,
+bool lookupTextureExtents(u32 textureIndex, u16* outWidth, u16* outHeight,
                                  u8* outMipLevels) {
     if (textureIndex == 0) {
         return false;
@@ -1137,7 +1135,7 @@ bool deko3d_lookupTextureExtents(u32 textureIndex, u16* outWidth, u16* outHeight
     return true;
 }
 
-void deko3d_generateTextureMipChain(DkCmdBuf cmdbuf, u32 textureIndex) {
+void generateTextureMipChain(DkCmdBuf cmdbuf, u32 textureIndex) {
     if (!cmdbuf || textureIndex == 0) {
         return;
     }
@@ -1188,7 +1186,7 @@ void deko3d_generateTextureMipChain(DkCmdBuf cmdbuf, u32 textureIndex) {
     dkCmdBufBarrier(cmdbuf, DkBarrier_Primitives, DkInvalidateFlags_Image);
 }
 
-u32 deko3d_registerTransientImageDescriptor(const DkImage* image, bool isDepth) {
+u32 registerTransientImageDescriptor(const DkImage* image, bool isDepth) {
     if (!image) {
         return 0;
     }
@@ -1221,12 +1219,14 @@ u32 deko3d_registerTransientImageDescriptor(const DkImage* image, bool isDepth) 
     return index;
 }
 
-u32 deko3d_getDefaultSamplerIndex(void) {
+u32 getDefaultSamplerIndex(void) {
     return s_defaultSamplerIndex;
 }
+} // namespace rainfall::deko3d
+
 
 void RFBackendDeko3d::textureFlushUploads() {
-    deko3d_textureFlushUploads();
+    rainfall::deko3d::textureFlushUploads();
 }
 
 RFGPUHandle RFBackendDeko3d::textureCreate(u16 width, u16 height, const u8* rgbaData,
@@ -1250,7 +1250,8 @@ void RFBackendDeko3d::textureDestroy(RFGPUHandle tex) {
     slot = {};
 }
 
-void deko3d_textureFlushDeferredDestroy(void) {
+namespace rainfall::deko3d {
+void textureFlushDeferredDestroy(void) {
     if (s_deferredTextureDestroys.empty()) {
         return;
     }
@@ -1263,13 +1264,15 @@ void deko3d_textureFlushDeferredDestroy(void) {
         }
     }
 }
+} // namespace rainfall::deko3d
+
 
 namespace {
 static RFEfbDestTable s_efbTable;
 static u32 s_efbDeferredDestroy[RF_GPU_MAX_EFB_COPIES];
 static int s_efbDeferredDestroyCount = 0;
 
-static void deko3d_efbDeferDestroy(u32 texIndex) {
+static void efbDeferDestroy(u32 texIndex) {
     if (!texIndex)
         return;
     for (int i = 0; i < s_efbDeferredDestroyCount; i++) {
@@ -1336,12 +1339,12 @@ static u32 createEFBTexture(u16 w, u16 h, u8 isDepth) {
     return index;
 }
 
-static RFEfbTexHandle deko3d_efbTableCreate(u16 w, u16 h, u8 isDepth, void* ctx) {
+static RFEfbTexHandle efbTableCreate(u16 w, u16 h, u8 isDepth, void* ctx) {
     (void)ctx;
     return (RFEfbTexHandle)createEFBTexture(w, h, isDepth);
 }
 
-static void deko3d_efbTableDestroy(RFEfbTexHandle handle, RFEfbDestroyMode mode, void* ctx) {
+static void efbTableDestroy(RFEfbTexHandle handle, RFEfbDestroyMode mode, void* ctx) {
     (void)ctx;
     u32 texIndex = (u32)handle;
     if (!texIndex)
@@ -1355,17 +1358,17 @@ static void deko3d_efbTableDestroy(RFEfbTexHandle handle, RFEfbDestroyMode mode,
             slot = {};
         }
     } else {
-        deko3d_efbDeferDestroy(texIndex);
+        efbDeferDestroy(texIndex);
     }
 }
 
-static void deko3d_efbTableEnsureInit(void) {
+static void efbTableEnsureInit(void) {
     static bool s_inited = false;
     if (s_inited)
         return;
     RFEfbDestTableOps ops = {};
-    ops.create = deko3d_efbTableCreate;
-    ops.destroy = deko3d_efbTableDestroy;
+    ops.create = efbTableCreate;
+    ops.destroy = efbTableDestroy;
     rainfall::efb::destTableInit(&s_efbTable, &ops, 0, 0);
     s_inited = true;
 }
@@ -1380,11 +1383,9 @@ void setGameBase(float w, float h) {
     s_gameBaseW = w > 0.0f ? w : 640.0f;
     s_gameBaseH = h > 0.0f ? h : 480.0f;
 }
-} // namespace rainfall::deko3d
 
-
-RFGPUHandle deko3d_efbGetOrCreate(const void* destPtr, u16 w, u16 h, u8 isDepth) {
-    deko3d_efbTableEnsureInit();
+RFGPUHandle efbGetOrCreate(const void* destPtr, u16 w, u16 h, u8 isDepth) {
+    efbTableEnsureInit();
     u16 uw = w, uh = h;
     const bool fullFrame =
         static_cast<float>(w) == s_gameBaseW && static_cast<float>(h) == s_gameBaseH;
@@ -1396,37 +1397,45 @@ RFGPUHandle deko3d_efbGetOrCreate(const void* destPtr, u16 w, u16 h, u8 isDepth)
     }
     return (RFGPUHandle)rainfall::efb::destTableGetOrCreate(&s_efbTable, destPtr, w, h, uw, uh, isDepth);
 }
+} // namespace rainfall::deko3d
+
 
 RFGPUHandle RFBackendDeko3d::efbGetOrCreate(const void* destPtr, u16 w, u16 h, u8 isDepth) {
-    return deko3d_efbGetOrCreate(destPtr, w, h, isDepth);
+    return rainfall::deko3d::efbGetOrCreate(destPtr, w, h, isDepth);
 }
 
-void deko3d_efbNoteIsCtf(const void* destPtr, u8 isCtf) {
-    deko3d_efbTableEnsureInit();
+namespace rainfall::deko3d {
+void efbNoteIsCtf(const void* destPtr, u8 isCtf) {
+    efbTableEnsureInit();
     rainfall::efb::destTableNoteIsCtf(&s_efbTable, destPtr, isCtf);
 }
 
-int deko3d_efbIsCtfDest(const void* destPtr) {
-    deko3d_efbTableEnsureInit();
+int efbIsCtfDest(const void* destPtr) {
+    efbTableEnsureInit();
     return rainfall::efb::destTableIsCtfDest(&s_efbTable, destPtr);
 }
 
-static int deko3d_efbIsKnownDest(const void* destPtr) {
-    deko3d_efbTableEnsureInit();
+static int efbIsKnownDest(const void* destPtr) {
+    efbTableEnsureInit();
     return rainfall::efb::destTableIsKnownDest(&s_efbTable, destPtr);
 }
+} // namespace rainfall::deko3d
+
 
 int RFBackendDeko3d::efbIsKnownDest(const void* destPtr) {
-    return deko3d_efbIsKnownDest(destPtr);
+    return rainfall::deko3d::efbIsKnownDest(destPtr);
 }
 
-static RFGPUHandle deko3d_efbLookup(const void* destPtr, u16 w, u16 h) {
-    deko3d_efbTableEnsureInit();
+namespace rainfall::deko3d {
+static RFGPUHandle efbLookup(const void* destPtr, u16 w, u16 h) {
+    efbTableEnsureInit();
     return (RFGPUHandle)rainfall::efb::destTableLookup(&s_efbTable, destPtr, w, h);
 }
+} // namespace rainfall::deko3d
+
 
 RFGPUHandle RFBackendDeko3d::efbLookup(const void* destPtr, u16 w, u16 h) {
-    return deko3d_efbLookup(destPtr, w, h);
+    return rainfall::deko3d::efbLookup(destPtr, w, h);
 }
 
 void RFBackendDeko3d::efbFlushDeferredDestroy() {
@@ -1434,21 +1443,21 @@ void RFBackendDeko3d::efbFlushDeferredDestroy() {
         rainfall::deko3d::queueTextureDestroy(s_efbDeferredDestroy[i]);
     }
     s_efbDeferredDestroyCount = 0;
-    deko3d_efbTableEnsureInit();
+    efbTableEnsureInit();
     rainfall::efb::destTableAdvanceFrame(&s_efbTable);
 }
 
 void RFBackendDeko3d::efbCopyCleanup() {
-    deko3d_efbTableEnsureInit();
+    efbTableEnsureInit();
     rainfall::efb::destTableCleanup(&s_efbTable);
 }
 
-static void deko3d_efbInvalidateRange(uintptr_t start, uintptr_t end) {
-    deko3d_efbTableEnsureInit();
+namespace rainfall::deko3d {
+static void efbInvalidateRange(uintptr_t start, uintptr_t end) {
+    efbTableEnsureInit();
     rainfall::efb::destTableInvalidateRange(&s_efbTable, start, end);
 }
 
-namespace rainfall::deko3d {
 static bool compileShaderStage(pipeline_stage stage, const char* glsl, DkShader* out) {
     return deko3dCompileShaderToDk(deko3dGetCodeMemBlock(), deko3dGetCodeMemOffsetPtr(), out,
                                    stage, glsl);
@@ -1502,7 +1511,7 @@ static void createWhiteTexture(void) {
     }
 
     DkImage whiteImage;
-    if (deko3d_lookupTextureImage(index, &whiteImage)) {
+    if (rainfall::deko3d::lookupTextureImage(index, &whiteImage)) {
         rainfall::deko3d::writeImageDescriptor(0, &whiteImage);
     }
     DkSampler fallbackSampler;
@@ -1526,7 +1535,7 @@ static void deko3dTexCacheDestroy(SDL_GPUTexture* tex) {
 }
 
 static SDL_GPUTexture* deko3dTexCacheEFBLookup(const void* destPtr, u16 w, u16 h) {
-    return reinterpret_cast<SDL_GPUTexture*>(static_cast<uintptr_t>(deko3d_efbLookup(destPtr, w, h)));
+    return reinterpret_cast<SDL_GPUTexture*>(static_cast<uintptr_t>(rainfall::deko3d::efbLookup(destPtr, w, h)));
 }
 
 struct RFDeko3dResolvedTextureBinding {
@@ -1557,7 +1566,7 @@ static RFDeko3dResolvedTextureBinding resolveTextureBinding(const RFGPUFrameData
         return resolved;
     }
     resolved.textureIndex =
-        static_cast<u32>(deko3d_efbLookup(binding.sourceData, binding.width, binding.height));
+        static_cast<u32>(rainfall::deko3d::efbLookup(binding.sourceData, binding.width, binding.height));
     if (resolved.textureIndex) {
         resolved.clampToEdge = true;
         return resolved;
@@ -1597,7 +1606,7 @@ static u8 minFilterForTexture(u32 texIndex, u8 minFilter) {
     }
     u16 tw = 0, th = 0;
     u8 mipLevels = 1;
-    if (deko3d_lookupTextureExtents(texIndex, &tw, &th, &mipLevels) && mipLevels <= 1) {
+    if (rainfall::deko3d::lookupTextureExtents(texIndex, &tw, &th, &mipLevels) && mipLevels <= 1) {
         return static_cast<u8>(minFilter & 1u);
     }
     return minFilter;
@@ -1607,7 +1616,7 @@ static void prepareTexBinding(const RFGPUFrameData* frame, RFGPUTexBinding* bind
     if (!binding) {
         return;
     }
-    const int isCtf = binding->sourceData && deko3d_efbIsCtfDest(binding->sourceData);
+    const int isCtf = binding->sourceData && rainfall::deko3d::efbIsCtfDest(binding->sourceData);
     const int applySmallEfbLod =
         !isCtf && !binding->texture && binding->sourceData && binding->width > 0 && g_rfBackend &&
         g_rfBackend->efbIsKnownDest(binding->sourceData);
@@ -1633,7 +1642,7 @@ static void prepareTexBinding(const RFGPUFrameData* frame, RFGPUTexBinding* bind
         resolved.textureIndex = texIndex;
         if (binding->sourceData) {
             u32 efbTex = static_cast<u32>(
-                deko3d_efbLookup(binding->sourceData, binding->width, binding->height));
+                rainfall::deko3d::efbLookup(binding->sourceData, binding->width, binding->height));
             if (efbTex) {
                 resolved.textureIndex = efbTex;
                 resolved.clampToEdge = true;
@@ -2387,10 +2396,11 @@ DkGpuAddr resolveVertexBufferAddr(u64 vertexBufferHandle, u32* outSize) {
 
 
 void RFBackendDeko3d::resetPersistentVertices() {
-    deko3d_resetPersistentVertices(nullptr);
+    rainfall::deko3d::resetPersistentVertices(nullptr);
 }
 
-extern "C" void deko3d_resetPersistentVertices(void* /*state*/) {
+namespace rainfall::deko3d {
+void resetPersistentVertices(void* /*state*/) {
     std::lock_guard<std::mutex> lock(s_persistentVertexMutex);
     for (u32 i = 0; i < s_persistentVertexPageCount; i++) {
         RFDeko3dPersistentVertexPage& page = s_persistentVertexPages[i];
@@ -2406,7 +2416,6 @@ extern "C" void deko3d_resetPersistentVertices(void* /*state*/) {
     s_persistentVertexPageCount = 0;
 }
 
-namespace rainfall::deko3d {
 void backendBootstrapInit(void) {
     if (!deko3dContextIsReady()) {
         deko3dContextInit();
@@ -2468,8 +2477,8 @@ void backendBootstrapInit(void) {
         texCb.textureCreateExplicit = deko3dTexCacheCreateExplicit;
         texCb.textureDestroy = deko3dTexCacheDestroy;
         texCb.efbLookup = deko3dTexCacheEFBLookup;
-        texCb.efbIsKnownDest = deko3d_efbIsKnownDest;
-        texCb.efbInvalidateRange = deko3d_efbInvalidateRange;
+        texCb.efbIsKnownDest = rainfall::deko3d::efbIsKnownDest;
+        texCb.efbInvalidateRange = rainfall::deko3d::efbInvalidateRange;
         g_rfTextureCache.init(texCb, reinterpret_cast<RFPaletteEntry*>(g_palettes));
     }
 }
@@ -2508,7 +2517,7 @@ void backendBootstrapShutdown(void) {
         s_pendingTexUploads.clear();
     }
 
-    deko3d_resetPersistentVertices(nullptr);
+    rainfall::deko3d::resetPersistentVertices(nullptr);
     {
         std::lock_guard<std::mutex> lock(s_persistentVertexMutex);
         rainfall::deko3d::freeRetiredVertexPagesLocked();

@@ -569,7 +569,8 @@ static void recalculateViewport(int windowWidth, int windowHeight) {
 static void createDepthTexture(Uint32 w, Uint32 h);
 static void createOffscreenColor(Uint32 w, Uint32 h);
 
-static void sdlgpu_applyRenderScaleNow(float scale) {
+namespace rainfall::sdlgpu {
+static void applyRenderScaleNow(float scale) {
 #if PLATFORM_ANDROID || PLATFORM_IOS
     if (scale < 0.25f) scale = 0.25f;
 #else
@@ -619,7 +620,7 @@ static void sdlgpu_applyRenderScaleNow(float scale) {
     rainfall::gpu::setWindowViewport(0, 0, s_renderWidth, s_renderHeight);
 }
 
-extern "C" bool sdlgpu_setVSync(void*, bool enabled) {
+bool setVSync(void*, bool enabled) {
     RFGPUDeviceScopeLock deviceLock;
     if (!s_gpuDevice) return false;
     SDL_Window* nativeWindow = static_cast<SDL_Window*>(rainfall::renderer::getWindow().getNativeHandle());
@@ -655,6 +656,8 @@ extern "C" bool sdlgpu_setVSync(void*, bool enabled) {
     }
     return ok;
 }
+} // namespace rainfall::sdlgpu
+
 
 static void createDepthTexture(Uint32 w, Uint32 h) {
     RFGPUDeviceScopeLock lock;
@@ -1040,15 +1043,12 @@ static void shutdownPersistentVertices(void) {
 }
 
 static void reclaimPersistentVertexPagesLocked(void);
-} // namespace rainfall::sdlgpu
 
-
-extern "C" void sdlgpu_resetPersistentVertices(void*) {
+void resetPersistentVertices(void*) {
     std::lock_guard<std::mutex> lock(s_persistentVertexMutex);
     rainfall::sdlgpu::reclaimPersistentVertexPagesLocked();
 }
 
-namespace rainfall::sdlgpu {
 SDL_GPUBuffer* resolveVertexBufferHandle(u64 vertexBufferHandle,
                                                             SDL_GPUBuffer* transientBuffer) {
     if (vertexBufferHandle == 0) return transientBuffer;
@@ -1237,7 +1237,7 @@ static void processFrame(RFGPUFrameData* frameData) {
     RFGPUFrameReleaseGuard releaseGuard;
     {
         float pending = s_pendingRenderScale.exchange(-1.0f, std::memory_order_acq_rel);
-        if (pending >= 0.0f) sdlgpu_applyRenderScaleNow(pending);
+        if (pending >= 0.0f) rainfall::sdlgpu::applyRenderScaleNow(pending);
     }
     RF_ZONE_NAMED("rfSDLGPUProcessFrame");
     if (!frameData) return;
@@ -1249,7 +1249,7 @@ static void processFrame(RFGPUFrameData* frameData) {
 
     int vsync = s_pendingVSync.exchange(-1, std::memory_order_acquire);
     if (vsync >= 0) {
-        sdlgpu_setVSync(nullptr, vsync == 1);
+        rainfall::sdlgpu::setVSync(nullptr, vsync == 1);
     }
 
     if (!rainfall::sdlgpu::acquireFrameCommandBuffer()) return;
@@ -1693,10 +1693,8 @@ static void reclaimPersistentVertexPagesLocked(void) {
     s_persistentVertexGeneration.store(generation + 1u, std::memory_order_release);
     rainfall::renderer::bumpResourceGeneration();
 }
-} // namespace rainfall::sdlgpu
 
-
-extern "C" bool sdlgpu_allocPersistentVertices(const void* data, u32 size,
+bool allocPersistentVertices(const void* data, u32 size,
                                             u64* outBufferHandle, u32* outOffset) {
     if (!data || size == 0 || !outBufferHandle || !outOffset) return false;
 
@@ -1746,7 +1744,6 @@ extern "C" bool sdlgpu_allocPersistentVertices(const void* data, u32 size,
     return true;
 }
 
-namespace rainfall::sdlgpu {
 static void renderThreadMain(void) {
     s_rfIsRenderThread = true;
 #if defined(__APPLE__)
@@ -1841,7 +1838,8 @@ static void renderThreadMain(void) {
 static int getRenderWidthCallback(void)  { return s_renderWidth; }
 static int getRenderHeightCallback(void) { return s_renderHeight; }
 
-static void sdlgpu_releaseWindow() {
+namespace rainfall::sdlgpu {
+static void releaseWindow() {
     rainfall::window::setActive(nullptr);
     if (s_window && s_ownsWindow) {
         s_window->destroy();
@@ -1850,7 +1848,7 @@ static void sdlgpu_releaseWindow() {
     s_ownsWindow = false;
 }
 
-extern "C" bool sdlgpu_rendererInit(const RFBackendInitParams* params) {
+bool rendererInit(const RFBackendInitParams* params) {
     if (s_initialized) return true;
     if (!params) return false;
     s_initParams    = *params;
@@ -1866,7 +1864,7 @@ extern "C" bool sdlgpu_rendererInit(const RFBackendInitParams* params) {
     s_ownsWindow = params->window == nullptr;
     if (!s_ownsWindow && !s_window->isValid()) {
         RF_ERROR("sdl", "host window is not valid");
-        sdlgpu_releaseWindow();
+        rainfall::sdlgpu::releaseWindow();
         return false;
     }
 
@@ -1928,7 +1926,7 @@ extern "C" bool sdlgpu_rendererInit(const RFBackendInitParams* params) {
     if (s_ownsWindow) {
         if (!rainfall::window::initSubsystem()) {
             RF_ERROR("sdl", "rfWindowInitSubsystem failed: %s", SDL_GetError());
-            sdlgpu_releaseWindow();
+            rainfall::sdlgpu::releaseWindow();
             return false;
         }
 
@@ -1944,7 +1942,7 @@ extern "C" bool sdlgpu_rendererInit(const RFBackendInitParams* params) {
                 windowFlags);
         if (!s_window->create(title, s_windowWidth, s_windowHeight, windowFlags)) {
             RF_ERROR("sdl", "RFWindow::create failed: %s", SDL_GetError());
-            sdlgpu_releaseWindow();
+            rainfall::sdlgpu::releaseWindow();
             return false;
         }
         SDL_PumpEvents();
@@ -2027,7 +2025,7 @@ extern "C" bool sdlgpu_rendererInit(const RFBackendInitParams* params) {
     }
     if (!s_gpuDevice) {
         RF_ERROR("sdl", "SDL_CreateGPUDevice failed: %s", SDL_GetError());
-        sdlgpu_releaseWindow();
+        rainfall::sdlgpu::releaseWindow();
         return false;
     }
 #if PLATFORM_IOS
@@ -2077,7 +2075,7 @@ extern "C" bool sdlgpu_rendererInit(const RFBackendInitParams* params) {
         RF_ERROR("sdl", "SDL_ClaimWindowForGPUDevice failed: %s", SDL_GetError());
         SDL_DestroyGPUDevice(s_gpuDevice);
         s_gpuDevice = nullptr;
-        sdlgpu_releaseWindow();
+        rainfall::sdlgpu::releaseWindow();
         return false;
     }
     RF_INFO("sdl", "ClaimWindowForGPUDevice ok");
@@ -2089,7 +2087,7 @@ extern "C" bool sdlgpu_rendererInit(const RFBackendInitParams* params) {
         RF_ERROR("sdl", "SDL_SetGPUSwapchainParameters failed: %s", SDL_GetError());
         SDL_DestroyGPUDevice(s_gpuDevice);
         s_gpuDevice = nullptr;
-        sdlgpu_releaseWindow();
+        rainfall::sdlgpu::releaseWindow();
         return false;
     }
     RF_INFO("sdl", "swapchain ok format=%d",
@@ -2179,7 +2177,7 @@ extern "C" bool sdlgpu_rendererInit(const RFBackendInitParams* params) {
     s_threadedState.currentWriteFrame =
         rainfall::gpu::threadedAcquireWriteFrameIndexBlocking(&s_threadedState);
     if (s_threadedState.currentWriteFrame == 0xFFFFFFFFu) {
-        sdlgpu_rendererShutdown();
+        rainfall::sdlgpu::rendererShutdown();
         return false;
     }
     RFGPUFrameData* initialFrame = &s_frameQueue.frames[s_threadedState.currentWriteFrame];
@@ -2206,7 +2204,6 @@ extern "C" bool sdlgpu_rendererInit(const RFBackendInitParams* params) {
     return true;
 }
 
-namespace rainfall::sdlgpu {
 static void stopRenderThread(void) {
     {
         std::lock_guard<std::mutex> lock(s_threadedState.frameMutex);
@@ -2226,10 +2223,8 @@ void rendererQuiesce(void) {
     if (!s_initialized) return;
     rainfall::sdlgpu::stopRenderThread();
 }
-} // namespace rainfall::sdlgpu
 
-
-extern "C" void sdlgpu_rendererShutdown() {
+void rendererShutdown() {
     if (!s_initialized) return;
 
     rainfall::sdlgpu::stopRenderThread();
@@ -2352,7 +2347,7 @@ extern "C" void sdlgpu_rendererShutdown() {
         SDL_DestroyGPUDevice(s_gpuDevice);
         s_gpuDevice = nullptr;
     }
-    sdlgpu_releaseWindow();
+    rainfall::sdlgpu::releaseWindow();
     s_pipelinesReady = false;
     s_initialized = false;
     g_rfRenderState.frameData = NULL;
@@ -2365,7 +2360,7 @@ extern "C" void sdlgpu_rendererShutdown() {
     g_rfRenderState.lastGameThreadWaitCount = 0;
 }
 
-extern "C" bool sdlgpu_rendererBeginFrame() {
+bool rendererBeginFrame() {
     if (!s_initialized || !s_gpuDevice) return false;
 
 #if RAINFALL_DEV_MODE
@@ -2442,7 +2437,7 @@ extern "C" bool sdlgpu_rendererBeginFrame() {
     return s_threadedState.currentWriteFrame != 0xFFFFFFFFu;
 }
 
-extern "C" void sdlgpu_rendererEndFrame() {
+void rendererEndFrame() {
     if (!s_initialized) return;
     if (s_threadedState.currentWriteFrame == 0xFFFFFFFFu) return;
 
@@ -2496,8 +2491,11 @@ extern "C" void sdlgpu_rendererEndFrame() {
     g_rfRenderState.frameData = frameData;
     rainfall::gpu::setGPUFrameData(frameData);
 }
+} // namespace rainfall::sdlgpu
 
-static void sdl_onWindowEvent(void* event, void* userdata) {
+
+namespace rainfall::sdl {
+static void onWindowEvent(void* event, void* userdata) {
     (void)userdata;
     if (static_cast<SDL_Event*>(event)->type == SDL_EVENT_LOW_MEMORY) {
         RF_WARN("sdl", "low memory");
@@ -2510,14 +2508,19 @@ static void sdl_onWindowEvent(void* event, void* userdata) {
         s_onEvent(event);
     }
 }
+} // namespace rainfall::sdl
 
-extern "C" bool sdlgpu_rendererProcessEvents() {
+
+namespace rainfall::sdlgpu {
+bool rendererProcessEvents() {
     if (!s_initialized) return false;
     if (!s_ownsWindow) return true;
-    return rainfall::window::pollEvent(sdl_onWindowEvent, nullptr);
+    return rainfall::window::pollEvent(rainfall::sdl::onWindowEvent, nullptr);
 }
 
-extern "C" void* sdlgpu_getIndexBuffer(void)       { return s_indexBuffer; }
+void* getIndexBuffer(void)       { return s_indexBuffer; }
+} // namespace rainfall::sdlgpu
+
 void* rainfall::renderer::getDevice(void)         { return s_gpuDevice; }
 void* rainfall::renderer::getCommandBuffer(void)  { return s_cmdBuf; }
 void* rainfall::renderer::getOffscreenColor(void) { return s_offscreenColorSlots[s_curSlot]; }
@@ -2527,7 +2530,8 @@ void* rainfall::renderer::getVertexBuffer(void)   { return s_vertexBuffer; }
 int rainfall::renderer::getDepthFormat(void)    { return (int)s_depthFormat; }
 int rainfall::renderer::getColorFormat(void)    { return (int)s_colorFormat; }
 
-extern "C" bool sdlgpu_requestScreenshot(RFScreenshotCallback callback, void* user) {
+namespace rainfall::sdlgpu {
+bool requestScreenshot(RFScreenshotCallback callback, void* user) {
     if (!s_initialized || !s_gpuDevice || !callback) return false;
     std::lock_guard<std::mutex> lock(s_screenshotMutex);
     if (s_screenshotRequested || s_screenshotPending) return false;
@@ -2537,9 +2541,11 @@ extern "C" bool sdlgpu_requestScreenshot(RFScreenshotCallback callback, void* us
     return true;
 }
 
-extern "C" void sdlgpu_setGameAspectRatio(float aspect) {
+void setGameAspectRatio(float aspect) {
     if (aspect > 0.1f) {
         s_gameAspectRatio.store(aspect, std::memory_order_relaxed);
         g_rfRenderState.gameAspectRatio = aspect;
     }
 }
+} // namespace rainfall::sdlgpu
+

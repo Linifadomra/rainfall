@@ -27,15 +27,15 @@ public:
     RFBackendSDL() { kind = RF_BACKEND_KIND_SDL3GPU; name = "sdl3gpu"; reversedDepth = true; }
 
     bool init(const RFBackendInitParams* params) override {
-        if (!sdlgpu_rendererInit(params))
+        if (!rainfall::sdlgpu::rendererInit(params))
             return false;
         lodBiasInShader = (strcmp(g_rfRenderState.backendName, "metal") == 0);
         return true;
     }
-    void shutdown() override { sdlgpu_rendererShutdown(); }
-    bool beginFrame() override { return sdlgpu_rendererBeginFrame(); }
-    void endFrame() override { sdlgpu_rendererEndFrame(); }
-    bool processEvents() override { return sdlgpu_rendererProcessEvents(); }
+    void shutdown() override { rainfall::sdlgpu::rendererShutdown(); }
+    bool beginFrame() override { return rainfall::sdlgpu::rendererBeginFrame(); }
+    void endFrame() override { rainfall::sdlgpu::rendererEndFrame(); }
+    bool processEvents() override { return rainfall::sdlgpu::rendererProcessEvents(); }
 
     RFGPUHandle textureCreate(u16 w, u16 h, const u8* rgbaData, int numLevels) override {
         return (RFGPUHandle)(uintptr_t)rainfall::gpu::textureCreate(w, h, rgbaData, numLevels);
@@ -87,10 +87,10 @@ public:
 
     bool allocPersistentVertices(const void* data, u32 size,
                                  u64* outBufferHandle, u32* outOffset) override {
-        return sdlgpu_allocPersistentVertices(data, size, outBufferHandle, outOffset);
+        return rainfall::sdlgpu::allocPersistentVertices(data, size, outBufferHandle, outOffset);
     }
     void resetPersistentVertices() override {
-        sdlgpu_resetPersistentVertices(nullptr);
+        rainfall::sdlgpu::resetPersistentVertices(nullptr);
     }
     void flushDrawCommands(RFGPUFrameData* frame) override { (void)frame; }
     void flushDrawCommandRange(RFGPUFrameData* frame, u32 startCmd, u32 endCmd) override {
@@ -105,11 +105,11 @@ public:
         rainfall::gpu::setWindowViewport(x, y, w, h);
     }
     void setGameAspectRatio(float aspect) override {
-        sdlgpu_setGameAspectRatio(aspect);
+        rainfall::sdlgpu::setGameAspectRatio(aspect);
     }
 
     bool requestScreenshot(RFScreenshotCallback callback, void* user) override {
-        return sdlgpu_requestScreenshot(callback, user);
+        return rainfall::sdlgpu::requestScreenshot(callback, user);
     }
 
     bool depthIsSampleable() override { return g_rfRenderState.depthIsSampleable; }

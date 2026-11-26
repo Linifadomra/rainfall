@@ -25,28 +25,27 @@ void deko3dGraphicsInitialize(NWindow* window, u32 width, u32 height);
 void deko3dGraphicsUpdate(void);
 void deko3dGraphicsShutdown(void);
 
-extern "C" {
-void deko3d_efbNoteIsCtf(const void* destPtr, u8 isCtf);
-int  deko3d_efbIsCtfDest(const void* destPtr);
-
-RFGPUHandle deko3d_efbGetOrCreate(const void* destPtr, u16 w, u16 h, u8 isDepth);
-void deko3d_textureFlushUploads(void);
-void deko3d_textureStagingReset(void);
-/* Release texture images retired by a completed frame. Must only be called
- * after the frame fence has been waited. */
-void deko3d_textureFlushDeferredDestroy(void);
-bool deko3d_lookupTextureImage(u32 textureIndex, DkImage* outImage);
-bool deko3d_lookupTextureExtents(u32 textureIndex, u16* outWidth, u16* outHeight,
-                                 u8* outMipLevels);
-/* Box-filter levels 1..N-1 from level 0 via the 2D engine. */
-void deko3d_generateTextureMipChain(DkCmdBuf cmdbuf, u32 textureIndex);
-u32 deko3d_registerTransientImageDescriptor(const DkImage* image, bool isDepth);
-u32 deko3d_getDefaultSamplerIndex(void);
-
-void deko3d_resetPersistentVertices(void* state);
-}
 
 namespace rainfall::deko3d {
+void efbNoteIsCtf(const void* destPtr, u8 isCtf);
+int  efbIsCtfDest(const void* destPtr);
+
+RFGPUHandle efbGetOrCreate(const void* destPtr, u16 w, u16 h, u8 isDepth);
+void textureFlushUploads(void);
+void textureStagingReset(void);
+/* Release texture images retired by a completed frame. Must only be called
+ * after the frame fence has been waited. */
+void textureFlushDeferredDestroy(void);
+bool lookupTextureImage(u32 textureIndex, DkImage* outImage);
+bool lookupTextureExtents(u32 textureIndex, u16* outWidth, u16* outHeight,
+                                 u8* outMipLevels);
+/* Box-filter levels 1..N-1 from level 0 via the 2D engine. */
+void generateTextureMipChain(DkCmdBuf cmdbuf, u32 textureIndex);
+u32 registerTransientImageDescriptor(const DkImage* image, bool isDepth);
+u32 getDefaultSamplerIndex(void);
+
+void resetPersistentVertices(void* state);
+
 void flushPersistentVertexUploads(void);
 void backendBootstrapInit(void);
 void backendBootstrapShutdown(void);

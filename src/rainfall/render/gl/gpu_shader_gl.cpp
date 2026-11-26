@@ -61,12 +61,12 @@ void switchShaderCacheGL(u64 newSourceHash) {
 
 namespace rainfall::gl {
 GLuint compileShaderStage(GLenum type, const char* src);
-} // namespace rainfall::gl
 
-
-extern "C" void gl_shaderInit() {
+void shaderInit() {
     s_shaderCache.clear();
 }
+} // namespace rainfall::gl
+
 
 void RFBackendGL::shaderShutdown() {
     s_shaderCacheEnvelope.clear([](GPUCachedShaderEntry& entry) {
@@ -75,10 +75,10 @@ void RFBackendGL::shaderShutdown() {
     });
 }
 
-extern "C" void gl_shaderPrecompile() {
+namespace rainfall::gl {
+void shaderPrecompile() {
 }
 
-namespace rainfall::gl {
 bool shaderGetOrCreate(u64 hash, const RFShaderConfig* config,
                                         GLuint* outVS, GLuint* outFS,
                                         u32* outNumSamplers) {
@@ -166,8 +166,8 @@ void shaderGetCacheStats(u32* hits, u32* misses) {
 
 #endif
 
-void RFBackendGL::shaderInit() { gl_shaderInit(); }
-void RFBackendGL::shaderPrecompile() { gl_shaderPrecompile(); }
+void RFBackendGL::shaderInit() { rainfall::gl::shaderInit(); }
+void RFBackendGL::shaderPrecompile() { rainfall::gl::shaderPrecompile(); }
 
 bool RFBackendGL::shaderGetOrCreate(u64 hash,
                                     const RFShaderConfig* config,

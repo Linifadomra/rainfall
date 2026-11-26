@@ -16,7 +16,7 @@ bool reversedDepthActive(void) {
 
 
 void RFBackendGL::resetPersistentVertices() {
-    gl_resetPersistentVertices(nullptr);
+    rainfall::gl::resetPersistentVertices(nullptr);
 }
 
 namespace rainfall::texturepack {

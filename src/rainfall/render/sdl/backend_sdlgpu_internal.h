@@ -10,25 +10,23 @@
 #define RF_SDL_MAX_DRAW_INSTANCES RF_GPU_MAX_DRAW_INSTANCES
 #endif
 
-extern "C" {
-bool sdlgpu_rendererInit(const RFBackendInitParams* params);
-void sdlgpu_rendererShutdown();
-}
 
 namespace rainfall::sdlgpu {
+bool rendererInit(const RFBackendInitParams* params);
+void rendererShutdown();
+
 void rendererQuiesce(void);
+
+bool rendererBeginFrame();
+void rendererEndFrame();
+bool rendererProcessEvents();
+void setGameAspectRatio(float aspect);
+bool requestScreenshot(RFScreenshotCallback callback, void* user);
+
+bool allocPersistentVertices(const void* data, u32 size,
+                                    u64* outBufferHandle, u32* outOffset);
+void resetPersistentVertices(void* state);
+void* getIndexBuffer(void);
 } // namespace rainfall::sdlgpu
 
-extern "C" {
 
-bool sdlgpu_rendererBeginFrame();
-void sdlgpu_rendererEndFrame();
-bool sdlgpu_rendererProcessEvents();
-void sdlgpu_setGameAspectRatio(float aspect);
-bool sdlgpu_requestScreenshot(RFScreenshotCallback callback, void* user);
-
-bool sdlgpu_allocPersistentVertices(const void* data, u32 size,
-                                    u64* outBufferHandle, u32* outOffset);
-void sdlgpu_resetPersistentVertices(void* state);
-void* sdlgpu_getIndexBuffer(void);
-}
