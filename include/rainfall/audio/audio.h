@@ -4,6 +4,13 @@
 
 typedef void (*PCPCMSourceFn)(void* user, s16* out, int numStereoFrames);
 
+typedef struct PCASTPosition {
+    u32  token;
+    u32  sampleRate;
+    u64  playedSamples;
+    char path[512];
+} PCASTPosition;
+
 typedef enum RFAudioBackendKind {
     RF_AUDIO_BACKEND_KIND_NONE = 0,
     RF_AUDIO_BACKEND_KIND_SDL3 = 1,
@@ -82,6 +89,8 @@ void PC_RemovePCMSource(int handle);
 void PC_SetPCMSourceVolume(int handle, float volume);
 
 int PC_GetQueuedAudioFrames(void);
+
+bool PC_GetASTPosition(PCASTPosition* out);
 
 #ifdef __cplusplus
 }
