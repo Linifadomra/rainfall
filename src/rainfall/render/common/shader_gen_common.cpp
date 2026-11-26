@@ -698,12 +698,8 @@ std::string rfShaderGenFragmentShader(const RFShaderConfig& config,
     }
 
     int numSamplers = countTexSamplers(&config);
-#if DEPTH_AWARE_REFRACTION
     const bool sceneDepthAware =
         config.efbIndirectDepthMask != 0 && target.language == RF_SHADER_LANG_HLSL;
-#else
-    const bool sceneDepthAware = false;
-#endif
     if (outNumSamplers) *outNumSamplers = numSamplers + (sceneDepthAware ? 2 : 0);
     fs << "RF_SAMPLERS_BEGIN\n";
     for (int i = 0; i < numSamplers; i++) {
@@ -712,14 +708,12 @@ std::string rfShaderGenFragmentShader(const RFShaderConfig& config,
         fs << "RF_SAMPLER(samp" << i << ", " << binding << ", s" << i << ")\n";
     }
     fs << "RF_SAMPLERS_END\n\n";
-#if DEPTH_AWARE_REFRACTION
     if (sceneDepthAware) {
         fs << "Texture2D<float> rfSceneDepth : register(t" << numSamplers << ", space2);\n";
         fs << "SamplerState rfSceneDepthSamp : register(s" << numSamplers << ", space2);\n";
         fs << "Texture2D rfBgCopy : register(t" << (numSamplers + 1) << ", space2);\n";
         fs << "SamplerState rfBgCopySamp : register(s" << (numSamplers + 1) << ", space2);\n\n";
     }
-#endif
 
     fs << "RF_FS_INPUT_BEGIN\n";
     fs << "RF_FS_POSITION_DECL\n";
@@ -814,7 +808,6 @@ std::string rfShaderGenFragmentShader(const RFShaderConfig& config,
         fs << "}\n\n";
     }
 
-#if DEPTH_AWARE_REFRACTION
     if (sceneDepthAware) {
         fs << "float rfSceneDepthAt(float2 px) {\n";
         fs << "    uint w, h;\n";
@@ -843,7 +836,6 @@ std::string rfShaderGenFragmentShader(const RFShaderConfig& config,
         fs << "    return rfSceneDepthBlocked(center, stepX, stepY, fragPos.z * 1.01) ? 1.0 : 0.0;\n";
         fs << "}\n\n";
     }
-#endif
 
     const bool zTexDepth = (config.zTexOp != GX_ZT_DISABLE);
     if (target.velocityMRT || zTexDepth) {
@@ -892,14 +884,12 @@ std::string rfShaderGenFragmentShader(const RFShaderConfig& config,
         bool hasIndirect = (config.numIndStages > 0) &&
                            ((stage.indTexMtxId != GX_ITM_OFF) || stage.indTexAddPrev);
         bool indOffsetGenerated = false;
-#if DEPTH_AWARE_REFRACTION
         const bool stageUsesBg = sceneDepthAware && hasIndirect && stage.indTexMtxId != GX_ITM_OFF &&
                                  stage.texMapId < 8 && (int)stage.texMapId < numSamplers &&
                                  ((config.efbIndirectDepthMask >> stage.texMapId) & 1) &&
                                  stage.indTexWrapS == GX_ITW_OFF && stage.indTexWrapT == GX_ITW_OFF &&
                                  !((config.texIndexedSampling >> stage.texMapId) & 1);
         bool stageBgTestEmitted = false;
-#endif
         if (hasIndirect) {
             bool regTexValid = (stage.texMapId != 0xFF && stage.texMapId < 8 &&
                                 (int)stage.texMapId < numSamplers);
@@ -1010,13 +1000,11 @@ std::string rfShaderGenFragmentShader(const RFShaderConfig& config,
                         }
                         fs << "        indPrevOffset = indTexelCoord;\n";
                         fs << "        float2 indOffset = indTexelCoord / max(indDims, float2(1.0, 1.0));\n";
-#if DEPTH_AWARE_REFRACTION
                         if (stageUsesBg) {
                             stageBgTestEmitted = true;
                             fs << "        float2 indBgBaseUV = indScaledTC / max(indDims, float2(1.0, 1.0));\n";
                             fs << "        float indBgMode = rfIndBgMode(indBgBaseUV, indOffset, indDims, RF_FS_IN(position));\n";
                         }
-#endif
                     }
                 }
             }
@@ -1054,13 +1042,11 @@ std::string rfShaderGenFragmentShader(const RFShaderConfig& config,
             } else {
                 fs << "        float4 texSample" << stageIdx << " = RF_SAMPLE_BIAS(tex" << (int)stage.texMapId
                    << ", samp" << (int)stage.texMapId << ", " << coordArg << ", " << biasArg << ");\n";
-#if DEPTH_AWARE_REFRACTION
                 if (stageUsesBg && stageBgTestEmitted && indOffsetGenerated) {
                     const std::string t = "texSample" + std::to_string(stageIdx);
                     fs << "        if (indBgMode > 0.5) " << t << " = RF_SAMPLE_LOD(rfBgCopy, rfBgCopySamp, "
                        << coordArg << ", 0.0);\n";
                 }
-#endif
             }
             if (((config.texEfbLuma | config.texEfbLumaAlpha) >> stage.texMapId) & 1) {
                 const bool keepAlpha = ((config.texEfbLumaAlpha >> stage.texMapId) & 1) != 0;

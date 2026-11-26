@@ -112,9 +112,7 @@ public:
     }
     virtual int  efbIsKnownDest(const void* destPtr) = 0;
     virtual int  efbIsColorCopy(const void* destPtr) { (void)destPtr; return 0; }
-#if DEPTH_AWARE_REFRACTION
     virtual bool supportsDepthAwareRefraction() { return false; }
-#endif
     virtual void efbCopyCleanup() = 0;
     virtual void efbFlushDeferredDestroy() = 0;
 

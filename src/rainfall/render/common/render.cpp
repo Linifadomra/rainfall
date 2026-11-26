@@ -1,10 +1,9 @@
 #include "rainfall/render/rf/render.hpp"
 #include "rainfall/render/rf/renderer.h"
 #include "rainfall/render/gx_internal/internal.h"
-#if DEPTH_AWARE_REFRACTION
 #include "rainfall/render/backend.h"
 #include "rainfall/render/gx_internal/device.hpp"
-#endif
+#include <atomic>
 
 namespace rainfall::render {
 
@@ -24,13 +23,23 @@ bool isItem3DDrawMode() {
     return rfGXIsItem3DDrawMode() != GX_FALSE;
 }
 
-#if DEPTH_AWARE_REFRACTION
 void setEfbCopyFallback(const void* dest, const void* fallbackDest) {
     rainfall::gx::SetEfbCopyFallback(dest, fallbackDest);
 }
 
+static std::atomic<bool> s_depthAwareRefraction{false};
+
+void setDepthAwareRefraction(bool enabled) {
+    s_depthAwareRefraction.store(enabled, std::memory_order_release);
+}
+
+bool isDepthAwareRefractionEnabled() {
+    return s_depthAwareRefraction.load(std::memory_order_acquire);
+}
+
 bool supportsDepthAwareRefraction() {
-    return g_rfBackend && g_rfBackend->supportsDepthAwareRefraction();
+    return isDepthAwareRefractionEnabled() && g_rfBackend &&
+           g_rfBackend->supportsDepthAwareRefraction();
 }
 
 void saveEfbColor() {
@@ -44,6 +53,5 @@ void restoreEfbColor() {
 void setForceNoDepthWrite(bool val) {
     rainfall::gx::GetDevice().SetForceNoDepthWrite(val);
 }
-#endif
 
 } // namespace rainfall::render

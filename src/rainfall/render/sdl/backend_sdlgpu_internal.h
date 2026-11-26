@@ -18,9 +18,7 @@ bool sdlgpu_rendererBeginFrame();
 void sdlgpu_rendererEndFrame();
 bool sdlgpu_rendererProcessEvents();
 void sdlgpu_setGameAspectRatio(float aspect);
-#if DEPTH_AWARE_REFRACTION
 bool sdlgpu_supportsDepthAwareRefraction(void);
-#endif
 bool sdlgpu_requestScreenshot(RFScreenshotCallback callback, void* user);
 
 bool sdlgpu_allocPersistentVertices(const void* data, u32 size,

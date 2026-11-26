@@ -762,10 +762,8 @@ void addDrawCommand(RFGPUFrameData* frame,
     cmd.primitiveType = primitiveType;
     cmd.orthographicProjection  = orthographicProjection;
     cmd.flags = 0;
-#if DEPTH_AWARE_REFRACTION
     if (shaderHash != 0 && shaderConfig && shaderConfig->efbIndirectDepthMask)
         cmd.flags |= RF_DRAW_FLAG_SCENE_DEPTH;
-#endif
     cmd.shaderHash = shaderHash;
     cmd.shaderConfigOffset = shaderConfigOff;
     cmd.drawVtxUniformOffset = drawOff;

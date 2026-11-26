@@ -13,9 +13,7 @@
 #include "rainfall/render/gpu/rf_overflow_log.h"
 #include "dolphin/gx.h"
 #include "rainfall/render/gx_internal/internal.h"
-#if DEPTH_AWARE_REFRACTION
 #include "rainfall/render/gx_internal/device.hpp"
-#endif
 #include "rainfall/render/gx_internal/shader.h"
 #include "rainfall/render/texture/texture_cache.h"
 #include "rainfall/render/gpu/pipeline_cache.h"
@@ -831,10 +829,8 @@ static std::unordered_map<u64, SDL_GPUSampler*, std::hash<u64>, std::equal_to<u6
     s_samplerCache;
 static std::mutex s_samplerCacheMutex;
 static SDL_GPUTexture* s_whiteTexture = nullptr;
-#if DEPTH_AWARE_REFRACTION
 static SDL_GPUSampler* s_bgCopySampler = nullptr;
 static SDL_GPUTexture* s_blackTexture = nullptr;
-#endif
 static SDL_GPUSampler* s_defaultSampler = nullptr;
 
 SDL_GPUDevice* rfGPUGetDevice(void) {
@@ -1421,7 +1417,6 @@ static void createWhiteTexture(void) {
     if (s_config.callbacks.textureTrackValid)
         s_config.callbacks.textureTrackValid(s_whiteTexture);
 
-#if DEPTH_AWARE_REFRACTION
     u8 black[4] = {0, 0, 0, 0};
     s_blackTexture = rfGPUTextureCreate(1, 1, black, 1);
     SDL_GPUSamplerCreateInfo bgci = {};
@@ -1432,7 +1427,6 @@ static void createWhiteTexture(void) {
     bgci.address_mode_v = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
     bgci.address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
     s_bgCopySampler = SDL_CreateGPUSampler(s_device, &bgci);
-#endif
 
     SDL_GPUSamplerCreateInfo ci = {};
     ci.min_filter = SDL_GPU_FILTER_NEAREST;
@@ -2748,7 +2742,6 @@ void rfGPUPipelineShutdown(void) {
         SDL_ReleaseGPUTexture(s_device, s_whiteTexture);
         s_whiteTexture = nullptr;
     }
-#if DEPTH_AWARE_REFRACTION
     if (s_blackTexture) {
         SDL_ReleaseGPUTexture(s_device, s_blackTexture);
         s_blackTexture = nullptr;
@@ -2757,7 +2750,6 @@ void rfGPUPipelineShutdown(void) {
         SDL_ReleaseGPUSampler(s_device, s_bgCopySampler);
         s_bgCopySampler = nullptr;
     }
-#endif
     if (s_defaultSampler) {
         SDL_ReleaseGPUSampler(s_device, s_defaultSampler);
         s_defaultSampler = nullptr;
@@ -3336,7 +3328,6 @@ extern "C" SDL_GPUBuffer* rfSDLGPUResolveVertexBufferHandle(u64 vertexBufferHand
 static constexpr u32 kDrawVtxUniformStride =
     (u32)((sizeof(RFGPUDrawVtxUniforms) + 15u) & ~15u);
 
-#if DEPTH_AWARE_REFRACTION
 static bool rfGPUDrawSamplesSceneDepth(const RFGPUDrawCommand& cmd) {
     return (cmd.flags & RF_DRAW_FLAG_SCENE_DEPTH) != 0 && cmd.vertexCount != 0 &&
            cmd.shaderConfigOffset != 0xFFFFFFFFu && cmd.renderState.depthTest &&
@@ -3352,7 +3343,6 @@ int rfGPUDrawRangeSamplesSceneDepth(const RFGPUFrameData* frame, u32 startCmd, u
     }
     return 0;
 }
-#endif
 
 static bool rfSDLGPUDrawCommandsShareInstanceBatch(const RFGPUDrawCommand& a,
                                                    const RFGPUDrawCommand& b) {
@@ -3625,7 +3615,6 @@ static void rfGPUFlushDrawCommandRangeInternal(SDL_GPUCommandBuffer* cmdBuf,
                     rfDevStatsRecordTextureSwitch();
                 }
             }
-#if DEPTH_AWARE_REFRACTION
             if ((cmd.flags & RF_DRAW_FLAG_SCENE_DEPTH) && cmd.shaderConfigOffset != 0xFFFFFFFFu &&
                 s_blackTexture && s_defaultSampler && frame->uniformBuffer != NULL) {
                 const RFShaderConfig* shaderConfig =
@@ -3648,7 +3637,6 @@ static void rfGPUFlushDrawCommandRangeInternal(SDL_GPUCommandBuffer* cmdBuf,
                     extraBindings, 2);
                 texBindingsSet = false;
             }
-#endif
         }
 
         SDL_GPUBuffer* drawVertexBuffer =
