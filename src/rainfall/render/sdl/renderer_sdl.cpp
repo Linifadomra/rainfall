@@ -204,6 +204,16 @@ static void rfSDLGPUDepthEFBCopy(SDL_GPUCommandBuffer* cmdBuf,
     }
 }
 
+#ifdef __APPLE__
+static const char* s_sceneDepthSnapshotFSSource =
+    "#include <metal_stdlib>\n"
+    "using namespace metal;\n"
+    "fragment float4 PSMain(float4 pos [[position]],\n"
+    "                       depth2d<float> depthTex [[texture(0)]]) {\n"
+    "    float depth = depthTex.read(uint2(pos.xy));\n"
+    "    return float4(depth, 0.0, 0.0, 1.0);\n"
+    "}\n";
+#else
 static const char* s_sceneDepthSnapshotFSSource =
     "Texture2D<float> depthTex : register(t0, space2);\n"
     "SamplerState depthSamp : register(s0, space2);\n"
@@ -211,6 +221,7 @@ static const char* s_sceneDepthSnapshotFSSource =
     "    float depth = depthTex.Load(int3(int2(pos.xy), 0));\n"
     "    return float4(depth, 0.0, 0.0, 1.0);\n"
     "}\n";
+#endif
 
 static SDL_GPUTexture* ensureSceneDepthSnapshotTexture(void) {
     if (s_sceneDepthSnapshot || s_depthWidth == 0 || s_depthHeight == 0)
@@ -365,8 +376,6 @@ static void rfSDLGPUInitDepthToIA8Shaders(void) {
     sci.address_mode_v = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
     sci.address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
     s_depthSampler = SDL_CreateGPUSampler(s_gpuDevice, &sci);
-
-    if (target.language != RF_SHADER_LANG_HLSL) return;
 
     s_sceneDepthSnapshotFS = rfGPUCompileShaderFromHLSL(s_gpuDevice, s_sceneDepthSnapshotFSSource,
         "PSMain", SDL_GPU_SHADERSTAGE_FRAGMENT, 0, 1);

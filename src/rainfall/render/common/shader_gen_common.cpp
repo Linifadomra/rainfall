@@ -665,6 +665,98 @@ std::string rfShaderGenVertexShader(const RFShaderConfig& config,
     return vs.str();
 }
 
+static bool targetSupportsSceneDepth(const RFShaderGenTarget& target) {
+    if (target.language == RF_SHADER_LANG_GLSL)
+        return !target.explicitBindings;
+    return true;
+}
+
+static bool stageSamplesBgCopy(const RFShaderConfig& config, const RFShaderTevStageConfig& stage,
+                               int numSamplers) {
+    if (stage.indTexMtxId == GX_ITM_OFF || stage.texMapId >= 8 || (int)stage.texMapId >= numSamplers)
+        return false;
+    if (stage.indTexWrapS != GX_ITW_OFF || stage.indTexWrapT != GX_ITW_OFF)
+        return false;
+    const u8 bit = (u8)(1u << stage.texMapId);
+    return (config.efbIndirectDepthMask & bit) && !(config.texIndexedSampling & bit);
+}
+
+static void writeSceneDepthSamplers(std::ostringstream& fs, RFShaderLang language, int slot) {
+    if (language == RF_SHADER_LANG_MSL) {
+        fs << "texture2d<float> rfSceneDepth [[texture(" << slot << ")]];\n";
+        fs << "sampler rfSceneDepthSamp [[sampler(" << slot << ")]];\n";
+        fs << "texture2d<float> rfBgCopy [[texture(" << (slot + 1) << ")]];\n";
+        fs << "sampler rfBgCopySamp [[sampler(" << (slot + 1) << ")]];\n";
+    } else if (language == RF_SHADER_LANG_GLSL) {
+        fs << "uniform sampler2D rfSceneDepth;\n";
+        fs << "uniform sampler2D rfBgCopy;\n";
+    } else {
+        fs << "Texture2D<float> rfSceneDepth : register(t" << slot << ", space2);\n";
+        fs << "SamplerState rfSceneDepthSamp : register(s" << slot << ", space2);\n";
+        fs << "Texture2D rfBgCopy : register(t" << (slot + 1) << ", space2);\n";
+        fs << "SamplerState rfBgCopySamp : register(s" << (slot + 1) << ", space2);\n";
+    }
+}
+
+static void writeSceneDepthMacros(std::ostringstream& fs, RFShaderLang language) {
+    if (language == RF_SHADER_LANG_MSL) {
+        fs << "#define RF_SCENE_DEPTH_PARAM texture2d<float> rfSceneDepth,\n";
+        fs << "#define RF_SCENE_DEPTH_ARG rfSceneDepth,\n";
+        fs << "#define RF_SCENE_DEPTH_MAIN_ARG samplers.rfSceneDepth,\n";
+    } else {
+        fs << "#define RF_SCENE_DEPTH_PARAM\n";
+        fs << "#define RF_SCENE_DEPTH_ARG\n";
+        fs << "#define RF_SCENE_DEPTH_MAIN_ARG\n";
+    }
+    if (language == RF_SHADER_LANG_GLSL)
+        fs << "#define RF_SCENE_DEPTH_FRAG_POS float4(gl_FragCoord.xy, 1.0 - RF_FRAG_Z, 1.0)\n";
+    else
+        fs << "#define RF_SCENE_DEPTH_FRAG_POS RF_FS_IN(position)\n";
+}
+
+static void writeSceneDepthLoad(std::ostringstream& fs, const RFShaderGenTarget& target) {
+    if (target.language == RF_SHADER_LANG_MSL) {
+        fs << "    int2 size = int2(rfSceneDepth.get_width(), rfSceneDepth.get_height());\n";
+        fs << "    return rfSceneDepth.read(uint2(clamp(int2(px), int2(0, 0), size - 1))).r;\n";
+    } else if (target.language == RF_SHADER_LANG_GLSL) {
+        fs << "    int2 size = textureSize(rfSceneDepth, 0);\n";
+        fs << "    float depth = texelFetch(rfSceneDepth, clamp(int2(px), int2(0, 0), size - 1), 0).r;\n";
+        fs << (target.reversedDepth ? "    return depth;\n" : "    return 1.0 - depth;\n");
+    } else {
+        fs << "    uint w, h;\n";
+        fs << "    rfSceneDepth.GetDimensions(w, h);\n";
+        fs << "    return rfSceneDepth.Load(int3(clamp(int2(px), int2(0, 0), int2(w, h) - 1), 0));\n";
+    }
+}
+
+static void writeSceneDepthHelpers(std::ostringstream& fs, const RFShaderGenTarget& target) {
+    writeSceneDepthMacros(fs, target.language);
+    fs << "float rfSceneDepthAt(RF_SCENE_DEPTH_PARAM float2 px) {\n";
+    writeSceneDepthLoad(fs, target);
+    fs << "}\n";
+    fs << "bool rfSceneDepthBlocked(RF_SCENE_DEPTH_PARAM float2 center, float2 stepX, float2 stepY, float limit) {\n";
+    fs << "    float nearest = rfSceneDepthAt(RF_SCENE_DEPTH_ARG center);\n";
+    fs << "    nearest = max(nearest, rfSceneDepthAt(RF_SCENE_DEPTH_ARG center + stepX + stepY));\n";
+    fs << "    nearest = max(nearest, rfSceneDepthAt(RF_SCENE_DEPTH_ARG center + stepX - stepY));\n";
+    fs << "    nearest = max(nearest, rfSceneDepthAt(RF_SCENE_DEPTH_ARG center - stepX + stepY));\n";
+    fs << "    nearest = max(nearest, rfSceneDepthAt(RF_SCENE_DEPTH_ARG center - stepX - stepY));\n";
+    fs << "    return nearest > limit;\n";
+    fs << "}\n";
+    fs << "float rfIndBgMode(RF_SCENE_DEPTH_PARAM float2 baseUV, float2 offsetUV, float2 texDims, float4 fragPos) {\n";
+    fs << "    float2 du = ddx(baseUV);\n";
+    fs << "    float2 dv = ddy(baseUV);\n";
+    fs << "    float det = du.x * dv.y - du.y * dv.x;\n";
+    fs << "    if (abs(det) < 1e-12) return 0.0;\n";
+    fs << "    float invDet = 1.0 / det;\n";
+    fs << "    float2 texel = 1.0 / max(texDims, float2(1.0, 1.0));\n";
+    fs << "    float2 stepX = float2(dv.y, -du.y) * texel.x * invDet;\n";
+    fs << "    float2 stepY = float2(-dv.x, du.x) * texel.y * invDet;\n";
+    fs << "    float2 delta = offsetUV - baseUV;\n";
+    fs << "    float2 center = fragPos.xy + float2(delta.x * dv.y - delta.y * dv.x, du.x * delta.y - du.y * delta.x) * invDet;\n";
+    fs << "    return rfSceneDepthBlocked(RF_SCENE_DEPTH_ARG center, stepX, stepY, fragPos.z * 1.01) ? 1.0 : 0.0;\n";
+    fs << "}\n\n";
+}
+
 std::string rfShaderGenFragmentShader(const RFShaderConfig& config,
                                       const RFShaderGenTarget& target,
                                       int* outNumSamplers) {
@@ -698,8 +790,7 @@ std::string rfShaderGenFragmentShader(const RFShaderConfig& config,
     }
 
     int numSamplers = countTexSamplers(&config);
-    const bool sceneDepthAware =
-        config.efbIndirectDepthMask != 0 && target.language == RF_SHADER_LANG_HLSL;
+    const bool sceneDepthAware = config.efbIndirectDepthMask != 0 && targetSupportsSceneDepth(target);
     if (outNumSamplers) *outNumSamplers = numSamplers + (sceneDepthAware ? 2 : 0);
     fs << "RF_SAMPLERS_BEGIN\n";
     for (int i = 0; i < numSamplers; i++) {
@@ -707,13 +798,9 @@ std::string rfShaderGenFragmentShader(const RFShaderConfig& config,
         fs << "RF_TEXTURE2D(tex" << i << ", " << binding << ", t" << i << ")\n";
         fs << "RF_SAMPLER(samp" << i << ", " << binding << ", s" << i << ")\n";
     }
+    if (sceneDepthAware)
+        writeSceneDepthSamplers(fs, target.language, numSamplers);
     fs << "RF_SAMPLERS_END\n\n";
-    if (sceneDepthAware) {
-        fs << "Texture2D<float> rfSceneDepth : register(t" << numSamplers << ", space2);\n";
-        fs << "SamplerState rfSceneDepthSamp : register(s" << numSamplers << ", space2);\n";
-        fs << "Texture2D rfBgCopy : register(t" << (numSamplers + 1) << ", space2);\n";
-        fs << "SamplerState rfBgCopySamp : register(s" << (numSamplers + 1) << ", space2);\n\n";
-    }
 
     fs << "RF_FS_INPUT_BEGIN\n";
     fs << "RF_FS_POSITION_DECL\n";
@@ -808,34 +895,8 @@ std::string rfShaderGenFragmentShader(const RFShaderConfig& config,
         fs << "}\n\n";
     }
 
-    if (sceneDepthAware) {
-        fs << "float rfSceneDepthAt(float2 px) {\n";
-        fs << "    uint w, h;\n";
-        fs << "    rfSceneDepth.GetDimensions(w, h);\n";
-        fs << "    return rfSceneDepth.Load(int3(clamp(int2(px), int2(0, 0), int2(w, h) - 1), 0));\n";
-        fs << "}\n";
-        fs << "bool rfSceneDepthBlocked(float2 center, float2 stepX, float2 stepY, float limit) {\n";
-        fs << "    float nearest = rfSceneDepthAt(center);\n";
-        fs << "    nearest = max(nearest, rfSceneDepthAt(center + stepX + stepY));\n";
-        fs << "    nearest = max(nearest, rfSceneDepthAt(center + stepX - stepY));\n";
-        fs << "    nearest = max(nearest, rfSceneDepthAt(center - stepX + stepY));\n";
-        fs << "    nearest = max(nearest, rfSceneDepthAt(center - stepX - stepY));\n";
-        fs << "    return nearest > limit;\n";
-        fs << "}\n";
-        fs << "float rfIndBgMode(float2 baseUV, float2 offsetUV, float2 texDims, float4 fragPos) {\n";
-        fs << "    float2 du = ddx(baseUV);\n";
-        fs << "    float2 dv = ddy(baseUV);\n";
-        fs << "    float det = du.x * dv.y - du.y * dv.x;\n";
-        fs << "    if (abs(det) < 1e-12) return 0.0;\n";
-        fs << "    float invDet = 1.0 / det;\n";
-        fs << "    float2 texel = 1.0 / max(texDims, float2(1.0, 1.0));\n";
-        fs << "    float2 stepX = float2(dv.y, -du.y) * texel.x * invDet;\n";
-        fs << "    float2 stepY = float2(-dv.x, du.x) * texel.y * invDet;\n";
-        fs << "    float2 delta = offsetUV - baseUV;\n";
-        fs << "    float2 center = fragPos.xy + float2(delta.x * dv.y - delta.y * dv.x, du.x * delta.y - du.y * delta.x) * invDet;\n";
-        fs << "    return rfSceneDepthBlocked(center, stepX, stepY, fragPos.z * 1.01) ? 1.0 : 0.0;\n";
-        fs << "}\n\n";
-    }
+    if (sceneDepthAware)
+        writeSceneDepthHelpers(fs, target);
 
     const bool zTexDepth = (config.zTexOp != GX_ZT_DISABLE);
     if (target.velocityMRT || zTexDepth) {
@@ -884,11 +945,8 @@ std::string rfShaderGenFragmentShader(const RFShaderConfig& config,
         bool hasIndirect = (config.numIndStages > 0) &&
                            ((stage.indTexMtxId != GX_ITM_OFF) || stage.indTexAddPrev);
         bool indOffsetGenerated = false;
-        const bool stageUsesBg = sceneDepthAware && hasIndirect && stage.indTexMtxId != GX_ITM_OFF &&
-                                 stage.texMapId < 8 && (int)stage.texMapId < numSamplers &&
-                                 ((config.efbIndirectDepthMask >> stage.texMapId) & 1) &&
-                                 stage.indTexWrapS == GX_ITW_OFF && stage.indTexWrapT == GX_ITW_OFF &&
-                                 !((config.texIndexedSampling >> stage.texMapId) & 1);
+        const bool stageUsesBg =
+            sceneDepthAware && hasIndirect && stageSamplesBgCopy(config, stage, numSamplers);
         bool stageBgTestEmitted = false;
         if (hasIndirect) {
             bool regTexValid = (stage.texMapId != 0xFF && stage.texMapId < 8 &&
@@ -1003,7 +1061,8 @@ std::string rfShaderGenFragmentShader(const RFShaderConfig& config,
                         if (stageUsesBg) {
                             stageBgTestEmitted = true;
                             fs << "        float2 indBgBaseUV = indScaledTC / max(indDims, float2(1.0, 1.0));\n";
-                            fs << "        float indBgMode = rfIndBgMode(indBgBaseUV, indOffset, indDims, RF_FS_IN(position));\n";
+                            fs << "        float indBgMode = rfIndBgMode(RF_SCENE_DEPTH_MAIN_ARG indBgBaseUV, "
+                                  "indOffset, indDims, RF_SCENE_DEPTH_FRAG_POS);\n";
                         }
                     }
                 }
@@ -1042,11 +1101,9 @@ std::string rfShaderGenFragmentShader(const RFShaderConfig& config,
             } else {
                 fs << "        float4 texSample" << stageIdx << " = RF_SAMPLE_BIAS(tex" << (int)stage.texMapId
                    << ", samp" << (int)stage.texMapId << ", " << coordArg << ", " << biasArg << ");\n";
-                if (stageUsesBg && stageBgTestEmitted && indOffsetGenerated) {
-                    const std::string t = "texSample" + std::to_string(stageIdx);
-                    fs << "        if (indBgMode > 0.5) " << t << " = RF_SAMPLE_LOD(rfBgCopy, rfBgCopySamp, "
-                       << coordArg << ", 0.0);\n";
-                }
+                if (stageBgTestEmitted && indOffsetGenerated)
+                    fs << "        if (indBgMode > 0.5) texSample" << stageIdx
+                       << " = RF_SAMPLE_LOD(rfBgCopy, rfBgCopySamp, " << coordArg << ", 0.0);\n";
             }
             if (((config.texEfbLuma | config.texEfbLumaAlpha) >> stage.texMapId) & 1) {
                 const bool keepAlpha = ((config.texEfbLumaAlpha >> stage.texMapId) & 1) != 0;

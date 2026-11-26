@@ -35,6 +35,7 @@ public:
     RFGPUHandle efbLookupEx(const void* destPtr, u16 w, u16 h, int* outIsColorCopy) override;
     int  efbIsKnownDest(const void* destPtr) override;
     int  efbIsColorCopy(const void* destPtr) override;
+    bool supportsDepthAwareRefraction() override;
     void efbCopyCleanup() override;
     void efbFlushDeferredDestroy() override;
 
