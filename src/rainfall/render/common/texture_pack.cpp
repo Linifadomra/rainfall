@@ -903,7 +903,8 @@ void* overrideCallback(const void* imagePtr, u16 width, u16 height, u8 format,
 
 }
 
-void rfTexPackSetBackend(IRFTexturePackBackend* backend)
+namespace rainfall::texturepack {
+void texPackSetBackend(IRFTexturePackBackend* backend)
 {
     std::lock_guard<std::recursive_mutex> lock(s_mutex);
     if (s_backend == backend) {
@@ -915,6 +916,8 @@ void rfTexPackSetBackend(IRFTexturePackBackend* backend)
     }
     s_backend = backend;
 }
+} // namespace rainfall::texturepack
+
 
 void rainfall::texpack::noteTlutData(u32 tlutIdx, const void* data, u32 byteSize,
                                       const u8* rgba, u16 entries)

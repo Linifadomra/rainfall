@@ -186,7 +186,7 @@ bool logScanReadOnly(const char* path, u32 magic, u32 recordSize, RFCacheLogScan
     memcpy(&header, buf, headerSize);
     if (header.magic != magic || header.formatVersion != (u32)RF_CACHE_LOG_FORMAT_VERSION ||
         header.recordSize != recordSize ||
-        header.headerCrc != rfCacheCrc32(buf, headerSize - sizeof(u32))) {
+        header.headerCrc != rainfall::cache::crc32(buf, headerSize - sizeof(u32))) {
         free(buf);
         return false;
     }
@@ -197,7 +197,7 @@ bool logScanReadOnly(const char* path, u32 magic, u32 recordSize, RFCacheLogScan
     while (validEnd + frameSize <= size) {
         u32 crc;
         memcpy(&crc, buf + validEnd, sizeof(crc));
-        if (crc != rfCacheCrc32(buf + validEnd + sizeof(u32), recordSize))
+        if (crc != rainfall::cache::crc32(buf + validEnd + sizeof(u32), recordSize))
             break;
         validEnd += frameSize;
         count++;
@@ -242,7 +242,8 @@ size_t lowerBoundU64(const u64* values, size_t count, u64 key) {
 
 }
 
-extern "C" u32 rfCacheCrc32(const void* data, size_t len) {
+namespace rainfall::cache {
+u32 crc32(const void* data, size_t len) {
     const RFCacheCrcTable& table = crcTable();
     const u8* p = (const u8*)data;
     u32 c = 0xFFFFFFFFu;
@@ -251,7 +252,7 @@ extern "C" u32 rfCacheCrc32(const void* data, size_t len) {
     return c ^ 0xFFFFFFFFu;
 }
 
-extern "C" u32 rfCacheLogLoad(const char* path, u32 magic, u32 recordSize,
+u32 logLoad(const char* path, u32 magic, u32 recordSize,
                               RFCacheLogRecordFn onRecord, void* user) {
     if (!path || !path[0] || recordSize == 0)
         return 0;
@@ -272,7 +273,7 @@ extern "C" u32 rfCacheLogLoad(const char* path, u32 magic, u32 recordSize,
     memcpy(&header, buf, headerSize);
     if (header.magic != magic || header.formatVersion != (u32)RF_CACHE_LOG_FORMAT_VERSION ||
         header.recordSize != recordSize ||
-        header.headerCrc != rfCacheCrc32(buf, headerSize - sizeof(u32))) {
+        header.headerCrc != rainfall::cache::crc32(buf, headerSize - sizeof(u32))) {
         free(buf);
         remove(path);
         return 0;
@@ -285,7 +286,7 @@ extern "C" u32 rfCacheLogLoad(const char* path, u32 magic, u32 recordSize,
     while (validEnd + frameSize <= size) {
         u32 crc;
         memcpy(&crc, buf + validEnd, sizeof(crc));
-        if (crc != rfCacheCrc32(buf + validEnd + sizeof(u32), recordSize))
+        if (crc != rainfall::cache::crc32(buf + validEnd + sizeof(u32), recordSize))
             break;
         validEnd += frameSize;
         count++;
@@ -309,7 +310,7 @@ extern "C" u32 rfCacheLogLoad(const char* path, u32 magic, u32 recordSize,
     return count;
 }
 
-extern "C" bool rfCacheLogAppendMany(const char* path, u32 magic, u32 recordSize,
+bool logAppendMany(const char* path, u32 magic, u32 recordSize,
                                      const void* records, size_t count) {
     if (!path || !path[0] || !records || recordSize == 0 || count == 0)
         return false;
@@ -341,14 +342,14 @@ extern "C" bool rfCacheLogAppendMany(const char* path, u32 magic, u32 recordSize
         header.magic = magic;
         header.formatVersion = (u32)RF_CACHE_LOG_FORMAT_VERSION;
         header.recordSize = recordSize;
-        header.headerCrc = rfCacheCrc32(&header, headerSize - sizeof(u32));
+        header.headerCrc = rainfall::cache::crc32(&header, headerSize - sizeof(u32));
         memcpy(frame, &header, headerSize);
         offset += headerSize;
     }
 
     const u8* src = (const u8*)records;
     for (size_t i = 0; i < count; i++) {
-        u32 crc = rfCacheCrc32(src, recordSize);
+        u32 crc = rainfall::cache::crc32(src, recordSize);
         memcpy(frame + offset, &crc, sizeof(crc));
         memcpy(frame + offset + sizeof(crc), src, recordSize);
         offset += frameSize;
@@ -373,11 +374,11 @@ extern "C" bool rfCacheLogAppendMany(const char* path, u32 magic, u32 recordSize
     return ok;
 }
 
-extern "C" bool rfCacheLogAppend(const char* path, u32 magic, u32 recordSize, const void* record) {
-    return rfCacheLogAppendMany(path, magic, recordSize, record, 1);
+bool logAppend(const char* path, u32 magic, u32 recordSize, const void* record) {
+    return rainfall::cache::logAppendMany(path, magic, recordSize, record, 1);
 }
 
-extern "C" u32 rfCacheLogMerge(const char* srcPath, const char* dstPath, u32 magic,
+u32 logMerge(const char* srcPath, const char* dstPath, u32 magic,
                                u32 recordSize) {
     if (!srcPath || !srcPath[0] || !dstPath || !dstPath[0] || recordSize == 0)
         return 0;
@@ -390,7 +391,7 @@ extern "C" u32 rfCacheLogMerge(const char* srcPath, const char* dstPath, u32 mag
         return 0;
     }
 
-    rfCacheLogLoad(dstPath, magic, recordSize, nullptr, nullptr);
+    rainfall::cache::logLoad(dstPath, magic, recordSize, nullptr, nullptr);
 
     RFCacheLogScan dst;
     bool haveDst = logScanReadOnly(dstPath, magic, recordSize, &dst);
@@ -434,7 +435,7 @@ extern "C" u32 rfCacheLogMerge(const char* srcPath, const char* dstPath, u32 mag
 
     u32 appended = 0;
     if (stagedCount > 0 &&
-        rfCacheLogAppendMany(dstPath, magic, recordSize, staging, stagedCount)) {
+        rainfall::cache::logAppendMany(dstPath, magic, recordSize, staging, stagedCount)) {
         appended = (u32)stagedCount;
     }
 
@@ -445,7 +446,7 @@ extern "C" u32 rfCacheLogMerge(const char* srcPath, const char* dstPath, u32 mag
     return appended;
 }
 
-extern "C" bool rfCacheBlobWrite(const char* path, const void* data, size_t size) {
+bool blobWrite(const char* path, const void* data, size_t size) {
     if (!path || !path[0] || (!data && size != 0))
         return false;
     if (size > 0xFFFFFFFFu)
@@ -460,7 +461,7 @@ extern "C" bool rfCacheBlobWrite(const char* path, const void* data, size_t size
     header.magic = kCacheBlobMagic;
     header.formatVersion = (u32)RF_CACHE_BLOB_FORMAT_VERSION;
     header.payloadSize = (u32)size;
-    header.payloadCrc = rfCacheCrc32(data, size);
+    header.payloadCrc = rainfall::cache::crc32(data, size);
     memcpy(buf, &header, headerSize);
     if (size > 0)
         memcpy(buf + headerSize, data, size);
@@ -470,7 +471,7 @@ extern "C" bool rfCacheBlobWrite(const char* path, const void* data, size_t size
     return ok;
 }
 
-extern "C" bool rfCacheBlobRead(const char* path, void** outData, size_t* outSize) {
+bool blobRead(const char* path, void** outData, size_t* outSize) {
     if (!path || !path[0] || !outData || !outSize)
         return false;
 
@@ -491,7 +492,7 @@ extern "C" bool rfCacheBlobRead(const char* path, void** outData, size_t* outSiz
     if (header.magic != kCacheBlobMagic ||
         header.formatVersion != (u32)RF_CACHE_BLOB_FORMAT_VERSION ||
         (size_t)header.payloadSize != size - headerSize || header.payloadSize == 0 ||
-        header.payloadCrc != rfCacheCrc32(buf + headerSize, (size_t)header.payloadSize)) {
+        header.payloadCrc != rainfall::cache::crc32(buf + headerSize, (size_t)header.payloadSize)) {
         free(buf);
         remove(path);
         return false;
@@ -503,6 +504,8 @@ extern "C" bool rfCacheBlobRead(const char* path, void** outData, size_t* outSiz
     return true;
 }
 
-extern "C" void rfCacheBlobFree(void* data) {
+void blobFree(void* data) {
     free(data);
 }
+} // namespace rainfall::cache
+

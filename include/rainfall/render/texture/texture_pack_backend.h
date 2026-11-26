@@ -39,6 +39,9 @@ public:
     virtual void releaseTexture(void* texture) = 0;
 };
 
-void rfTexPackSetBackend(IRFTexturePackBackend* backend);
+namespace rainfall::texturepack {
+void texPackSetBackend(IRFTexturePackBackend* backend);
+} // namespace rainfall::texturepack
+
 
 #endif

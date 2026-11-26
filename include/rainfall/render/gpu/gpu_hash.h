@@ -6,7 +6,8 @@
 #include "dolphin/types.h"
 #include <stddef.h>
 
-inline u64 rfHashFnv1a(const void* data, size_t len) {
+namespace rainfall::hash {
+inline u64 hashFnv1a(const void* data, size_t len) {
     const u8* bytes = (const u8*)data;
     u64 hash = 0xcbf29ce484222325ULL;
     for (size_t i = 0; i < len; i++) {
@@ -15,5 +16,7 @@ inline u64 rfHashFnv1a(const void* data, size_t len) {
     }
     return hash;
 }
+} // namespace rainfall::hash
+
 
 #endif

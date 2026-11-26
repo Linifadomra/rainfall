@@ -31,10 +31,13 @@ extern RFOverflowStats g_rfOverflowStats;
 }
 #endif
 
-static inline double rfOverflowMonoSeconds(void) {
+namespace rainfall::overflowlog {
+static inline double overflowMonoSeconds(void) {
     using namespace std::chrono;
     return duration<double>(steady_clock::now().time_since_epoch()).count();
 }
+} // namespace rainfall::overflowlog
+
 
 /* Stats counters still update at call sites; printing is opt-in for bring-up. */
 #ifndef RF_GPU_OVERFLOW_LOG
@@ -47,7 +50,7 @@ static inline double rfOverflowMonoSeconds(void) {
         static unsigned long long s_rfOvfCnt = 0;                                                  \
         static double s_rfOvfLast = 0.0;                                                           \
         ++s_rfOvfCnt;                                                                              \
-        double _rfOvfNow = rfOverflowMonoSeconds();                                                \
+        double _rfOvfNow = rainfall::overflowlog::overflowMonoSeconds();                                                \
         if (_rfOvfNow - s_rfOvfLast >= 1.0) {                                                      \
             RF_WARN("overflow", fmt " (x%llu since last report)", ##__VA_ARGS__,                   \
                     s_rfOvfCnt);                                                                   \

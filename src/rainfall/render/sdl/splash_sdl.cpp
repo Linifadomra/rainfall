@@ -7,7 +7,10 @@
 #include <stdlib.h>
 #include <math.h>
 
-extern "C" void rfGPUShaderPrecompile(void);
+namespace rainfall::gpu {
+void shaderPrecompile(void);
+} // namespace rainfall::gpu
+
 
 #if HAS_SDL3_GPU
 
@@ -108,7 +111,7 @@ RFPerfResult rainfall::splash::run(SDL_GPUDevice* device, SDL_Window* window,
     if (cfg.raindropCount > SPLASH_MAX_DROPS) cfg.raindropCount = SPLASH_MAX_DROPS;
     if (cfg.raindropCount == 0) cfg.raindropCount = 400;
 
-    if (cfg.precompileShaders) rfGPUShaderPrecompile();
+    if (cfg.precompileShaders) rainfall::gpu::shaderPrecompile();
 
     int winW = 0, winH = 0;
     SDL_GetWindowSize(window, &winW, &winH);
@@ -117,9 +120,9 @@ RFPerfResult rainfall::splash::run(SDL_GPUDevice* device, SDL_Window* window,
 
     SDL_GPUTextureFormat swapFmt = SDL_GetGPUSwapchainTextureFormat(device, window);
 
-    SDL_GPUShader* vs = rfGPUCompileShaderFromHLSL(device, s_splashVS, "main",
+    SDL_GPUShader* vs = rainfall::gpu::compileShaderFromHLSL(device, s_splashVS, "main",
                             SDL_GPU_SHADERSTAGE_VERTEX, 1, 0);
-    SDL_GPUShader* fs = rfGPUCompileShaderFromHLSL(device, s_rainFS, "main",
+    SDL_GPUShader* fs = rainfall::gpu::compileShaderFromHLSL(device, s_rainFS, "main",
                             SDL_GPU_SHADERSTAGE_FRAGMENT, 0, 0);
     if (!vs || !fs) {
         if (vs) SDL_ReleaseGPUShader(device, vs);

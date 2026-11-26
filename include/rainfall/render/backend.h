@@ -185,25 +185,35 @@ typedef struct RFRendererSharedState {
 
 extern "C" {
 RF_EXPORT extern RFRendererSharedState g_rfRenderState;
-RF_EXPORT u32 rfRendererGetResourceGeneration(void);
-RF_EXPORT void rfRendererBumpResourceGeneration(void);
-void rfRendererPublishDepthSamples(u32 count, const s16* px, const s16* py,
-                                   const float* depth);
-u32 rfRendererCopyPublishedDepthSamples(u32 capacity, u32* px, u32* py,
-                                        float* depth);
-void rfRendererResetDepthCache(void);
 }
+
+namespace rainfall::renderer {
+RF_EXPORT u32 getResourceGeneration(void);
+RF_EXPORT void bumpResourceGeneration(void);
+void publishDepthSamples(u32 count, const s16* px, const s16* py,
+                                   const float* depth);
+u32 copyPublishedDepthSamples(u32 capacity, u32* px, u32* py,
+                                        float* depth);
+void resetDepthCache(void);
+} // namespace rainfall::renderer
+
 
 RF_EXPORT extern IRFBackend* g_rfBackend;
 
 extern std::atomic<int> s_pendingVSync;
 extern std::atomic<float> s_pendingRenderScale;
 
-RF_EXPORT IRFBackend* rfBackendCreate_SDL3();
-RF_EXPORT IRFBackend* rfBackendCreate_GL();
-RF_EXPORT IRFBackend* rfBackendCreate_Deko3d();
+namespace rainfall::backend {
+RF_EXPORT IRFBackend* createSDL3();
+RF_EXPORT IRFBackend* createGL();
+RF_EXPORT IRFBackend* createDeko3d();
+} // namespace rainfall::backend
 
-RF_EXPORT IRFBackend* rfBackendSelect(RFBackendChoice choice,
+
+namespace rainfall::backend {
+RF_EXPORT IRFBackend* backendSelect(RFBackendChoice choice,
                                       const RFBackendInitParams* params);
+} // namespace rainfall::backend
+
 
 #endif

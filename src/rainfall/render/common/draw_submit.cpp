@@ -28,12 +28,15 @@
 static f32 s_dlFogA = 0, s_dlFogB = 0.5f, s_dlFogC = 0;
 static bool s_dlFogCoefValid = false;
 
-void rfDLSetFogCoefs(f32 a, f32 b, f32 c) {
+namespace rainfall::dl {
+void setFogCoefs(f32 a, f32 b, f32 c) {
     s_dlFogA = a;
     s_dlFogB = b;
     s_dlFogC = c;
     s_dlFogCoefValid = true;
 }
+} // namespace rainfall::dl
+
 
 static RFShaderConfig s_shaderConfig;
 static u64 s_shaderHash;
@@ -93,11 +96,12 @@ void motionXformBeginFrame(void) {
 } // namespace rainfall::gpu
 
 #if RF_GPU_MOTION_VECTORS
-static void rfCopyMat4(float dst[16], const float src[16]) {
+namespace rainfall::uniforms {
+static void copyMat4(float dst[16], const float src[16]) {
     memcpy(dst, src, 16 * sizeof(float));
 }
 
-static void rfBuildProjectionForMotion(float out[16]) {
+static void buildProjectionForMotion(float out[16]) {
     memcpy(out, g_gxState.projection, 64);
     if (rainfall::renderer::clipDepthRemapEnabled()) {
         const bool glClipDepth = (g_rfBackend != nullptr &&
@@ -114,6 +118,8 @@ static void rfBuildProjectionForMotion(float out[16]) {
         }
     }
 }
+} // namespace rainfall::uniforms
+
 #endif
 
 static RFGPUTexBinding s_texBindings[8];
@@ -139,16 +145,20 @@ static u64 s_zCompDepthKey = 0;
 static u64 s_zCompColorKey = 0;
 static bool s_zCompKeysValid = false;
 
-static void rfInvalidatePipelineKeys() {
+namespace rainfall::gpu {
+static void invalidatePipelineKeys() {
     s_pipelineKeyValid = false;
     s_zCompKeysValid = false;
 }
 
-static void rfBuildTexBinding(RFGPUTexBinding* dst, const RFTexObjState* src) {
+static void buildTexBinding(RFGPUTexBinding* dst, const RFTexObjState* src) {
     rainfall::gx::GetDevice().GetTexBinding(dst, src);
 }
+} // namespace rainfall::gpu
 
-static void rfBuildDrawVtxUniforms(RFGPUDrawVtxUniforms* du) {
+
+namespace rainfall::uniforms {
+static void buildDrawVtxUniforms(RFGPUDrawVtxUniforms* du) {
     rainfall::gx::GetDevice().GetDrawVtxUniforms(du, s_uniformMtx);
 
 #if RF_GPU_MOTION_VECTORS
@@ -159,14 +169,14 @@ static void rfBuildDrawVtxUniforms(RFGPUDrawVtxUniforms* du) {
             prev = &it->second;
     }
     if (prev) {
-        rfCopyMat4(du->prevModelView, prev->modelView);
+        rainfall::uniforms::copyMat4(du->prevModelView, prev->modelView);
     } else {
-        rfCopyMat4(du->prevModelView, du->modelView);
+        rainfall::uniforms::copyMat4(du->prevModelView, du->modelView);
     }
 #endif
 }
 
-static void rfBuildBoneVtxUniforms(RFGPUBoneVtxUniforms* bu) {
+static void buildBoneVtxUniforms(RFGPUBoneVtxUniforms* bu) {
     rainfall::gx::GetDevice().GetBoneVtxUniforms(bu);
     bool hasPnMtx = bu->hasBones != 0;
 
@@ -179,41 +189,47 @@ static void rfBuildBoneVtxUniforms(RFGPUBoneVtxUniforms* bu) {
     }
     if (prev && prev->hasBones && hasPnMtx) {
         memcpy(bu->prevBoneMtx, prev->boneMtx, sizeof(bu->prevBoneMtx));
-        rfCopyMat4(bu->prevProjection, prev->projection);
+        rainfall::uniforms::copyMat4(bu->prevProjection, prev->projection);
     } else if (prev && !hasPnMtx) {
         memset(bu->prevBoneMtx, 0, sizeof(bu->prevBoneMtx));
-        rfCopyMat4(bu->prevProjection, prev->projection);
+        rainfall::uniforms::copyMat4(bu->prevProjection, prev->projection);
     } else {
         if (hasPnMtx) {
             memcpy(bu->prevBoneMtx, bu->boneMtx, sizeof(bu->prevBoneMtx));
         } else {
             memset(bu->prevBoneMtx, 0, sizeof(bu->prevBoneMtx));
         }
-        rfBuildProjectionForMotion(bu->prevProjection);
+        rainfall::uniforms::buildProjectionForMotion(bu->prevProjection);
     }
 #endif
 }
+} // namespace rainfall::uniforms
+
 
 #if RF_GPU_MOTION_VECTORS
-static void rfMotionXformStoreCurrent(const RFGPUDrawVtxUniforms* du,
+namespace rainfall::uniforms {
+static void motionXformStoreCurrent(const RFGPUDrawVtxUniforms* du,
                                       const RFGPUBoneVtxUniforms* bu) {
     if (s_motionXformKey == 0)
         return;
     RFMotionXformEntry& e = s_motionCurrBank[s_motionXformKey];
-    rfCopyMat4(e.modelView, du->modelView);
+    rainfall::uniforms::copyMat4(e.modelView, du->modelView);
     e.hasBones = bu->hasBones;
     if (bu->hasBones) {
         memcpy(e.boneMtx, bu->boneMtx, sizeof(e.boneMtx));
     } else {
         memset(e.boneMtx, 0, sizeof(e.boneMtx));
     }
-    rfBuildProjectionForMotion(e.projection);
+    rainfall::uniforms::buildProjectionForMotion(e.projection);
 }
+} // namespace rainfall::uniforms
+
 #endif
 
 static bool s_stateVtxInitialized = false;
 
-static void rfBuildStateVtxUniforms(RFGPUStateVtxUniforms* su, const RFShaderConfig* config, u32 dirty, bool shaderChanged) {
+namespace rainfall::uniforms {
+static void buildStateVtxUniforms(RFGPUStateVtxUniforms* su, const RFShaderConfig* config, u32 dirty, bool shaderChanged) {
     auto& device = rainfall::gx::GetDevice();
     if (!s_stateVtxInitialized) {
         memset(su, 0, sizeof(RFGPUStateVtxUniforms));
@@ -233,8 +249,11 @@ static void rfBuildStateVtxUniforms(RFGPUStateVtxUniforms* su, const RFShaderCon
     for (int i = 0; i < 4; i++)
         su->lightMask[i] = config->colorChans[i].lightMask;
 }
+} // namespace rainfall::uniforms
 
-void rfDrawSubmitBeginFrame(void) {
+
+namespace rainfall::draw {
+void drawSubmitBeginFrame(void) {
     s_stateVtxInitialized = false;
     s_fragInitialized = false;
     s_forceTexBindingRebuild = true;
@@ -254,11 +273,11 @@ void rfDrawSubmitBeginFrame(void) {
     rainfall::gpu::motionXformBeginFrame();
 }
 
-void rfSubmitDraw(u32 ringOffset, u32 vertCount, u8 sdlPrim) {
-    rfSubmitDrawWithVertexBuffer(0, ringOffset, vertCount, sdlPrim);
+void submitDraw(u32 ringOffset, u32 vertCount, u8 sdlPrim) {
+    rainfall::draw::submitDrawWithVertexBuffer(0, ringOffset, vertCount, sdlPrim);
 }
 
-void rfSubmitDrawWithVertexBuffer(u64 vertexBufferHandle, u32 ringOffset,
+void submitDrawWithVertexBuffer(u64 vertexBufferHandle, u32 ringOffset,
                                   u32 vertCount, u8 sdlPrim) {
     RF_ZONE_NAMED("rfSubmitDrawWithVertexBuffer");
     RF_ZONE_VALUE((uint64_t)vertCount);
@@ -307,7 +326,7 @@ void rfSubmitDrawWithVertexBuffer(u64 vertexBufferHandle, u32 ringOffset,
         u64 prevHash = s_shaderHash;
         s_shaderHash = rainfall::shader::configHash(&s_shaderConfig);
         if (s_shaderHash != prevHash) {
-            rfInvalidatePipelineKeys();
+            rainfall::gpu::invalidatePipelineKeys();
 #if RAINFALL_DEV_MODE
             rainfall::dev::statsRecordShaderSwitch();
 #endif
@@ -351,11 +370,11 @@ void rfSubmitDrawWithVertexBuffer(u64 vertexBufferHandle, u32 ringOffset,
 
         for (u8 t = 0; t < s_numTexBindings; t++) {
             if (slotUsed[t])
-                rfBuildTexBinding(&s_texBindings[t], &g_gxState.textures[t]);
+                rainfall::gpu::buildTexBinding(&s_texBindings[t], &g_gxState.textures[t]);
         }
     } else if ((dirty & RF_TEXBIND_DIRTY) || s_forceTexBindingRebuild) {
         for (u8 t = 0; t < s_numTexBindings; t++) {
-            rfBuildTexBinding(&s_texBindings[t], &g_gxState.textures[t]);
+            rainfall::gpu::buildTexBinding(&s_texBindings[t], &g_gxState.textures[t]);
         }
     }
     s_forceTexBindingRebuild = false;
@@ -395,7 +414,7 @@ void rfSubmitDrawWithVertexBuffer(u64 vertexBufferHandle, u32 ringOffset,
     }
     if (dirty & RF_RSTATE_DIRTY) {
         rainfall::gx::GetDevice().GetRenderState(&s_renderState);
-        rfInvalidatePipelineKeys();
+        rainfall::gpu::invalidatePipelineKeys();
     }
 
     static RFGPUFragPaletteUniforms s_palUniforms;
@@ -439,16 +458,16 @@ void rfSubmitDrawWithVertexBuffer(u64 vertexBufferHandle, u32 ringOffset,
         || s_motionXformKey != s_lastMotionKeyBuilt
 #endif
     ) {
-        rfBuildDrawVtxUniforms(&s_drawVtxUniforms);
-        rfBuildBoneVtxUniforms(&s_boneVtxUniforms);
+        rainfall::uniforms::buildDrawVtxUniforms(&s_drawVtxUniforms);
+        rainfall::uniforms::buildBoneVtxUniforms(&s_boneVtxUniforms);
 #if RF_GPU_MOTION_VECTORS
-        rfMotionXformStoreCurrent(&s_drawVtxUniforms, &s_boneVtxUniforms);
+        rainfall::uniforms::motionXformStoreCurrent(&s_drawVtxUniforms, &s_boneVtxUniforms);
         s_lastMotionKeyBuilt = s_motionXformKey;
 #endif
         s_boneVtxDirty = true;
     }
     if ((dirty & RF_STATE_VTX_DIRTY) || shaderChanged) {
-        rfBuildStateVtxUniforms(&s_stateVtxUniforms, &s_shaderConfig, dirty, shaderChanged);
+        rainfall::uniforms::buildStateVtxUniforms(&s_stateVtxUniforms, &s_shaderConfig, dirty, shaderChanged);
         s_stateVtxDirty = true;
     }
 
@@ -554,17 +573,19 @@ void rfSubmitDrawWithVertexBuffer(u64 vertexBufferHandle, u32 ringOffset,
 #endif
 }
 
-void rfSubmitDrawIndexed(u64 vertexBufferHandle, u32 vertexOffset, u32 vertCount,
+void submitDrawIndexed(u64 vertexBufferHandle, u32 vertexOffset, u32 vertCount,
                          u32 indexByteOffset, u32 indexCount) {
     if (!s_gpuFrameData)
         return;
     const u32 cmdBefore = s_gpuFrameData->commandCount;
-    rfSubmitDrawWithVertexBuffer(vertexBufferHandle, vertexOffset, vertCount, 0);
+    rainfall::draw::submitDrawWithVertexBuffer(vertexBufferHandle, vertexOffset, vertCount, 0);
     for (u32 i = cmdBefore; i < s_gpuFrameData->commandCount; i++) {
         s_gpuFrameData->commands[i].indexOffset = indexByteOffset;
         s_gpuFrameData->commands[i].indexCount = indexCount;
     }
 }
+} // namespace rainfall::draw
+
 
 #undef g_gxState
 #undef s_gpuFrameData

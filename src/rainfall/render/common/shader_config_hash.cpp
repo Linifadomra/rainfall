@@ -3,7 +3,8 @@
 #include <span>
 #include <string.h>
 
-static u64 rfHashBytes(const void* data, size_t len) {
+namespace rainfall::hash {
+static u64 hashBytes(const void* data, size_t len) {
     const u8* bytes = (const u8*)data;
     u64 hash = 0xcbf29ce484222325ULL;
     const size_t chunks = len >> 3;
@@ -22,6 +23,8 @@ static u64 rfHashBytes(const void* data, size_t len) {
     }
     return hash;
 }
+} // namespace rainfall::hash
+
 
 namespace rainfall::shader {
 
@@ -35,7 +38,7 @@ u64 configHash(const RFShaderConfig* config) {
         return s_lastHash;
     }
 
-    u64 h = rfHashBytes(config, sizeof(RFShaderConfig));
+    u64 h = rainfall::hash::hashBytes(config, sizeof(RFShaderConfig));
     s_lastConfig = *config;
     s_lastHash = h;
     s_hasLast = true;

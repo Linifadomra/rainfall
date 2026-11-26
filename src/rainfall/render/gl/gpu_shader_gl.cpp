@@ -45,15 +45,24 @@ static const RFShaderGenOptions kGLReversedDepthShaderGenOptions = {
     true,
 };
 
-static u64 rfGLShaderCacheKey(u64 hash, bool reversedDepth) {
+namespace rainfall::gl {
+static u64 shaderCacheKey(u64 hash, bool reversedDepth) {
     return reversedDepth ? (hash ^ 0x9e3779b97f4a7c15ULL) : hash;
 }
+} // namespace rainfall::gl
 
-extern "C" void rfGPUSwitchShaderCacheGL(u64 newSourceHash) {
+
+namespace rainfall::gpu {
+void switchShaderCacheGL(u64 newSourceHash) {
     s_shaderCacheEnvelope.switchCache(newSourceHash);
 }
+} // namespace rainfall::gpu
 
-extern "C" GLuint rfGLCompileShaderStage(GLenum type, const char* src);
+
+namespace rainfall::gl {
+GLuint compileShaderStage(GLenum type, const char* src);
+} // namespace rainfall::gl
+
 
 extern "C" void gl_shaderInit() {
     s_shaderCache.clear();
@@ -69,11 +78,12 @@ void RFBackendGL::shaderShutdown() {
 extern "C" void gl_shaderPrecompile() {
 }
 
-extern "C" bool rfGLShaderGetOrCreate(u64 hash, const RFShaderConfig* config,
+namespace rainfall::gl {
+bool shaderGetOrCreate(u64 hash, const RFShaderConfig* config,
                                         GLuint* outVS, GLuint* outFS,
                                         u32* outNumSamplers) {
-    const bool reversedDepth = rfGLReversedDepthActive();
-    const u64 cacheKey = rfGLShaderCacheKey(hash, reversedDepth);
+    const bool reversedDepth = rainfall::gl::reversedDepthActive();
+    const u64 cacheKey = rainfall::gl::shaderCacheKey(hash, reversedDepth);
     auto it = s_shaderCache.find(cacheKey);
     if (it != s_shaderCache.end()) {
         if (outVS) *outVS = it->second.vs;
@@ -87,8 +97,8 @@ extern "C" bool rfGLShaderGetOrCreate(u64 hash, const RFShaderConfig* config,
     int numSamplersInt = 0;
     const RFShaderGenOptions& genOptions =
         reversedDepth ? kGLReversedDepthShaderGenOptions : kGLShaderGenOptions;
-    std::string vsSource = rfShaderGenVertexGLSL(*config, genOptions);
-    std::string fsSource = rfShaderGenFragmentGLSL(*config, genOptions, &numSamplersInt);
+    std::string vsSource = rainfall::shadergen::vertexGLSL(*config, genOptions);
+    std::string fsSource = rainfall::shadergen::fragmentGLSL(*config, genOptions, &numSamplersInt);
 
     if (!s_customVSSource.empty()) {
         size_t pos = vsSource.find("// INJECT_BEFORE_TRANSFORM");
@@ -97,11 +107,11 @@ extern "C" bool rfGLShaderGetOrCreate(u64 hash, const RFShaderConfig* config,
             vsSource.insert(pos + strlen("// INJECT_BEFORE_TRANSFORM"), injection);
         }
     }
-    rainfall::shader::rfShaderGenInjectCustomFragment(fsSource, std::string(s_customFSSource.c_str()),
+    rainfall::shader::injectCustomFragment(fsSource, std::string(s_customFSSource.c_str()),
                                                       RF_SHADER_LANG_GLSL);
 
-    GLuint vs = rfGLCompileShaderStage(GL_VERTEX_SHADER,   vsSource.c_str());
-    GLuint fs = rfGLCompileShaderStage(GL_FRAGMENT_SHADER, fsSource.c_str());
+    GLuint vs = rainfall::gl::compileShaderStage(GL_VERTEX_SHADER,   vsSource.c_str());
+    GLuint fs = rainfall::gl::compileShaderStage(GL_FRAGMENT_SHADER, fsSource.c_str());
 
     if (!vs || !fs) {
         static int s_failLog = 0;
@@ -125,30 +135,35 @@ extern "C" bool rfGLShaderGetOrCreate(u64 hash, const RFShaderConfig* config,
     if (outNumSamplers) *outNumSamplers = (u32)numSamplersInt;
     return true;
 }
+} // namespace rainfall::gl
+
 
 // Stubs so dev mode doesn't fail linking
 #if RAINFALL_DEV_MODE && !HAS_SHADERCROSS && !HAS_SDL3_GPU
-extern "C" int rfDevShaderGetCacheSize(void) {
+namespace rainfall::dev {
+int shaderGetCacheSize(void) {
     return 0;
 }
 
-extern "C" int rfDevShaderGetCacheEntries(u64* outHashes, int maxEntries) {
+int shaderGetCacheEntries(u64* outHashes, int maxEntries) {
     int count = 0;
     return count;
 }
 
-extern "C" const char* rfDevShaderGetVertexSource(u64 hash) {
+const char* shaderGetVertexSource(u64 hash) {
     return nullptr;
 }
 
-extern "C" const char* rfDevShaderGetFragmentSource(u64 hash) {
+const char* shaderGetFragmentSource(u64 hash) {
     return nullptr;
 }
 
-extern "C" void rfDevShaderGetCacheStats(u32* hits, u32* misses) {
+void shaderGetCacheStats(u32* hits, u32* misses) {
     if (hits) *hits = 0;
     if (misses) *misses = 0;
 }
+} // namespace rainfall::dev
+
 #endif
 
 void RFBackendGL::shaderInit() { gl_shaderInit(); }
@@ -158,16 +173,19 @@ bool RFBackendGL::shaderGetOrCreate(u64 hash,
                                     const RFShaderConfig* config,
                                     RFGPUHandle* outVS, RFGPUHandle* outFS,
                                     u32* outNumSamplers) {
-    if (!rfGLAcquireContext()) return false;
+    if (!rainfall::gl::acquireContext()) return false;
     GLuint vs = 0, fs = 0;
-    bool ok = rfGLShaderGetOrCreate(hash, config, &vs, &fs, outNumSamplers);
-    rfGLReleaseContext();
+    bool ok = rainfall::gl::shaderGetOrCreate(hash, config, &vs, &fs, outNumSamplers);
+    rainfall::gl::releaseContext();
     if (outVS) *outVS = (RFGPUHandle)vs;
     if (outFS) *outFS = (RFGPUHandle)fs;
     return ok;
 }
 
-extern "C" void rfGPUSwitchPipelineCacheGL(u64 newSourceHash);
+namespace rainfall::gpu {
+void switchPipelineCacheGL(u64 newSourceHash);
+} // namespace rainfall::gpu
+
 
 void RFBackendGL::setCustomHLSLSource(const char* source) {
     setCustomHLSLSources(nullptr, source);
@@ -185,12 +203,12 @@ void RFBackendGL::setCustomHLSLSources(const char* vsSource, const char* fsSourc
     }
 
     std::string combined = newVSSource + "\n---VS-FS-SEPARATOR---\n" + newFSSource;
-    u64 newHash = rfHashFnv1a(combined.c_str(), combined.length());
+    u64 newHash = rainfall::hash::hashFnv1a(combined.c_str(), combined.length());
 
-    if (rfGLAcquireContext()) {
-        rfGPUSwitchShaderCacheGL(newHash);
-        rfGPUSwitchPipelineCacheGL(newHash);
-        rfGLReleaseContext();
+    if (rainfall::gl::acquireContext()) {
+        rainfall::gpu::switchShaderCacheGL(newHash);
+        rainfall::gpu::switchPipelineCacheGL(newHash);
+        rainfall::gl::releaseContext();
     }
 
     s_customVSSource.assign(newVSSource.c_str(), newVSSource.size());

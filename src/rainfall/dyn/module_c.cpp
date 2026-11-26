@@ -3,14 +3,15 @@
 
 using namespace rainfall::module;
 
-extern "C" {
 
-rfModuleHandle rfFindModuleHandle(OSModuleInfo *module)
+
+namespace rainfall::module {
+rfModuleHandle findModuleHandle(OSModuleInfo *module)
 {
     return static_cast<rfModuleHandle>(FindHandle(module));
 }
 
-void *rfHandleGetProlog(rfModuleHandle handle)
+void *handleGetProlog(rfModuleHandle handle)
 {
     if (!handle) {
         return NULL;
@@ -18,7 +19,7 @@ void *rfHandleGetProlog(rfModuleHandle handle)
     return static_cast<Handle *>(handle)->prolog;
 }
 
-void *rfHandleGetEpilog(rfModuleHandle handle)
+void *handleGetEpilog(rfModuleHandle handle)
 {
     if (!handle) {
         return NULL;
@@ -26,12 +27,13 @@ void *rfHandleGetEpilog(rfModuleHandle handle)
     return static_cast<Handle *>(handle)->epilog;
 }
 
-u32 rfHandleGetBssSize(rfModuleHandle handle)
+u32 handleGetBssSize(rfModuleHandle handle)
 {
     if (!handle) {
         return 0;
     }
     return static_cast<u32>(static_cast<Handle *>(handle)->size);
 }
+} // namespace rainfall::module
 
-} // extern "C"
+

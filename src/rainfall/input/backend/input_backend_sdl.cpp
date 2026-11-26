@@ -11,16 +11,19 @@
 
 #include <utility>
 
-extern "C" void rfInputBackend_NoteActiveDevice(RF_InputDevice device);
-extern "C" void rfInputBackend_NoteKeyDown(int scancode);
-extern "C" void rfInputBackend_NoteKeyUp(int scancode);
-extern "C" void rfInputBackend_NoteGamepadConnected(int device, bool connected);
-extern "C" void rfInputBackend_NoteGamepadButton(int device, int button, bool down);
-extern "C" void rfInputBackend_NoteGamepadAxis(int device, int axis, float value);
-extern "C" void rfInputBackend_NoteGamepadBindingButton(int device, int button);
-extern "C" void rfInputBackend_NoteGamepadAxisPoll(int device, int axis, bool positive);
-extern "C" void rfInputBackend_NoteGyro(float x, float y, float z, u64 timestampNs);
-extern "C" void rfInputBackend_NoteAccel(float x, float y, float z);
+namespace rainfall::input {
+void backend_NoteActiveDevice(RF_InputDevice device);
+void backend_NoteKeyDown(int scancode);
+void backend_NoteKeyUp(int scancode);
+void backend_NoteGamepadConnected(int device, bool connected);
+void backend_NoteGamepadButton(int device, int button, bool down);
+void backend_NoteGamepadAxis(int device, int axis, float value);
+void backend_NoteGamepadBindingButton(int device, int button);
+void backend_NoteGamepadAxisPoll(int device, int axis, bool positive);
+void backend_NoteGyro(float x, float y, float z, u64 timestampNs);
+void backend_NoteAccel(float x, float y, float z);
+} // namespace rainfall::input
+
 
 namespace {
 
@@ -102,7 +105,7 @@ void openGamepad(SDL_JoystickID which, int preferredSlot = -1) {
 
     gamepads[slot] = pad;
     enableGamepadGyro(pad);
-    rfInputBackend_NoteGamepadConnected(slot, true);
+    rainfall::input::backend_NoteGamepadConnected(slot, true);
     RF_DEBUG("input", "gamepad opened in slot %d", slot);
 }
 
@@ -112,7 +115,7 @@ void closeGamepad(SDL_JoystickID which) {
 
     SDL_CloseGamepad(gamepads[slot]);
     gamepads[slot] = nullptr;
-    rfInputBackend_NoteGamepadConnected(slot, false);
+    rainfall::input::backend_NoteGamepadConnected(slot, false);
 }
 
 u64 lastGyroMotionNs = 0;
@@ -121,7 +124,7 @@ u64 lastRefreshNs  = 0;
 constexpr u64 kRefreshIntervalNs = 1000000000ull;
 
 void mouseMotion(float x, float y, float dx, float dy) {
-    rfInputBackend_NoteActiveDevice(RF_INPUT_DEVICE_KEYBOARD_MOUSE);
+    rainfall::input::backend_NoteActiveDevice(RF_INPUT_DEVICE_KEYBOARD_MOUSE);
     int vx, vy, vw, vh;
     rainfall::renderer::getViewport(&vx, &vy, &vw, &vh);
     mouseUpdateTransform(vx, vy, vw, vh);
@@ -140,32 +143,32 @@ void mouseMotion(float x, float y, float dx, float dy) {
 }
 
 void mouseButtonDown(int button) {
-    rfInputBackend_NoteActiveDevice(RF_INPUT_DEVICE_KEYBOARD_MOUSE);
+    rainfall::input::backend_NoteActiveDevice(RF_INPUT_DEVICE_KEYBOARD_MOUSE);
     mouseButton b = mapButton(button);
     mouseSetButtons(mouseGetButtons() | b);
 }
 
 void mouseButtonUp(int button) {
-    rfInputBackend_NoteActiveDevice(RF_INPUT_DEVICE_KEYBOARD_MOUSE);
+    rainfall::input::backend_NoteActiveDevice(RF_INPUT_DEVICE_KEYBOARD_MOUSE);
     mouseButton b = mapButton(button);
     mouseSetButtons(mouseGetButtons() & ~b);
 }
 
 void mouseWheel(float y) {
-    rfInputBackend_NoteActiveDevice(RF_INPUT_DEVICE_KEYBOARD_MOUSE);
+    rainfall::input::backend_NoteActiveDevice(RF_INPUT_DEVICE_KEYBOARD_MOUSE);
     mouseSetScroll(y);
 }
 
 void keyDown(SDL_Keycode key) {
-    rfInputBackend_NoteActiveDevice(RF_INPUT_DEVICE_KEYBOARD_MOUSE);
+    rainfall::input::backend_NoteActiveDevice(RF_INPUT_DEVICE_KEYBOARD_MOUSE);
     SDL_Scancode sc = SDL_GetScancodeFromKey(key, NULL);
-    rfInputBackend_NoteKeyDown((int)sc);
+    rainfall::input::backend_NoteKeyDown((int)sc);
 }
 
 void keyUp(SDL_Keycode key) {
-    rfInputBackend_NoteActiveDevice(RF_INPUT_DEVICE_KEYBOARD_MOUSE);
+    rainfall::input::backend_NoteActiveDevice(RF_INPUT_DEVICE_KEYBOARD_MOUSE);
     SDL_Scancode sc = SDL_GetScancodeFromKey(key, NULL);
-    rfInputBackend_NoteKeyUp((int)sc);
+    rainfall::input::backend_NoteKeyUp((int)sc);
 }
 
 } // namespace
@@ -230,7 +233,7 @@ void rainfall::input::gamepadRefreshDevices(void) {
         if (gamepads[i] && !SDL_GamepadConnected(gamepads[i])) {
             SDL_CloseGamepad(gamepads[i]);
             gamepads[i] = nullptr;
-            rfInputBackend_NoteGamepadConnected(i, false);
+            rainfall::input::backend_NoteGamepadConnected(i, false);
         }
     }
 
@@ -274,11 +277,11 @@ bool swapGamepadSlots(int a, int b) {
     std::swap(gamepads[a], gamepads[b]);
 
     // reset the per-slot state so held buttons don't carry over
-    rfInputBackend_NoteGamepadConnected(a, false);
-    rfInputBackend_NoteGamepadConnected(b, false);
+    rainfall::input::backend_NoteGamepadConnected(a, false);
+    rainfall::input::backend_NoteGamepadConnected(b, false);
 
-    rfInputBackend_NoteGamepadConnected(a, gamepads[a] != nullptr);
-    rfInputBackend_NoteGamepadConnected(b, gamepads[b] != nullptr);
+    rainfall::input::backend_NoteGamepadConnected(a, gamepads[a] != nullptr);
+    rainfall::input::backend_NoteGamepadConnected(b, gamepads[b] != nullptr);
     return true;
 }
 
@@ -325,26 +328,26 @@ void rainfall::input::processEvent(void* eventPtr) {
         case SDL_EVENT_GAMEPAD_BUTTON_DOWN: {
             int slot = findSlotForJoystick(event->gbutton.which);
             if (slot < 0) break;
-            rfInputBackend_NoteActiveDevice(gamepadDeviceFor(event->gbutton.which));
-            rfInputBackend_NoteGamepadButton(slot, event->gbutton.button, true);
-            rfInputBackend_NoteGamepadBindingButton(slot, event->gbutton.button);
+            rainfall::input::backend_NoteActiveDevice(gamepadDeviceFor(event->gbutton.which));
+            rainfall::input::backend_NoteGamepadButton(slot, event->gbutton.button, true);
+            rainfall::input::backend_NoteGamepadBindingButton(slot, event->gbutton.button);
             break;
         }
         case SDL_EVENT_GAMEPAD_BUTTON_UP: {
             int slot = findSlotForJoystick(event->gbutton.which);
             if (slot < 0) break;
-            rfInputBackend_NoteActiveDevice(gamepadDeviceFor(event->gbutton.which));
-            rfInputBackend_NoteGamepadButton(slot, event->gbutton.button, false);
+            rainfall::input::backend_NoteActiveDevice(gamepadDeviceFor(event->gbutton.which));
+            rainfall::input::backend_NoteGamepadButton(slot, event->gbutton.button, false);
             break;
         }
         case SDL_EVENT_GAMEPAD_AXIS_MOTION: {
             int slot = findSlotForJoystick(event->gaxis.which);
             if (slot < 0) break;
-            rfInputBackend_NoteActiveDevice(gamepadDeviceFor(event->gaxis.which));
-            rfInputBackend_NoteGamepadAxis(slot, event->gaxis.axis,
+            rainfall::input::backend_NoteActiveDevice(gamepadDeviceFor(event->gaxis.which));
+            rainfall::input::backend_NoteGamepadAxis(slot, event->gaxis.axis,
                 event->gaxis.value / (float)SDL_JOYSTICK_AXIS_MAX);
             if (event->gaxis.value > 20000 || event->gaxis.value < -20000) {
-                rfInputBackend_NoteGamepadAxisPoll(slot, event->gaxis.axis, event->gaxis.value > 0);
+                rainfall::input::backend_NoteGamepadAxisPoll(slot, event->gaxis.axis, event->gaxis.value > 0);
             }
             break;
         }
@@ -369,19 +372,19 @@ void rainfall::input::processEvent(void* eventPtr) {
             break;
         case SDL_EVENT_SENSOR_UPDATE:
             if (event->sensor.which == SDL_SENSOR_GYRO) {
-                rfInputBackend_NoteGyro(event->sensor.data[0], event->sensor.data[1],
+                rainfall::input::backend_NoteGyro(event->sensor.data[0], event->sensor.data[1],
                                         event->sensor.data[2], event->sensor.sensor_timestamp);
             } else if (event->gsensor.sensor == SDL_SENSOR_ACCEL) {
-                rfInputBackend_NoteAccel(event->gsensor.data[0], event->gsensor.data[1],
+                rainfall::input::backend_NoteAccel(event->gsensor.data[0], event->gsensor.data[1],
                                         event->gsensor.data[2]);
             }
             break;
         case SDL_EVENT_GAMEPAD_SENSOR_UPDATE:
             if (event->gsensor.sensor == SDL_SENSOR_GYRO) {
-                rfInputBackend_NoteGyro(event->gsensor.data[0], event->gsensor.data[1],
+                rainfall::input::backend_NoteGyro(event->gsensor.data[0], event->gsensor.data[1],
                                         event->gsensor.data[2], event->gsensor.sensor_timestamp);
             } else if (event->gsensor.sensor == SDL_SENSOR_ACCEL) {
-                rfInputBackend_NoteAccel(event->gsensor.data[0], event->gsensor.data[1],
+                rainfall::input::backend_NoteAccel(event->gsensor.data[0], event->gsensor.data[1],
                                         event->gsensor.data[2]);
             }
             break;

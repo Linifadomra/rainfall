@@ -2,13 +2,11 @@
 
 #include "rainfall/render/gpu/gpu.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
 
 #define RF_EFB_SPLIT_NONE 0xFFFFFFFFu
 
-static inline u32 rfEfbSplitFindNext(const RFGPUEFBCopyCmd* copies, u32 copyCount,
+namespace rainfall::efb {
+static inline u32 splitFindNext(const RFGPUEFBCopyCmd* copies, u32 copyCount,
                                      u32 commandCount, u32 cmdStart, u32 efbIdx,
                                      u32* outCurEfb) {
     u32 cmdEnd = commandCount;
@@ -30,7 +28,6 @@ static inline u32 rfEfbSplitFindNext(const RFGPUEFBCopyCmd* copies, u32 copyCoun
         *outCurEfb = curEfb;
     return cmdEnd;
 }
+} // namespace rainfall::efb
 
-#ifdef __cplusplus
-}
-#endif
+

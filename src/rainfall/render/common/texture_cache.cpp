@@ -43,7 +43,8 @@ void pcEmbeddedTexClampDims(const void* ptr, uint8_t format, uint16_t* width, ui
 
 RFTextureCache g_rfTextureCache;
 
-extern "C" bool rfMemoryIsReadable(const void* ptr, size_t len) {
+namespace rainfall::crash {
+bool memoryIsReadable(const void* ptr, size_t len) {
     if (!ptr || len == 0) return false;
 #if defined(__APPLE__)
     vm_address_t addr = (vm_address_t)ptr;
@@ -105,6 +106,8 @@ extern "C" bool rfMemoryIsReadable(const void* ptr, size_t len) {
     return true;
 #endif
 }
+} // namespace rainfall::crash
+
 
 namespace {
 
@@ -405,7 +408,7 @@ void* RFTextureCache::getOrDecodeImpl(const void* imagePtr, u16 width, u16 heigh
         const u32 blobCap = pcEmbeddedBlobByteSize(imagePtr);
         if (blobCap > 0 && blobCap < probeBytes) probeBytes = blobCap;
     }
-    if (probeBytes == 0 || !rfMemoryIsReadable(imagePtr, probeBytes)) {
+    if (probeBytes == 0 || !rainfall::crash::memoryIsReadable(imagePtr, probeBytes)) {
         static std::atomic<u32> s_unreadableLogs{0};
         if (s_unreadableLogs.fetch_add(1, std::memory_order_relaxed) < 32) {
             RF_ERROR("texture",
@@ -927,17 +930,18 @@ void RFTextureCache::setOverride(
     m_callbacks.textureOverride = fn;
 }
 
-extern "C" {
 
-extern "C" void rfTextureCacheInvalidate(const void* imagePtr) {
+
+namespace rainfall::texturecache {
+void invalidate(const void* imagePtr) {
     if (imagePtr) g_rfTextureCache.invalidate(imagePtr);
 }
 
-void rfTextureCacheInvalidateRange(uintptr_t start, uintptr_t end) {
+void invalidateRange(uintptr_t start, uintptr_t end) {
     g_rfTextureCache.invalidateRange(start, end);
 }
 
-void rfTextureCacheFlushDeferred(void) {
+void flushDeferred(void) {
 #if RAINFALL_DEV_MODE
     RFDevGXOverrides* ov = rainfall::dev::tweakerGetOverrides();
     if (ov && ov->freezeFrame) return;
@@ -945,20 +949,22 @@ void rfTextureCacheFlushDeferred(void) {
     g_rfTextureCache.flushDeferred();
 }
 
-void rfTextureCacheTrackValid(void* tex) {
+void trackValid(void* tex) {
     g_rfTextureCache.trackValid(tex);
 }
 
-void rfTextureCacheUntrackValid(void* tex) {
+void untrackValid(void* tex) {
     g_rfTextureCache.untrackValid(tex);
 }
 
-u32 rfTextureCacheGetSize(void) {
+u32 getSize(void) {
     return (u32)g_rfTextureCache.size();
 }
 
-extern "C" size_t rfTextureCacheSize(void) {
+size_t size(void) {
     return g_rfTextureCache.size();
 }
+} // namespace rainfall::texturecache
 
-}
+
+

@@ -54,7 +54,7 @@ RFDrawState* getState(void) {
     return &s_drawState;
 }
 
-static void rfDrawEnsureCapacity(u32 minCapacity) {
+static void drawEnsureCapacity(u32 minCapacity) {
     if (s_drawState.capacity >= minCapacity) return;
 
     u32 newCapacity = s_drawState.capacity;
@@ -81,7 +81,7 @@ void begin(GXPrimitive prim, GXVtxFmt vtxfmt, u16 nverts) {
         init();
     }
 
-    rfDrawEnsureCapacity(nverts);
+    drawEnsureCapacity(nverts);
 
     s_drawState.primitive = prim;
     s_drawState.vertexFormat = vtxfmt;

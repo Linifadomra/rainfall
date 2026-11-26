@@ -13,11 +13,11 @@ bool isMirrored() {
 }
 
 void setItem3DDrawMode(bool val) {
-    rfGXSetItem3DDrawMode(val ? GX_TRUE : GX_FALSE);
+    rainfall::gx::setItem3DDrawMode(val ? GX_TRUE : GX_FALSE);
 }
 
 bool isItem3DDrawMode() {
-    return rfGXIsItem3DDrawMode() != GX_FALSE;
+    return rainfall::gx::isItem3DDrawMode() != GX_FALSE;
 }
 
 } // namespace rainfall::render

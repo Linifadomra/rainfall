@@ -16,7 +16,8 @@
 #define RF_HLSL_MAX_DRAW_INSTANCES RF_GPU_MAX_DRAW_INSTANCES
 #endif
 
-static rainfall::shader::RFShaderGenTarget rfShaderGenMakeHLSLTarget() {
+namespace rainfall::shadergen {
+static rainfall::shader::RFShaderGenTarget makeHLSLTarget() {
     rainfall::shader::RFShaderGenTarget target;
 #ifdef __APPLE__
     target.language = RF_SHADER_LANG_MSL;
@@ -30,10 +31,12 @@ static rainfall::shader::RFShaderGenTarget rfShaderGenMakeHLSLTarget() {
     return target;
 }
 
-std::string rfShaderGenVertexHLSL(const RFShaderConfig& config) {
-    return rainfall::shader::rfShaderGenVertexShader(config, rfShaderGenMakeHLSLTarget());
+std::string vertexHLSL(const RFShaderConfig& config) {
+    return rainfall::shader::vertexShader(config, rainfall::shadergen::makeHLSLTarget());
 }
 
-std::string rfShaderGenFragmentHLSL(const RFShaderConfig& config, int* outNumSamplers) {
-    return rainfall::shader::rfShaderGenFragmentShader(config, rfShaderGenMakeHLSLTarget(), outNumSamplers);
+std::string fragmentHLSL(const RFShaderConfig& config, int* outNumSamplers) {
+    return rainfall::shader::fragmentShader(config, rainfall::shadergen::makeHLSLTarget(), outNumSamplers);
 }
+} // namespace rainfall::shadergen
+

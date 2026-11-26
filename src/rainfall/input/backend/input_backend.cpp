@@ -185,13 +185,14 @@ bool rainfall::input::pollLastGamepadInput(int* outDevice, RF_InputBinding* out)
     return true;
 }
 
+namespace rainfall::input {
 /* Called from input_backend_sdl.cpp */
 
-extern "C" void rfInputBackend_NoteActiveDevice(RF_InputDevice device) {
+void backend_NoteActiveDevice(RF_InputDevice device) {
     setActiveDevice(device);
 }
 
-extern "C" void rfInputBackend_NoteKeyDown(int scancode) {
+void backend_NoteKeyDown(int scancode) {
     if (scancode < 0 || scancode >= RF_INPUT_KEY_COUNT) return;
     s_input.keys[scancode] = true;
     lastPressedKey         = scancode;
@@ -200,14 +201,14 @@ extern "C" void rfInputBackend_NoteKeyDown(int scancode) {
     lastScancodeFresh      = true;
 }
 
-extern "C" void rfInputBackend_NoteKeyUp(int scancode) {
+void backend_NoteKeyUp(int scancode) {
     if (scancode < 0 || scancode >= RF_INPUT_KEY_COUNT) return;
     s_input.keys[scancode] = false;
     if (lastPressedKey == scancode)
         lastPressedKeyFresh = false;
 }
 
-extern "C" void rfInputBackend_NoteGamepadConnected(int device, bool connected) {
+void backend_NoteGamepadConnected(int device, bool connected) {
     if (device < 0 || device >= RF_INPUT_MAX_GAMEPADS) return;
     s_input.gamepads[device].connected = connected;
     if (!connected) {
@@ -215,13 +216,13 @@ extern "C" void rfInputBackend_NoteGamepadConnected(int device, bool connected) 
     }
 }
 
-extern "C" void rfInputBackend_NoteGamepadButton(int device, int button, bool down) {
+void backend_NoteGamepadButton(int device, int button, bool down) {
     if (device < 0 || device >= RF_INPUT_MAX_GAMEPADS) return;
     if (button < 0 || button >= RF_INPUT_GAMEPAD_BUTTON_COUNT) return;
     s_input.gamepads[device].buttons[button] = down;
 }
 
-extern "C" void rfInputBackend_NoteGamepadAxis(int device, int axis, float value) {
+void backend_NoteGamepadAxis(int device, int axis, float value) {
     if (device < 0 || device >= RF_INPUT_MAX_GAMEPADS) return;
     if (axis < 0 || axis >= RF_INPUT_GAMEPAD_AXIS_COUNT) return;
     s_input.gamepads[device].axes[axis] = value;
@@ -237,7 +238,7 @@ extern "C" void rfInputBackend_NoteGamepadAxis(int device, int axis, float value
     }
 }
 
-extern "C" void rfInputBackend_NoteGamepadBindingButton(int device, int button) {
+void backend_NoteGamepadBindingButton(int device, int button) {
     lastGamepadInputDevice = device;
     lastGamepadInput       = { RF_SRC_GAMEPAD_BUTTON, button };
     lastGamepadInputFresh  = true;
@@ -246,14 +247,14 @@ extern "C" void rfInputBackend_NoteGamepadBindingButton(int device, int button) 
     lastGpButtonFresh      = true;
 }
 
-extern "C" void rfInputBackend_NoteGamepadAxisPoll(int device, int axis, bool positive) {
+void backend_NoteGamepadAxisPoll(int device, int axis, bool positive) {
     lastGpDevicePoll  = device;
     lastGpAxisPoll    = axis;
     lastGpAxisPosPoll = positive;
     lastGpAxisFresh   = true;
 }
 
-extern "C" void rfInputBackend_NoteGyro(float x, float y, float z, u64 timestampNs) {
+void backend_NoteGyro(float x, float y, float z, u64 timestampNs) {
     s_input.gyroX = x;
     s_input.gyroY = y;
     s_input.gyroZ = z;
@@ -270,17 +271,22 @@ extern "C" void rfInputBackend_NoteGyro(float x, float y, float z, u64 timestamp
                                       s_input.accelX, s_input.accelY, s_input.accelZ);
     }
 }
+} // namespace rainfall::input
+
 
 static std::chrono::steady_clock::time_point s_lastAccelTime;
 static bool s_hasAccel = false;
 
-extern "C" void rfInputBackend_NoteAccel(float x, float y, float z) {
+namespace rainfall::input {
+void backend_NoteAccel(float x, float y, float z) {
     s_input.accelX = x;
     s_input.accelY = y;
     s_input.accelZ = z;
     s_lastAccelTime = std::chrono::steady_clock::now();
     s_hasAccel = true;
 }
+} // namespace rainfall::input
+
 
 bool rainfall::input::getAccelerationG(float* outX, float* outY, float* outZ) {
     constexpr float kStandardGravity = 9.80665f;

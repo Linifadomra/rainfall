@@ -19,28 +19,32 @@ void gl_efbComputeCap(u8 isDepth, u16 w, u16 h, u16* outW, u16* outH);
 void gl_textureFlushUploads();
 
 void gl_resetPersistentVertices(void* state);
-void rfGLPipelineSetShaderCacheDir(const char* dir);
-void rfGLPipelineSetGameBase(float w, float h);
-void rfGLBackendBootstrapInit(void);
-bool rfGLReversedDepthActive(void);
-void rfGLBackendBootstrapShutdown(void);
-bool rfGLAcquireContext(void);
-bool rfGLTryAcquireContext(void);
-void rfGLReleaseContext(void);
-bool rfGLIsContextHeld(void);
-void rfGLFlushDeferredTextureCreates(void);
-void rfGLInvalidateCachedDrawState(void);
-void rfGLInvalidateRasterStateAfterPass(void);
-void rfGLInvalidateFlushTextureCache(void);
-void rfGLPrepareUniformStreamsForFrame(RFGPUFrameData* frame);
-unsigned int rfGLResolveVertexArrayHandle(u64 vertexBufferHandle);
-unsigned int rfGLResolveVertexBufferHandle(u64 vertexBufferHandle);
-void rfGLSetInstancingAllowed(bool isAllowed);
-void rfGLPrepareDrawCommandRange(RFGPUFrameData* frame, u32 startCmd, u32 endCmd);
-void rfGLFlushDrawCommandRangeInternal(unsigned int vertexBuffer,
+}
+
+namespace rainfall::gl {
+void pipelineSetShaderCacheDir(const char* dir);
+void pipelineSetGameBase(float w, float h);
+void backendBootstrapInit(void);
+bool reversedDepthActive(void);
+void backendBootstrapShutdown(void);
+bool acquireContext(void);
+bool tryAcquireContext(void);
+void releaseContext(void);
+bool isContextHeld(void);
+void flushDeferredTextureCreates(void);
+void invalidateCachedDrawState(void);
+void invalidateRasterStateAfterPass(void);
+void invalidateFlushTextureCache(void);
+void prepareUniformStreamsForFrame(RFGPUFrameData* frame);
+unsigned int resolveVertexArrayHandle(u64 vertexBufferHandle);
+unsigned int resolveVertexBufferHandle(u64 vertexBufferHandle);
+void setInstancingAllowed(bool isAllowed);
+void prepareDrawCommandRange(RFGPUFrameData* frame, u32 startCmd, u32 endCmd);
+void flushDrawCommandRangeInternal(unsigned int vertexBuffer,
                                         unsigned int vertexArray,
                                         struct RFGPUFrameData* frame,
                                         u32 startCmd, u32 endCmd,
                                         int winVpX, int winVpY,
                                         int winVpW, int winVpH);
-}
+} // namespace rainfall::gl
+

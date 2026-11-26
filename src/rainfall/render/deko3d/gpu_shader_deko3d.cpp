@@ -19,8 +19,11 @@
 #include <unordered_map>
 #include <vector>
 
-extern "C" void rfGPUSwitchShaderCacheDeko3d(u64 newSourceHash);
-extern "C" void rfGPUSwitchPipelineCacheDeko3d(u64 newSourceHash);
+namespace rainfall::gpu {
+void switchShaderCacheDeko3d(u64 newSourceHash);
+void switchPipelineCacheDeko3d(u64 newSourceHash);
+} // namespace rainfall::gpu
+
 
 namespace {
 
@@ -575,7 +578,7 @@ static bool deko3dCompileShaderToDkImpl(DkMemBlock codeMemBlock,
         return false;
     }
 
-    const u64 srcHash = rfShaderGenFnv1aHashBytes(glsl, strlen(glsl));
+    const u64 srcHash = rainfall::shadergen::fnv1aHashBytes(glsl, strlen(glsl));
     if (deko3dLoadShaderFromCache(codeMemBlock, codeMemOffset, outShader, stage, srcHash)) {
         return true;
     }
@@ -660,8 +663,8 @@ static bool deko3dShaderGetOrCreateOnWorker(u64 hash, const RFShaderConfig& conf
     }
 
     int numSamplersInt = 0;
-    std::string vsSource = rfShaderGenVertexGLSL(config, kDekoShaderGenOptions);
-    std::string fsSource = rfShaderGenFragmentGLSL(config, kDekoShaderGenOptions, &numSamplersInt);
+    std::string vsSource = rainfall::shadergen::vertexGLSL(config, kDekoShaderGenOptions);
+    std::string fsSource = rainfall::shadergen::fragmentGLSL(config, kDekoShaderGenOptions, &numSamplersInt);
 
     if (!s_customVSSource.empty()) {
         size_t pos = vsSource.find("// INJECT_BEFORE_TRANSFORM");
@@ -673,10 +676,10 @@ static bool deko3dShaderGetOrCreateOnWorker(u64 hash, const RFShaderConfig& conf
             vsSource.insert(pos + strlen("// INJECT_BEFORE_TRANSFORM"), injection);
         }
     }
-    rainfall::shader::rfShaderGenInjectCustomFragment(fsSource, s_customFSSource, RF_SHADER_LANG_GLSL);
+    rainfall::shader::injectCustomFragment(fsSource, s_customFSSource, RF_SHADER_LANG_GLSL);
 
-    const u64 vsSrcHash = rfShaderGenFnv1aHashBytes(vsSource.c_str(), vsSource.size());
-    const u64 fsSrcHash = rfShaderGenFnv1aHashBytes(fsSource.c_str(), fsSource.size());
+    const u64 vsSrcHash = rainfall::shadergen::fnv1aHashBytes(vsSource.c_str(), vsSource.size());
+    const u64 fsSrcHash = rainfall::shadergen::fnv1aHashBytes(fsSource.c_str(), fsSource.size());
 
     DkShader vs = {};
     DkShader fs = {};
@@ -931,7 +934,8 @@ bool deko3dCompileShaderToDk(DkMemBlock codeMemBlock,
     return success;
 }
 
-extern "C" void rfGPUSwitchShaderCacheDeko3d(u64 newSourceHash) {
+namespace rainfall::gpu {
+void switchShaderCacheDeko3d(u64 newSourceHash) {
     s_multiShaderCaches[s_currentShaderSourceHash] = std::move(s_shaderCache);
     s_shaderCache.clear();
 
@@ -942,14 +946,19 @@ extern "C" void rfGPUSwitchShaderCacheDeko3d(u64 newSourceHash) {
     }
     s_currentShaderSourceHash = newSourceHash;
 }
+} // namespace rainfall::gpu
 
-extern "C" bool rfDeko3dShaderGetOrCreate(u64 hash,
+
+namespace rainfall::deko3d {
+bool shaderGetOrCreate(u64 hash,
                                           const RFShaderConfig* config,
                                           DkShader* outVS,
                                           DkShader* outFS,
                                           u32* outNumSamplers) {
     return deko3dShaderGetOrCreateInternal(hash, config, outVS, outFS, outNumSamplers);
 }
+} // namespace rainfall::deko3d
+
 
 void deko3dShaderInit(DkDevice device, DkMemBlock* outCodeMemBlock, uint32_t* outCodeMemOffset) {
     (void)device;
@@ -1012,10 +1021,10 @@ void RFBackendDeko3d::setCustomHLSLSources(const char* vsSource, const char* fsS
     }
 
     std::string combined = newVSSource + "\n---VS-FS-SEPARATOR---\n" + newFSSource;
-    u64 newHash = rfShaderGenFnv1aHashBytes(combined.c_str(), combined.length());
+    u64 newHash = rainfall::shadergen::fnv1aHashBytes(combined.c_str(), combined.length());
 
-    rfGPUSwitchShaderCacheDeko3d(newHash);
-    rfGPUSwitchPipelineCacheDeko3d(newHash);
+    rainfall::gpu::switchShaderCacheDeko3d(newHash);
+    rainfall::gpu::switchPipelineCacheDeko3d(newHash);
 
     s_customVSSource = newVSSource;
     s_customFSSource = newFSSource;

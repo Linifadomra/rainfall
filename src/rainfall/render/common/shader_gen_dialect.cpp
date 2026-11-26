@@ -276,7 +276,7 @@ void emitLangTokens(std::string& out, RFShaderLang language) {
 
 } // namespace
 
-std::string rfShaderGenPreamble(RFShaderLang language, bool explicitBindings,
+std::string preamble(RFShaderLang language, bool explicitBindings,
                                 int maxDrawInstances, bool reversedDepth) {
     std::string out;
     if (language == RF_SHADER_LANG_MSL) {
@@ -336,7 +336,7 @@ std::string rfShaderGenPreamble(RFShaderLang language, bool explicitBindings,
     return out;
 }
 
-std::string rfShaderGenDepthToIA8Preamble(RFShaderLang language, bool explicitBindings,
+std::string depthToIA8Preamble(RFShaderLang language, bool explicitBindings,
                                           bool flipDepth) {
     std::string out;
     if (language == RF_SHADER_LANG_HLSL) {
@@ -439,7 +439,7 @@ std::string rfShaderGenDepthToIA8Preamble(RFShaderLang language, bool explicitBi
     return out;
 }
 
-std::string rfShaderGenBootstrapPreamble(RFShaderLang language, bool fragment,
+std::string bootstrapPreamble(RFShaderLang language, bool fragment,
                                          int maxDrawInstances, bool explicitBindings,
                                          bool boneWithPrev, bool drawArray) {
     std::string out;
@@ -634,7 +634,7 @@ std::string rfShaderGenBootstrapPreamble(RFShaderLang language, bool fragment,
     return out;
 }
 
-std::string rfShaderGenBloomBlurPreamble(RFShaderLang language, bool fragment) {
+std::string bloomBlurPreamble(RFShaderLang language, bool fragment) {
     std::string out;
     if (language == RF_SHADER_LANG_HLSL) {
         if (!fragment) {

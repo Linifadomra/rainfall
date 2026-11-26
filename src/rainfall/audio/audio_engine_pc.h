@@ -3,20 +3,23 @@
 #include "dolphin/types.h"
 #include "dolphin/ai.h"
 
-bool rfAudioEngineInit();
-void rfAudioEngineReset();
-bool rfAudioEngineIsInitialized();
-bool rfAudioEngineIsRunning();
+namespace rainfall::audioengine {
+bool init();
+void reset();
+bool isInitialized();
+bool isRunning();
 
-void rfAudioEngineStartDMA();
-void rfAudioEngineStopDMA();
-bool rfAudioEngineDMAEnabled();
+void startDMA();
+void stopDMA();
+bool dmaEnabled();
 
-void rfAudioEngineSetDMATarget(uintptr_t startAddr, u32 length);
-uintptr_t rfAudioEngineGetDMAStartAddr();
-u32 rfAudioEngineGetDMALength();
+void setDMATarget(uintptr_t startAddr, u32 length);
+uintptr_t getDMAStartAddr();
+u32 getDMALength();
 
-AIDCallback rfAudioEngineSetDMACallback(AIDCallback callback);
+AIDCallback setDMACallback(AIDCallback callback);
 
-void rfAudioEngineSetSampleRate(u32 rate);
-u32 rfAudioEngineGetSampleRate();
+void setSampleRate(u32 rate);
+u32 getSampleRate();
+} // namespace rainfall::audioengine
+

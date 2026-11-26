@@ -8,6 +8,9 @@ RFBackendDeko3d::RFBackendDeko3d() {
 
 static RFBackendDeko3d s_deko3dBackend;
 
-IRFBackend* rfBackendCreate_Deko3d() {
+namespace rainfall::backend {
+IRFBackend* createDeko3d() {
     return &s_deko3dBackend;
 }
+} // namespace rainfall::backend
+

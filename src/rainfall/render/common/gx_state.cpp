@@ -3,9 +3,12 @@
 #include <stddef.h>
 #include <stdint.h>
 
-extern "C" u32 rfGetGXStateSize(void) {
+namespace rainfall::gx {
+u32 getGXStateSize(void) {
     return (u32)sizeof(RFGXState);
 }
+} // namespace rainfall::gx
+
 
 namespace rainfall::gx {
 

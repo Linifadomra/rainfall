@@ -2,5 +2,8 @@
 
 #include "dolphin/types.h"
 
-void rfEfbBloomBlurGL(unsigned int texture, u16 width, u16 height, int radius);
-void rfEfbBloomBlurGLShutdown(void);
+namespace rainfall::efb {
+void bloomBlurGL(unsigned int texture, u16 width, u16 height, int radius);
+void bloomBlurGLShutdown(void);
+} // namespace rainfall::efb
+

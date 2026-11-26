@@ -4,20 +4,16 @@
 #include "dolphin/os/OSModule.h"
 #include <stddef.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 typedef void *rfModuleHandle;
 
-rfModuleHandle rfFindModuleHandle(OSModuleInfo *module);
+namespace rainfall::module {
 
-void  *rfHandleGetProlog(rfModuleHandle handle);
-void  *rfHandleGetEpilog(rfModuleHandle handle);
-u32    rfHandleGetBssSize(rfModuleHandle handle);
+rfModuleHandle findModuleHandle(OSModuleInfo *module);
 
-#ifdef __cplusplus
-}
-#endif
+void  *handleGetProlog(rfModuleHandle handle);
+void  *handleGetEpilog(rfModuleHandle handle);
+u32    handleGetBssSize(rfModuleHandle handle);
+
+} // namespace rainfall::module
 
 #endif

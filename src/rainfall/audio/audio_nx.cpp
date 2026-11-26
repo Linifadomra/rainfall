@@ -640,7 +640,8 @@ static void cleanupNxaudioOut() {
     audoutExit();
 }
 
-bool rfAudioEngineInit() {
+namespace rainfall::audioengine {
+bool init() {
     if (g_audioInitialized) {
         return true;
     }
@@ -659,7 +660,7 @@ bool rfAudioEngineInit() {
     return true;
 }
 
-void rfAudioEngineReset() {
+void reset() {
     if (!g_audioInitialized) {
         return;
     }
@@ -677,7 +678,7 @@ void rfAudioEngineReset() {
     g_audioInitialized = false;
 }
 
-AIDCallback rfAudioEngineSetDMACallback(AIDCallback callback) {
+AIDCallback setDMACallback(AIDCallback callback) {
     mutexLock(&g_audioStateLock);
     AIDCallback old = g_dmaCallback;
     g_dmaCallback = callback;
@@ -685,7 +686,7 @@ AIDCallback rfAudioEngineSetDMACallback(AIDCallback callback) {
     return old;
 }
 
-void rfAudioEngineSetDMATarget(uintptr_t start_addr, u32 length) {
+void setDMATarget(uintptr_t start_addr, u32 length) {
     mutexLock(&g_audioStateLock);
     g_dmaStartAddr = start_addr;
     g_dmaLength = length;
@@ -700,14 +701,14 @@ void rfAudioEngineSetDMATarget(uintptr_t start_addr, u32 length) {
     mutexUnlock(&g_audioStateLock);
 }
 
-bool rfAudioEngineDMAEnabled() {
+bool dmaEnabled() {
     mutexLock(&g_audioStateLock);
     bool enabled = g_dmaEnabled;
     mutexUnlock(&g_audioStateLock);
     return enabled;
 }
 
-void rfAudioEngineStartDMA() {
+void startDMA() {
     if (!g_audioInitialized || !g_audoutStarted) {
         RF_ERROR("audio", "rfAudioEngineStartDMA called before audio initialization");
         return;
@@ -746,7 +747,7 @@ void rfAudioEngineStartDMA() {
     }
 }
 
-void rfAudioEngineStopDMA() {
+void stopDMA() {
     mutexLock(&g_audioStateLock);
     g_dmaEnabled = false;
     g_audioRunning = false;
@@ -766,31 +767,33 @@ void rfAudioEngineStopDMA() {
     mutexUnlock(&g_audioStateLock);
 }
 
-uintptr_t rfAudioEngineGetDMAStartAddr() {
+uintptr_t getDMAStartAddr() {
     mutexLock(&g_audioStateLock);
     uintptr_t addr = g_dmaStartAddr;
     mutexUnlock(&g_audioStateLock);
     return addr;
 }
-u32 rfAudioEngineGetDMALength() {
+u32 getDMALength() {
     mutexLock(&g_audioStateLock);
     u32 length = g_dmaLength;
     mutexUnlock(&g_audioStateLock);
     return length;
 }
-bool rfAudioEngineIsInitialized() { return g_audioInitialized; }
-bool rfAudioEngineIsRunning() { return g_audioRunning; }
-void rfAudioEngineSetSampleRate(u32 rate) {
+bool isInitialized() { return g_audioInitialized; }
+bool isRunning() { return g_audioRunning; }
+void setSampleRate(u32 rate) {
     mutexLock(&g_audioStateLock);
     g_dspSampleRate = rate;
     mutexUnlock(&g_audioStateLock);
 }
-u32 rfAudioEngineGetSampleRate() {
+u32 getSampleRate() {
     mutexLock(&g_audioStateLock);
     u32 rate = g_dspSampleRate;
     mutexUnlock(&g_audioStateLock);
     return rate;
 }
+} // namespace rainfall::audioengine
+
 
 void PC_GetAudioStatus(bool* initialized, bool* running, int* activeVoices) {
     *initialized = g_audioInitialized;

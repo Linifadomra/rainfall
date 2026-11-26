@@ -9,9 +9,12 @@
 
 #include <deko3d.h>
 
-inline DkImageRect rfDkImageRect2D(u32 x, u32 y, u32 w, u32 h) {
+namespace rainfall::deko3d {
+inline DkImageRect dkImageRect2D(u32 x, u32 y, u32 w, u32 h) {
     return DkImageRect{x, y, 0u, w, h, 1u};
 }
+} // namespace rainfall::deko3d
+
 
 #define RF_DEKO3D_DRAW_UNIFORM_STREAM_SIZE (32u * 1024u * 1024u)
 #define RF_DEKO3D_FRAME_UNIFORM_STREAM_SIZE (RF_GPU_UNIFORM_BUFFER_SIZE + (512u * 1024u))
@@ -41,25 +44,29 @@ u32 deko3d_registerTransientImageDescriptor(const DkImage* image, bool isDepth);
 u32 deko3d_getDefaultSamplerIndex(void);
 
 void deko3d_resetPersistentVertices(void* state);
-void rfDeko3dFlushPersistentVertexUploads(void);
-void rfDeko3dBackendBootstrapInit(void);
-void rfDeko3dBackendBootstrapShutdown(void);
-void rfDeko3dInvalidateCachedDrawState(void);
-void rfDeko3dInvalidateRasterStateAfterPass(void);
-void rfDeko3dInvalidateFlushTextureCache(void);
-void rfDeko3dPrepareUniformStreamsForFrame(RFGPUFrameData* frame);
-void rfDeko3dSignalUniformStreamFences(DkCmdBuf cmdbuf);
-void rfDeko3dBackendSetupVertexAttribs(void);
-void rfDeko3dSetInstancingAllowed(bool isAllowed);
-void rfDeko3dSetGameBase(float w, float h);
-void rfDeko3dPrepareDrawCommandRange(RFGPUFrameData* frame, u32 startCmd, u32 endCmd);
-DkGpuAddr rfDeko3dResolveVertexBufferAddr(u64 vertexBufferHandle, u32* outSize);
-void rfDeko3dFlushDrawCommandRangeInternal(DkGpuAddr defaultVertexAddr, u32 defaultVertexSize,
+}
+
+namespace rainfall::deko3d {
+void flushPersistentVertexUploads(void);
+void backendBootstrapInit(void);
+void backendBootstrapShutdown(void);
+void invalidateCachedDrawState(void);
+void invalidateRasterStateAfterPass(void);
+void invalidateFlushTextureCache(void);
+void prepareUniformStreamsForFrame(RFGPUFrameData* frame);
+void signalUniformStreamFences(DkCmdBuf cmdbuf);
+void backendSetupVertexAttribs(void);
+void setInstancingAllowed(bool isAllowed);
+void setGameBase(float w, float h);
+void prepareDrawCommandRange(RFGPUFrameData* frame, u32 startCmd, u32 endCmd);
+DkGpuAddr resolveVertexBufferAddr(u64 vertexBufferHandle, u32* outSize);
+void flushDrawCommandRangeInternal(DkGpuAddr defaultVertexAddr, u32 defaultVertexSize,
                                            struct RFGPUFrameData* frame,
                                            u32 startCmd, u32 endCmd,
                                            int winVpX, int winVpY,
                                            int winVpW, int winVpH);
-}
+} // namespace rainfall::deko3d
+
 
 bool deko3dCompileShaderToDk(DkMemBlock codeMemBlock,
                              uint32_t* codeMemOffset,

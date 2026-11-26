@@ -8,7 +8,10 @@
 #include <cstring>
 #include <vector>
 
-IRFTexturePackBackend* rfTexturePackBackendCreate_SDL3();
+namespace rainfall::texturepack {
+IRFTexturePackBackend* createBackendSDL3();
+} // namespace rainfall::texturepack
+
 
 namespace {
 
@@ -30,7 +33,7 @@ SDL_GPUTextureFormat toSDLFormat(RFPackTexFormat fmt)
 
 void releaseTextureCallback(void* userdata)
 {
-    SDL_GPUDevice* dev = rfGPUGetDevice();
+    SDL_GPUDevice* dev = rainfall::gpu::getDevice();
     if (dev && userdata) {
         SDL_ReleaseGPUTexture(dev, (SDL_GPUTexture*)userdata);
     }
@@ -38,7 +41,7 @@ void releaseTextureCallback(void* userdata)
 
 void releaseTransferCallback(void* userdata)
 {
-    SDL_GPUDevice* dev = rfGPUGetDevice();
+    SDL_GPUDevice* dev = rainfall::gpu::getDevice();
     if (dev && userdata) {
         SDL_ReleaseGPUTransferBuffer(dev, (SDL_GPUTransferBuffer*)userdata);
     }
@@ -53,7 +56,7 @@ public:
             return false;
         }
         RFGPUDeviceScopeLock lock;
-        SDL_GPUDevice* dev = rfGPUGetDevice();
+        SDL_GPUDevice* dev = rainfall::gpu::getDevice();
         return dev && SDL_GPUTextureSupportsFormat(dev, fmt, SDL_GPU_TEXTURETYPE_2D,
                                                    SDL_GPU_TEXTUREUSAGE_SAMPLER);
     }
@@ -65,7 +68,7 @@ public:
             return false;
         }
         RFGPUDeviceScopeLock lock;
-        SDL_GPUDevice* dev = rfGPUGetDevice();
+        SDL_GPUDevice* dev = rainfall::gpu::getDevice();
         return dev && SDL_GPUTextureSupportsFormat(dev, fmt, SDL_GPU_TEXTURETYPE_2D,
                                                    SDL_GPU_TEXTUREUSAGE_SAMPLER |
                                                        SDL_GPU_TEXTUREUSAGE_COLOR_TARGET);
@@ -74,7 +77,7 @@ public:
     void* createTexture(const RFPackTexUpload& upload) override
     {
         RFGPUDeviceScopeLock lock;
-        SDL_GPUDevice* dev = rfGPUGetDevice();
+        SDL_GPUDevice* dev = rainfall::gpu::getDevice();
         if (!dev) {
             return nullptr;
         }
@@ -98,7 +101,7 @@ public:
 
         SDL_GPUCommandBuffer* cmd = SDL_AcquireGPUCommandBuffer(dev);
         if (!cmd) {
-            rfDeferRelease(releaseTextureCallback, tex);
+            rainfall::deferred::deferRelease(releaseTextureCallback, tex);
             return nullptr;
         }
 
@@ -139,7 +142,7 @@ public:
 
         SDL_SubmitGPUCommandBuffer(cmd);
         for (SDL_GPUTransferBuffer* xfer : xfers) {
-            rfDeferRelease(releaseTransferCallback, xfer);
+            rainfall::deferred::deferRelease(releaseTransferCallback, xfer);
         }
 
         return tex;
@@ -148,7 +151,7 @@ public:
     void releaseTexture(void* texture) override
     {
         if (texture) {
-            rfDeferRelease(releaseTextureCallback, texture);
+            rainfall::deferred::deferRelease(releaseTextureCallback, texture);
         }
     }
 };
@@ -157,7 +160,10 @@ RFTexturePackBackendSDL s_backend;
 
 }
 
-IRFTexturePackBackend* rfTexturePackBackendCreate_SDL3()
+namespace rainfall::texturepack {
+IRFTexturePackBackend* createBackendSDL3()
 {
     return &s_backend;
 }
+} // namespace rainfall::texturepack
+

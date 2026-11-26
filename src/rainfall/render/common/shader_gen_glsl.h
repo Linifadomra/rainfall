@@ -18,13 +18,13 @@ struct RFShaderGenOptions {
     bool reversedDepth;
 };
 
-std::string rfShaderGenVertexGLSL(const RFShaderConfig& config, const RFShaderGenOptions& options);
-std::string rfShaderGenFragmentGLSL(const RFShaderConfig& config, const RFShaderGenOptions& options, int* outNumSamplers);
+namespace rainfall::shadergen {
+std::string vertexGLSL(const RFShaderConfig& config, const RFShaderGenOptions& options);
+std::string fragmentGLSL(const RFShaderConfig& config, const RFShaderGenOptions& options, int* outNumSamplers);
+} // namespace rainfall::shadergen
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-u64 rfShaderGenFnv1aHashBytes(const void* data, size_t len);
-#ifdef __cplusplus
-}
-#endif
+
+namespace rainfall::shadergen {
+u64 fnv1aHashBytes(const void* data, size_t len);
+} // namespace rainfall::shadergen
+

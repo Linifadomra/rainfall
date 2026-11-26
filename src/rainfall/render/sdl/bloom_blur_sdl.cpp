@@ -25,7 +25,7 @@ bool ensurePipeline(SDL_GPUDevice* device, SDL_GPUTextureFormat format) {
         return false;
     }
 
-    rfEfbBloomBlurSDL3Shutdown();
+    rainfall::efb::bloomBlurSDL3Shutdown();
     s_device = device;
     s_format = format;
 
@@ -34,10 +34,10 @@ bool ensurePipeline(SDL_GPUDevice* device, SDL_GPUTextureFormat format) {
 #else
     const RFShaderLang blurLang = RF_SHADER_LANG_HLSL;
 #endif
-    std::string vsSource = rainfall::shader::rfShaderGenBloomBlurVertex(blurLang);
-    std::string fsSource = rainfall::shader::rfShaderGenBloomBlurFragment(blurLang);
-    s_vs = rfGPUCompileShaderFromHLSL(device, vsSource.c_str(), "VSMain", SDL_GPU_SHADERSTAGE_VERTEX, 0, 0);
-    s_fs = rfGPUCompileShaderFromHLSL(device, fsSource.c_str(), "PSMain", SDL_GPU_SHADERSTAGE_FRAGMENT, 1, 1);
+    std::string vsSource = rainfall::shader::bloomBlurVertex(blurLang);
+    std::string fsSource = rainfall::shader::bloomBlurFragment(blurLang);
+    s_vs = rainfall::gpu::compileShaderFromHLSL(device, vsSource.c_str(), "VSMain", SDL_GPU_SHADERSTAGE_VERTEX, 0, 0);
+    s_fs = rainfall::gpu::compileShaderFromHLSL(device, fsSource.c_str(), "PSMain", SDL_GPU_SHADERSTAGE_FRAGMENT, 1, 1);
 
     SDL_GPUColorTargetDescription target = {};
     target.format = format;
@@ -56,7 +56,7 @@ bool ensurePipeline(SDL_GPUDevice* device, SDL_GPUTextureFormat format) {
 
     if (s_pipeline == nullptr || s_sampler == nullptr) {
         RF_ERROR("bloomblur", "pipeline setup failed: %s", SDL_GetError());
-        rfEfbBloomBlurSDL3Shutdown();
+        rainfall::efb::bloomBlurSDL3Shutdown();
         s_failed = true;
         return false;
     }
@@ -106,7 +106,8 @@ void blurPass(SDL_GPUCommandBuffer* cmdBuf, SDL_GPUTexture* src, SDL_GPUTexture*
 
 }
 
-void rfEfbBloomBlurSDL3(SDL_GPUDevice* device, SDL_GPUCommandBuffer* cmdBuf, SDL_GPUTextureFormat format, SDL_GPUTexture* tex, u16 width,
+namespace rainfall::efb {
+void bloomBlurSDL3(SDL_GPUDevice* device, SDL_GPUCommandBuffer* cmdBuf, SDL_GPUTextureFormat format, SDL_GPUTexture* tex, u16 width,
                         u16 height, int radius) {
     if (!ensurePipeline(device, format)) {
         return;
@@ -119,7 +120,7 @@ void rfEfbBloomBlurSDL3(SDL_GPUDevice* device, SDL_GPUCommandBuffer* cmdBuf, SDL
     }
 }
 
-void rfEfbBloomBlurSDL3Shutdown(void) {
+void bloomBlurSDL3Shutdown(void) {
     if (s_device != nullptr) {
         if (s_temp != nullptr) SDL_ReleaseGPUTexture(s_device, s_temp);
         if (s_pipeline != nullptr) SDL_ReleaseGPUGraphicsPipeline(s_device, s_pipeline);
@@ -135,3 +136,5 @@ void rfEfbBloomBlurSDL3Shutdown(void) {
     s_device = nullptr;
     s_tempWidth = s_tempHeight = 0;
 }
+} // namespace rainfall::efb
+

@@ -98,7 +98,8 @@ static void writeStackTrace(FILE* f, CONTEXT* ctx) {
     SymCleanup(process);
 }
 
-static LONG WINAPI rfCrashHandler(EXCEPTION_POINTERS* exInfo) {
+namespace rainfall::crash {
+static LONG WINAPI crashHandler(EXCEPTION_POINTERS* exInfo) {
     if (exInfo->ExceptionRecord->ExceptionCode == EXCEPTION_BREAKPOINT)
         return EXCEPTION_CONTINUE_SEARCH;
 
@@ -191,10 +192,13 @@ static LONG WINAPI rfCrashHandler(EXCEPTION_POINTERS* exInfo) {
 
     return s_prevHandler ? s_prevHandler(exInfo) : EXCEPTION_CONTINUE_SEARCH;
 }
+} // namespace rainfall::crash
+
 #endif
 
 #ifdef _WIN32
-static LONG CALLBACK rfVectoredFaultLogger(EXCEPTION_POINTERS* info) {
+namespace rainfall::crash {
+static LONG CALLBACK vectoredFaultLogger(EXCEPTION_POINTERS* info) {
     DWORD code = info->ExceptionRecord->ExceptionCode;
     if (code != EXCEPTION_ACCESS_VIOLATION && code != EXCEPTION_ILLEGAL_INSTRUCTION &&
         code != EXCEPTION_STACK_OVERFLOW && code != EXCEPTION_INT_DIVIDE_BY_ZERO) {
@@ -237,6 +241,8 @@ static LONG CALLBACK rfVectoredFaultLogger(EXCEPTION_POINTERS* info) {
     }
     return EXCEPTION_CONTINUE_SEARCH;
 }
+} // namespace rainfall::crash
+
 #endif
 
 void rainfall::dev::crashHandlerInstall(const char* dumpPath) {
@@ -244,8 +250,8 @@ void rainfall::dev::crashHandlerInstall(const char* dumpPath) {
     strncpy(s_dumpPath, dumpPath ? dumpPath : ".", sizeof(s_dumpPath) - 1);
 
 #ifdef _WIN32
-    s_prevHandler = SetUnhandledExceptionFilter(rfCrashHandler);
-    AddVectoredExceptionHandler(1, rfVectoredFaultLogger);
+    s_prevHandler = SetUnhandledExceptionFilter(rainfall::crash::crashHandler);
+    AddVectoredExceptionHandler(1, rainfall::crash::vectoredFaultLogger);
 #endif
 
     s_installed = true;

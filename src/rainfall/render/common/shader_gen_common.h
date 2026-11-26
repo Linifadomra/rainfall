@@ -38,14 +38,14 @@ struct RFShaderGenTarget {
     bool velocityMRT;        // HLSL only
 };
 
-std::string rfShaderGenVertexShader(const RFShaderConfig& config,
+std::string vertexShader(const RFShaderConfig& config,
                                     const RFShaderGenTarget& target);
 
-std::string rfShaderGenFragmentShader(const RFShaderConfig& config,
+std::string fragmentShader(const RFShaderConfig& config,
                                       const RFShaderGenTarget& target,
                                       int* outNumSamplers);
 
-void rfShaderGenInjectCustomFragment(std::string& fsSource, const std::string& customFS,
+void injectCustomFragment(std::string& fsSource, const std::string& customFS,
                                      RFShaderLang language);
 
 struct RFShaderGenDepthToIA8Target {
@@ -54,8 +54,8 @@ struct RFShaderGenDepthToIA8Target {
     bool flipDepth;
 };
 
-std::string rfShaderGenDepthToIA8Vertex(const RFShaderGenDepthToIA8Target& target);
-std::string rfShaderGenDepthToIA8Fragment(const RFShaderGenDepthToIA8Target& target);
+std::string depthToIA8Vertex(const RFShaderGenDepthToIA8Target& target);
+std::string depthToIA8Fragment(const RFShaderGenDepthToIA8Target& target);
 
 struct RFShaderGenBootstrapTarget {
     RFShaderLang language;
@@ -65,11 +65,11 @@ struct RFShaderGenBootstrapTarget {
     bool drawArray;
 };
 
-std::string rfShaderGenBootstrapVertex(const RFShaderGenBootstrapTarget& target);
-std::string rfShaderGenBootstrapFragment(const RFShaderGenBootstrapTarget& target);
-std::string rfShaderGenPostProcessVertex(bool flipV);
+std::string bootstrapVertex(const RFShaderGenBootstrapTarget& target);
+std::string bootstrapFragment(const RFShaderGenBootstrapTarget& target);
+std::string postProcessVertex(bool flipV);
 
-std::string rfShaderGenBloomBlurVertex(RFShaderLang language);
-std::string rfShaderGenBloomBlurFragment(RFShaderLang language);
+std::string bloomBlurVertex(RFShaderLang language);
+std::string bloomBlurFragment(RFShaderLang language);
 
 } // namespace rainfall::shader

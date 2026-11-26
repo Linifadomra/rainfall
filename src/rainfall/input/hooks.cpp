@@ -216,20 +216,23 @@ void rainfall::input::hooksLockMouse(RFInputLocalState* state)   { if (state) st
 void rainfall::input::hooksUnlockMouse(RFInputLocalState* state) { if (state) state->mouseLocked = false; }
 bool rainfall::input::hooksIsLockMouse(const RFInputLocalState* state) { return state && state->mouseLocked; }
 
-static RFInputLocalState* rfHooks_LocalState(void) {
+namespace rainfall::input {
+static RFInputLocalState* localState(void) {
     rainfall::pad::LocalSource* src = rainfall::pad::GetLocalSource();
     return src ? &src->m_state : nullptr;
 }
+} // namespace rainfall::input
 
-void rainfall::input::registerBindings(RF_InputBinding* bindings, int actionCount) { rainfall::input::hooksSetBindings(rfHooks_LocalState(), bindings, actionCount); }
-void rainfall::input::registerDeadzones(float left, float right)                   { rainfall::input::hooksSetDeadzones(rfHooks_LocalState(), left, right); }
-void rainfall::input::registerMouseSensitivity(float sensitivity)                  { rainfall::input::hooksSetMouseSensitivity(rfHooks_LocalState(), sensitivity); }
-void rainfall::input::setVirtualNotches(bool enabled)                              { rainfall::input::hooksSetVirtualNotches(rfHooks_LocalState(), enabled); }
-void rainfall::input::setGyroMirror(bool mirror)                                   { rainfall::input::hooksSetGyroMirror(rfHooks_LocalState(), mirror); }
-float rainfall::input::getMouseSensitivity(void)                                   { return rainfall::input::hooksGetMouseSensitivity(rfHooks_LocalState()); }
-void rainfall::input::lockMouse(void)                                                    { rainfall::input::hooksLockMouse(rfHooks_LocalState()); }
-void rainfall::input::unlockMouse(void)                                                  { rainfall::input::hooksUnlockMouse(rfHooks_LocalState()); }
-bool rainfall::input::isLockMouse(void)                                                  { return rainfall::input::hooksIsLockMouse(rfHooks_LocalState()); }
+
+void rainfall::input::registerBindings(RF_InputBinding* bindings, int actionCount) { rainfall::input::hooksSetBindings(rainfall::input::localState(), bindings, actionCount); }
+void rainfall::input::registerDeadzones(float left, float right)                   { rainfall::input::hooksSetDeadzones(rainfall::input::localState(), left, right); }
+void rainfall::input::registerMouseSensitivity(float sensitivity)                  { rainfall::input::hooksSetMouseSensitivity(rainfall::input::localState(), sensitivity); }
+void rainfall::input::setVirtualNotches(bool enabled)                              { rainfall::input::hooksSetVirtualNotches(rainfall::input::localState(), enabled); }
+void rainfall::input::setGyroMirror(bool mirror)                                   { rainfall::input::hooksSetGyroMirror(rainfall::input::localState(), mirror); }
+float rainfall::input::getMouseSensitivity(void)                                   { return rainfall::input::hooksGetMouseSensitivity(rainfall::input::localState()); }
+void rainfall::input::lockMouse(void)                                                    { rainfall::input::hooksLockMouse(rainfall::input::localState()); }
+void rainfall::input::unlockMouse(void)                                                  { rainfall::input::hooksUnlockMouse(rainfall::input::localState()); }
+bool rainfall::input::isLockMouse(void)                                                  { return rainfall::input::hooksIsLockMouse(rainfall::input::localState()); }
 
 static void applyVirtualNotches(float& x, float& y, float intensity) {
     static const float kNotchStep = 3.14159265f * 0.25f; // 45 degrees
@@ -333,7 +336,8 @@ bool rainfall::input::isActionHeld(int action) {
     return rainfall::input::hooksIsActionHeld(&src->m_state, action);
 }
 
-static u16 rfHooks_BuildButtons(const RFInputLocalState* state) {
+namespace rainfall::input {
+static u16 buildButtons(const RFInputLocalState* state) {
     u16 buttons = 0;
     const bool wii = rainfall::input::activeProfile() == RF_PROFILE_WII;
     const RF_ActionBinding* table = wii ? kRfWiiActionPadTable
@@ -348,7 +352,7 @@ static u16 rfHooks_BuildButtons(const RFInputLocalState* state) {
     return buttons;
 }
 
-static void rfHooks_UpdateMainStick(PADStatus* pad, RFInputLocalState* state) {
+static void updateMainStick(PADStatus* pad, RFInputLocalState* state) {
     const ActionLayout& layout = activeLayout();
     float stickX = 0.0f;
     float stickY = 0.0f;
@@ -377,7 +381,7 @@ static void rfHooks_UpdateMainStick(PADStatus* pad, RFInputLocalState* state) {
     pad->stickY = stickY;
 }
 
-static void rfHooks_UpdateCStick(PADStatus* pad, RFInputLocalState* state) {
+static void updateCStick(PADStatus* pad, RFInputLocalState* state) {
     const ActionLayout& layout = activeLayout();
     float cstickX = 0.0f;
     float cstickY = 0.0f;
@@ -439,11 +443,14 @@ static void rfHooks_UpdateCStick(PADStatus* pad, RFInputLocalState* state) {
     pad->substickX = cstickX;
     pad->substickY = cstickY;
 }
+} // namespace rainfall::input
+
 
 static std::mutex s_snapshotMutex;
 static RFInputSnapshot s_snapshot = {};
 
-static void rfHooks_SoftReset(RFInputLocalState* state, u16 buttons) {
+namespace rainfall::input {
+static void softReset(RFInputLocalState* state, u16 buttons) {
     if ((buttons & state->resetComboMask) == state->resetComboMask) {
         if (state->resetHoldStart == 0) state->resetHoldStart = OSGetTime();
         if (!state->resetFired && (OSGetTime() - state->resetHoldStart) >= state->resetHoldTime) {
@@ -455,6 +462,8 @@ static void rfHooks_SoftReset(RFInputLocalState* state, u16 buttons) {
         state->resetFired     = false;
     }
 }
+} // namespace rainfall::input
+
 
 void rainfall::input::hooksReadState(PADStatus* pad, RFInputLocalState* state) {
     if (!pad || !state) return;
@@ -473,11 +482,11 @@ void rainfall::input::hooksReadState(PADStatus* pad, RFInputLocalState* state) {
     bool aiming = s_aimQuery ? s_aimQuery() : false;
     if (s_aimQuery) GyroAim_SetAiming(aiming);
 
-    u16 buttons = rfHooks_BuildButtons(state);
+    u16 buttons = rainfall::input::buildButtons(state);
 
-    rfHooks_UpdateMainStick(pad, state);
-    rfHooks_UpdateCStick(pad, state);
-    rfHooks_SoftReset(state, buttons);
+    rainfall::input::updateMainStick(pad, state);
+    rainfall::input::updateCStick(pad, state);
+    rainfall::input::softReset(state, buttons);
 
     pad->triggerL = (buttons & PAD_TRIGGER_L) ? 255 : 0;
     pad->triggerR = (buttons & PAD_TRIGGER_R) ? 255 : 0;
@@ -506,5 +515,5 @@ void rainfall::input::hooksGetSnapshot(RFInputSnapshot* out) {
 }
 
 void rainfall::input::hooksRead(PADStatus* pad) {
-    rainfall::input::hooksReadState(pad, rfHooks_LocalState());
+    rainfall::input::hooksReadState(pad, rainfall::input::localState());
 }

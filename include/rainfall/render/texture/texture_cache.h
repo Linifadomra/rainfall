@@ -72,13 +72,16 @@ typedef struct RFTextureCacheCallbacks {
     int (*textureCreateDeferralExpected)(void);
 } RFTextureCacheCallbacks;
 
-void rfTextureCacheTrackValid(void* tex);
-void rfTextureCacheUntrackValid(void* tex);
-u32 rfTextureCacheGetSize(void);
-void rfTextureCacheFlushDeferred(void);
+}
+
+namespace rainfall::texturecache {
+void trackValid(void* tex);
+void untrackValid(void* tex);
+u32 getSize(void);
+void flushDeferred(void);
+} // namespace rainfall::texturecache
 
 #ifdef __cplusplus
-}
 
 using RFTextureMapAlloc = RFHostAllocator<std::pair<const uintptr_t, RFTexture> >;
 using RFTextureMap      = std::unordered_multimap<uintptr_t, RFTexture, std::hash<uintptr_t>, std::equal_to<uintptr_t>, RFTextureMapAlloc>;

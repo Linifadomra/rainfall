@@ -246,7 +246,8 @@ void PC_GetAudioStatus(bool* initialized, bool* running, int* activeVoices) {
 }
 
 
-bool rfAudioEngineInit() {
+namespace rainfall::audioengine {
+bool init() {
 #if HAS_SDL3
     if (!g_astDecodeLock) {
         g_astDecodeLock = SDL_CreateMutex();
@@ -268,7 +269,7 @@ bool rfAudioEngineInit() {
     return true;
 }
 
-void rfAudioEngineReset() {
+void reset() {
     if (g_audioThread) {
         g_audioThreadRunning = false;
         if (SDL_GetThreadID(g_audioThread) != SDL_GetCurrentThreadID()) {
@@ -281,15 +282,15 @@ void rfAudioEngineReset() {
     g_audioRunning = false;
 }
 
-bool rfAudioEngineIsInitialized() {
+bool isInitialized() {
     return g_audioInitialized;
 }
 
-bool rfAudioEngineIsRunning() {
+bool isRunning() {
     return g_audioRunning;
 }
 
-void rfAudioEngineStartDMA() {
+void startDMA() {
     SDL_SetAtomicInt(&g_dmaEnabledAtomic, 1);
     g_dmaEnabled = true;
     g_audioRunning = true;
@@ -299,7 +300,7 @@ void rfAudioEngineStartDMA() {
     }
 }
 
-void rfAudioEngineStopDMA() {
+void stopDMA() {
     SDL_SetAtomicInt(&g_dmaEnabledAtomic, 0);
     g_dmaEnabled = false;
     g_audioRunning = false;
@@ -311,36 +312,38 @@ void rfAudioEngineStopDMA() {
     rainfall::audio::sDLDeviceClear();
 }
 
-bool rfAudioEngineDMAEnabled() {
+bool dmaEnabled() {
     return g_dmaEnabled;
 }
 
-void rfAudioEngineSetDMATarget(uintptr_t startAddr, u32 length) {
+void setDMATarget(uintptr_t startAddr, u32 length) {
     g_dmaStartAddr = startAddr;
     g_dmaLength = length;
 }
 
-uintptr_t rfAudioEngineGetDMAStartAddr() {
+uintptr_t getDMAStartAddr() {
     return g_dmaStartAddr;
 }
 
-u32 rfAudioEngineGetDMALength() {
+u32 getDMALength() {
     return g_dmaLength;
 }
 
-AIDCallback rfAudioEngineSetDMACallback(AIDCallback callback) {
+AIDCallback setDMACallback(AIDCallback callback) {
     AIDCallback old = g_dmaCallback;
     g_dmaCallback = callback;
     return old;
 }
 
-void rfAudioEngineSetSampleRate(u32 rate) {
+void setSampleRate(u32 rate) {
     g_dspSampleRate = rate;
 }
 
-u32 rfAudioEngineGetSampleRate() {
+u32 getSampleRate() {
     return g_dspSampleRate;
 }
+} // namespace rainfall::audioengine
+
 
 // TODO: currently called via extern "C" in host.
 extern "C" int pcAudioGetMuted(void) {

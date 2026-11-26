@@ -13,7 +13,14 @@
 extern "C" {
 bool sdlgpu_rendererInit(const RFBackendInitParams* params);
 void sdlgpu_rendererShutdown();
-void rfSDLGPURendererQuiesce(void);
+}
+
+namespace rainfall::sdlgpu {
+void rendererQuiesce(void);
+} // namespace rainfall::sdlgpu
+
+extern "C" {
+
 bool sdlgpu_rendererBeginFrame();
 void sdlgpu_rendererEndFrame();
 bool sdlgpu_rendererProcessEvents();

@@ -9,7 +9,10 @@
 #include <string>
 #include <unordered_map>
 
-std::string rfShaderCacheGetTargetHookTag(const std::string& source, const std::string& defaultTag);
+namespace rainfall::shadercache {
+std::string getTargetHookTag(const std::string& source, const std::string& defaultTag);
+} // namespace rainfall::shadercache
+
 
 template <typename Entry>
 class RFShaderCacheEnvelope {

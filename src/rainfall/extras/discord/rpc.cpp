@@ -86,36 +86,38 @@ Client& instance()
 
 using namespace rainfall::discord;
 
-extern "C" {
 
-void rfDiscordRpc_Init(const char* applicationId)
+
+namespace rainfall::discord {
+void init(const char* applicationId)
 {
     instance().init(applicationId);
 }
 
-void rfDiscordRpc_Shutdown(void)
+void shutdown(void)
 {
     instance().shutdown();
 }
 
-void rfDiscordRpc_Update(void)
+void update(void)
 {
     instance().update();
 }
 
-void rfDiscordRpc_SetPresence(const RFDiscordPresence* presence)
+void setPresence(const RFDiscordPresence* presence)
 {
     instance().setPresence(presence);
 }
 
-void rfDiscordRpc_ClearPresence(void)
+void clearPresence(void)
 {
     instance().clearPresence();
 }
 
-int rfDiscordRpc_IsAvailable(void)
+int isAvailable(void)
 {
     return 1;
 }
+} // namespace rainfall::discord
 
-} // extern "C"
+

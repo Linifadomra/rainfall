@@ -3,20 +3,17 @@
 #include "dolphin/types.h"
 #include <glad/glad.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
 
-void rfPostProcessGLInit(void);
-void rfPostProcessGLShutdown(void);
-bool rfPostProcessGLRegisterEffect(u32 slotIndex, const char* hlslSource, u32 uniformDataSize, u32 flags);
-void rfPostProcessGLUnregisterEffect(u32 slotIndex);
-bool rfPostProcessGLExecute(GLuint resolveColorTex,
+namespace rainfall::postprocess {
+void glInit(void);
+void glShutdown(void);
+bool glRegisterEffect(u32 slotIndex, const char* hlslSource, u32 uniformDataSize, u32 flags);
+void glUnregisterEffect(u32 slotIndex);
+bool glExecute(GLuint resolveColorTex,
                             GLuint resolveDepthTex,
                             u32 renderW, u32 renderH,
                             GLuint* outColorTex);
-void rfPostProcessGLOnResize(u32 newW, u32 newH);
+void glOnResize(u32 newW, u32 newH);
+} // namespace rainfall::postprocess
 
-#ifdef __cplusplus
-}
-#endif
+

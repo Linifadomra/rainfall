@@ -14,7 +14,10 @@ typedef enum {
     RF_SAMPLER_BIAS_QUANT_1_16 = 1,
 } RFSamplerBiasKeyMode;
 
-static inline u64 rfSamplerCachePackKey(u8 wrapS, u8 wrapT, u8 minFilter, u8 magFilter, f32 minLOD,
+}
+
+namespace rainfall::gpu {
+static inline u64 samplerCachePackKey(u8 wrapS, u8 wrapT, u8 minFilter, u8 magFilter, f32 minLOD,
                                         f32 maxLOD, f32* inoutLodBias, u8 maxAniso,
                                         RFSamplerBiasKeyMode biasMode) {
     u32 biasKey = 0;
@@ -37,7 +40,4 @@ static inline u64 rfSamplerCachePackKey(u8 wrapS, u8 wrapT, u8 minFilter, u8 mag
            ((u64)(wrapS & 3) << 12) | ((u64)(wrapT & 3) << 10) | ((u64)(minFilter & 7) << 6) |
            ((u64)(magFilter & 3) << 4) | ((u64)(maxAniso & 3));
 }
-
-#ifdef __cplusplus
-}
-#endif
+} // namespace rainfall::gpu

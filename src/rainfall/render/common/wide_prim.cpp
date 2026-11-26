@@ -78,7 +78,7 @@ void lineHalfOffset(float ax, float ay, float bx, float by, float halfWidthPx, f
 
 } // namespace
 
-u32 rfWidenLines(const RFGXState& state, const u8* src, u32 srcCount, bool lineList, float widthPx,
+u32 widenLines(const RFGXState& state, const u8* src, u32 srcCount, bool lineList, float widthPx,
                  u8* dst) {
     const u32 segCount = lineList ? (srcCount / 2) : (srcCount >= 2 ? srcCount - 1 : 0);
     if (segCount == 0 || !dst) return 0;
@@ -116,7 +116,7 @@ u32 rfWidenLines(const RFGXState& state, const u8* src, u32 srcCount, bool lineL
     return emitted;
 }
 
-u32 rfWidenPoints(const RFGXState& state, const u8* src, u32 srcCount, float sizePx, u8* dst) {
+u32 widenPoints(const RFGXState& state, const u8* src, u32 srcCount, float sizePx, u8* dst) {
     if (srcCount == 0 || !dst) return 0;
 
     Proj proj;

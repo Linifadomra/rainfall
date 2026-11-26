@@ -77,7 +77,8 @@ static float getFPS() {
 }
 
 #ifdef RAINFALL_HAS_IMGUI
-static void rfDevOverlayUploadPendingTextures(ImDrawData* drawData) {
+namespace rainfall::dev {
+static void overlayUploadPendingTextures(ImDrawData* drawData) {
     if (s_backend != RFDevOverlayBackend::SDLGPU) return;
     if (!drawData || drawData->Textures == nullptr) return;
 
@@ -96,6 +97,8 @@ static void rfDevOverlayUploadPendingTextures(ImDrawData* drawData) {
             ImGui_ImplSDLGPU3_UpdateTexture(tex);
     }
 }
+} // namespace rainfall::dev
+
 
 struct RFDevPanel;
 
@@ -233,16 +236,23 @@ static void applyTheme(void) {
 #endif
 
 #if RAINFALL_DEV_MODE
-extern "C" int rfDevShaderGetCacheSize(void);
-extern "C" int rfDevShaderGetCacheEntries(u64* outHashes, int maxEntries);
-extern "C" const char* rfDevShaderGetVertexSource(u64 hash);
-extern "C" const char* rfDevShaderGetFragmentSource(u64 hash);
-extern "C" void rfDevShaderGetCacheStats(u32* hits, u32* misses);
-extern "C" u32 rfTextureCacheGetSize(void);
+namespace rainfall::dev {
+int shaderGetCacheSize(void);
+int shaderGetCacheEntries(u64* outHashes, int maxEntries);
+const char* shaderGetVertexSource(u64 hash);
+const char* shaderGetFragmentSource(u64 hash);
+void shaderGetCacheStats(u32* hits, u32* misses);
+} // namespace rainfall::dev
+
+namespace rainfall::texturecache {
+u32 getSize(void);
+} // namespace rainfall::texturecache
+
 #endif
 
 #ifdef RAINFALL_HAS_IMGUI
-static void rfDevOverlayLoadFont(ImGuiIO& io) {
+namespace rainfall::dev {
+static void overlayLoadFont(ImGuiIO& io) {
     ImFontConfig fontCfg;
     fontCfg.FontDataOwnedByAtlas = false;
     ImFont* font = io.Fonts->AddFontFromMemoryCompressedBase85TTF(
@@ -251,17 +261,17 @@ static void rfDevOverlayLoadFont(ImGuiIO& io) {
         io.FontDefault = font;
 }
 
-static void rfDevOverlayInitCommon(void) {
+static void overlayInitCommon(void) {
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
     ImGuiIO& io = ImGui::GetIO();
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
 
-    rfDevOverlayLoadFont(io);
+    rainfall::dev::overlayLoadFont(io);
     applyTheme();
 }
 
-static void rfDevOverlayInitFinish(void) {
+static void overlayInitFinish(void) {
     s_initialized = true;
 
     ImGuiSettingsHandler h = {};
@@ -285,6 +295,8 @@ static void rfDevOverlayInitFinish(void) {
 
     RF_INFO("dev", "Overlay initialized (F9=panels, `=console)");
 }
+} // namespace rainfall::dev
+
 #endif
 
 void rainfall::dev::overlayInit(SDL_GPUDevice* device, SDL_Window* window) {
@@ -293,7 +305,7 @@ void rainfall::dev::overlayInit(SDL_GPUDevice* device, SDL_Window* window) {
     s_swapchainFormat = SDL_GetGPUSwapchainTextureFormat(device, window);
 
 #ifdef RAINFALL_HAS_IMGUI
-    rfDevOverlayInitCommon();
+    rainfall::dev::overlayInitCommon();
 
     ImGui_ImplSDL3_InitForSDLGPU(window);
     ImGui_ImplSDLGPU3_InitInfo gpuInfo = {};
@@ -303,7 +315,7 @@ void rainfall::dev::overlayInit(SDL_GPUDevice* device, SDL_Window* window) {
     ImGui_ImplSDLGPU3_Init(&gpuInfo);
 
     s_backend = RFDevOverlayBackend::SDLGPU;
-    rfDevOverlayInitFinish();
+    rainfall::dev::overlayInitFinish();
 #endif
 }
 
@@ -311,13 +323,13 @@ void rainfall::dev::overlayInitGL(SDL_Window* window) {
     s_window = window;
 
 #if defined(RAINFALL_HAS_IMGUI) && HAS_OPENGL_BACKEND
-    rfDevOverlayInitCommon();
+    rainfall::dev::overlayInitCommon();
 
     ImGui_ImplSDL3_InitForOpenGL(window, nullptr);
     ImGui_ImplOpenGL3_Init("#version 330 core");
 
     s_backend = RFDevOverlayBackend::GL;
-    rfDevOverlayInitFinish();
+    rainfall::dev::overlayInitFinish();
 #endif
 }
 
@@ -366,7 +378,8 @@ void rainfall::dev::overlayProcessEvent(SDL_Event* event) {
 #endif
 }
 
-static void rfDevOverlayUpdateTiming(void) {
+namespace rainfall::dev {
+static void overlayUpdateTiming(void) {
     static Uint64 lastCounter = 0;
     Uint64 freq = SDL_GetPerformanceFrequency();
     Uint64 now = SDL_GetPerformanceCounter();
@@ -382,7 +395,7 @@ static void rfDevOverlayUpdateTiming(void) {
     lastCounter = now;
 }
 
-static void rfDevOverlayNewFrameForBackend(void) {
+static void overlayNewFrameForBackend(void) {
     s_frameVisible = (s_visible || rainfall::dev::consoleIsOpen() || s_showFPSCounter || (s_showInputViewer && s_pinInputViewer));
     if (!s_frameVisible) {
         s_frameStarted = false;
@@ -402,16 +415,18 @@ static void rfDevOverlayNewFrameForBackend(void) {
     s_frameStarted = true;
 #endif
 }
+} // namespace rainfall::dev
+
 
 void rainfall::dev::overlayBeginFrame(void) {
     if (!s_initialized) return;
 
-    rfDevOverlayUpdateTiming();
+    rainfall::dev::overlayUpdateTiming();
 
     if (s_hostFrameCallback)
         s_hostFrameCallback();
 
-    rfDevOverlayNewFrameForBackend();
+    rainfall::dev::overlayNewFrameForBackend();
 }
 
 void* rainfall::dev::overlayEndFrameUI(void) {
@@ -440,7 +455,7 @@ void* rainfall::dev::overlayEndFrameUI(void) {
     ImDrawData* drawData = ImGui::GetDrawData();
     if (!drawData) return nullptr;
 
-    rfDevOverlayUploadPendingTextures(drawData);
+    rainfall::dev::overlayUploadPendingTextures(drawData);
 
     if (drawData->TotalVtxCount == 0) return nullptr;
 
@@ -538,13 +553,13 @@ static void drawStatsPanel(const RFDevPanel& panel) {
         ImGui::Columns(2, "cacheCol", false);
         ImGui::SetColumnWidth(0, 180);
 
-        u32 textureCacheSize = rfTextureCacheGetSize();
+        u32 textureCacheSize = rainfall::texturecache::getSize();
         ImGui::Text("Texture cache:"); ImGui::NextColumn();
         ImGui::Text("%u entries", textureCacheSize); ImGui::NextColumn();
 
-        int shaderCacheSize = rfDevShaderGetCacheSize();
+        int shaderCacheSize = rainfall::dev::shaderGetCacheSize();
         u32 shaderHits = 0, shaderMisses = 0;
-        rfDevShaderGetCacheStats(&shaderHits, &shaderMisses);
+        rainfall::dev::shaderGetCacheStats(&shaderHits, &shaderMisses);
         u32 shaderTotal = shaderHits + shaderMisses;
         float shaderHitRate = shaderTotal > 0 ? (float)shaderHits / (float)shaderTotal * 100.0f : 0.0f;
         ImGui::Text("Shader cache:"); ImGui::NextColumn();
@@ -862,9 +877,9 @@ static void drawTexturePackPanel(const RFDevPanel& panel) {
 
 static void drawShaderPanel(const RFDevPanel& panel) {
     if (BeginPanel(panel)) {
-        int cacheSize = rfDevShaderGetCacheSize();
+        int cacheSize = rainfall::dev::shaderGetCacheSize();
         u32 hits = 0, misses = 0;
-        rfDevShaderGetCacheStats(&hits, &misses);
+        rainfall::dev::shaderGetCacheStats(&hits, &misses);
         ImGui::Text("Cached shaders: %d  (hits: %u  misses: %u)", cacheSize, hits, misses);
         ImGui::Separator();
 
@@ -874,7 +889,7 @@ static void drawShaderPanel(const RFDevPanel& panel) {
         static bool s_showVS = true;
 
         if (ImGui::Button("Refresh list")) {
-            s_numHashes = rfDevShaderGetCacheEntries(s_shaderHashes, 256);
+            s_numHashes = rainfall::dev::shaderGetCacheEntries(s_shaderHashes, 256);
         }
 
         ImGui::BeginChild("ShaderList", ImVec2(160, -1), true);
@@ -919,8 +934,8 @@ static void drawShaderPanel(const RFDevPanel& panel) {
             ImGui::Separator();
 
             const char* src = s_showVS ?
-                rfDevShaderGetVertexSource(s_selectedHash) :
-                rfDevShaderGetFragmentSource(s_selectedHash);
+                rainfall::dev::shaderGetVertexSource(s_selectedHash) :
+                rainfall::dev::shaderGetFragmentSource(s_selectedHash);
             if (src) {
                 ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.05f, 0.05f, 0.08f, 1.0f));
                 ImGui::BeginChild("SourceScroll", ImVec2(0, 0), false, ImGuiWindowFlags_HorizontalScrollbar);

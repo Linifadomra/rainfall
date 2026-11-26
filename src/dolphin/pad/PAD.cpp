@@ -10,7 +10,8 @@ static PADStatus g_padStatus[PAD_MAX_CONTROLLERS];
 static BOOL g_padInitialized = FALSE;
 static u32 s_padSpec         = PAD_SPEC_5;
 
-static s8 rfPadStickToS8(f32 value)
+namespace rainfall::pad {
+static s8 stickToS8(f32 value)
 {
     f32 scaled = value * 127.0f;
     if (scaled > 127.0f) {
@@ -22,7 +23,7 @@ static s8 rfPadStickToS8(f32 value)
     return (s8)scaled;
 }
 
-static s8 rfPadClampStick(s8 value)
+static s8 clampStick(s8 value)
 {
     if (value > 127) {
         return 127;
@@ -33,19 +34,21 @@ static s8 rfPadClampStick(s8 value)
     return value;
 }
 
-static void rfPadWriteStatus(PADStatus* out, const rainfall::pad::Status& s)
+static void writeStatus(PADStatus* out, const rainfall::pad::Status& s)
 {
     out->button       = s.button;
-    out->stickX       = rfPadStickToS8(s.stickX);
-    out->stickY       = rfPadStickToS8(s.stickY);
-    out->substickX    = rfPadStickToS8(s.substickX);
-    out->substickY    = rfPadStickToS8(s.substickY);
+    out->stickX       = rainfall::pad::stickToS8(s.stickX);
+    out->stickY       = rainfall::pad::stickToS8(s.stickY);
+    out->substickX    = rainfall::pad::stickToS8(s.substickX);
+    out->substickY    = rainfall::pad::stickToS8(s.substickY);
     out->triggerLeft  = s.triggerL;
     out->triggerRight = s.triggerR;
     out->analogA      = s.analogA;
     out->analogB      = s.analogB;
     out->err          = PAD_ERR_NONE;
 }
+} // namespace rainfall::pad
+
 
 BOOL PADInit(void)
 {
@@ -81,7 +84,7 @@ void PADRead(PADStatus* status)
         if (src && src->IsConnected()) {
             rainfall::pad::Status s{};
             src->Read(&s);
-            rfPadWriteStatus(&status[i], s);
+            rainfall::pad::writeStatus(&status[i], s);
             mask |= (PAD_CHAN0_BIT >> i);
         } else {
             status[i].err = PAD_ERR_NO_CONTROLLER;
@@ -262,10 +265,10 @@ void PADClamp(PADStatus* status)
             continue;
         }
 
-        status[i].stickX    = rfPadClampStick(status[i].stickX);
-        status[i].stickY    = rfPadClampStick(status[i].stickY);
-        status[i].substickX = rfPadClampStick(status[i].substickX);
-        status[i].substickY = rfPadClampStick(status[i].substickY);
+        status[i].stickX    = rainfall::pad::clampStick(status[i].stickX);
+        status[i].stickY    = rainfall::pad::clampStick(status[i].stickY);
+        status[i].substickX = rainfall::pad::clampStick(status[i].substickX);
+        status[i].substickY = rainfall::pad::clampStick(status[i].substickY);
     }
 }
 

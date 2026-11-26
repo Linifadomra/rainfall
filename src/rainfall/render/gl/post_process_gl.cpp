@@ -15,10 +15,13 @@
 #include <string>
 #include <vector>
 
-extern "C" const u8* rfPostProcessGetSlotUniforms(u32 idx);
-extern "C" u32       rfPostProcessGetSlotUniformSize(u32 idx);
-extern "C" bool      rfPostProcessSlotIsActive(u32 idx);
-extern "C" u32       rfPostProcessGetActiveCount(void);
+namespace rainfall::postprocess {
+const u8* getSlotUniforms(u32 idx);
+u32       getSlotUniformSize(u32 idx);
+bool      slotIsActive(u32 idx);
+u32       getActiveCount(void);
+} // namespace rainfall::postprocess
+
 
 struct RFPPGLSlot {
     GLuint      program = 0;
@@ -97,7 +100,7 @@ static bool compileSlotProgramImpl(u32 idx) {
     RFPPGLSlot& slot = s_glSlots[idx];
     if (!ensureShaderCross()) return false;
 
-    std::string ppVSSource = rainfall::shader::rfShaderGenPostProcessVertex(false);
+    std::string ppVSSource = rainfall::shader::postProcessVertex(false);
     SDL_ShaderCross_HLSL_Info vsInfo = {};
     vsInfo.source = ppVSSource.c_str();
     vsInfo.entrypoint = "VSMain";
@@ -284,7 +287,8 @@ static bool compileSlotProgram(u32 idx) {
     return true;
 }
 
-void rfPostProcessGLInit(void) {
+namespace rainfall::postprocess {
+void glInit(void) {
     if (!s_ppVao) {
         glGenVertexArrays(1, &s_ppVao);
     }
@@ -305,9 +309,9 @@ void rfPostProcessGLInit(void) {
     }
 }
 
-void rfPostProcessGLShutdown(void) {
+void glShutdown(void) {
     for (u32 i = 0; i < RF_PP_MAX_EFFECTS; i++) {
-        rfPostProcessGLUnregisterEffect(i);
+        rainfall::postprocess::glUnregisterEffect(i);
     }
 
     if (s_ppPingPongTex) {
@@ -330,7 +334,7 @@ void rfPostProcessGLShutdown(void) {
     s_ppHeight = 0;
 }
 
-bool rfPostProcessGLRegisterEffect(u32 idx, const char* hlslSource, u32 uniformDataSize, u32 flags) {
+bool glRegisterEffect(u32 idx, const char* hlslSource, u32 uniformDataSize, u32 flags) {
     if (idx >= RF_PP_MAX_EFFECTS || !hlslSource) return false;
 
     RFPPGLSlot& slot = s_glSlots[idx];
@@ -341,13 +345,13 @@ bool rfPostProcessGLRegisterEffect(u32 idx, const char* hlslSource, u32 uniformD
     slot.compileFailed = false;
 
     if (!compileSlotProgram(idx)) {
-        rfPostProcessGLUnregisterEffect(idx);
+        rainfall::postprocess::glUnregisterEffect(idx);
         return false;
     }
     return true;
 }
 
-void rfPostProcessGLUnregisterEffect(u32 idx) {
+void glUnregisterEffect(u32 idx) {
     if (idx >= RF_PP_MAX_EFFECTS) return;
     RFPPGLSlot& slot = s_glSlots[idx];
     if (slot.program) {
@@ -363,7 +367,7 @@ void rfPostProcessGLUnregisterEffect(u32 idx) {
     slot.flattenedVec4Count = 0;
 }
 
-void rfPostProcessGLOnResize(u32 newW, u32 newH) {
+void glOnResize(u32 newW, u32 newH) {
     (void)newW; (void)newH;
     if (s_ppPingPongTex) {
         glDeleteTextures(1, &s_ppPingPongTex);
@@ -373,17 +377,17 @@ void rfPostProcessGLOnResize(u32 newW, u32 newH) {
     }
 }
 
-bool rfPostProcessGLExecute(GLuint resolveColorTex,
+bool glExecute(GLuint resolveColorTex,
                             GLuint resolveDepthTex,
                             u32 renderW, u32 renderH,
                             GLuint* outColorTex)
 {
-    if (rfPostProcessGetActiveCount() == 0) {
+    if (rainfall::postprocess::getActiveCount() == 0) {
         *outColorTex = resolveColorTex;
         return false;
     }
 
-    rfPostProcessGLInit();
+    rainfall::postprocess::glInit();
 
     if (!s_ppPingPongTex || s_ppWidth != renderW || s_ppHeight != renderH) {
         if (s_ppPingPongTex) {
@@ -418,7 +422,7 @@ bool rfPostProcessGLExecute(GLuint resolveColorTex,
     glViewport(0, 0, renderW, renderH);
 
     for (u32 i = 0; i < RF_PP_MAX_EFFECTS; i++) {
-        if (!rfPostProcessSlotIsActive(i)) continue;
+        if (!rainfall::postprocess::slotIsActive(i)) continue;
         RFPPGLSlot& slot = s_glSlots[i];
         if (!slot.registered) continue;
         if (slot.program == 0) {
@@ -440,9 +444,9 @@ bool rfPostProcessGLExecute(GLuint resolveColorTex,
             glBindTexture(GL_TEXTURE_2D, resolveDepthTex);
         }
 
-        u32 uSize = rfPostProcessGetSlotUniformSize(i);
+        u32 uSize = rainfall::postprocess::getSlotUniformSize(i);
         if (uSize > (u32)RF_PP_MAX_UNIFORM_SIZE) uSize = (u32)RF_PP_MAX_UNIFORM_SIZE;
-        const u8* uData = rfPostProcessGetSlotUniforms(i);
+        const u8* uData = rainfall::postprocess::getSlotUniforms(i);
         if (slot.flattenedUniformLoc >= 0) {
             float packed[RF_PP_MAX_UNIFORM_SIZE / sizeof(float)] = {};
             if (uSize > 0 && uData) {
@@ -478,5 +482,7 @@ bool rfPostProcessGLExecute(GLuint resolveColorTex,
     *outColorTex = readTex;
     return true;
 }
+} // namespace rainfall::postprocess
+
 
 #endif

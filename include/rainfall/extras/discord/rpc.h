@@ -5,10 +5,6 @@
 #include <stdint.h>
 #include <rainfall/rf_export.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 typedef struct RFDiscordPresence {
     const char* state;
     const char* details;
@@ -23,15 +19,13 @@ typedef struct RFDiscordPresence {
     int         partyMax;
 } RFDiscordPresence;
 
-RF_EXPORT void rfDiscordRpc_Init(const char* applicationId);
-RF_EXPORT void rfDiscordRpc_Shutdown(void);
-RF_EXPORT void rfDiscordRpc_Update(void);
-RF_EXPORT void rfDiscordRpc_SetPresence(const RFDiscordPresence* presence);
-RF_EXPORT void rfDiscordRpc_ClearPresence(void);
-RF_EXPORT int  rfDiscordRpc_IsAvailable(void);
-
-#ifdef __cplusplus
-}
-#endif
+namespace rainfall::discord {
+RF_EXPORT void init(const char* applicationId);
+RF_EXPORT void shutdown(void);
+RF_EXPORT void update(void);
+RF_EXPORT void setPresence(const RFDiscordPresence* presence);
+RF_EXPORT void clearPresence(void);
+RF_EXPORT int  isAvailable(void);
+} // namespace rainfall::discord
 
 #endif

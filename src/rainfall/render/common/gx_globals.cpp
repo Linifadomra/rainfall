@@ -128,22 +128,28 @@ void GXParam1f32(f32 x) { dlWriteF32(x); }
 void GXParam3f32(f32 x, f32 y, f32 z) { dlWriteF32(x); dlWriteF32(y); dlWriteF32(z); }
 void GXParam4f32(f32 x, f32 y, f32 z, f32 w) { dlWriteF32(x); dlWriteF32(y); dlWriteF32(z); dlWriteF32(w); }
 
-void rfSetDrawSubmitCallback(RFDrawSubmitCallback cb) {
+}
+
+namespace rainfall::draw {
+void setDrawSubmitCallback(RFDrawSubmitCallback cb) {
     rainfall::gx::GetDevice().SetDrawSubmitCallback(cb);
 }
+} // namespace rainfall::draw
 
-void rfSetGPUFrameData(RFGPUFrameData* frame) {
+
+namespace rainfall::gpu {
+void setGPUFrameData(RFGPUFrameData* frame) {
     rainfall::gx::GetDevice().SetGPUFrameData(frame);
 }
+} // namespace rainfall::gpu
 
-void rfGXSetItem3DDrawMode(GXBool enabled) {
+
+namespace rainfall::gx {
+void setItem3DDrawMode(GXBool enabled) {
     rainfall::gx::GetDevice().SetItem3DDrawMode(enabled);
 }
 
-GXBool rfGXIsItem3DDrawMode(void) {
+GXBool isItem3DDrawMode(void) {
     return rainfall::gx::GetDevice().IsItem3DDrawMode() ? GX_TRUE : GX_FALSE;
 }
-
-#ifdef __cplusplus
-}
-#endif
+} // namespace rainfall::gx

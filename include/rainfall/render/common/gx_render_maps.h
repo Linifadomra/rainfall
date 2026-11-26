@@ -19,7 +19,10 @@ typedef enum RFGpuBlendFactor {
     RF_GPU_BLEND_INV_DST_ALPHA,
 } RFGpuBlendFactor;
 
-static inline RFGpuBlendFactor rfGxResolveBlendFactor(u8 gxFactor, int isSrcFactor) {
+}
+
+namespace rainfall::gx {
+static inline RFGpuBlendFactor resolveBlendFactor(u8 gxFactor, int isSrcFactor) {
     switch (gxFactor) {
     case 0:
         return RF_GPU_BLEND_ZERO;
@@ -41,6 +44,10 @@ static inline RFGpuBlendFactor rfGxResolveBlendFactor(u8 gxFactor, int isSrcFact
         return RF_GPU_BLEND_ONE;
     }
 }
+} // namespace rainfall::gx
+
+extern "C" {
+
 
 typedef enum RFGpuCompareOp {
     RF_GPU_COMPARE_NEVER = 0,
@@ -53,7 +60,10 @@ typedef enum RFGpuCompareOp {
     RF_GPU_COMPARE_ALWAYS,
 } RFGpuCompareOp;
 
-static inline RFGpuCompareOp rfGxResolveCompareOp(u8 gxFunc) {
+}
+
+namespace rainfall::gx {
+static inline RFGpuCompareOp resolveCompareOp(u8 gxFunc) {
     switch (gxFunc) {
     case 0:
         return RF_GPU_COMPARE_NEVER;
@@ -75,13 +85,20 @@ static inline RFGpuCompareOp rfGxResolveCompareOp(u8 gxFunc) {
         return RF_GPU_COMPARE_LEQUAL;
     }
 }
+} // namespace rainfall::gx
+
+extern "C" {
+
 
 typedef struct RFGxCullState {
     int enabled;
     int cullFront;
 } RFGxCullState;
 
-static inline RFGxCullState rfGxResolveCull(u8 gxCull) {
+}
+
+namespace rainfall::gx {
+static inline RFGxCullState resolveCull(u8 gxCull) {
     RFGxCullState s;
     switch (gxCull) {
     case 1:
@@ -99,6 +116,10 @@ static inline RFGxCullState rfGxResolveCull(u8 gxCull) {
     }
     return s;
 }
+} // namespace rainfall::gx
+
+extern "C" {
+
 
 typedef enum RFGpuWrapMode {
     RF_GPU_WRAP_CLAMP = 0,
@@ -106,7 +127,10 @@ typedef enum RFGpuWrapMode {
     RF_GPU_WRAP_MIRROR = 2,
 } RFGpuWrapMode;
 
-static inline RFGpuWrapMode rfGxResolveWrap(u8 gxWrap) {
+}
+
+namespace rainfall::gx {
+static inline RFGpuWrapMode resolveWrap(u8 gxWrap) {
     switch (gxWrap) {
     case 0:
         return RF_GPU_WRAP_CLAMP;
@@ -119,9 +143,13 @@ static inline RFGpuWrapMode rfGxResolveWrap(u8 gxWrap) {
     }
 }
 
-static inline int rfGxFilterIsNearest(u8 gxFilter) {
+static inline int filterIsNearest(u8 gxFilter) {
     return gxFilter == 0 ? 1 : 0;
 }
+} // namespace rainfall::gx
+
+extern "C" {
+
 
 typedef enum RFGpuPrimType {
     RF_GPU_PRIM_TRIANGLES = 0,
@@ -131,7 +159,10 @@ typedef enum RFGpuPrimType {
     RF_GPU_PRIM_POINTS,
 } RFGpuPrimType;
 
-static inline RFGpuPrimType rfGxResolvePrim(u8 primType) {
+}
+
+namespace rainfall::gx {
+static inline RFGpuPrimType resolvePrim(u8 primType) {
     switch (primType) {
     case 0:
         return RF_GPU_PRIM_TRIANGLES;
@@ -147,7 +178,4 @@ static inline RFGpuPrimType rfGxResolvePrim(u8 primType) {
         return RF_GPU_PRIM_TRIANGLES;
     }
 }
-
-#ifdef __cplusplus
-}
-#endif
+} // namespace rainfall::gx

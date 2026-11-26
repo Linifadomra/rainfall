@@ -41,14 +41,14 @@ u8 Device::ImmCalcAttrsPerVertex() {
 static void submitPreTransformed(RFGXState& state, u32 offset, u32 count) {
     state.usePreTransformedPos = 1;
     state::setDirty(&state, RF_DIRTY_TEV);
-    rfSubmitDraw(offset, count, 0);
+    rainfall::draw::submitDraw(offset, count, 0);
     state.usePreTransformedPos = 0;
     state::setDirty(&state, RF_DIRTY_TEV);
 }
 
 void Device::ImmFlushWideLines(u32 srcCount, float widthPx) {
     const bool isList = (m_imm.primitive == GX_LINES);
-    const u32 outCount = rainfall::rfWidenLineOutCount(srcCount, isList);
+    const u32 outCount = rainfall::widenLineOutCount(srcCount, isList);
     if (outCount == 0) return;
 
     u32 offset = 0;
@@ -56,7 +56,7 @@ void Device::ImmFlushWideLines(u32 srcCount, float widthPx) {
     if (!dst) return;
 
     const u32 emitted =
-        rainfall::rfWidenLines(m_submitState, m_imm.buffer, srcCount, isList, widthPx, dst);
+        rainfall::widenLines(m_submitState, m_imm.buffer, srcCount, isList, widthPx, dst);
     if (emitted == 0) {
         rainfall::frame::trimVertices(m_gpuFrameData, outCount, 0);
         return;
@@ -68,14 +68,14 @@ void Device::ImmFlushWideLines(u32 srcCount, float widthPx) {
 }
 
 void Device::ImmFlushWidePoints(u32 srcCount, float widthPx) {
-    const u32 outCount = rainfall::rfWidenPointOutCount(srcCount);
+    const u32 outCount = rainfall::widenPointOutCount(srcCount);
     if (outCount == 0) return;
 
     u32 offset = 0;
     u8* dst = rainfall::frame::allocVertices(m_gpuFrameData, outCount, &offset);
     if (!dst) return;
 
-    const u32 emitted = rainfall::rfWidenPoints(m_submitState, m_imm.buffer, srcCount, widthPx, dst);
+    const u32 emitted = rainfall::widenPoints(m_submitState, m_imm.buffer, srcCount, widthPx, dst);
     if (emitted == 0) {
         rainfall::frame::trimVertices(m_gpuFrameData, outCount, 0);
         return;
@@ -135,7 +135,7 @@ void Device::ImmFlush() {
         memcpy(dst, m_imm.buffer, srcCount * RF_GPU_FIXED_VERTEX_STRIDE);
     }
 
-    rfSubmitDraw(offset, outCount, m_imm.sdlPrim);
+    rainfall::draw::submitDraw(offset, outCount, m_imm.sdlPrim);
 }
 
 void Device::ImmAttrWritten() {
@@ -305,12 +305,12 @@ void Device::GXPosition1x8(u8 idx) {
     GXCompCnt cnt = m_submitState.vtxFmts[m_imm.vtxFmt].attrs[GX_VA_POS].cnt;
     f32 x = 0, y = 0, z = 0;
     if (ct == GX_F32) {
-        x = rfReadF32(p, m_submitState.vtxArrays[GX_VA_POS].nativeEndian); y = rfReadF32(p+4, m_submitState.vtxArrays[GX_VA_POS].nativeEndian);
-        if (cnt == GX_POS_XYZ) z = rfReadF32(p+8, m_submitState.vtxArrays[GX_VA_POS].nativeEndian);
+        x = rainfall::endian::readF32(p, m_submitState.vtxArrays[GX_VA_POS].nativeEndian); y = rainfall::endian::readF32(p+4, m_submitState.vtxArrays[GX_VA_POS].nativeEndian);
+        if (cnt == GX_POS_XYZ) z = rainfall::endian::readF32(p+8, m_submitState.vtxArrays[GX_VA_POS].nativeEndian);
     } else if (ct == GX_S16) {
         f32 scale = (f32)(1 << frac);
-        x = (f32)rfReadS16(p, m_submitState.vtxArrays[GX_VA_POS].nativeEndian) / scale; y = (f32)rfReadS16(p+2, m_submitState.vtxArrays[GX_VA_POS].nativeEndian) / scale;
-        if (cnt == GX_POS_XYZ) z = (f32)rfReadS16(p+4, m_submitState.vtxArrays[GX_VA_POS].nativeEndian) / scale;
+        x = (f32)rainfall::endian::readS16(p, m_submitState.vtxArrays[GX_VA_POS].nativeEndian) / scale; y = (f32)rainfall::endian::readS16(p+2, m_submitState.vtxArrays[GX_VA_POS].nativeEndian) / scale;
+        if (cnt == GX_POS_XYZ) z = (f32)rainfall::endian::readS16(p+4, m_submitState.vtxArrays[GX_VA_POS].nativeEndian) / scale;
     } else if (ct == GX_S8) {
         f32 scale = (frac > 0) ? (f32)(1 << frac) : 1.0f;
         x = (f32)(s8)p[0] / scale; y = (f32)(s8)p[1] / scale;
@@ -329,12 +329,12 @@ void Device::GXPosition1x16(u16 idx) {
     GXCompCnt cnt = m_submitState.vtxFmts[m_imm.vtxFmt].attrs[GX_VA_POS].cnt;
     f32 x = 0, y = 0, z = 0;
     if (ct == GX_F32) {
-        x = rfReadF32(p, m_submitState.vtxArrays[GX_VA_POS].nativeEndian); y = rfReadF32(p+4, m_submitState.vtxArrays[GX_VA_POS].nativeEndian);
-        if (cnt == GX_POS_XYZ) z = rfReadF32(p+8, m_submitState.vtxArrays[GX_VA_POS].nativeEndian);
+        x = rainfall::endian::readF32(p, m_submitState.vtxArrays[GX_VA_POS].nativeEndian); y = rainfall::endian::readF32(p+4, m_submitState.vtxArrays[GX_VA_POS].nativeEndian);
+        if (cnt == GX_POS_XYZ) z = rainfall::endian::readF32(p+8, m_submitState.vtxArrays[GX_VA_POS].nativeEndian);
     } else if (ct == GX_S16) {
         f32 scale = (f32)(1 << frac);
-        x = (f32)rfReadS16(p, m_submitState.vtxArrays[GX_VA_POS].nativeEndian) / scale; y = (f32)rfReadS16(p+2, m_submitState.vtxArrays[GX_VA_POS].nativeEndian) / scale;
-        if (cnt == GX_POS_XYZ) z = (f32)rfReadS16(p+4, m_submitState.vtxArrays[GX_VA_POS].nativeEndian) / scale;
+        x = (f32)rainfall::endian::readS16(p, m_submitState.vtxArrays[GX_VA_POS].nativeEndian) / scale; y = (f32)rainfall::endian::readS16(p+2, m_submitState.vtxArrays[GX_VA_POS].nativeEndian) / scale;
+        if (cnt == GX_POS_XYZ) z = (f32)rainfall::endian::readS16(p+4, m_submitState.vtxArrays[GX_VA_POS].nativeEndian) / scale;
     } else if (ct == GX_S8) {
         f32 scale = (frac > 0) ? (f32)(1 << frac) : 1.0f;
         x = (f32)(s8)p[0] / scale; y = (f32)(s8)p[1] / scale;
@@ -349,9 +349,9 @@ void ImmReadNrmFromPtr(const u8* p, GXCompType ct, u8 nf, GXBool nativeEndian, f
     if (ct == GX_S8) { *ox = (f32)(s8)p[0]/64.0f; *oy = (f32)(s8)p[1]/64.0f; *oz = (f32)(s8)p[2]/64.0f; }
     else if (ct == GX_S16) {
         f32 scale = (nf > 0) ? (f32)(1 << nf) : 16384.0f;
-        *ox = (f32)rfReadS16(p, nativeEndian)/scale; *oy = (f32)rfReadS16(p+2, nativeEndian)/scale; *oz = (f32)rfReadS16(p+4, nativeEndian)/scale;
+        *ox = (f32)rainfall::endian::readS16(p, nativeEndian)/scale; *oy = (f32)rainfall::endian::readS16(p+2, nativeEndian)/scale; *oz = (f32)rainfall::endian::readS16(p+4, nativeEndian)/scale;
     } else {
-        *ox = rfReadF32(p, nativeEndian); *oy = rfReadF32(p+4, nativeEndian); *oz = rfReadF32(p+8, nativeEndian);
+        *ox = rainfall::endian::readF32(p, nativeEndian); *oy = rainfall::endian::readF32(p+4, nativeEndian); *oz = rainfall::endian::readF32(p+8, nativeEndian);
     }
 }
 
@@ -523,11 +523,11 @@ void Device::GXTexCoord1x8(u8 idx) {
     f32 scale = (frac > 0) ? (f32)(1 << frac) : 1.0f;
     f32 u = 0, v = 0;
     if (ct == GX_F32) {
-        u = rfReadF32(p, m_submitState.vtxArrays[GX_VA_TEX0 + ch].nativeEndian);
-        if (cnt == GX_TEX_ST) v = rfReadF32(p+4, m_submitState.vtxArrays[GX_VA_TEX0 + ch].nativeEndian);
+        u = rainfall::endian::readF32(p, m_submitState.vtxArrays[GX_VA_TEX0 + ch].nativeEndian);
+        if (cnt == GX_TEX_ST) v = rainfall::endian::readF32(p+4, m_submitState.vtxArrays[GX_VA_TEX0 + ch].nativeEndian);
     } else if (ct == GX_S16 || ct == GX_U16) {
-        u = (f32)rfReadS16(p, m_submitState.vtxArrays[GX_VA_TEX0 + ch].nativeEndian) / scale;
-        if (cnt == GX_TEX_ST) v = (f32)rfReadS16(p+2, m_submitState.vtxArrays[GX_VA_TEX0 + ch].nativeEndian) / scale;
+        u = (f32)rainfall::endian::readS16(p, m_submitState.vtxArrays[GX_VA_TEX0 + ch].nativeEndian) / scale;
+        if (cnt == GX_TEX_ST) v = (f32)rainfall::endian::readS16(p+2, m_submitState.vtxArrays[GX_VA_TEX0 + ch].nativeEndian) / scale;
     } else {
         u = (f32)(s8)p[0] / scale;
         if (cnt == GX_TEX_ST) v = (f32)(s8)p[1] / scale;
@@ -548,11 +548,11 @@ void Device::GXTexCoord1x16(u16 idx) {
     f32 scale = (frac > 0) ? (f32)(1 << frac) : 1.0f;
     f32 u = 0, v = 0;
     if (ct == GX_F32) {
-        u = rfReadF32(p, m_submitState.vtxArrays[GX_VA_TEX0 + ch].nativeEndian);
-        if (cnt == GX_TEX_ST) v = rfReadF32(p+4, m_submitState.vtxArrays[GX_VA_TEX0 + ch].nativeEndian);
+        u = rainfall::endian::readF32(p, m_submitState.vtxArrays[GX_VA_TEX0 + ch].nativeEndian);
+        if (cnt == GX_TEX_ST) v = rainfall::endian::readF32(p+4, m_submitState.vtxArrays[GX_VA_TEX0 + ch].nativeEndian);
     } else if (ct == GX_S16 || ct == GX_U16) {
-        u = (f32)rfReadS16(p, m_submitState.vtxArrays[GX_VA_TEX0 + ch].nativeEndian) / scale;
-        if (cnt == GX_TEX_ST) v = (f32)rfReadS16(p+2, m_submitState.vtxArrays[GX_VA_TEX0 + ch].nativeEndian) / scale;
+        u = (f32)rainfall::endian::readS16(p, m_submitState.vtxArrays[GX_VA_TEX0 + ch].nativeEndian) / scale;
+        if (cnt == GX_TEX_ST) v = (f32)rainfall::endian::readS16(p+2, m_submitState.vtxArrays[GX_VA_TEX0 + ch].nativeEndian) / scale;
     } else {
         u = (f32)(s8)p[0] / scale;
         if (cnt == GX_TEX_ST) v = (f32)(s8)p[1] / scale;

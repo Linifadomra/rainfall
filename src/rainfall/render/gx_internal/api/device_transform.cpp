@@ -17,9 +17,9 @@ void Device::GXSetProjection(const f32 mtx[4][4], GXProjectionType type) {
             adjusted[0][0] = -adjusted[0][0];
             adjusted[0][3] = -adjusted[0][3];
         }
-        rfGXCmdWriteOpcode(RF_GPU_CMD_GX_SET_PROJECTION);
-        rfGXCmdWriteU8((u8)type);
-        rfGXCmdWriteData(adjusted, sizeof(RFMtx44));
+        rainfall::gx::cmdWriteOpcode(RF_GPU_CMD_GX_SET_PROJECTION);
+        rainfall::gx::cmdWriteU8((u8)type);
+        rainfall::gx::cmdWriteData(adjusted, sizeof(RFMtx44));
         if (wide) {
             memcpy(m_submitState.projection, adjusted, sizeof(RFMtx44));
             if (mirror) {
@@ -33,9 +33,9 @@ void Device::GXSetProjection(const f32 mtx[4][4], GXProjectionType type) {
         state::setDirty(&m_submitState, RF_DIRTY_MATRIX);
         return;
     }
-    rfGXCmdWriteOpcode(RF_GPU_CMD_GX_SET_PROJECTION);
-    rfGXCmdWriteU8((u8)type);
-    rfGXCmdWriteData(mtx, sizeof(RFMtx44));
+    rainfall::gx::cmdWriteOpcode(RF_GPU_CMD_GX_SET_PROJECTION);
+    rainfall::gx::cmdWriteU8((u8)type);
+    rainfall::gx::cmdWriteData(mtx, sizeof(RFMtx44));
     memcpy(m_submitState.projection, mtx, sizeof(RFMtx44));
     m_submitState.projType = type;
     state::setDirty(&m_submitState, RF_DIRTY_MATRIX);
@@ -83,9 +83,9 @@ void Device::GXLoadPosMtxImm(const f32 mtx[3][4], u32 id) {
     u32 idx = id / 3;
     if (idx >= RF_MAX_PNMTX)
         return;
-    rfGXCmdWriteOpcode(RF_GPU_CMD_GX_LOAD_POS_MTX_IMM);
-    rfGXCmdWriteU32(id);
-    rfGXCmdWriteData(mtx, sizeof(RFMtx34));
+    rainfall::gx::cmdWriteOpcode(RF_GPU_CMD_GX_LOAD_POS_MTX_IMM);
+    rainfall::gx::cmdWriteU32(id);
+    rainfall::gx::cmdWriteData(mtx, sizeof(RFMtx34));
     memcpy(m_submitState.pnMtx[idx].pos, mtx, sizeof(RFMtx34));
     state::setDirty(&m_submitState, RF_DIRTY_POSMTX);
 }
@@ -101,9 +101,9 @@ void Device::GXLoadNrmMtxImm(const f32 mtx[3][4], u32 id) {
     u32 idx = id / 3;
     if (idx >= RF_MAX_PNMTX)
         return;
-    rfGXCmdWriteOpcode(RF_GPU_CMD_GX_LOAD_NRM_MTX_IMM);
-    rfGXCmdWriteU32(id);
-    rfGXCmdWriteData(mtx, sizeof(RFMtx34));
+    rainfall::gx::cmdWriteOpcode(RF_GPU_CMD_GX_LOAD_NRM_MTX_IMM);
+    rainfall::gx::cmdWriteU32(id);
+    rainfall::gx::cmdWriteData(mtx, sizeof(RFMtx34));
     for (u32 r = 0; r < 3; r++) {
         for (u32 c = 0; c < 3; c++)
             m_submitState.pnMtx[idx].nrm[r][c] = mtx[r][c];
@@ -116,9 +116,9 @@ void Device::GXLoadNrmMtxImm3x3(const f32 mtx[3][3], u32 id) {
     u32 idx = id / 3;
     if (idx >= RF_MAX_PNMTX)
         return;
-    rfGXCmdWriteOpcode(RF_GPU_CMD_GX_LOAD_NRM_MTX_IMM_3X3);
-    rfGXCmdWriteU32(id);
-    rfGXCmdWriteData(mtx, sizeof(f32) * 9);
+    rainfall::gx::cmdWriteOpcode(RF_GPU_CMD_GX_LOAD_NRM_MTX_IMM_3X3);
+    rainfall::gx::cmdWriteU32(id);
+    rainfall::gx::cmdWriteData(mtx, sizeof(f32) * 9);
     for (u32 r = 0; r < 3; r++) {
         for (u32 c = 0; c < 3; c++)
             m_submitState.pnMtx[idx].nrm[r][c] = mtx[r][c];
@@ -137,21 +137,21 @@ void Device::GXLoadNrmMtxIndx3x3(u16 mtx_indx, u32 id) {
 void Device::GXSetCurrentMtx(u32 id) {
     u32 idx = id / 3;
     if (idx < RF_MAX_PNMTX) {
-        rfGXCmdWriteOpcode(RF_GPU_CMD_GX_SET_CURRENT_MTX);
-        rfGXCmdWriteU32(id);
+        rainfall::gx::cmdWriteOpcode(RF_GPU_CMD_GX_SET_CURRENT_MTX);
+        rainfall::gx::cmdWriteU32(id);
         m_submitState.currentPnMtx = idx;
         state::setDirty(&m_submitState, RF_DIRTY_POSMTX | RF_DIRTY_TEXGEN);
     }
 }
 
 void Device::GXLoadTexMtxImm(const f32 mtx[][4], u32 id, GXTexMtxType type) {
-    rfGXCmdWriteOpcode(RF_GPU_CMD_GX_LOAD_TEX_MTX_IMM);
-    rfGXCmdWriteU32(id);
-    rfGXCmdWriteU8((u8)type);
+    rainfall::gx::cmdWriteOpcode(RF_GPU_CMD_GX_LOAD_TEX_MTX_IMM);
+    rainfall::gx::cmdWriteU32(id);
+    rainfall::gx::cmdWriteU8((u8)type);
     if (type == GX_MTX3x4)
-        rfGXCmdWriteData(mtx, sizeof(RFMtx34));
+        rainfall::gx::cmdWriteData(mtx, sizeof(RFMtx34));
     else
-        rfGXCmdWriteData(mtx, sizeof(f32) * 8);
+        rainfall::gx::cmdWriteData(mtx, sizeof(f32) * 8);
     if (id >= GX_TEXMTX0 && id <= GX_TEXMTX9) {
         u32 idx = (id - GX_TEXMTX0) / 3;
         if (idx < RF_MAX_TEXMTX) {
@@ -192,13 +192,13 @@ void Device::GXLoadTexMtxIndx(u16 mtx_indx, u32 id, GXTexMtxType type) {
 }
 
 void Device::GXSetViewport(f32 left, f32 top, f32 wd, f32 ht, f32 nearz, f32 farz) {
-    rfGXCmdWriteOpcode(RF_GPU_CMD_GX_SET_VIEWPORT);
-    rfGXCmdWriteF32(left);
-    rfGXCmdWriteF32(top);
-    rfGXCmdWriteF32(wd);
-    rfGXCmdWriteF32(ht);
-    rfGXCmdWriteF32(nearz);
-    rfGXCmdWriteF32(farz);
+    rainfall::gx::cmdWriteOpcode(RF_GPU_CMD_GX_SET_VIEWPORT);
+    rainfall::gx::cmdWriteF32(left);
+    rainfall::gx::cmdWriteF32(top);
+    rainfall::gx::cmdWriteF32(wd);
+    rainfall::gx::cmdWriteF32(ht);
+    rainfall::gx::cmdWriteF32(nearz);
+    rainfall::gx::cmdWriteF32(farz);
     m_submitState.vpLeft = left;
     m_submitState.vpTop = top;
     m_submitState.vpWidth = wd;
@@ -241,11 +241,11 @@ void Device::ApplyScissor() {
     }
     if (effWd < 0) effWd = 0;
     if (effHt < 0) effHt = 0;
-    rfGXCmdWriteOpcode(RF_GPU_CMD_GX_SET_SCISSOR);
-    rfGXCmdWriteU32((u32)effLeft);
-    rfGXCmdWriteU32((u32)effTop);
-    rfGXCmdWriteU32((u32)effWd);
-    rfGXCmdWriteU32((u32)effHt);
+    rainfall::gx::cmdWriteOpcode(RF_GPU_CMD_GX_SET_SCISSOR);
+    rainfall::gx::cmdWriteU32((u32)effLeft);
+    rainfall::gx::cmdWriteU32((u32)effTop);
+    rainfall::gx::cmdWriteU32((u32)effWd);
+    rainfall::gx::cmdWriteU32((u32)effHt);
     m_submitState.scissorLeft = (u32)effLeft;
     m_submitState.scissorTop = (u32)effTop;
     m_submitState.scissorWidth = (u32)effWd;
@@ -282,8 +282,8 @@ void Device::GXSetClipMode(GXClipMode mode) {
     if (m_submitState.clipMode == mode)
         return;
 
-    rfGXCmdWriteOpcode(RF_GPU_CMD_GX_SET_CLIP_MODE);
-    rfGXCmdWriteU8((u8)mode);
+    rainfall::gx::cmdWriteOpcode(RF_GPU_CMD_GX_SET_CLIP_MODE);
+    rainfall::gx::cmdWriteU8((u8)mode);
     m_submitState.clipMode = mode;
     state::setDirty(&m_submitState, RF_DIRTY_BLEND);
 }

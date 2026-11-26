@@ -6,9 +6,15 @@
 
 #include <cstring>
 
-extern "C" void rfDeferRelease(void (*callback)(void*), void* userdata);
+namespace rainfall::deferred {
+void deferRelease(void (*callback)(void*), void* userdata);
+} // namespace rainfall::deferred
 
-IRFTexturePackBackend* rfTexturePackBackendCreate_GL();
+
+namespace rainfall::texturepack {
+IRFTexturePackBackend* createBackendGL();
+} // namespace rainfall::texturepack
+
 
 namespace {
 
@@ -94,12 +100,12 @@ bool supportsFormatCached(RFPackTexFormat fmt)
 
 void releaseTextureCallback(void* userdata)
 {
-    if (!userdata || !rfGLAcquireContext()) {
+    if (!userdata || !rainfall::gl::acquireContext()) {
         return;
     }
     GLuint id = (GLuint)(uintptr_t)userdata;
     glDeleteTextures(1, &id);
-    rfGLReleaseContext();
+    rainfall::gl::releaseContext();
 }
 
 class RFTexturePackBackendGL final : public IRFTexturePackBackend {
@@ -120,14 +126,14 @@ public:
         if (internalFormat == 0) {
             return nullptr;
         }
-        if (!rfGLAcquireContext()) {
+        if (!rainfall::gl::acquireContext()) {
             return nullptr;
         }
 
         GLuint tex = 0;
         glGenTextures(1, &tex);
         if (!tex) {
-            rfGLReleaseContext();
+            rainfall::gl::releaseContext();
             return nullptr;
         }
 
@@ -152,14 +158,14 @@ public:
         }
 
         glBindTexture(GL_TEXTURE_2D, 0);
-        rfGLReleaseContext();
+        rainfall::gl::releaseContext();
         return (void*)(uintptr_t)tex;
     }
 
     void releaseTexture(void* texture) override
     {
         if (texture) {
-            rfDeferRelease(releaseTextureCallback, texture);
+            rainfall::deferred::deferRelease(releaseTextureCallback, texture);
         }
     }
 };
@@ -168,11 +174,14 @@ RFTexturePackBackendGL s_backend;
 
 }
 
-IRFTexturePackBackend* rfTexturePackBackendCreate_GL()
+namespace rainfall::texturepack {
+IRFTexturePackBackend* createBackendGL()
 {
-    if (!s_support.queried && rfGLAcquireContext()) {
+    if (!s_support.queried && rainfall::gl::acquireContext()) {
         queryExtensionsLocked();
-        rfGLReleaseContext();
+        rainfall::gl::releaseContext();
     }
     return &s_backend;
 }
+} // namespace rainfall::texturepack
+

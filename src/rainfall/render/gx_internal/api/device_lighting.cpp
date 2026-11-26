@@ -24,8 +24,8 @@ namespace rainfall::gx {
 #define LT_DISTFN(obj)  (*((u8*)(obj) + 0x04))
 
 void Device::GXSetNumChans(u8 nChans) {
-    rfGXCmdWriteOpcode(RF_GPU_CMD_GX_SET_NUM_CHANS);
-    rfGXCmdWriteU8(nChans);
+    rainfall::gx::cmdWriteOpcode(RF_GPU_CMD_GX_SET_NUM_CHANS);
+    rainfall::gx::cmdWriteU8(nChans);
     m_submitState.numChans = nChans;
     state::setDirty(&m_submitState, RF_DIRTY_LIGHTING);
 }
@@ -48,14 +48,14 @@ void Device::GXSetChanCtrl(GXChannelID chan, GXBool enable, GXColorSrc amb_src, 
         case GX_ALPHA1: idx = 3; break;
         default: return;
     }
-    rfGXCmdWriteOpcode(RF_GPU_CMD_GX_SET_CHAN_CTRL);
-    rfGXCmdWriteU8((u8)chan);
-    rfGXCmdWriteU8((u8)enable);
-    rfGXCmdWriteU8((u8)amb_src);
-    rfGXCmdWriteU8((u8)mat_src);
-    rfGXCmdWriteU32(light_mask);
-    rfGXCmdWriteU8((u8)diff_fn);
-    rfGXCmdWriteU8((u8)attn_fn);
+    rainfall::gx::cmdWriteOpcode(RF_GPU_CMD_GX_SET_CHAN_CTRL);
+    rainfall::gx::cmdWriteU8((u8)chan);
+    rainfall::gx::cmdWriteU8((u8)enable);
+    rainfall::gx::cmdWriteU8((u8)amb_src);
+    rainfall::gx::cmdWriteU8((u8)mat_src);
+    rainfall::gx::cmdWriteU32(light_mask);
+    rainfall::gx::cmdWriteU8((u8)diff_fn);
+    rainfall::gx::cmdWriteU8((u8)attn_fn);
     m_submitState.channelConfig[idx].lightingEnabled = enable;
     m_submitState.channelConfig[idx].ambSrc = amb_src;
     m_submitState.channelConfig[idx].matSrc = mat_src;
@@ -76,9 +76,9 @@ void Device::GXSetChanAmbColor(GXChannelID chan, GXColor amb_color) {
         case GX_ALPHA1: idx = 3; break;
         default: return;
     }
-    rfGXCmdWriteOpcode(RF_GPU_CMD_GX_SET_CHAN_AMB_COLOR);
-    rfGXCmdWriteU8((u8)chan);
-    rfGXCmdWriteData(&amb_color, sizeof(amb_color));
+    rainfall::gx::cmdWriteOpcode(RF_GPU_CMD_GX_SET_CHAN_AMB_COLOR);
+    rainfall::gx::cmdWriteU8((u8)chan);
+    rainfall::gx::cmdWriteData(&amb_color, sizeof(amb_color));
     m_submitState.chanAmbColor[idx] = amb_color;
     state::setDirty(&m_submitState, RF_DIRTY_LIGHTING);
 }
@@ -94,9 +94,9 @@ void Device::GXSetChanMatColor(GXChannelID chan, GXColor mat_color) {
         case GX_ALPHA1: idx = 3; break;
         default: return;
     }
-    rfGXCmdWriteOpcode(RF_GPU_CMD_GX_SET_CHAN_MAT_COLOR);
-    rfGXCmdWriteU8((u8)chan);
-    rfGXCmdWriteData(&mat_color, sizeof(mat_color));
+    rainfall::gx::cmdWriteOpcode(RF_GPU_CMD_GX_SET_CHAN_MAT_COLOR);
+    rainfall::gx::cmdWriteU8((u8)chan);
+    rainfall::gx::cmdWriteData(&mat_color, sizeof(mat_color));
     m_submitState.chanMatColor[idx] = mat_color;
     state::setDirty(&m_submitState, RF_DIRTY_LIGHTING);
 }
@@ -190,14 +190,14 @@ void Device::GXLoadLightObjImm(const GXLightObj* lt_obj, GXLightID light) {
     u32 id = (u32)light;
     while (id > 1) { id >>= 1; idx++; }
     if (idx >= RF_MAX_LIGHTS) return;
-    rfGXCmdWriteOpcode(RF_GPU_CMD_GX_LOAD_LIGHT_OBJ_IMM);
-    rfGXCmdWriteU8((u8)light);
-    rfGXCmdWriteF32(LT_POSX(lt_obj)); rfGXCmdWriteF32(LT_POSY(lt_obj)); rfGXCmdWriteF32(LT_POSZ(lt_obj));
-    rfGXCmdWriteF32(LT_DIRX(lt_obj)); rfGXCmdWriteF32(LT_DIRY(lt_obj)); rfGXCmdWriteF32(LT_DIRZ(lt_obj));
+    rainfall::gx::cmdWriteOpcode(RF_GPU_CMD_GX_LOAD_LIGHT_OBJ_IMM);
+    rainfall::gx::cmdWriteU8((u8)light);
+    rainfall::gx::cmdWriteF32(LT_POSX(lt_obj)); rainfall::gx::cmdWriteF32(LT_POSY(lt_obj)); rainfall::gx::cmdWriteF32(LT_POSZ(lt_obj));
+    rainfall::gx::cmdWriteF32(LT_DIRX(lt_obj)); rainfall::gx::cmdWriteF32(LT_DIRY(lt_obj)); rainfall::gx::cmdWriteF32(LT_DIRZ(lt_obj));
     GXColor color = LT_COLOR(lt_obj);
-    rfGXCmdWriteData(&color, sizeof(color));
-    rfGXCmdWriteF32(LT_A0(lt_obj)); rfGXCmdWriteF32(LT_A1(lt_obj)); rfGXCmdWriteF32(LT_A2(lt_obj));
-    rfGXCmdWriteF32(LT_K0(lt_obj)); rfGXCmdWriteF32(LT_K1(lt_obj)); rfGXCmdWriteF32(LT_K2(lt_obj));
+    rainfall::gx::cmdWriteData(&color, sizeof(color));
+    rainfall::gx::cmdWriteF32(LT_A0(lt_obj)); rainfall::gx::cmdWriteF32(LT_A1(lt_obj)); rainfall::gx::cmdWriteF32(LT_A2(lt_obj));
+    rainfall::gx::cmdWriteF32(LT_K0(lt_obj)); rainfall::gx::cmdWriteF32(LT_K1(lt_obj)); rainfall::gx::cmdWriteF32(LT_K2(lt_obj));
     RFLightState* ls = &m_submitState.lights[idx];
     ls->posX = LT_POSX(lt_obj);
     ls->posY = LT_POSY(lt_obj);
@@ -225,13 +225,13 @@ void Device::GXLoadLightObjIndx(u32 lt_obj_indx, GXLightID light) {
 }
 
 void Device::GXSetFog(GXFogType type, f32 startz, f32 endz, f32 nearz, f32 farz, GXColor color) {
-    rfGXCmdWriteOpcode(RF_GPU_CMD_GX_SET_FOG);
-    rfGXCmdWriteU8((u8)type);
-    rfGXCmdWriteF32(startz);
-    rfGXCmdWriteF32(endz);
-    rfGXCmdWriteF32(nearz);
-    rfGXCmdWriteF32(farz);
-    rfGXCmdWriteData(&color, sizeof(color));
+    rainfall::gx::cmdWriteOpcode(RF_GPU_CMD_GX_SET_FOG);
+    rainfall::gx::cmdWriteU8((u8)type);
+    rainfall::gx::cmdWriteF32(startz);
+    rainfall::gx::cmdWriteF32(endz);
+    rainfall::gx::cmdWriteF32(nearz);
+    rainfall::gx::cmdWriteF32(farz);
+    rainfall::gx::cmdWriteData(&color, sizeof(color));
     m_submitState.fog.type = type;
     m_submitState.fog.startZ = startz;
     m_submitState.fog.endZ = endz;
@@ -243,13 +243,13 @@ void Device::GXSetFog(GXFogType type, f32 startz, f32 endz, f32 nearz, f32 farz,
     m_submitState.fog.color.a = color.a / 255.0f;
     f32 coef[3];
     rainfall::render::fog::computeCoefs((u8)type, startz, endz, nearz, farz, coef);
-    rfDLSetFogCoefs(coef[0], coef[1], coef[2]);
+    rainfall::dl::setFogCoefs(coef[0], coef[1], coef[2]);
     state::setDirty(&m_submitState, RF_DIRTY_FOG);
 }
 
 void Device::GXSetFogColor(GXColor color) {
-    rfGXCmdWriteOpcode(RF_GPU_CMD_GX_SET_FOG_COLOR);
-    rfGXCmdWriteData(&color, sizeof(color));
+    rainfall::gx::cmdWriteOpcode(RF_GPU_CMD_GX_SET_FOG_COLOR);
+    rainfall::gx::cmdWriteData(&color, sizeof(color));
     m_submitState.fog.color.r = color.r / 255.0f;
     m_submitState.fog.color.g = color.g / 255.0f;
     m_submitState.fog.color.b = color.b / 255.0f;
@@ -278,18 +278,18 @@ void Device::GXInitFogAdjTable(GXFogAdjTable* table, u16 width, const f32 projmt
 }
 
 void Device::GXSetFogRangeAdj(GXBool enable, u16 center, const GXFogAdjTable* table) {
-    rfGXCmdWriteOpcode(RF_GPU_CMD_GX_SET_FOG_RANGE_ADJ);
-    rfGXCmdWriteU8((u8)enable);
-    rfGXCmdWriteU16(center);
+    rainfall::gx::cmdWriteOpcode(RF_GPU_CMD_GX_SET_FOG_RANGE_ADJ);
+    rainfall::gx::cmdWriteU8((u8)enable);
+    rainfall::gx::cmdWriteU16(center);
     if (enable && table) {
-        rfGXCmdWriteData(table->r, sizeof(table->r));
+        rainfall::gx::cmdWriteData(table->r, sizeof(table->r));
         m_submitState.fog.rangeAdjEnable = GX_TRUE;
         m_submitState.fog.rangeAdjCenter = center;
         memcpy(m_submitState.fog.rangeAdjTable, table->r, sizeof(table->r));
     } else {
         u16 dummyTable[10];
         for (int i = 0; i < 10; i++) dummyTable[i] = 256;
-        rfGXCmdWriteData(dummyTable, sizeof(dummyTable));
+        rainfall::gx::cmdWriteData(dummyTable, sizeof(dummyTable));
         m_submitState.fog.rangeAdjEnable = GX_FALSE;
         m_submitState.fog.rangeAdjCenter = center;
         for (int i = 0; i < 10; i++) m_submitState.fog.rangeAdjTable[i] = 256;

@@ -33,9 +33,9 @@ void Device::GXSetVtxDesc(GXAttr attr, GXAttrType type) {
         attr = GX_VA_NRM;
     }
     if (attr < GX_VA_MAX_ATTR) {
-        rfGXCmdWriteOpcode(RF_GPU_CMD_GX_SET_VTX_DESC);
-        rfGXCmdWriteU8((u8)attr);
-        rfGXCmdWriteU8((u8)type);
+        rainfall::gx::cmdWriteOpcode(RF_GPU_CMD_GX_SET_VTX_DESC);
+        rainfall::gx::cmdWriteU8((u8)attr);
+        rainfall::gx::cmdWriteU8((u8)type);
         m_submitState.vtxDesc[attr] = type;
         state::setDirty(&m_submitState, RF_DIRTY_VERTEX);
     }
@@ -45,8 +45,8 @@ void Device::GXSetVtxDescv(const GXVtxDescList* attrPtr) {
     if (!attrPtr) return;
     u8 count = 0;
     for (const GXVtxDescList* it = attrPtr; it->attr != GX_VA_NULL; ++it) count++;
-    rfGXCmdWriteOpcode(RF_GPU_CMD_GX_SET_VTX_DESCV);
-    rfGXCmdWriteU8(count);
+    rainfall::gx::cmdWriteOpcode(RF_GPU_CMD_GX_SET_VTX_DESCV);
+    rainfall::gx::cmdWriteU8(count);
     for (; attrPtr->attr != GX_VA_NULL; attrPtr++) {
         GXAttr attr = attrPtr->attr;
         GXAttrType type = attrPtr->type;
@@ -54,8 +54,8 @@ void Device::GXSetVtxDescv(const GXVtxDescList* attrPtr) {
             type = ResolveNrmDesc(attr, type);
             attr = GX_VA_NRM;
         }
-        rfGXCmdWriteU8((u8)attr);
-        rfGXCmdWriteU8((u8)type);
+        rainfall::gx::cmdWriteU8((u8)attr);
+        rainfall::gx::cmdWriteU8((u8)type);
         if (attr < GX_VA_MAX_ATTR) {
             m_submitState.vtxDesc[attr] = type;
         }
@@ -64,7 +64,7 @@ void Device::GXSetVtxDescv(const GXVtxDescList* attrPtr) {
 }
 
 void Device::GXClearVtxDesc(void) {
-    rfGXCmdWriteOpcode(RF_GPU_CMD_GX_CLEAR_VTX_DESC);
+    rainfall::gx::cmdWriteOpcode(RF_GPU_CMD_GX_CLEAR_VTX_DESC);
     m_hasNrms = 0;
     m_hasBiNrms = 0;
     m_nrmType = GX_NONE;
@@ -75,12 +75,12 @@ void Device::GXClearVtxDesc(void) {
 void Device::GXSetVtxAttrFmt(GXVtxFmt vtxfmt, GXAttr attr, GXCompCnt cnt, GXCompType type, u8 frac) {
     if (attr == GX_VA_NBT) attr = GX_VA_NRM;
     if (vtxfmt < GX_MAX_VTXFMT && attr < GX_VA_MAX_ATTR) {
-        rfGXCmdWriteOpcode(RF_GPU_CMD_GX_SET_VTX_ATTR_FMT);
-        rfGXCmdWriteU8((u8)vtxfmt);
-        rfGXCmdWriteU8((u8)attr);
-        rfGXCmdWriteU8((u8)cnt);
-        rfGXCmdWriteU8((u8)type);
-        rfGXCmdWriteU8(frac);
+        rainfall::gx::cmdWriteOpcode(RF_GPU_CMD_GX_SET_VTX_ATTR_FMT);
+        rainfall::gx::cmdWriteU8((u8)vtxfmt);
+        rainfall::gx::cmdWriteU8((u8)attr);
+        rainfall::gx::cmdWriteU8((u8)cnt);
+        rainfall::gx::cmdWriteU8((u8)type);
+        rainfall::gx::cmdWriteU8(frac);
         m_submitState.vtxFmts[vtxfmt].attrs[attr].cnt = cnt;
         m_submitState.vtxFmts[vtxfmt].attrs[attr].type = type;
         m_submitState.vtxFmts[vtxfmt].attrs[attr].frac = frac;
@@ -92,15 +92,15 @@ void Device::GXSetVtxAttrFmtv(GXVtxFmt vtxfmt, const GXVtxAttrFmtList* list) {
     if (vtxfmt >= GX_MAX_VTXFMT || !list) return;
     u8 count = 0;
     for (const GXVtxAttrFmtList* it = list; it->attr != GX_VA_NULL; ++it) count++;
-    rfGXCmdWriteOpcode(RF_GPU_CMD_GX_SET_VTX_ATTR_FMTV);
-    rfGXCmdWriteU8((u8)vtxfmt);
-    rfGXCmdWriteU8(count);
+    rainfall::gx::cmdWriteOpcode(RF_GPU_CMD_GX_SET_VTX_ATTR_FMTV);
+    rainfall::gx::cmdWriteU8((u8)vtxfmt);
+    rainfall::gx::cmdWriteU8(count);
     for (; list->attr != GX_VA_NULL; list++) {
         GXAttr attr = (list->attr == GX_VA_NBT) ? GX_VA_NRM : list->attr;
-        rfGXCmdWriteU8((u8)attr);
-        rfGXCmdWriteU8((u8)list->cnt);
-        rfGXCmdWriteU8((u8)list->type);
-        rfGXCmdWriteU8(list->frac);
+        rainfall::gx::cmdWriteU8((u8)attr);
+        rainfall::gx::cmdWriteU8((u8)list->cnt);
+        rainfall::gx::cmdWriteU8((u8)list->type);
+        rainfall::gx::cmdWriteU8(list->frac);
         if (attr < GX_VA_MAX_ATTR) {
             m_submitState.vtxFmts[vtxfmt].attrs[attr].cnt = list->cnt;
             m_submitState.vtxFmts[vtxfmt].attrs[attr].type = list->type;
@@ -113,10 +113,10 @@ void Device::GXSetVtxAttrFmtv(GXVtxFmt vtxfmt, const GXVtxAttrFmtList* list) {
 void Device::GXSetArray(GXAttr attr, const void* data, u8 stride) {
     if (attr == GX_VA_NBT) attr = GX_VA_NRM;
     if (attr < GX_VA_MAX_ATTR) {
-        rfGXCmdWriteOpcode(RF_GPU_CMD_GX_SET_ARRAY);
-        rfGXCmdWriteU8((u8)attr);
-        rfGXCmdWriteData(&data, sizeof(data));
-        rfGXCmdWriteU8(stride);
+        rainfall::gx::cmdWriteOpcode(RF_GPU_CMD_GX_SET_ARRAY);
+        rainfall::gx::cmdWriteU8((u8)attr);
+        rainfall::gx::cmdWriteData(&data, sizeof(data));
+        rainfall::gx::cmdWriteU8(stride);
         m_submitState.vtxArrays[attr].data = data;
         m_submitState.vtxArrays[attr].stride = stride;
         m_submitState.vtxArrays[attr].nativeEndian = m_nativeEndianArrays ? 1 : 0;
@@ -126,8 +126,8 @@ void Device::GXSetArray(GXAttr attr, const void* data, u8 stride) {
 }
 
 void Device::GXSetArrayNativeEndian_PC(GXBool native) {
-    rfGXCmdWriteOpcode(RF_GPU_CMD_GX_SET_ARRAY_NATIVE_ENDIAN);
-    rfGXCmdWriteU8((u8)native);
+    rainfall::gx::cmdWriteOpcode(RF_GPU_CMD_GX_SET_ARRAY_NATIVE_ENDIAN);
+    rainfall::gx::cmdWriteU8((u8)native);
     m_nativeEndianArrays = native;
 }
 
@@ -138,20 +138,20 @@ void Device::GXSetArrayImmutable_PC(GXBool immutable) {
 void Device::GXInvalidateVtxCache(void) {
     for (int attr = GX_VA_POS; attr <= GX_VA_TEX7; ++attr) {
         if (m_submitState.vtxArrays[attr].data != nullptr) {
-            rfDLCacheNoteCpuWrite(m_submitState.vtxArrays[attr].data, 32);
+            rainfall::dl::cacheNoteCpuWrite(m_submitState.vtxArrays[attr].data, 32);
         }
     }
 }
 
 void Device::GXSetTexCoordGen2(GXTexCoordID dst_coord, GXTexGenType func, GXTexGenSrc src_param, u32 mtx, GXBool normalize, u32 pt_texmtx) {
     if (dst_coord < GX_TEXCOORD0 || dst_coord > GX_TEXCOORD7) return;
-    rfGXCmdWriteOpcode(RF_GPU_CMD_GX_SET_TEX_COORD_GEN2);
-    rfGXCmdWriteU8((u8)dst_coord);
-    rfGXCmdWriteU8((u8)func);
-    rfGXCmdWriteU8((u8)src_param);
-    rfGXCmdWriteU32(mtx);
-    rfGXCmdWriteU8((u8)normalize);
-    rfGXCmdWriteU32(pt_texmtx);
+    rainfall::gx::cmdWriteOpcode(RF_GPU_CMD_GX_SET_TEX_COORD_GEN2);
+    rainfall::gx::cmdWriteU8((u8)dst_coord);
+    rainfall::gx::cmdWriteU8((u8)func);
+    rainfall::gx::cmdWriteU8((u8)src_param);
+    rainfall::gx::cmdWriteU32(mtx);
+    rainfall::gx::cmdWriteU8((u8)normalize);
+    rainfall::gx::cmdWriteU32(pt_texmtx);
     u32 idx = (u32)(dst_coord - GX_TEXCOORD0);
     m_submitState.texCoordGens[idx].type = func;
     m_submitState.texCoordGens[idx].src = src_param;
@@ -162,8 +162,8 @@ void Device::GXSetTexCoordGen2(GXTexCoordID dst_coord, GXTexGenType func, GXTexG
 }
 
 void Device::GXSetNumTexGens(u8 nTexGens) {
-    rfGXCmdWriteOpcode(RF_GPU_CMD_GX_SET_NUM_TEX_GENS);
-    rfGXCmdWriteU8(nTexGens);
+    rainfall::gx::cmdWriteOpcode(RF_GPU_CMD_GX_SET_NUM_TEX_GENS);
+    rainfall::gx::cmdWriteU8(nTexGens);
     m_submitState.numTexGens = nTexGens;
     for (int i = nTexGens; i < 8; i++)
         m_submitState.texCoordGens[i].type = GX_TG_MTX2x4;

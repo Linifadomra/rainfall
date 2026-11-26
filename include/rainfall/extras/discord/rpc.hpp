@@ -8,32 +8,32 @@ using Presence = RFDiscordPresence;
 
 inline void Init(const char* applicationId)
 {
-    rfDiscordRpc_Init(applicationId);
+    rainfall::discord::init(applicationId);
 }
 
 inline void Shutdown()
 {
-    rfDiscordRpc_Shutdown();
+    rainfall::discord::shutdown();
 }
 
 inline void Update()
 {
-    rfDiscordRpc_Update();
+    rainfall::discord::update();
 }
 
 inline void SetPresence(const Presence& presence)
 {
-    rfDiscordRpc_SetPresence(&presence);
+    rainfall::discord::setPresence(&presence);
 }
 
 inline void ClearPresence()
 {
-    rfDiscordRpc_ClearPresence();
+    rainfall::discord::clearPresence();
 }
 
 inline bool IsAvailable()
 {
-    return rfDiscordRpc_IsAvailable() != 0;
+    return rainfall::discord::isAvailable() != 0;
 }
 
 } // namespace rainfall::discord

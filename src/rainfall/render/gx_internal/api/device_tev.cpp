@@ -40,12 +40,12 @@ void Device::GXSetTevOp(GXTevStageID id, GXTevMode mode) {
 
 void Device::GXSetTevColorIn(GXTevStageID stage, GXTevColorArg a, GXTevColorArg b, GXTevColorArg c, GXTevColorArg d) {
     if (stage < GX_MAX_TEVSTAGE) {
-        rfGXCmdWriteOpcode(RF_GPU_CMD_GX_SET_TEV_COLOR_IN);
-        rfGXCmdWriteU8((u8)stage);
-        rfGXCmdWriteU8((u8)a);
-        rfGXCmdWriteU8((u8)b);
-        rfGXCmdWriteU8((u8)c);
-        rfGXCmdWriteU8((u8)d);
+        rainfall::gx::cmdWriteOpcode(RF_GPU_CMD_GX_SET_TEV_COLOR_IN);
+        rainfall::gx::cmdWriteU8((u8)stage);
+        rainfall::gx::cmdWriteU8((u8)a);
+        rainfall::gx::cmdWriteU8((u8)b);
+        rainfall::gx::cmdWriteU8((u8)c);
+        rainfall::gx::cmdWriteU8((u8)d);
         m_submitState.tevStages[stage].colorIn.a = a;
         m_submitState.tevStages[stage].colorIn.b = b;
         m_submitState.tevStages[stage].colorIn.c = c;
@@ -56,12 +56,12 @@ void Device::GXSetTevColorIn(GXTevStageID stage, GXTevColorArg a, GXTevColorArg 
 
 void Device::GXSetTevAlphaIn(GXTevStageID stage, GXTevAlphaArg a, GXTevAlphaArg b, GXTevAlphaArg c, GXTevAlphaArg d) {
     if (stage < GX_MAX_TEVSTAGE) {
-        rfGXCmdWriteOpcode(RF_GPU_CMD_GX_SET_TEV_ALPHA_IN);
-        rfGXCmdWriteU8((u8)stage);
-        rfGXCmdWriteU8((u8)a);
-        rfGXCmdWriteU8((u8)b);
-        rfGXCmdWriteU8((u8)c);
-        rfGXCmdWriteU8((u8)d);
+        rainfall::gx::cmdWriteOpcode(RF_GPU_CMD_GX_SET_TEV_ALPHA_IN);
+        rainfall::gx::cmdWriteU8((u8)stage);
+        rainfall::gx::cmdWriteU8((u8)a);
+        rainfall::gx::cmdWriteU8((u8)b);
+        rainfall::gx::cmdWriteU8((u8)c);
+        rainfall::gx::cmdWriteU8((u8)d);
         m_submitState.tevStages[stage].alphaIn.a = a;
         m_submitState.tevStages[stage].alphaIn.b = b;
         m_submitState.tevStages[stage].alphaIn.c = c;
@@ -72,13 +72,13 @@ void Device::GXSetTevAlphaIn(GXTevStageID stage, GXTevAlphaArg a, GXTevAlphaArg 
 
 void Device::GXSetTevColorOp(GXTevStageID stage, GXTevOp op, GXTevBias bias, GXTevScale scale, GXBool clamp, GXTevRegID out_reg) {
     if (stage < GX_MAX_TEVSTAGE) {
-        rfGXCmdWriteOpcode(RF_GPU_CMD_GX_SET_TEV_COLOR_OP);
-        rfGXCmdWriteU8((u8)stage);
-        rfGXCmdWriteU8((u8)op);
-        rfGXCmdWriteU8((u8)bias);
-        rfGXCmdWriteU8((u8)scale);
-        rfGXCmdWriteU8((u8)clamp);
-        rfGXCmdWriteU8((u8)out_reg);
+        rainfall::gx::cmdWriteOpcode(RF_GPU_CMD_GX_SET_TEV_COLOR_OP);
+        rainfall::gx::cmdWriteU8((u8)stage);
+        rainfall::gx::cmdWriteU8((u8)op);
+        rainfall::gx::cmdWriteU8((u8)bias);
+        rainfall::gx::cmdWriteU8((u8)scale);
+        rainfall::gx::cmdWriteU8((u8)clamp);
+        rainfall::gx::cmdWriteU8((u8)out_reg);
         m_submitState.tevStages[stage].colorOp.op = op;
         m_submitState.tevStages[stage].colorOp.bias = bias;
         m_submitState.tevStages[stage].colorOp.scale = scale;
@@ -90,13 +90,13 @@ void Device::GXSetTevColorOp(GXTevStageID stage, GXTevOp op, GXTevBias bias, GXT
 
 void Device::GXSetTevAlphaOp(GXTevStageID stage, GXTevOp op, GXTevBias bias, GXTevScale scale, GXBool clamp, GXTevRegID out_reg) {
     if (stage < GX_MAX_TEVSTAGE) {
-        rfGXCmdWriteOpcode(RF_GPU_CMD_GX_SET_TEV_ALPHA_OP);
-        rfGXCmdWriteU8((u8)stage);
-        rfGXCmdWriteU8((u8)op);
-        rfGXCmdWriteU8((u8)bias);
-        rfGXCmdWriteU8((u8)scale);
-        rfGXCmdWriteU8((u8)clamp);
-        rfGXCmdWriteU8((u8)out_reg);
+        rainfall::gx::cmdWriteOpcode(RF_GPU_CMD_GX_SET_TEV_ALPHA_OP);
+        rainfall::gx::cmdWriteU8((u8)stage);
+        rainfall::gx::cmdWriteU8((u8)op);
+        rainfall::gx::cmdWriteU8((u8)bias);
+        rainfall::gx::cmdWriteU8((u8)scale);
+        rainfall::gx::cmdWriteU8((u8)clamp);
+        rainfall::gx::cmdWriteU8((u8)out_reg);
         m_submitState.tevStages[stage].alphaOp.op = op;
         m_submitState.tevStages[stage].alphaOp.bias = bias;
         m_submitState.tevStages[stage].alphaOp.scale = scale;
@@ -108,9 +108,9 @@ void Device::GXSetTevAlphaOp(GXTevStageID stage, GXTevOp op, GXTevBias bias, GXT
 
 void Device::GXSetTevColor(GXTevRegID id, GXColor color) {
     if (id < GX_MAX_TEVREG) {
-        rfGXCmdWriteOpcode(RF_GPU_CMD_GX_SET_TEV_COLOR);
-        rfGXCmdWriteU8((u8)id);
-        rfGXCmdWriteData(&color, sizeof(color));
+        rainfall::gx::cmdWriteOpcode(RF_GPU_CMD_GX_SET_TEV_COLOR);
+        rainfall::gx::cmdWriteU8((u8)id);
+        rainfall::gx::cmdWriteData(&color, sizeof(color));
         m_submitState.tevRegs[id].r = color.r;
         m_submitState.tevRegs[id].g = color.g;
         m_submitState.tevRegs[id].b = color.b;
@@ -121,9 +121,9 @@ void Device::GXSetTevColor(GXTevRegID id, GXColor color) {
 
 void Device::GXSetTevColorS10(GXTevRegID id, GXColorS10 color) {
     if (id < GX_MAX_TEVREG) {
-        rfGXCmdWriteOpcode(RF_GPU_CMD_GX_SET_TEV_COLOR_S10);
-        rfGXCmdWriteU8((u8)id);
-        rfGXCmdWriteData(&color, sizeof(color));
+        rainfall::gx::cmdWriteOpcode(RF_GPU_CMD_GX_SET_TEV_COLOR_S10);
+        rainfall::gx::cmdWriteU8((u8)id);
+        rainfall::gx::cmdWriteData(&color, sizeof(color));
         m_submitState.tevRegs[id].r = color.r;
         m_submitState.tevRegs[id].g = color.g;
         m_submitState.tevRegs[id].b = color.b;
@@ -134,9 +134,9 @@ void Device::GXSetTevColorS10(GXTevRegID id, GXColorS10 color) {
 
 void Device::GXSetTevKColor(GXTevKColorID id, GXColor color) {
     if (id < GX_MAX_KCOLOR) {
-        rfGXCmdWriteOpcode(RF_GPU_CMD_GX_SET_TEV_KCOLOR);
-        rfGXCmdWriteU8((u8)id);
-        rfGXCmdWriteData(&color, sizeof(color));
+        rainfall::gx::cmdWriteOpcode(RF_GPU_CMD_GX_SET_TEV_KCOLOR);
+        rainfall::gx::cmdWriteU8((u8)id);
+        rainfall::gx::cmdWriteData(&color, sizeof(color));
         m_submitState.tevKColors[id].r = color.r;
         m_submitState.tevKColors[id].g = color.g;
         m_submitState.tevKColors[id].b = color.b;
@@ -147,9 +147,9 @@ void Device::GXSetTevKColor(GXTevKColorID id, GXColor color) {
 
 void Device::GXSetTevKColorSel(GXTevStageID stage, GXTevKColorSel sel) {
     if (stage < GX_MAX_TEVSTAGE) {
-        rfGXCmdWriteOpcode(RF_GPU_CMD_GX_SET_TEV_KCOLOR_SEL);
-        rfGXCmdWriteU8((u8)stage);
-        rfGXCmdWriteU8((u8)sel);
+        rainfall::gx::cmdWriteOpcode(RF_GPU_CMD_GX_SET_TEV_KCOLOR_SEL);
+        rainfall::gx::cmdWriteU8((u8)stage);
+        rainfall::gx::cmdWriteU8((u8)sel);
         m_submitState.tevStages[stage].kcSel = sel;
         state::setDirty(&m_submitState, RF_DIRTY_TEV);
     }
@@ -157,9 +157,9 @@ void Device::GXSetTevKColorSel(GXTevStageID stage, GXTevKColorSel sel) {
 
 void Device::GXSetTevKAlphaSel(GXTevStageID stage, GXTevKAlphaSel sel) {
     if (stage < GX_MAX_TEVSTAGE) {
-        rfGXCmdWriteOpcode(RF_GPU_CMD_GX_SET_TEV_KALPHA_SEL);
-        rfGXCmdWriteU8((u8)stage);
-        rfGXCmdWriteU8((u8)sel);
+        rainfall::gx::cmdWriteOpcode(RF_GPU_CMD_GX_SET_TEV_KALPHA_SEL);
+        rainfall::gx::cmdWriteU8((u8)stage);
+        rainfall::gx::cmdWriteU8((u8)sel);
         m_submitState.tevStages[stage].kaSel = sel;
         state::setDirty(&m_submitState, RF_DIRTY_TEV);
     }
@@ -169,10 +169,10 @@ void Device::GXSetTevSwapMode(GXTevStageID stage, GXTevSwapSel ras_sel, GXTevSwa
     if (stage < GX_MAX_TEVSTAGE) {
         ras_sel = (GXTevSwapSel)((u8)ras_sel & 0x3);
         tex_sel = (GXTevSwapSel)((u8)tex_sel & 0x3);
-        rfGXCmdWriteOpcode(RF_GPU_CMD_GX_SET_TEV_SWAP_MODE);
-        rfGXCmdWriteU8((u8)stage);
-        rfGXCmdWriteU8((u8)ras_sel);
-        rfGXCmdWriteU8((u8)tex_sel);
+        rainfall::gx::cmdWriteOpcode(RF_GPU_CMD_GX_SET_TEV_SWAP_MODE);
+        rainfall::gx::cmdWriteU8((u8)stage);
+        rainfall::gx::cmdWriteU8((u8)ras_sel);
+        rainfall::gx::cmdWriteU8((u8)tex_sel);
         m_submitState.tevStages[stage].rasSwap = ras_sel;
         m_submitState.tevStages[stage].texSwap = tex_sel;
         state::setDirty(&m_submitState, RF_DIRTY_TEV);
@@ -181,12 +181,12 @@ void Device::GXSetTevSwapMode(GXTevStageID stage, GXTevSwapSel ras_sel, GXTevSwa
 
 void Device::GXSetTevSwapModeTable(GXTevSwapSel table, GXTevColorChan red, GXTevColorChan green, GXTevColorChan blue, GXTevColorChan alpha) {
     if (table < GX_MAX_TEVSWAP) {
-        rfGXCmdWriteOpcode(RF_GPU_CMD_GX_SET_TEV_SWAP_MODE_TABLE);
-        rfGXCmdWriteU8((u8)table);
-        rfGXCmdWriteU8((u8)red);
-        rfGXCmdWriteU8((u8)green);
-        rfGXCmdWriteU8((u8)blue);
-        rfGXCmdWriteU8((u8)alpha);
+        rainfall::gx::cmdWriteOpcode(RF_GPU_CMD_GX_SET_TEV_SWAP_MODE_TABLE);
+        rainfall::gx::cmdWriteU8((u8)table);
+        rainfall::gx::cmdWriteU8((u8)red);
+        rainfall::gx::cmdWriteU8((u8)green);
+        rainfall::gx::cmdWriteU8((u8)blue);
+        rainfall::gx::cmdWriteU8((u8)alpha);
         m_submitState.tevSwapTable[table].red = red;
         m_submitState.tevSwapTable[table].green = green;
         m_submitState.tevSwapTable[table].blue = blue;
@@ -199,11 +199,11 @@ void Device::GXSetTevClampMode(void) { RF_STUB(); }
 
 void Device::GXSetTevOrder(GXTevStageID stage, GXTexCoordID coord, GXTexMapID map, GXChannelID color) {
     if (stage < GX_MAX_TEVSTAGE) {
-        rfGXCmdWriteOpcode(RF_GPU_CMD_GX_SET_TEV_ORDER);
-        rfGXCmdWriteU8((u8)stage);
-        rfGXCmdWriteU8((u8)coord);
-        rfGXCmdWriteU8((u8)map);
-        rfGXCmdWriteU8((u8)color);
+        rainfall::gx::cmdWriteOpcode(RF_GPU_CMD_GX_SET_TEV_ORDER);
+        rainfall::gx::cmdWriteU8((u8)stage);
+        rainfall::gx::cmdWriteU8((u8)coord);
+        rainfall::gx::cmdWriteU8((u8)map);
+        rainfall::gx::cmdWriteU8((u8)color);
         m_submitState.tevStages[stage].texCoordId = coord;
         m_submitState.tevStages[stage].texMapId = map;
         m_submitState.tevStages[stage].channelId = color;
@@ -214,20 +214,20 @@ void Device::GXSetTevOrder(GXTevStageID stage, GXTexCoordID coord, GXTexMapID ma
 
 void Device::GXSetNumTevStages(u8 nStages) {
     if (nStages <= GX_MAX_TEVSTAGE) {
-        rfGXCmdWriteOpcode(RF_GPU_CMD_GX_SET_NUM_TEV_STAGES);
-        rfGXCmdWriteU8(nStages);
+        rainfall::gx::cmdWriteOpcode(RF_GPU_CMD_GX_SET_NUM_TEV_STAGES);
+        rainfall::gx::cmdWriteU8(nStages);
         m_submitState.numTevStages = nStages;
         state::setDirty(&m_submitState, RF_DIRTY_TEV);
     }
 }
 
 void Device::GXSetAlphaCompare(GXCompare comp0, u8 ref0, GXAlphaOp op, GXCompare comp1, u8 ref1) {
-    rfGXCmdWriteOpcode(RF_GPU_CMD_GX_SET_ALPHA_COMPARE);
-    rfGXCmdWriteU8((u8)comp0);
-    rfGXCmdWriteU8(ref0);
-    rfGXCmdWriteU8((u8)op);
-    rfGXCmdWriteU8((u8)comp1);
-    rfGXCmdWriteU8(ref1);
+    rainfall::gx::cmdWriteOpcode(RF_GPU_CMD_GX_SET_ALPHA_COMPARE);
+    rainfall::gx::cmdWriteU8((u8)comp0);
+    rainfall::gx::cmdWriteU8(ref0);
+    rainfall::gx::cmdWriteU8((u8)op);
+    rainfall::gx::cmdWriteU8((u8)comp1);
+    rainfall::gx::cmdWriteU8(ref1);
     m_submitState.alphaCompare.comp0 = comp0;
     m_submitState.alphaCompare.ref0 = ref0;
     m_submitState.alphaCompare.op = op;
@@ -237,10 +237,10 @@ void Device::GXSetAlphaCompare(GXCompare comp0, u8 ref0, GXAlphaOp op, GXCompare
 }
 
 void Device::GXSetZTexture(GXZTexOp op, GXTexFmt fmt, u32 bias) {
-    rfGXCmdWriteOpcode(RF_GPU_CMD_GX_SET_ZTEXTURE);
-    rfGXCmdWriteU8((u8)op);
-    rfGXCmdWriteU8((u8)fmt);
-    rfGXCmdWriteU32(bias);
+    rainfall::gx::cmdWriteOpcode(RF_GPU_CMD_GX_SET_ZTEXTURE);
+    rainfall::gx::cmdWriteU8((u8)op);
+    rainfall::gx::cmdWriteU8((u8)fmt);
+    rainfall::gx::cmdWriteU32(bias);
     m_submitState.zTexture.op = op;
     m_submitState.zTexture.fmt = fmt;
     m_submitState.zTexture.bias = bias;
@@ -248,18 +248,18 @@ void Device::GXSetZTexture(GXZTexOp op, GXTexFmt fmt, u32 bias) {
 }
 
 void Device::GXSetNumIndStages(u8 nIndStages) {
-    rfGXCmdWriteOpcode(RF_GPU_CMD_GX_SET_NUM_IND_STAGES);
-    rfGXCmdWriteU8(nIndStages);
+    rainfall::gx::cmdWriteOpcode(RF_GPU_CMD_GX_SET_NUM_IND_STAGES);
+    rainfall::gx::cmdWriteU8(nIndStages);
     m_submitState.numIndStages = nIndStages;
     state::setDirty(&m_submitState, RF_DIRTY_INDIRECT);
 }
 
 void Device::GXSetIndTexOrder(GXIndTexStageID ind_stage, GXTexCoordID tex_coord, GXTexMapID tex_map) {
     if (ind_stage >= GX_MAX_INDTEXSTAGE) return;
-    rfGXCmdWriteOpcode(RF_GPU_CMD_GX_SET_IND_TEX_ORDER);
-    rfGXCmdWriteU8((u8)ind_stage);
-    rfGXCmdWriteU8((u8)tex_coord);
-    rfGXCmdWriteU8((u8)tex_map);
+    rainfall::gx::cmdWriteOpcode(RF_GPU_CMD_GX_SET_IND_TEX_ORDER);
+    rainfall::gx::cmdWriteU8((u8)ind_stage);
+    rainfall::gx::cmdWriteU8((u8)tex_coord);
+    rainfall::gx::cmdWriteU8((u8)tex_map);
     m_submitState.indStages[ind_stage].texCoordId = tex_coord;
     m_submitState.indStages[ind_stage].texMapId = tex_map;
     RefreshTexCoordScaleRegs();
@@ -268,10 +268,10 @@ void Device::GXSetIndTexOrder(GXIndTexStageID ind_stage, GXTexCoordID tex_coord,
 
 void Device::GXSetIndTexCoordScale(GXIndTexStageID ind_stage, GXIndTexScale scale_s, GXIndTexScale scale_t) {
     if (ind_stage >= GX_MAX_INDTEXSTAGE) return;
-    rfGXCmdWriteOpcode(RF_GPU_CMD_GX_SET_IND_TEX_COORD_SCALE);
-    rfGXCmdWriteU8((u8)ind_stage);
-    rfGXCmdWriteU8((u8)scale_s);
-    rfGXCmdWriteU8((u8)scale_t);
+    rainfall::gx::cmdWriteOpcode(RF_GPU_CMD_GX_SET_IND_TEX_COORD_SCALE);
+    rainfall::gx::cmdWriteU8((u8)ind_stage);
+    rainfall::gx::cmdWriteU8((u8)scale_s);
+    rainfall::gx::cmdWriteU8((u8)scale_t);
     m_submitState.indStages[ind_stage].scaleS = scale_s;
     m_submitState.indStages[ind_stage].scaleT = scale_t;
     state::setDirty(&m_submitState, RF_DIRTY_INDIRECT);
@@ -279,10 +279,10 @@ void Device::GXSetIndTexCoordScale(GXIndTexStageID ind_stage, GXIndTexScale scal
 
 void Device::GXSetIndTexMtx(GXIndTexMtxID mtx_id, f32 offset[2][3], s8 scale_exp) {
     if (mtx_id < GX_ITM_0 || mtx_id > GX_ITM_2) return;
-    rfGXCmdWriteOpcode(RF_GPU_CMD_GX_SET_IND_TEX_MTX);
-    rfGXCmdWriteU8((u8)mtx_id);
-    rfGXCmdWriteData(offset, sizeof(f32) * 6);
-    rfGXCmdWriteS8(scale_exp);
+    rainfall::gx::cmdWriteOpcode(RF_GPU_CMD_GX_SET_IND_TEX_MTX);
+    rainfall::gx::cmdWriteU8((u8)mtx_id);
+    rainfall::gx::cmdWriteData(offset, sizeof(f32) * 6);
+    rainfall::gx::cmdWriteS8(scale_exp);
     u32 idx = (u32)(mtx_id - GX_ITM_0);
     for (int r = 0; r < 2; r++) {
         for (int c = 0; c < 3; c++) {
@@ -296,8 +296,8 @@ void Device::GXSetIndTexMtx(GXIndTexMtxID mtx_id, f32 offset[2][3], s8 scale_exp
 
 void Device::GXSetTevDirect(GXTevStageID tev_stage) {
     if (tev_stage >= GX_MAX_TEVSTAGE) return;
-    rfGXCmdWriteOpcode(RF_GPU_CMD_GX_SET_TEV_DIRECT);
-    rfGXCmdWriteU8((u8)tev_stage);
+    rainfall::gx::cmdWriteOpcode(RF_GPU_CMD_GX_SET_TEV_DIRECT);
+    rainfall::gx::cmdWriteU8((u8)tev_stage);
     m_submitState.tevStages[tev_stage].indTexStage = GX_INDTEXSTAGE0;
     m_submitState.tevStages[tev_stage].indTexFormat = GX_ITF_8;
     m_submitState.tevStages[tev_stage].indTexBiasSel = GX_ITB_NONE;
@@ -312,17 +312,17 @@ void Device::GXSetTevDirect(GXTevStageID tev_stage) {
 
 void Device::GXSetTevIndirect(GXTevStageID tev_stage, GXIndTexStageID ind_stage, GXIndTexFormat format, GXIndTexBiasSel bias_sel, GXIndTexMtxID matrix_sel, GXIndTexWrap wrap_s, GXIndTexWrap wrap_t, GXBool add_prev, GXBool utc_lod, GXIndTexAlphaSel alpha_sel) {
     if (tev_stage >= GX_MAX_TEVSTAGE) return;
-    rfGXCmdWriteOpcode(RF_GPU_CMD_GX_SET_TEV_INDIRECT);
-    rfGXCmdWriteU8((u8)tev_stage);
-    rfGXCmdWriteU8((u8)ind_stage);
-    rfGXCmdWriteU8((u8)format);
-    rfGXCmdWriteU8((u8)bias_sel);
-    rfGXCmdWriteU8((u8)matrix_sel);
-    rfGXCmdWriteU8((u8)wrap_s);
-    rfGXCmdWriteU8((u8)wrap_t);
-    rfGXCmdWriteU8((u8)add_prev);
-    rfGXCmdWriteU8((u8)utc_lod);
-    rfGXCmdWriteU8((u8)alpha_sel);
+    rainfall::gx::cmdWriteOpcode(RF_GPU_CMD_GX_SET_TEV_INDIRECT);
+    rainfall::gx::cmdWriteU8((u8)tev_stage);
+    rainfall::gx::cmdWriteU8((u8)ind_stage);
+    rainfall::gx::cmdWriteU8((u8)format);
+    rainfall::gx::cmdWriteU8((u8)bias_sel);
+    rainfall::gx::cmdWriteU8((u8)matrix_sel);
+    rainfall::gx::cmdWriteU8((u8)wrap_s);
+    rainfall::gx::cmdWriteU8((u8)wrap_t);
+    rainfall::gx::cmdWriteU8((u8)add_prev);
+    rainfall::gx::cmdWriteU8((u8)utc_lod);
+    rainfall::gx::cmdWriteU8((u8)alpha_sel);
     m_submitState.tevStages[tev_stage].indTexStage = ind_stage;
     m_submitState.tevStages[tev_stage].indTexFormat = format;
     m_submitState.tevStages[tev_stage].indTexBiasSel = bias_sel;

@@ -4,20 +4,21 @@
 
 #include <math.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
-static inline int rfEfbCopyUseNearestFilter(u8 nearestFilter) {
+namespace rainfall::efb {
+static inline int copyUseNearestFilter(u8 nearestFilter) {
     return nearestFilter ? 1 : 0;
 }
 
-static inline int rfEfbCopyBloomBlurRadius(int enabled, u8 isCtf, u16 dstW, u16 dstH, u16 capW) {
+static inline int copyBloomBlurRadius(int enabled, u8 isCtf, u16 dstW, u16 dstH, u16 capW) {
     if (!enabled || isCtf || dstW == 0 || dstW > 160 || dstH > 112)
         return 0;
     int radius = (int)lroundf((float)capW / (float)dstW);
     return radius > 32 ? 32 : radius;
 }
+} // namespace rainfall::efb
+
+extern "C" {
+
 
 typedef struct RFEfbScaledSrcRect {
     int x;
@@ -27,7 +28,10 @@ typedef struct RFEfbScaledSrcRect {
     int h;
 } RFEfbScaledSrcRect;
 
-static inline void rfEfbCopyScaleSrcRect(u16 srcX, u16 srcY, u16 srcW, u16 srcH, int renderW,
+}
+
+namespace rainfall::efb {
+static inline void copyScaleSrcRect(u16 srcX, u16 srcY, u16 srcW, u16 srcH, int renderW,
                                          int renderH, int gameW, int gameH,
                                          RFEfbScaledSrcRect* out) {
     if (!out)
@@ -45,7 +49,7 @@ static inline void rfEfbCopyScaleSrcRect(u16 srcX, u16 srcY, u16 srcW, u16 srcH,
     out->yBottom = renderH - (out->yTop + out->h);
 }
 
-static inline void rfEfbApplyTexSamplerPolicy(int applySmallEfbLod, u16 bindingWidth,
+static inline void applyTexSamplerPolicy(int applySmallEfbLod, u16 bindingWidth,
                                               int gameWidth, f32 baseLodBias, u8 minFilter,
                                               u8 magFilter, f32* outLodBias, u8* outMinFilter,
                                               u8* outMagFilter) {
@@ -68,7 +72,7 @@ static inline void rfEfbApplyTexSamplerPolicy(int applySmallEfbLod, u16 bindingW
     }
 }
 
-static inline void rfEfbCopyComputeExtent(u8 isDepth, u16 logicalW, u16 logicalH, int renderW,
+static inline void copyComputeExtent(u8 isDepth, u16 logicalW, u16 logicalH, int renderW,
                                           int renderH, int gameW, int gameH, int maxDim, u16* outW,
                                           u16* outH) {
     if (!outW || !outH)
@@ -111,7 +115,7 @@ static inline void rfEfbCopyComputeExtent(u8 isDepth, u16 logicalW, u16 logicalH
     *outH = (u16)efbCapH;
 }
 
-static inline void rfEfbCopyComputeExtentScaled(u8 isDepth, u16 logicalW, u16 logicalH,
+static inline void copyComputeExtentScaled(u8 isDepth, u16 logicalW, u16 logicalH,
                                                 int renderW, int renderH, int gameW, int gameH,
                                                 int maxDim, u16* outW, u16* outH) {
     if (!outW || !outH)
@@ -146,7 +150,4 @@ static inline void rfEfbCopyComputeExtentScaled(u8 isDepth, u16 logicalW, u16 lo
     *outW = (u16)efbCapW;
     *outH = (u16)efbCapH;
 }
-
-#ifdef __cplusplus
-}
-#endif
+} // namespace rainfall::efb

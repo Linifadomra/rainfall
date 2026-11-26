@@ -8,20 +8,29 @@ RFBackendGL::RFBackendGL() {
 
 static RFBackendGL s_glBackend;
 
-extern "C" bool rfGLReversedDepthActive(void) {
+namespace rainfall::gl {
+bool reversedDepthActive(void) {
     return s_glBackend.reversedDepth;
 }
+} // namespace rainfall::gl
+
 
 void RFBackendGL::resetPersistentVertices() {
     gl_resetPersistentVertices(nullptr);
 }
 
-IRFTexturePackBackend* rfTexturePackBackendCreate_GL();
+namespace rainfall::texturepack {
+IRFTexturePackBackend* createBackendGL();
+} // namespace rainfall::texturepack
+
 
 IRFTexturePackBackend* RFBackendGL::texturePackBackend() {
-    return rfTexturePackBackendCreate_GL();
+    return rainfall::texturepack::createBackendGL();
 }
 
-IRFBackend* rfBackendCreate_GL() {
+namespace rainfall::backend {
+IRFBackend* createGL() {
     return &s_glBackend;
 }
+} // namespace rainfall::backend
+

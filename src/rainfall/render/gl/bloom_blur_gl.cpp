@@ -40,8 +40,8 @@ bool ensureProgram() {
         return s_program != 0;
     }
 
-    std::string vsSource = rainfall::shader::rfShaderGenBloomBlurVertex(RF_SHADER_LANG_GLSL);
-    std::string fsSource = rainfall::shader::rfShaderGenBloomBlurFragment(RF_SHADER_LANG_GLSL);
+    std::string vsSource = rainfall::shader::bloomBlurVertex(RF_SHADER_LANG_GLSL);
+    std::string fsSource = rainfall::shader::bloomBlurFragment(RF_SHADER_LANG_GLSL);
     GLuint vs = compile(GL_VERTEX_SHADER, vsSource.c_str());
     GLuint fs = compile(GL_FRAGMENT_SHADER, fsSource.c_str());
     if (vs != 0 && fs != 0) {
@@ -101,7 +101,8 @@ void blurPass(GLuint src, GLuint dst, u16 width, u16 height, int radius, bool ho
 
 }
 
-void rfEfbBloomBlurGL(unsigned int texture, u16 width, u16 height, int radius) {
+namespace rainfall::efb {
+void bloomBlurGL(unsigned int texture, u16 width, u16 height, int radius) {
     if (!ensureProgram()) {
         return;
     }
@@ -128,7 +129,7 @@ void rfEfbBloomBlurGL(unsigned int texture, u16 width, u16 height, int radius) {
     glViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
 }
 
-void rfEfbBloomBlurGLShutdown(void) {
+void bloomBlurGLShutdown(void) {
     glDeleteTextures(1, &s_temp);
     glDeleteFramebuffers(1, &s_fbo);
     glDeleteVertexArrays(1, &s_vao);
@@ -137,3 +138,5 @@ void rfEfbBloomBlurGLShutdown(void) {
     s_tempWidth = s_tempHeight = 0;
     s_failed = false;
 }
+} // namespace rainfall::efb
+

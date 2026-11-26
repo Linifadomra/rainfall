@@ -406,7 +406,8 @@ static float senseToOfs(const unsigned char* sense, unsigned char value)
 	return 1.0f + (hi - 1.0f) * ((float)(value - threshold) / (float)(127 - threshold));
 }
 
-static const unsigned char* rfJABankPtr(RFJASeq* s, size_t offset)
+namespace rainfall::ja {
+static const unsigned char* bankPtr(RFJASeq* s, size_t offset)
 {
 	if (offset == 0 || offset > s->bankSize || s->bankSize - offset < 0x40) {
 		return nullptr;
@@ -414,7 +415,7 @@ static const unsigned char* rfJABankPtr(RFJASeq* s, size_t offset)
 	return s->bank + offset;
 }
 
-static const unsigned char* rfJABankAt(RFJASeq* s, size_t offset, size_t need)
+static const unsigned char* bankAt(RFJASeq* s, size_t offset, size_t need)
 {
 	if (offset > s->bankSize || need > s->bankSize - offset) {
 		return nullptr;
@@ -422,7 +423,7 @@ static const unsigned char* rfJABankAt(RFJASeq* s, size_t offset, size_t need)
 	return s->bank + offset;
 }
 
-static void rfJABuildWaveTable(RFJASeq* s)
+static void buildWaveTable(RFJASeq* s)
 {
 	int total = 0;
 	for (int wi = 0; wi < s->wsysCount; wi++) {
@@ -430,20 +431,20 @@ static void rfJABuildWaveTable(RFJASeq* s)
 		if (wo == 0) {
 			continue;
 		}
-		const unsigned char* wsys = rfJABankAt(s, wo, 0x18);
+		const unsigned char* wsys = rainfall::ja::bankAt(s, wo, 0x18);
 		if (wsys == nullptr) {
 			continue;
 		}
-		const unsigned char* wbct = rfJABankAt(s, wo + be32(wsys + 0x14), 12);
+		const unsigned char* wbct = rainfall::ja::bankAt(s, wo + be32(wsys + 0x14), 12);
 		if (wbct == nullptr) {
 			continue;
 		}
 		unsigned int sceneCount = be32(wbct + 8);
-		if (sceneCount > 64 || rfJABankAt(s, wo + be32(wsys + 0x14), 12 + (size_t)sceneCount * 4) == nullptr) {
+		if (sceneCount > 64 || rainfall::ja::bankAt(s, wo + be32(wsys + 0x14), 12 + (size_t)sceneCount * 4) == nullptr) {
 			continue;
 		}
 		for (unsigned int sc = 0; sc < sceneCount; sc++) {
-			const unsigned char* scene = rfJABankAt(s, wo + be32(wbct + 0x0C + sc * 4), 0x18);
+			const unsigned char* scene = rainfall::ja::bankAt(s, wo + be32(wbct + 0x0C + sc * 4), 0x18);
 			if (scene == nullptr) {
 				continue;
 			}
@@ -452,12 +453,12 @@ static void rfJABuildWaveTable(RFJASeq* s)
 				if (cp == 0) {
 					continue;
 				}
-				const unsigned char* c = rfJABankAt(s, wo + cp, 8);
+				const unsigned char* c = rainfall::ja::bankAt(s, wo + cp, 8);
 				if (c == nullptr) {
 					continue;
 				}
 				unsigned int count = be32(c + 4);
-				if (count > 4096 || rfJABankAt(s, wo + cp, 8 + (size_t)count * 4) == nullptr) {
+				if (count > 4096 || rainfall::ja::bankAt(s, wo + cp, 8 + (size_t)count * 4) == nullptr) {
 					continue;
 				}
 				total += (int)count;
@@ -479,12 +480,12 @@ static void rfJABuildWaveTable(RFJASeq* s)
 		if (wo == 0) {
 			continue;
 		}
-		const unsigned char* wsys = rfJABankAt(s, wo, 0x18);
+		const unsigned char* wsys = rainfall::ja::bankAt(s, wo, 0x18);
 		if (wsys == nullptr) {
 			continue;
 		}
-		const unsigned char* winf = rfJABankAt(s, wo + be32(wsys + 0x10), 8);
-		const unsigned char* wbct = rfJABankAt(s, wo + be32(wsys + 0x14), 12);
+		const unsigned char* winf = rainfall::ja::bankAt(s, wo + be32(wsys + 0x10), 8);
+		const unsigned char* wbct = rainfall::ja::bankAt(s, wo + be32(wsys + 0x14), 12);
 		if (winf == nullptr || wbct == nullptr) {
 			continue;
 		}
@@ -494,16 +495,16 @@ static void rfJABuildWaveTable(RFJASeq* s)
 		if (groupCount > 64 || sceneCount > 64) {
 			continue;
 		}
-		if (rfJABankAt(s, wo + be32(wsys + 0x10), 8 + (size_t)groupCount * 4) == nullptr) {
+		if (rainfall::ja::bankAt(s, wo + be32(wsys + 0x10), 8 + (size_t)groupCount * 4) == nullptr) {
 			continue;
 		}
-		if (rfJABankAt(s, wo + be32(wsys + 0x14), 12 + (size_t)sceneCount * 4) == nullptr) {
+		if (rainfall::ja::bankAt(s, wo + be32(wsys + 0x14), 12 + (size_t)sceneCount * 4) == nullptr) {
 			continue;
 		}
 
 		for (unsigned int sc = 0; sc < sceneCount && sc < groupCount; sc++) {
-			const unsigned char* group = rfJABankAt(s, wo + be32(winf + 8 + sc * 4), 0x78);
-			const unsigned char* scene = rfJABankAt(s, wo + be32(wbct + 0x0C + sc * 4), 0x18);
+			const unsigned char* group = rainfall::ja::bankAt(s, wo + be32(winf + 8 + sc * 4), 0x78);
+			const unsigned char* scene = rainfall::ja::bankAt(s, wo + be32(wbct + 0x0C + sc * 4), 0x18);
 			if (group == nullptr || scene == nullptr) {
 				continue;
 			}
@@ -512,7 +513,7 @@ static void rfJABuildWaveTable(RFJASeq* s)
 			if (memchr(group, 0, 0x40) == nullptr) {
 				continue;
 			}
-			if (waveCount > 4096 || rfJABankAt(s, wo + be32(winf + 8 + sc * 4), 0x74 + (size_t)waveCount * 4) == nullptr) {
+			if (waveCount > 4096 || rainfall::ja::bankAt(s, wo + be32(winf + 8 + sc * 4), 0x74 + (size_t)waveCount * 4) == nullptr) {
 				continue;
 			}
 
@@ -521,16 +522,16 @@ static void rfJABuildWaveTable(RFJASeq* s)
 				if (cp == 0) {
 					continue;
 				}
-				const unsigned char* c = rfJABankAt(s, wo + cp, 8);
+				const unsigned char* c = rainfall::ja::bankAt(s, wo + cp, 8);
 				if (c == nullptr) {
 					continue;
 				}
 				unsigned int count = be32(c + 4);
-				if (count > 4096 || rfJABankAt(s, wo + cp, 8 + (size_t)count * 4) == nullptr) {
+				if (count > 4096 || rainfall::ja::bankAt(s, wo + cp, 8 + (size_t)count * 4) == nullptr) {
 					continue;
 				}
 				for (unsigned int j = 0; j < count && j < waveCount; j++) {
-					const unsigned char* wid = rfJABankAt(s, wo + be32(c + 8 + j * 4), 4);
+					const unsigned char* wid = rainfall::ja::bankAt(s, wo + be32(c + 8 + j * 4), 4);
 					if (wid == nullptr) {
 						continue;
 					}
@@ -548,7 +549,7 @@ static void rfJABuildWaveTable(RFJASeq* s)
 					}
 
 					unsigned int headerOff     = be32(group + 0x74 + j * 4);
-					const unsigned char* whead = headerOff ? rfJABankAt(s, wo + headerOff, 0x24) : nullptr;
+					const unsigned char* whead = headerOff ? rainfall::ja::bankAt(s, wo + headerOff, 0x24) : nullptr;
 					if (whead == nullptr) {
 						continue;
 					}
@@ -564,7 +565,7 @@ static void rfJABuildWaveTable(RFJASeq* s)
 	s->waveSlotCount = written;
 }
 
-static int rfJAResolveWsys(RFJASeq* s, int wsysVirtual, int physBank)
+static int resolveWsys(RFJASeq* s, int wsysVirtual, int physBank)
 {
 	if (wsysVirtual == -1 || wsysVirtual == 0xFFFF) {
 		return physBank;
@@ -575,7 +576,7 @@ static int rfJAResolveWsys(RFJASeq* s, int wsysVirtual, int physBank)
 	return s->wsysVirtToPhys[wsysVirtual];
 }
 
-static bool rfJAFindWave(RFJASeq* s, int phys, int waveId, RFJAWaveInfo* out)
+static bool findWave(RFJASeq* s, int phys, int waveId, RFJAWaveInfo* out)
 {
 	if (phys < 0) {
 		return false;
@@ -602,7 +603,7 @@ static bool rfJAFindWave(RFJASeq* s, int phys, int waveId, RFJAWaveInfo* out)
 	return false;
 }
 
-static short* rfJADecodeWave(RFJASeq* s, const RFJAWaveInfo& w, int* outFrames)
+static short* decodeWave(RFJASeq* s, const RFJAWaveInfo& w, int* outFrames)
 {
 	size_t archiveSize        = 0;
 	const unsigned char* data = s->waveArchive ? s->waveArchive(s->user, w.archive, &archiveSize) : nullptr;
@@ -686,7 +687,7 @@ static short* rfJADecodeWave(RFJASeq* s, const RFJAWaveInfo& w, int* outFrames)
 	return pcm;
 }
 
-static RFJASeq::CacheEntry* rfJAGetWave(RFJASeq* s, int phys, int waveId, const RFJAWaveInfo& w)
+static RFJASeq::CacheEntry* getWave(RFJASeq* s, int phys, int waveId, const RFJAWaveInfo& w)
 {
 	for (int i = 0; i < s->cacheCount; i++) {
 		if (s->cache[i].wsys == phys && s->cache[i].waveId == waveId) {
@@ -696,7 +697,7 @@ static RFJASeq::CacheEntry* rfJAGetWave(RFJASeq* s, int phys, int waveId, const 
 	}
 
 	int frames = 0;
-	short* pcm = rfJADecodeWave(s, w, &frames);
+	short* pcm = rainfall::ja::decodeWave(s, w, &frames);
 	if (pcm == nullptr || frames <= 0) {
 		free(pcm);
 		return nullptr;
@@ -756,13 +757,13 @@ static RFJASeq::CacheEntry* rfJAGetWave(RFJASeq* s, int phys, int waveId, const 
 	return &e;
 }
 
-static void rfJALoadOsc(RFJASeq* s, unsigned int ibnkBase, unsigned int oscOffset, RFJAOscDef* out)
+static void loadOsc(RFJASeq* s, unsigned int ibnkBase, unsigned int oscOffset, RFJAOscDef* out)
 {
 	out->valid = false;
 	if (oscOffset == 0) {
 		return;
 	}
-	const unsigned char* o = rfJABankPtr(s, ibnkBase + oscOffset);
+	const unsigned char* o = rainfall::ja::bankPtr(s, ibnkBase + oscOffset);
 	if (o == nullptr) {
 		return;
 	}
@@ -770,14 +771,14 @@ static void rfJALoadOsc(RFJASeq* s, unsigned int ibnkBase, unsigned int oscOffse
 	out->rate        = bef32(o + 4);
 	unsigned int atk = be32(o + 8);
 	unsigned int rel = be32(o + 0x0C);
-	out->attack      = atk ? rfJABankPtr(s, ibnkBase + atk) : nullptr;
-	out->release     = rel ? rfJABankPtr(s, ibnkBase + rel) : nullptr;
+	out->attack      = atk ? rainfall::ja::bankPtr(s, ibnkBase + atk) : nullptr;
+	out->release     = rel ? rainfall::ja::bankPtr(s, ibnkBase + rel) : nullptr;
 	out->width       = bef32(o + 0x10);
 	out->vertex      = bef32(o + 0x14);
 	out->valid       = true;
 }
 
-static float rfJAOscToOfs(const RFJAOscDef* osc, RFJAOscBuf* buf)
+static float oscToOfs(const RFJAOscDef* osc, RFJAOscBuf* buf)
 {
 	if (osc == nullptr || !osc->valid) {
 		buf->value = 1.0f;
@@ -911,7 +912,7 @@ static float rfJAOscToOfs(const RFJAOscDef* osc, RFJAOscBuf* buf)
 	return calc * osc->width + osc->vertex;
 }
 
-static void rfJAApplyEffect(RFJAVoice* v, unsigned char id, float value)
+static void applyEffect(RFJAVoice* v, unsigned char id, float value)
 {
 	switch (id) {
 	case 1:
@@ -928,7 +929,7 @@ static void rfJAApplyEffect(RFJAVoice* v, unsigned char id, float value)
 	}
 }
 
-static void rfJAApplyOscEffect(RFJAVoice* v, unsigned char id, float value)
+static void applyOscEffect(RFJAVoice* v, unsigned char id, float value)
 {
 	switch (id) {
 	case 1:
@@ -945,7 +946,7 @@ static void rfJAApplyOscEffect(RFJAVoice* v, unsigned char id, float value)
 	}
 }
 
-static int rfJAAllocVoice(RFJASeq* s)
+static int allocVoice(RFJASeq* s)
 {
 	for (int i = 0; i < s->maxVoices; i++) {
 		if (!s->voices[i].active) {
@@ -976,7 +977,7 @@ static int rfJAAllocVoice(RFJASeq* s)
 	return best;
 }
 
-static void rfJAVoiceRelease(RFJASeq* s, int voiceIndex)
+static void voiceRelease(RFJASeq* s, int voiceIndex)
 {
 	if (voiceIndex < 0 || voiceIndex >= s->maxVoices) {
 		return;
@@ -1004,7 +1005,7 @@ static void rfJAVoiceRelease(RFJASeq* s, int voiceIndex)
 	}
 }
 
-static void rfJATrackNoteOff(RFJASeq* s, RFJATrack* t, int slot, int releaseTime)
+static void trackNoteOff(RFJASeq* s, RFJATrack* t, int slot, int releaseTime)
 {
 	if (slot < 0 || slot >= RFJA_TRACK_VOICES) {
 		return;
@@ -1018,13 +1019,13 @@ static void rfJATrackNoteOff(RFJASeq* s, RFJATrack* t, int slot, int releaseTime
 		if (releaseTime > 0) {
 			v.oscBuf[0].releaseParam = (unsigned short)releaseTime;
 		}
-		rfJAVoiceRelease(s, vi);
+		rainfall::ja::voiceRelease(s, vi);
 	}
 	t->voices[slot]      = -1;
 	t->voiceSerial[slot] = 0;
 }
 
-static bool rfJACheckNoteStop(RFJASeq* s, RFJATrack* t, int slot)
+static bool checkNoteStop(RFJASeq* s, RFJATrack* t, int slot)
 {
 	int vi = t->voices[slot];
 	if (vi < 0) {
@@ -1039,21 +1040,21 @@ static bool rfJACheckNoteStop(RFJASeq* s, RFJATrack* t, int slot)
 	return false;
 }
 
-static unsigned int rfJAReadReg(RFJASeq* s, RFJATrack* t, unsigned char idx);
+static unsigned int readReg(RFJASeq* s, RFJATrack* t, unsigned char idx);
 
-static unsigned int rfJAReadReg32(RFJASeq* s, RFJATrack* t, unsigned char idx)
+static unsigned int readReg32(RFJASeq* s, RFJATrack* t, unsigned char idx)
 {
 	if (idx >= 40 && idx <= 43) {
 		int lo = 16 + 2 * (idx - 40);
 		return ((unsigned int)t->regs[lo] << 16) | (unsigned int)t->regs[lo + 1];
 	}
 	if (idx == 35) {
-		return (rfJAReadReg(s, t, 4) << 16) | rfJAReadReg(s, t, 5);
+		return (rainfall::ja::readReg(s, t, 4) << 16) | rainfall::ja::readReg(s, t, 5);
 	}
-	return rfJAReadReg(s, t, idx);
+	return rainfall::ja::readReg(s, t, idx);
 }
 
-static unsigned int rfJAReadReg(RFJASeq* s, RFJATrack* t, unsigned char idx)
+static unsigned int readReg(RFJASeq* s, RFJATrack* t, unsigned char idx)
 {
 	unsigned int result;
 	switch (idx) {
@@ -1062,7 +1063,7 @@ static unsigned int rfJAReadReg(RFJASeq* s, RFJATrack* t, unsigned char idx)
 		result = t->regs[6];
 		break;
 	case 0x22:
-		result = (rfJAReadReg(s, t, 0) << 8) | rfJAReadReg(s, t, 1);
+		result = (rainfall::ja::readReg(s, t, 0) << 8) | rainfall::ja::readReg(s, t, 1);
 		break;
 	case 0x2C: {
 		result = 0;
@@ -1079,7 +1080,7 @@ static unsigned int rfJAReadReg(RFJASeq* s, RFJATrack* t, unsigned char idx)
 		result = 0;
 		for (int i = 7; i >= 0; i--) {
 			result <<= 1;
-			result |= rfJACheckNoteStop(s, t, i) ? 1u : 0u;
+			result |= rainfall::ja::checkNoteStop(s, t, i) ? 1u : 0u;
 		}
 		break;
 	}
@@ -1105,10 +1106,13 @@ static unsigned int rfJAReadReg(RFJASeq* s, RFJATrack* t, unsigned char idx)
 	}
 	return result & 0xFFFF;
 }
+} // namespace rainfall::ja
+
 
 static unsigned short extend8to16(unsigned short v) { return (v & 0x80) ? (unsigned short)(v + 0xFF00) : v; }
 
-static void rfJAWriteReg(RFJASeq* s, RFJATrack* t, unsigned char idx, unsigned short value)
+namespace rainfall::ja {
+static void writeReg(RFJASeq* s, RFJATrack* t, unsigned char idx, unsigned short value)
 {
 	(void)s;
 	switch (idx) {
@@ -1121,7 +1125,7 @@ static void rfJAWriteReg(RFJASeq* s, RFJATrack* t, unsigned char idx, unsigned s
 	case 33:
 		return;
 	case 34:
-		rfJAWriteReg(s, t, 0, (unsigned short)(value >> 8));
+		rainfall::ja::writeReg(s, t, 0, (unsigned short)(value >> 8));
 		value &= 0xFF;
 		idx = 1;
 		break;
@@ -1133,16 +1137,16 @@ static void rfJAWriteReg(RFJASeq* s, RFJATrack* t, unsigned char idx, unsigned s
 	}
 }
 
-static unsigned int rfJAExchangeReg(RFJASeq* s, RFJATrack* t, unsigned char reg)
+static unsigned int exchangeReg(RFJASeq* s, RFJATrack* t, unsigned char reg)
 {
 	if (reg < 64) {
-		return rfJAReadReg32(s, t, reg);
+		return rainfall::ja::readReg32(s, t, reg);
 	}
 	unsigned char port = (unsigned char)(reg - 64);
 	return (port < RFJA_PORT_COUNT) ? t->ports[port] : 0;
 }
 
-static unsigned char rfJAReadByte(RFJASeq* s, RFJATrack* t)
+static unsigned char readByte(RFJASeq* s, RFJATrack* t)
 {
 	if (t->pc >= s->baseLen) {
 		t->pc = s->baseLen;
@@ -1151,55 +1155,55 @@ static unsigned char rfJAReadByte(RFJASeq* s, RFJATrack* t)
 	return s->base[t->pc++];
 }
 
-static unsigned short rfJAReadWord(RFJASeq* s, RFJATrack* t)
+static unsigned short readWord(RFJASeq* s, RFJATrack* t)
 {
-	unsigned short v = (unsigned short)(rfJAReadByte(s, t) << 8);
-	v |= rfJAReadByte(s, t);
+	unsigned short v = (unsigned short)(rainfall::ja::readByte(s, t) << 8);
+	v |= rainfall::ja::readByte(s, t);
 	return v;
 }
 
-static unsigned int rfJARead24(RFJASeq* s, RFJATrack* t)
+static unsigned int read24(RFJASeq* s, RFJATrack* t)
 {
-	unsigned int v = (unsigned int)rfJAReadByte(s, t) << 16;
-	v |= (unsigned int)rfJAReadByte(s, t) << 8;
-	v |= (unsigned int)rfJAReadByte(s, t);
+	unsigned int v = (unsigned int)rainfall::ja::readByte(s, t) << 16;
+	v |= (unsigned int)rainfall::ja::readByte(s, t) << 8;
+	v |= (unsigned int)rainfall::ja::readByte(s, t);
 	return v;
 }
 
-static unsigned char rfJAReadByteAt(RFJASeq* s, unsigned int ofs)
+static unsigned char readByteAt(RFJASeq* s, unsigned int ofs)
 {
 	return (ofs < s->baseLen) ? s->base[ofs] : 0;
 }
 
-static unsigned int rfJARead24At(RFJASeq* s, unsigned int ofs)
+static unsigned int read24At(RFJASeq* s, unsigned int ofs)
 {
-	return ((unsigned int)rfJAReadByteAt(s, ofs) << 16) | ((unsigned int)rfJAReadByteAt(s, ofs + 1) << 8)
-	       | (unsigned int)rfJAReadByteAt(s, ofs + 2);
+	return ((unsigned int)rainfall::ja::readByteAt(s, ofs) << 16) | ((unsigned int)rainfall::ja::readByteAt(s, ofs + 1) << 8)
+	       | (unsigned int)rainfall::ja::readByteAt(s, ofs + 2);
 }
 
-static unsigned int rfJALoadTbl(RFJASeq* s, unsigned int ofs, unsigned int idx, unsigned int size)
+static unsigned int loadTbl(RFJASeq* s, unsigned int ofs, unsigned int idx, unsigned int size)
 {
 	switch (size) {
 	case 4:
-		return rfJAReadByteAt(s, ofs + idx);
+		return rainfall::ja::readByteAt(s, ofs + idx);
 	case 5:
-		return ((unsigned int)rfJAReadByteAt(s, ofs + idx * 2) << 8) | rfJAReadByteAt(s, ofs + idx * 2 + 1);
+		return ((unsigned int)rainfall::ja::readByteAt(s, ofs + idx * 2) << 8) | rainfall::ja::readByteAt(s, ofs + idx * 2 + 1);
 	case 6:
-		return rfJARead24At(s, ofs + idx * 3);
+		return rainfall::ja::read24At(s, ofs + idx * 3);
 	case 7:
 		idx *= 4;
 		RFJA_FALLTHROUGH;
 	case 8:
-		return ((unsigned int)rfJAReadByteAt(s, ofs + idx) << 24) | ((unsigned int)rfJAReadByteAt(s, ofs + idx + 1) << 16)
-		       | ((unsigned int)rfJAReadByteAt(s, ofs + idx + 2) << 8) | rfJAReadByteAt(s, ofs + idx + 3);
+		return ((unsigned int)rainfall::ja::readByteAt(s, ofs + idx) << 24) | ((unsigned int)rainfall::ja::readByteAt(s, ofs + idx + 1) << 16)
+		       | ((unsigned int)rainfall::ja::readByteAt(s, ofs + idx + 2) << 8) | rainfall::ja::readByteAt(s, ofs + idx + 3);
 	default:
 		return 0;
 	}
 }
 
-static bool rfJAConditionCheck(RFJASeq* s, RFJATrack* t, unsigned char cond)
+static bool conditionCheck(RFJASeq* s, RFJATrack* t, unsigned char cond)
 {
-	unsigned int v = rfJAReadReg(s, t, 3);
+	unsigned int v = rainfall::ja::readReg(s, t, 3);
 	switch (cond & 0x0F) {
 	case 0:
 		return true;
@@ -1218,7 +1222,7 @@ static bool rfJAConditionCheck(RFJASeq* s, RFJATrack* t, unsigned char cond)
 	}
 }
 
-static void rfJAUpdateTempo(RFJASeq* s, int trackIndex)
+static void updateTempo(RFJASeq* s, int trackIndex)
 {
 	RFJATrack& t = s->tracks[trackIndex];
 	if (t.parent < 0) {
@@ -1232,12 +1236,12 @@ static void rfJAUpdateTempo(RFJASeq* s, int trackIndex)
 	for (int i = 0; i < RFJA_MAX_CHILDREN; i++) {
 		int c = t.children[i];
 		if (c >= 0 && s->tracks[c].active) {
-			rfJAUpdateTempo(s, c);
+			rainfall::ja::updateTempo(s, c);
 		}
 	}
 }
 
-static int rfJASeqTimeToDspTime(RFJATrack* t, int duration, unsigned char gate)
+static int seqTimeToDspTime(RFJATrack* t, int duration, unsigned char gate)
 {
 	float dsp = (float)duration * (float)gate / 100.0f;
 	if (t->timeRelationMode == 1) {
@@ -1250,7 +1254,7 @@ static int rfJASeqTimeToDspTime(RFJATrack* t, int duration, unsigned char gate)
 	return (int)dsp;
 }
 
-static void rfJATrackInit(RFJASeq* s, int index, int parent, unsigned int pc, int trackId)
+static void trackInit(RFJASeq* s, int index, int parent, unsigned int pc, int trackId)
 {
 	RFJATrack& t = s->tracks[index];
 	memset(&t, 0, sizeof(t));
@@ -1317,35 +1321,35 @@ static void rfJATrackInit(RFJASeq* s, int index, int parent, unsigned int pc, in
 	t.waitTimer  = 0;
 }
 
-static void rfJACloseTrack(RFJASeq* s, int index)
+static void closeTrack(RFJASeq* s, int index)
 {
 	if (index < 0 || index >= RFJA_MAX_TRACKS || !s->tracks[index].active) {
 		return;
 	}
 	RFJATrack& t = s->tracks[index];
 	for (int i = 0; i < RFJA_TRACK_VOICES; i++) {
-		rfJATrackNoteOff(s, &t, i, 0);
+		rainfall::ja::trackNoteOff(s, &t, i, 0);
 	}
 	for (int i = 0; i < RFJA_MAX_CHILDREN; i++) {
 		if (t.children[i] >= 0) {
-			rfJACloseTrack(s, t.children[i]);
+			rainfall::ja::closeTrack(s, t.children[i]);
 			t.children[i] = -1;
 		}
 	}
 	t.active = false;
 }
 
-static int rfJAOpenTrack(RFJASeq* s, int parentIndex, unsigned int slot, unsigned int address)
+static int openTrack(RFJASeq* s, int parentIndex, unsigned int slot, unsigned int address)
 {
 	RFJATrack& parent = s->tracks[parentIndex];
 	unsigned int childIndex = slot & 0x0F;
 	if (parent.children[childIndex] >= 0) {
-		rfJACloseTrack(s, parent.children[childIndex]);
+		rainfall::ja::closeTrack(s, parent.children[childIndex]);
 		parent.children[childIndex] = -1;
 	}
 	for (int i = 0; i < RFJA_MAX_TRACKS; i++) {
 		if (!s->tracks[i].active) {
-			rfJATrackInit(s, i, parentIndex, address, (int)childIndex);
+			rainfall::ja::trackInit(s, i, parentIndex, address, (int)childIndex);
 			parent.children[childIndex] = i;
 			return i;
 		}
@@ -1353,26 +1357,26 @@ static int rfJAOpenTrack(RFJASeq* s, int parentIndex, unsigned int slot, unsigne
 	return -1;
 }
 
-static void rfJAWriteTimeParam(RFJASeq* s, RFJATrack* t, unsigned char control)
+static void writeTimeParam(RFJASeq* s, RFJATrack* t, unsigned char control)
 {
 	int duration          = 0;
-	unsigned char pindex  = rfJAReadByte(s, t);
+	unsigned char pindex  = rainfall::ja::readByte(s, t);
 	short target          = 0;
 
 	switch (control & 0x0C) {
 	case 0x00: {
-		unsigned char r = rfJAReadByte(s, t);
+		unsigned char r = rainfall::ja::readByte(s, t);
 		target          = (short)((r < RFJA_REG_COUNT) ? t->regs[r] : 0);
 		break;
 	}
 	case 0x04:
-		target = (short)rfJAReadByte(s, t);
+		target = (short)rainfall::ja::readByte(s, t);
 		break;
 	case 0x08:
-		target = (short)(rfJAReadByte(s, t) << 8);
+		target = (short)(rainfall::ja::readByte(s, t) << 8);
 		break;
 	default:
-		target = (short)rfJAReadWord(s, t);
+		target = (short)rainfall::ja::readWord(s, t);
 		break;
 	}
 
@@ -1381,15 +1385,15 @@ static void rfJAWriteTimeParam(RFJASeq* s, RFJATrack* t, unsigned char control)
 		duration = -1;
 		break;
 	case 1: {
-		unsigned char r = rfJAReadByte(s, t);
+		unsigned char r = rainfall::ja::readByte(s, t);
 		duration        = (r < RFJA_REG_COUNT) ? t->regs[r] : 0;
 		break;
 	}
 	case 2:
-		duration = rfJAReadByte(s, t);
+		duration = rainfall::ja::readByte(s, t);
 		break;
 	default:
-		duration = rfJAReadWord(s, t);
+		duration = rainfall::ja::readWord(s, t);
 		break;
 	}
 
@@ -1410,7 +1414,7 @@ static void rfJAWriteTimeParam(RFJASeq* s, RFJATrack* t, unsigned char control)
 	}
 }
 
-static void rfJAWriteRegParam(RFJASeq* s, RFJATrack* t, unsigned char param)
+static void writeRegParam(RFJASeq* s, RFJATrack* t, unsigned char param)
 {
 	unsigned int r26 = param & 0x0C;
 	unsigned int r25 = param & 0x03;
@@ -1422,13 +1426,13 @@ static void rfJAWriteRegParam(RFJASeq* s, RFJATrack* t, unsigned char param)
 		r25 = 0x0B;
 	}
 	if ((param & 0x0F) == 0x0A) {
-		unsigned char p2 = rfJAReadByte(s, t);
+		unsigned char p2 = rainfall::ja::readByte(s, t);
 		r26              = p2 & 0x0C;
 		r25              = 0x0A;
 		tblSize          = (unsigned int)(p2 >> 4) + 4;
 	}
 	if ((param & 0x0F) == 0x09) {
-		unsigned char p2 = rfJAReadByte(s, t);
+		unsigned char p2 = rainfall::ja::readByte(s, t);
 		r26              = p2 & 0x0C;
 		r25              = p2 & 0xF0;
 		if (r26 == 8) {
@@ -1436,31 +1440,31 @@ static void rfJAWriteRegParam(RFJASeq* s, RFJATrack* t, unsigned char param)
 		}
 	}
 
-	unsigned char dest = rfJAReadByte(s, t);
+	unsigned char dest = rainfall::ja::readByte(s, t);
 	if (r25 == 0x0A) {
-		tblBase = rfJAReadReg32(s, t, rfJAReadByte(s, t));
+		tblBase = rainfall::ja::readReg32(s, t, rainfall::ja::readByte(s, t));
 	}
 
 	short value = 0;
 	switch (r26) {
 	case 0:
-		value = (short)rfJAReadReg(s, t, rfJAReadByte(s, t));
+		value = (short)rainfall::ja::readReg(s, t, rainfall::ja::readByte(s, t));
 		break;
 	case 4:
-		value = (short)rfJAReadByte(s, t);
+		value = (short)rainfall::ja::readByte(s, t);
 		break;
 	case 8:
-		value = (short)(rfJAReadByte(s, t) << 8);
+		value = (short)(rainfall::ja::readByte(s, t) << 8);
 		break;
 	case 12:
-		value = (short)rfJAReadWord(s, t);
+		value = (short)rainfall::ja::readWord(s, t);
 		break;
 	default:
 		value = -1;
 		break;
 	}
 
-	short old = (short)rfJAReadReg(s, t, dest);
+	short old = (short)rainfall::ja::readReg(s, t, dest);
 	switch (r25) {
 	case 0x00:
 		break;
@@ -1471,8 +1475,8 @@ static void rfJAWriteRegParam(RFJASeq* s, RFJATrack* t, unsigned char param)
 		value = (short)(old + value);
 		break;
 	case 0x02:
-		rfJAWriteReg(s, t, 4, (unsigned short)(((unsigned int)(old * value)) >> 16));
-		rfJAWriteReg(s, t, 5, (unsigned short)(old * value));
+		rainfall::ja::writeReg(s, t, 4, (unsigned short)(((unsigned int)(old * value)) >> 16));
+		rainfall::ja::writeReg(s, t, 5, (unsigned short)(old * value));
 		return;
 	case 0x03:
 		t->regs[3] = (unsigned short)(old - value);
@@ -1511,7 +1515,7 @@ static void rfJAWriteRegParam(RFJASeq* s, RFJATrack* t, unsigned char param)
 		break;
 	}
 	case 0x0A:
-		value = (short)rfJALoadTbl(s, tblBase, (unsigned short)value, tblSize);
+		value = (short)rainfall::ja::loadTbl(s, tblBase, (unsigned short)value, tblSize);
 		break;
 	default:
 		break;
@@ -1535,7 +1539,7 @@ static void rfJAWriteRegParam(RFJASeq* s, RFJATrack* t, unsigned char param)
 		value = (short)((t->regs[13] & 0x00FF) | ((unsigned short)value << 8));
 		break;
 	case 0x22:
-		rfJAWriteReg(s, t, 0, (unsigned short)((unsigned short)value >> 8));
+		rainfall::ja::writeReg(s, t, 0, (unsigned short)((unsigned short)value >> 8));
 		value = (short)((unsigned short)value & 0xFF);
 		dest  = 1;
 		break;
@@ -1560,7 +1564,7 @@ static void rfJAWriteRegParam(RFJASeq* s, RFJATrack* t, unsigned char param)
 	}
 }
 
-static float rfJAVoicePan(const RFJAVoice* v, const RFJATrack* t)
+static float voicePan(const RFJAVoice* v, const RFJATrack* t)
 {
 	float panL = (float)t->regs[8];
 	float panR = (float)t->regs[9];
@@ -1576,9 +1580,9 @@ static float rfJAVoicePan(const RFJAVoice* v, const RFJATrack* t)
 	return clamp01(pan);
 }
 
-static int rfJANoteOn(RFJASeq* s, int trackIndex, int slot, int key, int velocity, int playFlag);
+static int noteOn(RFJASeq* s, int trackIndex, int slot, int key, int velocity, int playFlag);
 
-static void rfJAGateOn(RFJASeq* s, RFJATrack* t, int slot, int key, int velocity, int playId)
+static void gateOn(RFJASeq* s, RFJATrack* t, int slot, int key, int velocity, int playId)
 {
 	int vi = t->voices[slot];
 	if (vi < 0) {
@@ -1608,18 +1612,18 @@ static void rfJAGateOn(RFJASeq* s, RFJATrack* t, int slot, int key, int velocity
 	v.currentVolume = vel * vel * v.baseVolume;
 }
 
-static unsigned int rfJACmdProcess(RFJASeq* s, int trackIndex, unsigned char cmd, unsigned short extraTypes);
+static unsigned int cmdProcess(RFJASeq* s, int trackIndex, unsigned char cmd, unsigned short extraTypes);
 
-static unsigned int rfJARegCmdProcess(RFJASeq* s, int trackIndex, bool fromRegister, unsigned int count)
+static unsigned int regCmdProcess(RFJASeq* s, int trackIndex, bool fromRegister, unsigned int count)
 {
 	RFJATrack* t = &s->tracks[trackIndex];
-	unsigned char cmd = rfJAReadByte(s, t);
+	unsigned char cmd = rainfall::ja::readByte(s, t);
 	unsigned short types = 0;
 	if (fromRegister) {
-		cmd = (unsigned char)rfJAExchangeReg(s, t, cmd);
+		cmd = (unsigned char)rainfall::ja::exchangeReg(s, t, cmd);
 	}
 	if (!fromRegister || count != 0) {
-		unsigned char mask = rfJAReadByte(s, t);
+		unsigned char mask = rainfall::ja::readByte(s, t);
 		unsigned short bit = 0x3;
 		for (unsigned int i = 0; i < count + 1; i++) {
 			if (mask & 0x80) {
@@ -1629,10 +1633,10 @@ static unsigned int rfJARegCmdProcess(RFJASeq* s, int trackIndex, bool fromRegis
 			bit  = (unsigned short)(bit << 2);
 		}
 	}
-	return rfJACmdProcess(s, trackIndex, cmd, types);
+	return rainfall::ja::cmdProcess(s, trackIndex, cmd, types);
 }
 
-static unsigned int rfJACmdProcess(RFJASeq* s, int trackIndex, unsigned char cmd, unsigned short extraTypes)
+static unsigned int cmdProcess(RFJASeq* s, int trackIndex, unsigned char cmd, unsigned short extraTypes)
 {
 	RFJATrack* t = &s->tracks[trackIndex];
 	if (cmd < 0xC0) {
@@ -1644,24 +1648,24 @@ static unsigned int rfJACmdProcess(RFJASeq* s, int trackIndex, unsigned char cmd
 	}
 
 	if (cmdIndex == 4 || cmdIndex == 8) {
-		unsigned char flags = rfJAReadByte(s, t);
+		unsigned char flags = rainfall::ja::readByte(s, t);
 		unsigned int target = 0;
 		if (flags & 0x80) {
-			unsigned char r = rfJAReadByte(s, t);
-			target          = rfJAReadReg(s, t, r);
+			unsigned char r = rainfall::ja::readByte(s, t);
+			target          = rainfall::ja::readReg(s, t, r);
 			if (flags & 0x40) {
 				unsigned int tbl;
 				if (flags & 0x20) {
-					tbl = rfJAReadReg(s, t, rfJAReadByte(s, t));
+					tbl = rainfall::ja::readReg(s, t, rainfall::ja::readByte(s, t));
 				} else {
-					tbl = rfJARead24(s, t);
+					tbl = rainfall::ja::read24(s, t);
 				}
-				target = rfJARead24At(s, tbl + target * 3);
+				target = rainfall::ja::read24At(s, tbl + target * 3);
 			}
 		} else {
-			target = rfJARead24(s, t);
+			target = rainfall::ja::read24(s, t);
 		}
-		if (rfJAConditionCheck(s, t, (unsigned char)(flags & 0x0F))) {
+		if (rainfall::ja::conditionCheck(s, t, (unsigned char)(flags & 0x0F))) {
 			if (cmdIndex == 4 && t->stackDepth < RFJA_STACK_DEPTH) {
 				t->callStack[t->stackDepth++] = t->pc;
 			}
@@ -1675,16 +1679,16 @@ static unsigned int rfJACmdProcess(RFJASeq* s, int trackIndex, unsigned char cmd
 	for (int i = 0; i < (int)kArgList[cmdIndex].count && i < 8; i++) {
 		switch (types & 3) {
 		case 0:
-			args[i] = rfJAReadByte(s, t);
+			args[i] = rainfall::ja::readByte(s, t);
 			break;
 		case 1:
-			args[i] = rfJAReadWord(s, t);
+			args[i] = rainfall::ja::readWord(s, t);
 			break;
 		case 2:
-			args[i] = rfJARead24(s, t);
+			args[i] = rainfall::ja::read24(s, t);
 			break;
 		default:
-			args[i] = rfJAExchangeReg(s, t, rfJAReadByte(s, t));
+			args[i] = rainfall::ja::exchangeReg(s, t, rainfall::ja::readByte(s, t));
 			break;
 		}
 		types = (unsigned short)(types >> 2);
@@ -1692,11 +1696,11 @@ static unsigned int rfJACmdProcess(RFJASeq* s, int trackIndex, unsigned char cmd
 
 	switch (cmdIndex) {
 	case 1:
-		rfJAOpenTrack(s, trackIndex, args[0], args[1]);
+		rainfall::ja::openTrack(s, trackIndex, args[0], args[1]);
 		return 0;
 	case 2:
 		if (t->parent >= 0) {
-			rfJAOpenTrack(s, t->parent, args[0], args[1]);
+			rainfall::ja::openTrack(s, t->parent, args[0], args[1]);
 		}
 		return 0;
 	case 3:
@@ -1711,7 +1715,7 @@ static unsigned int rfJACmdProcess(RFJASeq* s, int trackIndex, unsigned char cmd
 		}
 		return 0;
 	case 6:
-		if (rfJAConditionCheck(s, t, (unsigned char)(args[0] & 0x0F)) && t->stackDepth > 0) {
+		if (rainfall::ja::conditionCheck(s, t, (unsigned char)(args[0] & 0x0F)) && t->stackDepth > 0) {
 			t->pc = t->callStack[--t->stackDepth];
 		}
 		return 0;
@@ -1744,7 +1748,7 @@ static unsigned int rfJACmdProcess(RFJASeq* s, int trackIndex, unsigned char cmd
 		unsigned int p = args[0] & 0x0F;
 		unsigned short v = t->ports[p];
 		t->portImport[p] = 0;
-		rfJAWriteReg(s, t, (unsigned char)args[1], v);
+		rainfall::ja::writeReg(s, t, (unsigned char)args[1], v);
 		return 0;
 	}
 	case 12: {
@@ -1754,10 +1758,10 @@ static unsigned int rfJACmdProcess(RFJASeq* s, int trackIndex, unsigned char cmd
 		return 0;
 	}
 	case 13:
-		rfJAWriteReg(s, t, 3, t->portImport[args[0] & 0x0F]);
+		rainfall::ja::writeReg(s, t, 3, t->portImport[args[0] & 0x0F]);
 		return 0;
 	case 14:
-		rfJAWriteReg(s, t, 3, t->portExport[args[0] & 0x0F]);
+		rainfall::ja::writeReg(s, t, 3, t->portExport[args[0] & 0x0F]);
 		return 0;
 	case 15:
 		t->waitTimer = (int)args[0];
@@ -1794,7 +1798,7 @@ static unsigned int rfJACmdProcess(RFJASeq* s, int trackIndex, unsigned char cmd
 	case 26: {
 		int c = t->children[args[0] & 0x0F];
 		if (c >= 0) {
-			rfJACloseTrack(s, c);
+			rainfall::ja::closeTrack(s, c);
 			t->children[args[0] & 0x0F] = -1;
 		}
 		return 0;
@@ -1826,12 +1830,12 @@ static unsigned int rfJACmdProcess(RFJASeq* s, int trackIndex, unsigned char cmd
 		t->maxTime    = args[1];
 		return 0;
 	case 39:
-		rfJAWriteReg(s, t, 3, 0xFFFF);
+		rainfall::ja::writeReg(s, t, 3, 0xFFFF);
 		return 0;
 	case 40:
 	case 41: {
 		for (int i = 0; i < RFJA_TRACK_VOICES; i++) {
-			rfJATrackNoteOff(s, t, i, 0);
+			rainfall::ja::trackNoteOff(s, t, i, 0);
 		}
 		return 0;
 	}
@@ -1857,30 +1861,30 @@ static unsigned int rfJACmdProcess(RFJASeq* s, int trackIndex, unsigned char cmd
 		return 0;
 	}
 	case 58:
-		rfJAWriteReg(s, t, 3, 0);
+		rainfall::ja::writeReg(s, t, 3, 0);
 		return 0;
 	case 59: {
 		unsigned int fmtCount = 0;
 		for (int i = 0; i < 0x80; i++) {
-			unsigned char ch = rfJAReadByte(s, t);
+			unsigned char ch = rainfall::ja::readByte(s, t);
 			if (ch == 0) {
 				break;
 			}
 			if (ch == '\\') {
-				if (rfJAReadByte(s, t) == 0) {
+				if (rainfall::ja::readByte(s, t) == 0) {
 					break;
 				}
 				continue;
 			}
 			if (ch == '%') {
-				if (rfJAReadByte(s, t) == 0) {
+				if (rainfall::ja::readByte(s, t) == 0) {
 					break;
 				}
 				fmtCount++;
 			}
 		}
 		for (unsigned int i = 0; i < fmtCount && i < 4; i++) {
-			rfJAReadByte(s, t);
+			rainfall::ja::readByte(s, t);
 		}
 		return 0;
 	}
@@ -1889,7 +1893,7 @@ static unsigned int rfJACmdProcess(RFJASeq* s, int trackIndex, unsigned char cmd
 	case 61:
 		t->tempo = (unsigned short)args[0];
 		if (t->parent < 0) {
-			rfJAUpdateTempo(s, trackIndex);
+			rainfall::ja::updateTempo(s, trackIndex);
 		} else {
 			t->needsTempoSync = true;
 		}
@@ -1897,7 +1901,7 @@ static unsigned int rfJACmdProcess(RFJASeq* s, int trackIndex, unsigned char cmd
 	case 62:
 		t->timeBase = (unsigned short)args[0];
 		if (t->parent < 0) {
-			rfJAUpdateTempo(s, trackIndex);
+			rainfall::ja::updateTempo(s, trackIndex);
 		}
 		return 0;
 	case 63:
@@ -1907,14 +1911,14 @@ static unsigned int rfJACmdProcess(RFJASeq* s, int trackIndex, unsigned char cmd
 	}
 }
 
-static bool rfJATryInterrupt(RFJASeq* s, RFJATrack* t)
+static bool tryInterrupt(RFJASeq* s, RFJATrack* t)
 {
 	(void)s;
 	(void)t;
 	return false;
 }
 
-static int rfJATrackTick(RFJASeq* s, int trackIndex, unsigned char inheritedMute)
+static int trackTick(RFJASeq* s, int trackIndex, unsigned char inheritedMute)
 {
 	RFJATrack* t = &s->tracks[trackIndex];
 	if (!t->active) {
@@ -1952,14 +1956,14 @@ static int rfJATrackTick(RFJASeq* s, int trackIndex, unsigned char inheritedMute
 		}
 	}
 
-	rfJATryInterrupt(s, t);
+	rainfall::ja::tryInterrupt(s, t);
 
 	bool ended = false;
 
 	if (t->waitTimer == -1) {
 		bool allStopped = true;
 		for (int i = 0; i < RFJA_TRACK_VOICES; i++) {
-			if (!rfJACheckNoteStop(s, t, i)) {
+			if (!rainfall::ja::checkNoteStop(s, t, i)) {
 				allStopped = false;
 				break;
 			}
@@ -1992,22 +1996,22 @@ static int rfJATrackTick(RFJASeq* s, int trackIndex, unsigned char inheritedMute
 			ended = true;
 			break;
 		}
-		unsigned char opcode = rfJAReadByte(s, t);
+		unsigned char opcode = rainfall::ja::readByte(s, t);
 
 		if (!(opcode & 0x80)) {
 			unsigned char key = (unsigned char)(opcode + t->finalTranspose);
-			unsigned char flags = rfJAReadByte(s, t);
+			unsigned char flags = rainfall::ja::readByte(s, t);
 			if (flags & 0x80) {
-				key = (unsigned char)(rfJAExchangeReg(s, t, key) + t->finalTranspose);
+				key = (unsigned char)(rainfall::ja::exchangeReg(s, t, key) + t->finalTranspose);
 			}
 			unsigned char bendTarget = key;
 			if ((flags >> 5) & 2) {
 				bendTarget = key;
 				key        = t->lastNote;
 			}
-			unsigned char velocity = rfJAReadByte(s, t);
+			unsigned char velocity = rainfall::ja::readByte(s, t);
 			if (velocity >= 0x80) {
-				velocity = (unsigned char)rfJAExchangeReg(s, t, (unsigned char)(velocity - 0x80));
+				velocity = (unsigned char)rainfall::ja::exchangeReg(s, t, (unsigned char)(velocity - 0x80));
 			}
 
 			unsigned int lowBits = flags & 7;
@@ -2017,23 +2021,23 @@ static int rfJATrackTick(RFJASeq* s, int trackIndex, unsigned char inheritedMute
 
 			if (lowBits == 0) {
 				slot = 0;
-				gate = rfJAReadByte(s, t);
+				gate = rainfall::ja::readByte(s, t);
 				if (gate >= 0x80) {
-					gate = (unsigned char)rfJAExchangeReg(s, t, (unsigned char)(gate - 0x80));
+					gate = (unsigned char)rainfall::ja::exchangeReg(s, t, (unsigned char)(gate - 0x80));
 				}
 				unsigned int dur = 0;
 				int n            = (flags >> 3) & 3;
 				for (int i = 0; i < n; i++) {
-					dur = (dur << 8) | rfJAReadByte(s, t);
+					dur = (dur << 8) | rainfall::ja::readByte(s, t);
 				}
 				if (n == 1 && dur >= 0x80) {
-					dur = rfJAExchangeReg(s, t, (unsigned char)(dur - 0x80));
+					dur = rainfall::ja::exchangeReg(s, t, (unsigned char)(dur - 0x80));
 				}
 				durationTicks = (int)dur;
 			} else {
 				slot = (int)lowBits;
 				if ((flags >> 3) & 3) {
-					slot = (int)rfJAExchangeReg(s, t, (unsigned char)(slot - 1));
+					slot = (int)rainfall::ja::exchangeReg(s, t, (unsigned char)(slot - 1));
 					if (slot >= RFJA_TRACK_VOICES) {
 						break;
 					}
@@ -2054,18 +2058,18 @@ static int rfJATrackTick(RFJASeq* s, int trackIndex, unsigned char inheritedMute
 					duration = -1;
 				}
 				if (duration != -1) {
-					duration = rfJASeqTimeToDspTime(t, duration, gate);
+					duration = rainfall::ja::seqTimeToDspTime(t, duration, gate);
 				}
-				rfJAGateOn(s, t, slot, key, velocity, duration);
+				rainfall::ja::gateOn(s, t, slot, key, velocity, duration);
 				t->notePlayed = true;
 			} else {
 				if (duration != -1) {
-					duration = rfJASeqTimeToDspTime(t, duration, gate);
+					duration = rainfall::ja::seqTimeToDspTime(t, duration, gate);
 				}
 				if (t->noteFlags & 1) {
 					duration = -1;
 				}
-				int result = rfJANoteOn(s, trackIndex, slot, key, velocity, duration);
+				int result = rainfall::ja::noteOn(s, trackIndex, slot, key, velocity, duration);
 				if (result != -1) {
 					t->activeNotes[slot] = key;
 					t->notePlayed        = true;
@@ -2082,7 +2086,7 @@ static int rfJATrackTick(RFJASeq* s, int trackIndex, unsigned char inheritedMute
 			if (t->noteFlags & 2) {
 				int steps = duration;
 				if (steps == -1) {
-					steps = rfJASeqTimeToDspTime(t, durationTicks, t->noteGateTime);
+					steps = rainfall::ja::seqTimeToDspTime(t, durationTicks, t->noteGateTime);
 				}
 				int vi = t->voices[0];
 				if (vi >= 0 && s->voices[vi].active) {
@@ -2122,11 +2126,11 @@ static int rfJATrackTick(RFJASeq* s, int trackIndex, unsigned char inheritedMute
 			int releaseTime = 0;
 
 			if (opcode == 0xF9) {
-				unsigned char cmdByte = rfJAReadByte(s, t);
-				unsigned int vi       = rfJAExchangeReg(s, t, (unsigned char)(cmdByte & 7));
+				unsigned char cmdByte = rainfall::ja::readByte(s, t);
+				unsigned int vi       = rainfall::ja::exchangeReg(s, t, (unsigned char)(cmdByte & 7));
 				if (vi > 7 || vi == 0) {
 					if (cmdByte & 0x80) {
-						rfJAReadByte(s, t);
+						rainfall::ja::readByte(s, t);
 					}
 					continue;
 				}
@@ -2143,7 +2147,7 @@ static int rfJATrackTick(RFJASeq* s, int trackIndex, unsigned char inheritedMute
 			}
 			if (voiceIndex > 8) {
 				voiceIndex -= 8;
-				releaseTime = rfJAReadByte(s, t);
+				releaseTime = rainfall::ja::readByte(s, t);
 				if (releaseTime > 100) {
 					releaseTime = (releaseTime - 98) * 20;
 				}
@@ -2152,7 +2156,7 @@ static int rfJATrackTick(RFJASeq* s, int trackIndex, unsigned char inheritedMute
 			if (voiceIndex == 0) {
 				t->waitTimer = 0;
 				for (int i = 0; i < waitBytes; i++) {
-					t->waitTimer = (t->waitTimer << 8) | rfJAReadByte(s, t);
+					t->waitTimer = (t->waitTimer << 8) | rainfall::ja::readByte(s, t);
 				}
 				if (t->waitTimer == 0) {
 					continue;
@@ -2160,19 +2164,19 @@ static int rfJATrackTick(RFJASeq* s, int trackIndex, unsigned char inheritedMute
 				break;
 			}
 
-			rfJATrackNoteOff(s, t, voiceIndex, releaseTime);
+			rainfall::ja::trackNoteOff(s, t, voiceIndex, releaseTime);
 			continue;
 		}
 
 		unsigned int result = 0;
 		if ((opcode & 0xF0) == 0x90) {
-			rfJAWriteTimeParam(s, t, (unsigned char)(opcode & 0x0F));
+			rainfall::ja::writeTimeParam(s, t, (unsigned char)(opcode & 0x0F));
 		} else if ((opcode & 0xF0) == 0xA0) {
-			rfJAWriteRegParam(s, t, (unsigned char)(opcode & 0x0F));
+			rainfall::ja::writeRegParam(s, t, (unsigned char)(opcode & 0x0F));
 		} else if ((opcode & 0xF0) == 0xB0) {
-			result = rfJARegCmdProcess(s, trackIndex, (opcode & 8) != 0, opcode & 7);
+			result = rainfall::ja::regCmdProcess(s, trackIndex, (opcode & 8) != 0, opcode & 7);
 		} else {
-			result = rfJACmdProcess(s, trackIndex, opcode, 0);
+			result = rainfall::ja::cmdProcess(s, trackIndex, opcode, 0);
 		}
 
 		if (result == 0) {
@@ -2201,8 +2205,8 @@ timed:
 		int c = t->children[i];
 		if (c >= 0 && s->tracks[c].active) {
 			unsigned char childMute = (unsigned char)(t->muted | ((t->childMuteMask >> i) & 1));
-			if (rfJATrackTick(s, c, childMute) == -1) {
-				rfJACloseTrack(s, c);
+			if (rainfall::ja::trackTick(s, c, childMute) == -1) {
+				rainfall::ja::closeTrack(s, c);
 				t->children[i] = -1;
 			}
 		}
@@ -2211,7 +2215,7 @@ timed:
 	return ended ? -1 : 0;
 }
 
-static void rfJAUpdateTrackParams(RFJASeq* s, int trackIndex)
+static void updateTrackParams(RFJASeq* s, int trackIndex)
 {
 	RFJATrack& t = s->tracks[trackIndex];
 	if (!t.active) {
@@ -2252,15 +2256,15 @@ static void rfJAUpdateTrackParams(RFJASeq* s, int trackIndex)
 
 	for (int i = 0; i < RFJA_MAX_CHILDREN; i++) {
 		if (t.children[i] >= 0) {
-			rfJAUpdateTrackParams(s, t.children[i]);
+			rainfall::ja::updateTrackParams(s, t.children[i]);
 		}
 	}
 }
 
-static int rfJANoteOn(RFJASeq* s, int trackIndex, int slot, int key, int velocity, int playFlag)
+static int noteOn(RFJASeq* s, int trackIndex, int slot, int key, int velocity, int playFlag)
 {
 	RFJATrack* t = &s->tracks[trackIndex];
-	rfJATrackNoteOff(s, t, slot, 0);
+	rainfall::ja::trackNoteOff(s, t, slot, 0);
 
 	unsigned int reg6 = t->regs[6];
 	int virtualBank   = (int)((reg6 >> 8) & 0xFF);
@@ -2282,13 +2286,13 @@ static int rfJANoteOn(RFJASeq* s, int trackIndex, int slot, int key, int velocit
 		return -1;
 	}
 
-	const unsigned char* bankObj = rfJABankPtr(s, ibnkBase + 0x20);
+	const unsigned char* bankObj = rainfall::ja::bankPtr(s, ibnkBase + 0x20);
 	if (bankObj == nullptr) {
 		s->notesDropped++;
 		return -1;
 	}
 	unsigned int objOff = be32(bankObj + 4 + prog * 4);
-	const unsigned char* obj = rfJABankPtr(s, ibnkBase + objOff);
+	const unsigned char* obj = rainfall::ja::bankPtr(s, ibnkBase + objOff);
 	if (obj == nullptr) {
 		s->notesDropped++;
 		return -1;
@@ -2300,7 +2304,7 @@ static int rfJANoteOn(RFJASeq* s, int trackIndex, int slot, int key, int velocit
 		s->notesDropped++;
 		return -1;
 	}
-	if (percussion && rfJABankAt(s, ibnkBase + objOff, 0x408) == nullptr) {
+	if (percussion && rainfall::ja::bankAt(s, ibnkBase + objOff, 0x408) == nullptr) {
 		s->notesDropped++;
 		return -1;
 	}
@@ -2329,7 +2333,7 @@ static int rfJANoteOn(RFJASeq* s, int trackIndex, int slot, int key, int velocit
 		instVolMul   = bef32(obj + 0x08);
 		instPitchMul = bef32(obj + 0x0C);
 		unsigned int regionCount = be32(obj + 0x28);
-		if (regionCount > 128 || rfJABankAt(s, ibnkBase + objOff, 0x2C + (size_t)regionCount * 4) == nullptr) {
+		if (regionCount > 128 || rainfall::ja::bankAt(s, ibnkBase + objOff, 0x2C + (size_t)regionCount * 4) == nullptr) {
 			s->notesDropped++;
 			return -1;
 		}
@@ -2338,7 +2342,7 @@ static int rfJANoteOn(RFJASeq* s, int trackIndex, int slot, int key, int velocit
 			if (kp == 0) {
 				continue;
 			}
-			const unsigned char* km = rfJABankPtr(s, ibnkBase + kp);
+			const unsigned char* km = rainfall::ja::bankPtr(s, ibnkBase + kp);
 			if (km == nullptr) {
 				continue;
 			}
@@ -2361,7 +2365,7 @@ static int rfJANoteOn(RFJASeq* s, int trackIndex, int slot, int key, int velocit
 			if (vp == 0) {
 				continue;
 			}
-			const unsigned char* vm = rfJABankPtr(s, ibnkBase + vp);
+			const unsigned char* vm = rainfall::ja::bankPtr(s, ibnkBase + vp);
 			if (vm == nullptr) {
 				continue;
 			}
@@ -2376,7 +2380,7 @@ static int rfJANoteOn(RFJASeq* s, int trackIndex, int slot, int key, int velocit
 			s->notesDropped++;
 			return -1;
 		}
-		keymap = rfJABankPtr(s, ibnkBase + kp);
+		keymap = rainfall::ja::bankPtr(s, ibnkBase + kp);
 		if (keymap == nullptr) {
 			s->notesDropped++;
 			return -1;
@@ -2391,7 +2395,7 @@ static int rfJANoteOn(RFJASeq* s, int trackIndex, int slot, int key, int velocit
 			if (vp == 0) {
 				continue;
 			}
-			const unsigned char* vm = rfJABankPtr(s, ibnkBase + vp);
+			const unsigned char* vm = rainfall::ja::bankPtr(s, ibnkBase + vp);
 			if (vm == nullptr) {
 				continue;
 			}
@@ -2418,21 +2422,21 @@ static int rfJANoteOn(RFJASeq* s, int trackIndex, int slot, int key, int velocit
 	float mapVol   = bef32(vmap + 8);
 	float mapPitch = bef32(vmap + 0x0C);
 
-	int wsysPhys = rfJAResolveWsys(s, wsysId, physBank);
+	int wsysPhys = rainfall::ja::resolveWsys(s, wsysId, physBank);
 
 	RFJAWaveInfo wave;
-	if (!rfJAFindWave(s, wsysPhys, waveId, &wave)) {
+	if (!rainfall::ja::findWave(s, wsysPhys, waveId, &wave)) {
 		s->notesDropped++;
 		return -1;
 	}
 
-	RFJASeq::CacheEntry* entry = rfJAGetWave(s, wsysPhys, waveId, wave);
+	RFJASeq::CacheEntry* entry = rainfall::ja::getWave(s, wsysPhys, waveId, wave);
 	if (entry == nullptr) {
 		s->notesDropped++;
 		return -1;
 	}
 
-	int vi = rfJAAllocVoice(s);
+	int vi = rainfall::ja::allocVoice(s);
 	if (vi < 0) {
 		s->notesDropped++;
 		return -1;
@@ -2491,29 +2495,29 @@ static int rfJANoteOn(RFJASeq* s, int trackIndex, int slot, int key, int velocit
 		for (int i = 0; i < 2; i++) {
 			unsigned int sensorOff = be32(obj + 0x20 + i * 4);
 			if (sensorOff) {
-				const unsigned char* sense = rfJABankPtr(s, ibnkBase + sensorOff);
+				const unsigned char* sense = rainfall::ja::bankPtr(s, ibnkBase + sensorOff);
 				if (sense) {
 					unsigned char trigger = (sense[1] == 1) ? (unsigned char)velocity
 					                        : (sense[1] == 2) ? (unsigned char)key
 					                                          : (unsigned char)0;
-					rfJAApplyEffect(&v, sense[0], senseToOfs(sense, trigger));
+					rainfall::ja::applyEffect(&v, sense[0], senseToOfs(sense, trigger));
 				}
 			}
 			unsigned int randOff = be32(obj + 0x18 + i * 4);
 			if (randOff) {
-				const unsigned char* rnd = rfJABankPtr(s, ibnkBase + randOff);
+				const unsigned char* rnd = rainfall::ja::bankPtr(s, ibnkBase + randOff);
 				if (rnd) {
 					float value = bef32(rnd + 4) + bef32(rnd + 8) * randomSigned(s);
-					rfJAApplyEffect(&v, rnd[0], value);
+					rainfall::ja::applyEffect(&v, rnd[0], value);
 				}
 			}
 			unsigned int oscOff = be32(obj + 0x10 + i * 4);
 			if (oscOff) {
-				rfJALoadOsc(s, ibnkBase, oscOff, &v.osc[i]);
+				rainfall::ja::loadOsc(s, ibnkBase, oscOff, &v.osc[i]);
 				if (v.osc[i].valid) {
 					v.oscBuf[i].state = 1;
-					float ofs         = rfJAOscToOfs(&v.osc[i], &v.oscBuf[i]);
-					rfJAApplyOscEffect(&v, v.osc[i].mode, ofs);
+					float ofs         = rainfall::ja::oscToOfs(&v.osc[i], &v.oscBuf[i]);
+					rainfall::ja::applyOscEffect(&v, v.osc[i].mode, ofs);
 					v.oscCount++;
 				}
 			}
@@ -2527,7 +2531,7 @@ static int rfJANoteOn(RFJASeq* s, int trackIndex, int slot, int key, int velocit
 		v.osc[0].width   = 1.0f;
 		v.osc[0].vertex  = 0.0f;
 		v.oscBuf[0].state = 1;
-		rfJAOscToOfs(&v.osc[0], &v.oscBuf[0]);
+		rainfall::ja::oscToOfs(&v.osc[0], &v.oscBuf[0]);
 		v.oscBuf[0].releaseParam = percRelease;
 		v.oscCount               = 1;
 	}
@@ -2542,7 +2546,7 @@ static int rfJANoteOn(RFJASeq* s, int trackIndex, int slot, int key, int velocit
 	v.mgrPitch  = t->ctrlPitch;
 	v.mgrPan    = t->ctrlPan;
 
-	float pan  = rfJAVoicePan(&v, t);
+	float pan  = rainfall::ja::voicePan(&v, t);
 	float gain = clamp01(v.currentVolume * v.volumeModifier * v.mgrVolume) * RFJA_MIXER_LEVEL;
 	v.gainL    = gain * sinf(1.5707963f * (1.0f - pan));
 	v.gainR    = gain * sinf(1.5707963f * pan);
@@ -2562,7 +2566,7 @@ static int rfJANoteOn(RFJASeq* s, int trackIndex, int slot, int key, int velocit
 	return 0;
 }
 
-static void rfJAUpdateVoices(RFJASeq* s)
+static void updateVoices(RFJASeq* s)
 {
 	for (int i = 0; i < s->maxVoices; i++) {
 		RFJAVoice& v = s->voices[i];
@@ -2581,8 +2585,8 @@ static void rfJAUpdateVoices(RFJASeq* s)
 				continue;
 			}
 			anyOsc     = true;
-			float ofs  = rfJAOscToOfs(&v.osc[o], &v.oscBuf[o]);
-			rfJAApplyOscEffect(&v, v.osc[o].mode, ofs);
+			float ofs  = rainfall::ja::oscToOfs(&v.osc[o], &v.oscBuf[o]);
+			rainfall::ja::applyOscEffect(&v, v.osc[o].mode, ofs);
 			if (v.oscBuf[o].state == 0) {
 				finished = true;
 			}
@@ -2606,7 +2610,7 @@ static void rfJAUpdateVoices(RFJASeq* s)
 		if (v.releaseCountdown > 0) {
 			v.releaseCountdown--;
 			if (v.releaseCountdown == 0) {
-				rfJAVoiceRelease(s, i);
+				rainfall::ja::voiceRelease(s, i);
 				if (!v.active) {
 					continue;
 				}
@@ -2619,7 +2623,7 @@ static void rfJAUpdateVoices(RFJASeq* s)
 			v.mgrPitch  = t.ctrlPitch;
 			v.mgrPan    = t.ctrlPan;
 
-			float pan   = rfJAVoicePan(&v, &t);
+			float pan   = rainfall::ja::voicePan(&v, &t);
 			float gain  = clamp01(v.currentVolume * v.volumeModifier * v.mgrVolume) * RFJA_MIXER_LEVEL;
 			v.prevGainL = v.gainL;
 			v.prevGainR = v.gainR;
@@ -2638,7 +2642,7 @@ static void rfJAUpdateVoices(RFJASeq* s)
 	}
 }
 
-static void rfJAMixVoices(RFJASeq* s, float* out, int frames)
+static void mixVoices(RFJASeq* s, float* out, int frames)
 {
 	for (int i = 0; i < s->maxVoices; i++) {
 		RFJAVoice& v = s->voices[i];
@@ -2698,7 +2702,7 @@ static void rfJAMixVoices(RFJASeq* s, float* out, int frames)
 	}
 }
 
-static void rfJARootTick(RFJASeq* s)
+static void rootTick(RFJASeq* s)
 {
 	if (!s->playing || s->rootTrack < 0) {
 		return;
@@ -2721,15 +2725,17 @@ static void rfJARootTick(RFJASeq* s)
 	int guard = 0;
 	while (root.tempoAccumulator >= 1.0f && guard++ < 64) {
 		root.tempoAccumulator -= 1.0f;
-		if (rfJATrackTick(s, s->rootTrack, 0) == -1) {
-			rfJACloseTrack(s, s->rootTrack);
+		if (rainfall::ja::trackTick(s, s->rootTrack, 0) == -1) {
+			rainfall::ja::closeTrack(s, s->rootTrack);
 			s->playing = false;
 			return;
 		}
 	}
 
-	rfJAUpdateTrackParams(s, s->rootTrack);
+	rainfall::ja::updateTrackParams(s, s->rootTrack);
 }
+} // namespace rainfall::ja
+
 
 RFJASeq* rainfall::jaseq::create(const RFJASeqConfig* config)
 {
@@ -2811,7 +2817,7 @@ RFJASeq* rainfall::jaseq::create(const RFJASeqConfig* config)
 		}
 	}
 
-	rfJABuildWaveTable(s);
+	rainfall::ja::buildWaveTable(s);
 	return s;
 }
 
@@ -2852,7 +2858,7 @@ int rainfall::jaseq::start(RFJASeq* s, unsigned int seqOffset, unsigned int seqL
 		s->voices[i].active = false;
 	}
 
-	rfJATrackInit(s, 0, -1, 0, 0);
+	rainfall::ja::trackInit(s, 0, -1, 0, 0);
 	s->rootTrack  = 0;
 	s->bankNumber = bankNumber;
 
@@ -2864,7 +2870,7 @@ int rainfall::jaseq::start(RFJASeq* s, unsigned int seqOffset, unsigned int seqL
 	root.regs[11] = 0x7FFF;
 	root.regs[12] = 0x4000;
 	root.tempoAccumulator = 0.0f;
-	rfJAUpdateTempo(s, 0);
+	rainfall::ja::updateTempo(s, 0);
 
 	s->playing           = true;
 	s->subframeRemaining = 0;
@@ -2874,25 +2880,28 @@ int rainfall::jaseq::start(RFJASeq* s, unsigned int seqOffset, unsigned int seqL
 	return 1;
 }
 
-static int rfJAPrefetchVmap(RFJASeq* s, unsigned int ibnkBase, int physBank, unsigned int vmapOffset)
+namespace rainfall::ja {
+static int prefetchVmap(RFJASeq* s, unsigned int ibnkBase, int physBank, unsigned int vmapOffset)
 {
 	if (vmapOffset == 0) {
 		return 0;
 	}
-	const unsigned char* vmap = rfJABankPtr(s, ibnkBase + vmapOffset);
+	const unsigned char* vmap = rainfall::ja::bankPtr(s, ibnkBase + vmapOffset);
 	if (vmap == nullptr) {
 		return 0;
 	}
 	int wsysId   = bes16(vmap + 4);
 	int waveId   = bes16(vmap + 6);
-	int wsysPhys = rfJAResolveWsys(s, wsysId, physBank);
+	int wsysPhys = rainfall::ja::resolveWsys(s, wsysId, physBank);
 
 	RFJAWaveInfo wave;
-	if (!rfJAFindWave(s, wsysPhys, waveId, &wave)) {
+	if (!rainfall::ja::findWave(s, wsysPhys, waveId, &wave)) {
 		return 0;
 	}
-	return rfJAGetWave(s, wsysPhys, waveId, wave) != nullptr ? 1 : 0;
+	return rainfall::ja::getWave(s, wsysPhys, waveId, wave) != nullptr ? 1 : 0;
 }
+} // namespace rainfall::ja
+
 
 int rainfall::jaseq::prefetchBank(RFJASeq* s, int bankNumber)
 {
@@ -2907,7 +2916,7 @@ int rainfall::jaseq::prefetchBank(RFJASeq* s, int bankNumber)
 	if (ibnkBase == 0) {
 		return 0;
 	}
-	const unsigned char* bankObj = rfJABankPtr(s, ibnkBase + 0x20);
+	const unsigned char* bankObj = rainfall::ja::bankPtr(s, ibnkBase + 0x20);
 	if (bankObj == nullptr) {
 		return 0;
 	}
@@ -2918,7 +2927,7 @@ int rainfall::jaseq::prefetchBank(RFJASeq* s, int bankNumber)
 		if (objOff == 0) {
 			continue;
 		}
-		const unsigned char* obj = rfJABankPtr(s, ibnkBase + objOff);
+		const unsigned char* obj = rainfall::ja::bankPtr(s, ibnkBase + objOff);
 		if (obj == nullptr) {
 			continue;
 		}
@@ -2933,7 +2942,7 @@ int rainfall::jaseq::prefetchBank(RFJASeq* s, int bankNumber)
 				if (kp == 0) {
 					continue;
 				}
-				const unsigned char* km = rfJABankPtr(s, ibnkBase + kp);
+				const unsigned char* km = rainfall::ja::bankPtr(s, ibnkBase + kp);
 				if (km == nullptr) {
 					continue;
 				}
@@ -2942,7 +2951,7 @@ int rainfall::jaseq::prefetchBank(RFJASeq* s, int bankNumber)
 					continue;
 				}
 				for (unsigned int v = 0; v < velCount; v++) {
-					cached += rfJAPrefetchVmap(s, ibnkBase, physBank, be32(km + 8 + v * 4));
+					cached += rainfall::ja::prefetchVmap(s, ibnkBase, physBank, be32(km + 8 + v * 4));
 				}
 			}
 		} else if (memcmp(obj, "PER2", 4) == 0 || memcmp(obj, "PERC", 4) == 0) {
@@ -2951,7 +2960,7 @@ int rainfall::jaseq::prefetchBank(RFJASeq* s, int bankNumber)
 				if (kp == 0) {
 					continue;
 				}
-				const unsigned char* km = rfJABankPtr(s, ibnkBase + kp);
+				const unsigned char* km = rainfall::ja::bankPtr(s, ibnkBase + kp);
 				if (km == nullptr) {
 					continue;
 				}
@@ -2960,7 +2969,7 @@ int rainfall::jaseq::prefetchBank(RFJASeq* s, int bankNumber)
 					continue;
 				}
 				for (unsigned int v = 0; v < velCount; v++) {
-					cached += rfJAPrefetchVmap(s, ibnkBase, physBank, be32(km + 0x14 + v * 4));
+					cached += rainfall::ja::prefetchVmap(s, ibnkBase, physBank, be32(km + 0x14 + v * 4));
 				}
 			}
 		}
@@ -2974,7 +2983,7 @@ void rainfall::jaseq::stop(RFJASeq* s)
 		return;
 	}
 	if (s->rootTrack >= 0) {
-		rfJACloseTrack(s, s->rootTrack);
+		rainfall::ja::closeTrack(s, s->rootTrack);
 	}
 	for (int i = 0; i < RFJA_MAX_VOICES; i++) {
 		s->voices[i].active = false;
@@ -3000,7 +3009,7 @@ void rainfall::jaseq::setTempoScale(RFJASeq* s, float scale)
 	}
 	s->tempoScale = scale;
 	if (s->rootTrack >= 0 && s->tracks[s->rootTrack].active) {
-		rfJAUpdateTempo(s, s->rootTrack);
+		rainfall::ja::updateTempo(s, s->rootTrack);
 	}
 }
 
@@ -3028,11 +3037,11 @@ int rainfall::jaseq::render(RFJASeq* s, s16* out, int numStereoFrames)
 
 	while (done < numStereoFrames) {
 		if (s->subframeRemaining <= 0) {
-			rfJARootTick(s);
+			rainfall::ja::rootTick(s);
 			if (!s->playing) {
 				break;
 			}
-			rfJAUpdateVoices(s);
+			rainfall::ja::updateVoices(s);
 			s->subframeRemaining = RFJA_SUBFRAME_SAMPLES;
 		}
 
@@ -3045,7 +3054,7 @@ int rainfall::jaseq::render(RFJASeq* s, s16* out, int numStereoFrames)
 		}
 
 		memset(scratch, 0, (size_t)chunk * 2 * sizeof(float));
-		rfJAMixVoices(s, scratch, chunk);
+		rainfall::ja::mixVoices(s, scratch, chunk);
 
 		float master = s->masterVolume;
 		for (int f = 0; f < chunk; f++) {

@@ -68,7 +68,8 @@ static int efbFindEvictionSlot(RFEfbDestTable* table) {
     return oldestIdx;
 }
 
-void rfEfbDestTableInit(RFEfbDestTable* table, const RFEfbDestTableOps* ops, u8 keepPrevOnResize,
+namespace rainfall::efb {
+void destTableInit(RFEfbDestTable* table, const RFEfbDestTableOps* ops, u8 keepPrevOnResize,
                         u8 preferColdEviction) {
     if (!table)
         return;
@@ -79,7 +80,7 @@ void rfEfbDestTableInit(RFEfbDestTable* table, const RFEfbDestTableOps* ops, u8 
     table->preferColdEviction = preferColdEviction ? 1 : 0;
 }
 
-RFEfbTexHandle rfEfbDestTableGetOrCreate(RFEfbDestTable* table, const void* destPtr, u16 logicalW,
+RFEfbTexHandle destTableGetOrCreate(RFEfbDestTable* table, const void* destPtr, u16 logicalW,
                                          u16 logicalH, u16 uw, u16 uh, u8 isDepth) {
     if (!table || !table->ops.create)
         return RF_EFB_TEX_NULL;
@@ -155,7 +156,7 @@ RFEfbTexHandle rfEfbDestTableGetOrCreate(RFEfbDestTable* table, const void* dest
     return created;
 }
 
-RFEfbTexHandle rfEfbDestTableLookupEx(RFEfbDestTable* table, const void* destPtr, u16 w, u16 h,
+RFEfbTexHandle destTableLookupEx(RFEfbDestTable* table, const void* destPtr, u16 w, u16 h,
                                       int* outIsColorCopy) {
     if (outIsColorCopy)
         *outIsColorCopy = 0;
@@ -188,11 +189,11 @@ RFEfbTexHandle rfEfbDestTableLookupEx(RFEfbDestTable* table, const void* destPtr
     return found->texture;
 }
 
-RFEfbTexHandle rfEfbDestTableLookup(RFEfbDestTable* table, const void* destPtr, u16 w, u16 h) {
-    return rfEfbDestTableLookupEx(table, destPtr, w, h, nullptr);
+RFEfbTexHandle destTableLookup(RFEfbDestTable* table, const void* destPtr, u16 w, u16 h) {
+    return rainfall::efb::destTableLookupEx(table, destPtr, w, h, nullptr);
 }
 
-void rfEfbDestTableNoteIsCtf(RFEfbDestTable* table, const void* destPtr, u8 isCtf) {
+void destTableNoteIsCtf(RFEfbDestTable* table, const void* destPtr, u8 isCtf) {
     if (!table)
         return;
     for (int i = 0; i < table->count; i++) {
@@ -203,7 +204,7 @@ void rfEfbDestTableNoteIsCtf(RFEfbDestTable* table, const void* destPtr, u8 isCt
     }
 }
 
-int rfEfbDestTableIsCtfDest(const RFEfbDestTable* table, const void* destPtr) {
+int destTableIsCtfDest(const RFEfbDestTable* table, const void* destPtr) {
     if (!table)
         return 0;
     for (int i = 0; i < table->count; i++) {
@@ -213,7 +214,7 @@ int rfEfbDestTableIsCtfDest(const RFEfbDestTable* table, const void* destPtr) {
     return 0;
 }
 
-int rfEfbDestTableQuery(const RFEfbDestTable* table, const void* destPtr, int* outIsColorCopy) {
+int destTableQuery(const RFEfbDestTable* table, const void* destPtr, int* outIsColorCopy) {
     if (outIsColorCopy)
         *outIsColorCopy = 0;
     if (!table)
@@ -229,16 +230,16 @@ int rfEfbDestTableQuery(const RFEfbDestTable* table, const void* destPtr, int* o
     return 0;
 }
 
-int rfEfbDestTableIsColorCopy(const RFEfbDestTable* table, const void* destPtr) {
+int destTableIsColorCopy(const RFEfbDestTable* table, const void* destPtr) {
     int isColor = 0;
-    return rfEfbDestTableQuery(table, destPtr, &isColor) ? isColor : 0;
+    return rainfall::efb::destTableQuery(table, destPtr, &isColor) ? isColor : 0;
 }
 
-int rfEfbDestTableIsKnownDest(const RFEfbDestTable* table, const void* destPtr) {
-    return rfEfbDestTableQuery(table, destPtr, nullptr);
+int destTableIsKnownDest(const RFEfbDestTable* table, const void* destPtr) {
+    return rainfall::efb::destTableQuery(table, destPtr, nullptr);
 }
 
-void rfEfbDestTableInvalidateRange(RFEfbDestTable* table, uintptr_t start, uintptr_t end) {
+void destTableInvalidateRange(RFEfbDestTable* table, uintptr_t start, uintptr_t end) {
     if (!table)
         return;
     for (int i = 0; i < table->count; i++) {
@@ -254,7 +255,7 @@ void rfEfbDestTableInvalidateRange(RFEfbDestTable* table, uintptr_t start, uintp
     }
 }
 
-void rfEfbDestTableMarkContent(RFEfbDestTable* table, const void* destPtr, u8 isDepth) {
+void destTableMarkContent(RFEfbDestTable* table, const void* destPtr, u8 isDepth) {
     if (!table || !destPtr || !table->keepPrevOnResize)
         return;
     for (int i = 0; i < table->count; i++) {
@@ -271,7 +272,7 @@ void rfEfbDestTableMarkContent(RFEfbDestTable* table, const void* destPtr, u8 is
     }
 }
 
-void rfEfbDestTableGetTextureSize(const RFEfbDestTable* table, const void* destPtr, u16* w,
+void destTableGetTextureSize(const RFEfbDestTable* table, const void* destPtr, u16* w,
                                   u16* h) {
     if (w)
         *w = 0;
@@ -290,7 +291,7 @@ void rfEfbDestTableGetTextureSize(const RFEfbDestTable* table, const void* destP
     }
 }
 
-void rfEfbDestTableCleanup(RFEfbDestTable* table) {
+void destTableCleanup(RFEfbDestTable* table) {
     if (!table)
         return;
     for (int i = 0; i < table->count; i++) {
@@ -305,7 +306,9 @@ void rfEfbDestTableCleanup(RFEfbDestTable* table) {
     table->currentFrame = 0;
 }
 
-void rfEfbDestTableAdvanceFrame(RFEfbDestTable* table) {
+void destTableAdvanceFrame(RFEfbDestTable* table) {
     if (table)
         table->currentFrame++;
 }
+} // namespace rainfall::efb
+

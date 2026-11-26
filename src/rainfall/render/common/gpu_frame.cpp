@@ -43,19 +43,20 @@ std::atomic<unsigned int> g_rfRenderThreadFramesSubmitted { 0 };
 static std::mutex s_rfRenderThreadIdleMutex;
 static std::condition_variable s_rfRenderThreadIdleCv;
 
-extern "C" unsigned int rfRenderThreadFramesDone(void) {
+namespace rainfall::renderthread {
+unsigned int framesDone(void) {
     return g_rfRenderThreadFramesDone.load(std::memory_order_acquire);
 }
 
-extern "C" unsigned int rfRenderThreadFramesSubmitted(void) {
+unsigned int framesSubmitted(void) {
     return g_rfRenderThreadFramesSubmitted.load(std::memory_order_acquire);
 }
 
-void rfRenderThreadNoteFrameSubmitted(void) {
+void noteFrameSubmitted(void) {
     g_rfRenderThreadFramesSubmitted.fetch_add(1, std::memory_order_release);
 }
 
-void rfRenderThreadNoteFrameDone(void) {
+void noteFrameDone(void) {
     {
         std::lock_guard<std::mutex> lock(s_rfRenderThreadIdleMutex);
         g_rfRenderThreadFramesDone.fetch_add(1, std::memory_order_release);
@@ -63,7 +64,7 @@ void rfRenderThreadNoteFrameDone(void) {
     s_rfRenderThreadIdleCv.notify_all();
 }
 
-extern "C" void rfRenderThreadWaitIdle(void) {
+void waitIdle(void) {
     const unsigned int target = g_rfRenderThreadFramesSubmitted.load(std::memory_order_acquire);
     if ((int)(g_rfRenderThreadFramesDone.load(std::memory_order_acquire) - target) >= 0) {
         return;
@@ -84,10 +85,12 @@ extern "C" void rfRenderThreadWaitIdle(void) {
         std::this_thread::sleep_for(std::chrono::microseconds(200));
     }
 }
+} // namespace rainfall::renderthread
+
 
 namespace rainfall::gpu {
 
-static inline u64 rfGPUHashMix64(u64 value) {
+static inline u64 hashMix64(u64 value) {
     value ^= value >> 33;
     value *= 0xff51afd7ed558ccdULL;
     value ^= value >> 33;
@@ -115,7 +118,7 @@ u64 hashBytes64(const void* data, u32 size, u64 seed) {
         hash *= 0x100000001b3ULL;
     }
 
-    return rfGPUHashMix64(hash);
+    return hashMix64(hash);
 }
 
 u64 hashTexBindings(const RFGPUTexBinding* texBindings, u8 numTexBindings) {
@@ -280,7 +283,7 @@ void reset(RFGPUFrameData* frame) {
 }
 
 #if RF_GPU_STATE_VTX_DEDUP
-static u32 rfGPUFrameFindStateVtx(const RFGPUFrameData* frame, const void* src, u64 hash) {
+static u32 frameFindStateVtx(const RFGPUFrameData* frame, const void* src, u64 hash) {
     for (u32 i = 0; i < frame->stateVtxDedupCount; i++) {
         if (frame->stateVtxDedupHashes[i] != hash) continue;
         const u32 off = frame->stateVtxDedupOffsets[i];
@@ -291,7 +294,7 @@ static u32 rfGPUFrameFindStateVtx(const RFGPUFrameData* frame, const void* src, 
     return 0xFFFFFFFF;
 }
 
-static void rfGPUFrameRecordStateVtx(RFGPUFrameData* frame, u32 offset, u64 hash) {
+static void frameRecordStateVtx(RFGPUFrameData* frame, u32 offset, u64 hash) {
     if (frame->stateVtxDedupCount >= RF_GPU_STATE_VTX_DEDUP_MAX) return;
     frame->stateVtxDedupOffsets[frame->stateVtxDedupCount] = offset;
     frame->stateVtxDedupHashes[frame->stateVtxDedupCount] = hash;
@@ -299,7 +302,7 @@ static void rfGPUFrameRecordStateVtx(RFGPUFrameData* frame, u32 offset, u64 hash
 }
 #endif
 
-static u32 rfGPUFrameAllocTexBindings(RFGPUFrameData* frame,
+static u32 frameAllocTexBindings(RFGPUFrameData* frame,
                                       const RFGPUTexBinding* src,
                                       u8 numTexBindings) {
     if (!frame || !src || numTexBindings == 0) {
@@ -559,7 +562,7 @@ void setLastDrawIndexed(RFGPUFrameData* frame, u32 indexByteOffset, u32 indexCou
     cmd.indexCount = indexCount;
 }
 
-static u32 rfGPUFrameAllocUniform(RFGPUFrameData* frame, u32 size) {
+static u32 frameAllocUniform(RFGPUFrameData* frame, u32 size) {
     u32 aligned = (size + 15) & ~15u;
     if (frame->uniformWriteOffset + aligned > frame->uniformBufferCapacity) {
         u32 newCap = frame->uniformBufferCapacity;
@@ -578,7 +581,7 @@ static u32 rfGPUFrameAllocUniform(RFGPUFrameData* frame, u32 size) {
     return offset;
 }
 
-static bool rfGPUFrameEnsureDrawCommandCapacity(RFGPUFrameData* frame) {
+static bool frameEnsureDrawCommandCapacity(RFGPUFrameData* frame) {
     if (!frame) {
         return false;
     }
@@ -627,7 +630,7 @@ void addDrawCommand(RFGPUFrameData* frame,
                                const RFGPUViewport* viewport, const RFGPUScissor* scissor,
                                u8 orthographicProjection,
                                u64 cachedPipelineKey) {
-    if (!rfGPUFrameEnsureDrawCommandCapacity(frame)) {
+    if (!frameEnsureDrawCommandCapacity(frame)) {
         return;
     }
 
@@ -637,7 +640,7 @@ void addDrawCommand(RFGPUFrameData* frame,
             frame->cachedShaderConfigHash == shaderHash) {
             shaderConfigOff = frame->cachedShaderConfigOffset;
         } else {
-            shaderConfigOff = rfGPUFrameAllocUniform(frame, sizeof(RFShaderConfig));
+            shaderConfigOff = frameAllocUniform(frame, sizeof(RFShaderConfig));
             if (shaderConfigOff == 0xFFFFFFFF) return;
             memcpy(frame->uniformBuffer + shaderConfigOff, shaderConfig, sizeof(RFShaderConfig));
             frame->cachedShaderConfigOffset = shaderConfigOff;
@@ -651,13 +654,13 @@ void addDrawCommand(RFGPUFrameData* frame,
         if (memcmp(prev, drawVtxUniforms, sizeof(RFGPUDrawVtxUniforms)) == 0) {
             drawOff = frame->cachedDrawVtxOffset;
         } else {
-            drawOff = rfGPUFrameAllocUniform(frame, sizeof(RFGPUDrawVtxUniforms));
+            drawOff = frameAllocUniform(frame, sizeof(RFGPUDrawVtxUniforms));
             if (drawOff == 0xFFFFFFFF) return;
             memcpy(frame->uniformBuffer + drawOff, drawVtxUniforms, sizeof(RFGPUDrawVtxUniforms));
             frame->cachedDrawVtxOffset = drawOff;
         }
     } else {
-        drawOff = rfGPUFrameAllocUniform(frame, sizeof(RFGPUDrawVtxUniforms));
+        drawOff = frameAllocUniform(frame, sizeof(RFGPUDrawVtxUniforms));
         if (drawOff == 0xFFFFFFFF) return;
         if (drawVtxUniforms) {
             memcpy(frame->uniformBuffer + drawOff, drawVtxUniforms, sizeof(RFGPUDrawVtxUniforms));
@@ -675,7 +678,7 @@ void addDrawCommand(RFGPUFrameData* frame,
         if (!boneVtxDirty && frame->cachedBoneVtxOffset != 0xFFFFFFFFu) {
             boneOff = frame->cachedBoneVtxOffset;
         } else {
-            boneOff = rfGPUFrameAllocUniform(frame, sizeof(RFGPUBoneVtxUniforms));
+            boneOff = frameAllocUniform(frame, sizeof(RFGPUBoneVtxUniforms));
             if (boneOff == 0xFFFFFFFFu) return;
             memcpy(frame->uniformBuffer + boneOff, boneVtxUniforms, sizeof(RFGPUBoneVtxUniforms));
             frame->cachedBoneVtxOffset = boneOff;
@@ -698,7 +701,7 @@ void addDrawCommand(RFGPUFrameData* frame,
     else if (stateVtxUniforms) {
         stateHash = hashBytes64(stateVtxUniforms, sizeof(RFGPUStateVtxUniforms),
                                      0x9e3779b97f4a7c15ULL);
-        stateOff = rfGPUFrameFindStateVtx(frame, stateVtxUniforms, stateHash);
+        stateOff = frameFindStateVtx(frame, stateVtxUniforms, stateHash);
         if (stateOff != 0xFFFFFFFF) {
             frame->cachedStateVtxOffset = stateOff;
         }
@@ -706,12 +709,12 @@ void addDrawCommand(RFGPUFrameData* frame,
 #endif
 
     if (stateOff == 0xFFFFFFFF) {
-        stateOff = rfGPUFrameAllocUniform(frame, sizeof(RFGPUStateVtxUniforms));
+        stateOff = frameAllocUniform(frame, sizeof(RFGPUStateVtxUniforms));
         if (stateOff == 0xFFFFFFFF) return;
         if (stateVtxUniforms) {
             memcpy(frame->uniformBuffer + stateOff, stateVtxUniforms, sizeof(RFGPUStateVtxUniforms));
 #if RF_GPU_STATE_VTX_DEDUP
-            rfGPUFrameRecordStateVtx(frame, stateOff, stateHash);
+            frameRecordStateVtx(frame, stateOff, stateHash);
 #endif
         } else {
             RFGPUStateVtxUniforms* su = (RFGPUStateVtxUniforms*)(frame->uniformBuffer + stateOff);
@@ -736,7 +739,7 @@ void addDrawCommand(RFGPUFrameData* frame,
     }
 #endif
     else {
-        fragOff = rfGPUFrameAllocUniform(frame, sizeof(RFGPUFragUniforms));
+        fragOff = frameAllocUniform(frame, sizeof(RFGPUFragUniforms));
         if (fragOff == 0xFFFFFFFF) return;
         if (fragUniforms) {
             memcpy(frame->uniformBuffer + fragOff, fragUniforms, sizeof(RFGPUFragUniforms));
@@ -748,7 +751,7 @@ void addDrawCommand(RFGPUFrameData* frame,
 
     u32 palOff = 0xFFFFFFFF;
     if (fragPaletteUniforms) {
-        palOff = rfGPUFrameAllocUniform(frame, sizeof(RFGPUFragPaletteUniforms));
+        palOff = frameAllocUniform(frame, sizeof(RFGPUFragPaletteUniforms));
         if (palOff == 0xFFFFFFFF) return;
         memcpy(frame->uniformBuffer + palOff, fragPaletteUniforms, sizeof(RFGPUFragPaletteUniforms));
     }
@@ -790,7 +793,7 @@ void addDrawCommand(RFGPUFrameData* frame,
     }
     cmd.numTexBindings = numTexBindings;
     if (texBindings && cmd.numTexBindings > 0) {
-        cmd.texBindingsOffset = rfGPUFrameAllocTexBindings(frame, texBindings, cmd.numTexBindings);
+        cmd.texBindingsOffset = frameAllocTexBindings(frame, texBindings, cmd.numTexBindings);
     } else {
         cmd.texBindingsOffset = RF_GPU_TEXBINDINGS_OFFSET_NONE;
     }
@@ -814,7 +817,7 @@ void addDrawCommandClone(RFGPUFrameData* frame,
                                     u8 primitiveType) {
     if (!frame) return;
     if (frame->commandCount == 0) return;
-    if (!rfGPUFrameEnsureDrawCommandCapacity(frame)) return;
+    if (!frameEnsureDrawCommandCapacity(frame)) return;
 
     const RFGPUDrawCommand& src = frame->commands[frame->commandCount - 1];
     RFGPUDrawCommand& cmd = frame->commands[frame->commandCount];

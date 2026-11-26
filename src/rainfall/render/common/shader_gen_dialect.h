@@ -12,16 +12,16 @@ typedef enum RFShaderLang {
 
 namespace rainfall::shader {
 
-std::string rfShaderGenPreamble(RFShaderLang language, bool explicitBindings,
+std::string preamble(RFShaderLang language, bool explicitBindings,
                                 int maxDrawInstances, bool reversedDepth);
 
-std::string rfShaderGenDepthToIA8Preamble(RFShaderLang language, bool explicitBindings,
+std::string depthToIA8Preamble(RFShaderLang language, bool explicitBindings,
                                           bool flipDepth);
 
-std::string rfShaderGenBootstrapPreamble(RFShaderLang language, bool fragment,
+std::string bootstrapPreamble(RFShaderLang language, bool fragment,
                                          int maxDrawInstances, bool explicitBindings,
                                          bool boneWithPrev, bool drawArray);
 
-std::string rfShaderGenBloomBlurPreamble(RFShaderLang language, bool fragment);
+std::string bloomBlurPreamble(RFShaderLang language, bool fragment);
 
 } // namespace rainfall::shader

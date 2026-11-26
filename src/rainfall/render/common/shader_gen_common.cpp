@@ -221,10 +221,10 @@ static void writeTevRegular(std::ostringstream& fs, const char* d, const char* a
        << ")" << scaleR << ")";
 }
 
-std::string rfShaderGenVertexShader(const RFShaderConfig& config,
+std::string vertexShader(const RFShaderConfig& config,
                                     const RFShaderGenTarget& target) {
     std::ostringstream vs;
-    vs << rfShaderGenPreamble(target.language, target.explicitBindings,
+    vs << preamble(target.language, target.explicitBindings,
                               target.maxDrawInstances, target.reversedDepth);
 
     bool hasLighting = false;
@@ -665,11 +665,11 @@ std::string rfShaderGenVertexShader(const RFShaderConfig& config,
     return vs.str();
 }
 
-std::string rfShaderGenFragmentShader(const RFShaderConfig& config,
+std::string fragmentShader(const RFShaderConfig& config,
                                       const RFShaderGenTarget& target,
                                       int* outNumSamplers) {
     std::ostringstream fs;
-    fs << rfShaderGenPreamble(target.language, target.explicitBindings,
+    fs << preamble(target.language, target.explicitBindings,
                               target.maxDrawInstances, target.reversedDepth);
 
     const int fsUboBinding = target.explicitBindings ? RF_SHADER_GEN_DEKO3D_FS_UBO_BINDING : 3;
@@ -1247,11 +1247,11 @@ std::string rfShaderGenFragmentShader(const RFShaderConfig& config,
     return fs.str();
 }
 
-void rfShaderGenInjectCustomFragment(std::string& fsSource, const std::string& customFS,
+void injectCustomFragment(std::string& fsSource, const std::string& customFS,
                                      RFShaderLang language) {
     if (customFS.empty()) return;
 
-    const std::string targetTag = rfShaderCacheGetTargetHookTag(customFS, "INJECT_BEFORE_RETURN");
+    const std::string targetTag = rainfall::shadercache::getTargetHookTag(customFS, "INJECT_BEFORE_RETURN");
     const std::string tagToFind = "// " + targetTag;
 
     std::string injection;
@@ -1284,9 +1284,9 @@ void rfShaderGenInjectCustomFragment(std::string& fsSource, const std::string& c
     }
 }
 
-std::string rfShaderGenDepthToIA8Vertex(const RFShaderGenDepthToIA8Target& target) {
+std::string depthToIA8Vertex(const RFShaderGenDepthToIA8Target& target) {
     std::ostringstream vs;
-    vs << rfShaderGenDepthToIA8Preamble(target.language, target.explicitBindings, target.flipDepth);
+    vs << depthToIA8Preamble(target.language, target.explicitBindings, target.flipDepth);
     vs << "RF_IA8_VS_PREAMBLE\n";
     vs << "RF_IA8_VS_SIGNATURE\n";
     vs << "    float2 uv = float2((RF_IA8_VERTEX_ID << 1) & 2, RF_IA8_VERTEX_ID & 2);\n";
@@ -1296,9 +1296,9 @@ std::string rfShaderGenDepthToIA8Vertex(const RFShaderGenDepthToIA8Target& targe
     return vs.str();
 }
 
-std::string rfShaderGenDepthToIA8Fragment(const RFShaderGenDepthToIA8Target& target) {
+std::string depthToIA8Fragment(const RFShaderGenDepthToIA8Target& target) {
     std::ostringstream fs;
-    fs << rfShaderGenDepthToIA8Preamble(target.language, target.explicitBindings, target.flipDepth);
+    fs << depthToIA8Preamble(target.language, target.explicitBindings, target.flipDepth);
     fs << "RF_IA8_FS_SIGNATURE\n";
     fs << "    RF_IA8_SRC_UV\n";
     fs << "    float depth = RF_IA8_DEPTH;\n";
@@ -1310,9 +1310,9 @@ std::string rfShaderGenDepthToIA8Fragment(const RFShaderGenDepthToIA8Target& tar
     return fs.str();
 }
 
-std::string rfShaderGenBootstrapVertex(const RFShaderGenBootstrapTarget& target) {
+std::string bootstrapVertex(const RFShaderGenBootstrapTarget& target) {
     std::ostringstream vs;
-    vs << rfShaderGenBootstrapPreamble(target.language, false, target.maxDrawInstances,
+    vs << bootstrapPreamble(target.language, false, target.maxDrawInstances,
                                        target.explicitBindings, target.boneWithPrev, target.drawArray);
     vs << "RF_BOOT_VS_MAIN\n";
     vs << "    float4 worldPos;\n";
@@ -1327,9 +1327,9 @@ std::string rfShaderGenBootstrapVertex(const RFShaderGenBootstrapTarget& target)
     return vs.str();
 }
 
-std::string rfShaderGenBootstrapFragment(const RFShaderGenBootstrapTarget& target) {
+std::string bootstrapFragment(const RFShaderGenBootstrapTarget& target) {
     std::ostringstream fs;
-    fs << rfShaderGenBootstrapPreamble(target.language, true, target.maxDrawInstances,
+    fs << bootstrapPreamble(target.language, true, target.maxDrawInstances,
                                        target.explicitBindings, target.boneWithPrev, target.drawArray);
     fs << "RF_BOOT_FS_MAIN\n";
     fs << "    RF_BOOT_FS_WRITE(RF_BOOT_FS_COLOR)\n";
@@ -1337,7 +1337,7 @@ std::string rfShaderGenBootstrapFragment(const RFShaderGenBootstrapTarget& targe
     return fs.str();
 }
 
-std::string rfShaderGenPostProcessVertex(bool flipV) {
+std::string postProcessVertex(bool flipV) {
     std::string out;
     out += "struct VSOut {\n";
     out += "    float4 pos : SV_Position;\n";
@@ -1353,16 +1353,16 @@ std::string rfShaderGenPostProcessVertex(bool flipV) {
     return out;
 }
 
-std::string rfShaderGenBloomBlurVertex(RFShaderLang language) {
+std::string bloomBlurVertex(RFShaderLang language) {
     std::ostringstream vs;
-    vs << rfShaderGenBloomBlurPreamble(language, false);
+    vs << bloomBlurPreamble(language, false);
     vs << "RF_BLUR_VS_MAIN\n";
     return vs.str();
 }
 
-std::string rfShaderGenBloomBlurFragment(RFShaderLang language) {
+std::string bloomBlurFragment(RFShaderLang language) {
     std::ostringstream fs;
-    fs << rfShaderGenBloomBlurPreamble(language, true);
+    fs << bloomBlurPreamble(language, true);
     fs << "RF_BLUR_FS_MAIN\n"
           "    uint w, h;\n"
           "    RF_BLUR_TEX_DIMS(w, h);\n"

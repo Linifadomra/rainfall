@@ -7,7 +7,8 @@ struct RFLetterboxViewport {
     int x, y, width, height;
 };
 
-inline RFLetterboxViewport rfComputeLetterboxViewport(int windowWidth, int windowHeight,
+namespace rainfall::viewport {
+inline RFLetterboxViewport computeLetterboxViewport(int windowWidth, int windowHeight,
                                                        float gameAspect) {
     RFLetterboxViewport vp = {0, 0, windowWidth, windowHeight};
     if (windowWidth <= 0 || windowHeight <= 0) return vp;
@@ -24,5 +25,7 @@ inline RFLetterboxViewport rfComputeLetterboxViewport(int windowWidth, int windo
     vp.y = (windowHeight - vp.height) / 2;
     return vp;
 }
+} // namespace rainfall::viewport
+
 
 #endif

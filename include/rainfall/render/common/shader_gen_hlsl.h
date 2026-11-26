@@ -4,5 +4,8 @@
 
 #include <string>
 
-std::string rfShaderGenVertexHLSL(const RFShaderConfig& config);
-std::string rfShaderGenFragmentHLSL(const RFShaderConfig& config, int* outNumSamplers);
+namespace rainfall::shadergen {
+std::string vertexHLSL(const RFShaderConfig& config);
+std::string fragmentHLSL(const RFShaderConfig& config, int* outNumSamplers);
+} // namespace rainfall::shadergen
+

@@ -181,7 +181,7 @@ static void recalculateViewport(int windowWidth, int windowHeight) {
         return;
     }
     const float gameAspect = s_gameAspectRatio.load(std::memory_order_relaxed);
-    RFLetterboxViewport vp = rfComputeLetterboxViewport(windowWidth, windowHeight, gameAspect);
+    RFLetterboxViewport vp = rainfall::viewport::computeLetterboxViewport(windowWidth, windowHeight, gameAspect);
 
     s_viewportX = vp.x;
     s_viewportY = vp.y;
@@ -330,9 +330,9 @@ static void createDepthToIA8Pipeline(void) {
     target.flipDepth = false;
 
     std::string vsSrc = std::string("#version 460\n") +
-                        rainfall::shader::rfShaderGenDepthToIA8Vertex(target);
+                        rainfall::shader::depthToIA8Vertex(target);
     std::string fsSrc = std::string("#version 460\n") +
-                        rainfall::shader::rfShaderGenDepthToIA8Fragment(target);
+                        rainfall::shader::depthToIA8Fragment(target);
 
     if (!compileShaderStage(pipeline_stage_vertex, vsSrc.c_str(), &s_depthToIA8VS) ||
         !compileShaderStage(pipeline_stage_fragment, fsSrc.c_str(), &s_depthToIA8FS)) {
@@ -438,7 +438,7 @@ static void clearOffscreenEFBRegion(DkCmdBuf cmdbuf, u16 srcX, u16 srcY, u16 src
     dkCmdBufClearColorFloat(cmdbuf, 0, DkColorMask_RGBA, r, g, b, a);
     dkCmdBufSetScissors(cmdbuf, 0, &fullScissor, 1);
 
-    rfDeko3dInvalidateCachedDrawState();
+    rainfall::deko3d::invalidateCachedDrawState();
 }
 
 static void uploadFrameVertices(const RFGPUFrameData* frame) {
@@ -493,7 +493,7 @@ static void flushDrawRangeToOffscreen(RFGPUFrameData* frameData, u32 startCmd, u
     DkMemBlock vtxMem = deko3dGetVertexMemBlock();
     u32 vtxSize = vtxMem ? dkMemBlockGetSize(vtxMem) : 0;
     DkGpuAddr vtxAddr = vtxMem ? dkMemBlockGetGpuAddr(vtxMem) : DK_GPU_ADDR_INVALID;
-    rfDeko3dFlushDrawCommandRangeInternal(vtxAddr, vtxSize, frameData, startCmd, endCmd,
+    rainfall::deko3d::flushDrawCommandRangeInternal(vtxAddr, vtxSize, frameData, startCmd, endCmd,
                                         s_flushVpX, s_flushVpY, s_flushVpW, s_flushVpH);
 }
 
@@ -528,7 +528,7 @@ static void executeColorCopyBlit(const RFGPUEFBCopyCmd& efb, u32 destTexIndex) {
     const int gameW = s_initParams.gameWidth > 0 ? s_initParams.gameWidth : 640;
     const int gameH = s_initParams.gameHeight > 0 ? s_initParams.gameHeight : 480;
     RFEfbScaledSrcRect src = {};
-    rfEfbCopyScaleSrcRect(efb.srcX, efb.srcY, efb.srcW, efb.srcH, s_renderWidth, s_renderHeight,
+    rainfall::efb::copyScaleSrcRect(efb.srcX, efb.srcY, efb.srcW, efb.srcH, s_renderWidth, s_renderHeight,
                           gameW, gameH, &src);
     if (src.w <= 0 || src.h <= 0) {
         return;
@@ -541,18 +541,18 @@ static void executeColorCopyBlit(const RFGPUEFBCopyCmd& efb, u32 destTexIndex) {
     dstView.mipLevelOffset = 0;
     dstView.mipLevelCount = 1;
 
-    DkImageRect srcRect = rfDkImageRect2D(static_cast<u32>(src.x), static_cast<u32>(src.yBottom),
+    DkImageRect srcRect = rainfall::deko3d::dkImageRect2D(static_cast<u32>(src.x), static_cast<u32>(src.yBottom),
                                           static_cast<u32>(src.w), static_cast<u32>(src.h));
-    DkImageRect dstRect = rfDkImageRect2D(0, 0, destW, destH);
+    DkImageRect dstRect = rainfall::deko3d::dkImageRect2D(0, 0, destW, destH);
 
     DkCmdBuf cmdbuf = deko3dGetCmdBuf();
-    u32 blitFlags = rfEfbCopyUseNearestFilter(efb.nearestFilter)
+    u32 blitFlags = rainfall::efb::copyUseNearestFilter(efb.nearestFilter)
                         ? DkBlitFlag_FilterNearest
                         : DkBlitFlag_FilterLinear;
     blitFlags |= DkBlitFlag_FlipY;
     dkCmdBufBlitImage(cmdbuf, &srcView, &srcRect, &dstView, &dstRect, blitFlags, 0);
 
-    rfDeko3dInvalidateCachedDrawState();
+    rainfall::deko3d::invalidateCachedDrawState();
 }
 
 static void executeDepthCopyIA8(const RFGPUEFBCopyCmd& efb, u32 destTexIndex) {
@@ -569,7 +569,7 @@ static void executeDepthCopyIA8(const RFGPUEFBCopyCmd& efb, u32 destTexIndex) {
     const int gameW = s_initParams.gameWidth > 0 ? s_initParams.gameWidth : 640;
     const int gameH = s_initParams.gameHeight > 0 ? s_initParams.gameHeight : 480;
     RFEfbScaledSrcRect src = {};
-    rfEfbCopyScaleSrcRect(efb.srcX, efb.srcY, efb.srcW, efb.srcH, s_renderWidth, s_renderHeight,
+    rainfall::efb::copyScaleSrcRect(efb.srcX, efb.srcY, efb.srcW, efb.srcH, s_renderWidth, s_renderHeight,
                           gameW, gameH, &src);
     if (src.w <= 0 || src.h <= 0) {
         return;
@@ -630,8 +630,8 @@ static void executeDepthCopyIA8(const RFGPUEFBCopyCmd& efb, u32 destTexIndex) {
     dkCmdBufBindUniformBuffers(cmdbuf, DkStage_Fragment, 1, &uniformBuf, 1);
 
     dkCmdBufDraw(cmdbuf, DkPrimitive_Triangles, 3, 1, 0, 0);
-    rfDeko3dInvalidateCachedDrawState();
-    rfDeko3dInvalidateRasterStateAfterPass();
+    rainfall::deko3d::invalidateCachedDrawState();
+    rainfall::deko3d::invalidateRasterStateAfterPass();
 }
 
 static void recordDepthReadbackCopies(DkCmdBuf cmdbuf) {
@@ -666,7 +666,7 @@ static void recordDepthReadbackCopies(DkCmdBuf cmdbuf) {
         }
 
         const u32 py = static_cast<u32>(s_renderHeight) - 1u - pyTop;
-        DkImageRect srcRect = rfDkImageRect2D(px, py, 1, 1);
+        DkImageRect srcRect = rainfall::deko3d::dkImageRect2D(px, py, 1, 1);
 
         DkCopyBuf dst = {};
         dst.addr = dkMemBlockGetGpuAddr(s_depthReadbackMem) + i * sizeof(float);
@@ -714,9 +714,9 @@ static void presentOffscreen(DkCmdBuf cmdbuf, int swapchainSlot) {
     const int dstX1 = s_viewportX + s_viewportWidth;
     const int dstY1 = dstY0 + s_viewportHeight;
 
-    DkImageRect srcRect = rfDkImageRect2D(0, 0, static_cast<u32>(s_renderWidth),
+    DkImageRect srcRect = rainfall::deko3d::dkImageRect2D(0, 0, static_cast<u32>(s_renderWidth),
                                           static_cast<u32>(s_renderHeight));
-    DkImageRect dstRect = rfDkImageRect2D(static_cast<u32>(dstX0), static_cast<u32>(dstY0),
+    DkImageRect dstRect = rainfall::deko3d::dkImageRect2D(static_cast<u32>(dstX0), static_cast<u32>(dstY0),
                                            static_cast<u32>(dstX1 - dstX0),
                                            static_cast<u32>(dstY1 - dstY0));
 
@@ -772,7 +772,7 @@ static void applyRenderScale(float scale) {
     s_flushVpH = s_renderHeight;
 }
 
-static void rfDeko3dProcessFrame(RFGPUFrameData* frameData) {
+static void processFrame(RFGPUFrameData* frameData) {
     if (!frameData || !g_graphicsReady) {
         return;
     }
@@ -786,7 +786,7 @@ static void rfDeko3dProcessFrame(RFGPUFrameData* frameData) {
         applyRenderScale(pendingScale);
     }
 
-    rfDeko3dSetInstancingAllowed(true);
+    rainfall::deko3d::setInstancingAllowed(true);
 
     s_lastPreMergeCount = frameData->commandCount;
     s_lastVertexBytes = frameData->cpuWriteOffset;
@@ -801,7 +801,7 @@ static void rfDeko3dProcessFrame(RFGPUFrameData* frameData) {
     if (frameData->commandCount > 0) {
         uploadFrameVertices(frameData);
     }
-    rfDeko3dFlushPersistentVertexUploads();
+    rainfall::deko3d::flushPersistentVertexUploads();
 
     deko3d_textureFlushUploads();
     primeFrameEFBTextures(frameData);
@@ -813,10 +813,10 @@ static void rfDeko3dProcessFrame(RFGPUFrameData* frameData) {
 
     const bool hasEFBCopies = frameData->efbCopyCount > 0;
     if (frameData->commandCount > 0 && s_pipelinesReady) {
-        rfDeko3dInvalidateCachedDrawState();
-        rfDeko3dPrepareUniformStreamsForFrame(frameData);
+        rainfall::deko3d::invalidateCachedDrawState();
+        rainfall::deko3d::prepareUniformStreamsForFrame(frameData);
         if (!hasEFBCopies) {
-            rfDeko3dPrepareDrawCommandRange(frameData, 0, frameData->commandCount);
+            rainfall::deko3d::prepareDrawCommandRange(frameData, 0, frameData->commandCount);
         }
     }
 
@@ -836,11 +836,11 @@ static void rfDeko3dProcessFrame(RFGPUFrameData* frameData) {
 
         while (cmdStart < frameData->commandCount || efbIdx < frameData->efbCopyCount) {
             u32 curEfb = RF_EFB_SPLIT_NONE;
-            u32 cmdEnd = rfEfbSplitFindNext(frameData->efbCopies, frameData->efbCopyCount,
+            u32 cmdEnd = rainfall::efb::splitFindNext(frameData->efbCopies, frameData->efbCopyCount,
                                             frameData->commandCount, cmdStart, efbIdx, &curEfb);
 
             if (cmdStart < cmdEnd) {
-                rfDeko3dPrepareDrawCommandRange(frameData, cmdStart, cmdEnd);
+                rainfall::deko3d::prepareDrawCommandRange(frameData, cmdStart, cmdEnd);
                 if (efbClearPending) {
                     clearOffscreenEFBRegion(deko3dGetCmdBuf(), efbClearX, efbClearY, efbClearW,
                                             efbClearH, efbClearR, efbClearG, efbClearB,
@@ -879,7 +879,7 @@ static void rfDeko3dProcessFrame(RFGPUFrameData* frameData) {
                     executeColorCopyBlit(efb, destTexIndex);
                 }
                 dkCmdBufBarrier(cmdbuf, DkBarrier_Primitives, DkInvalidateFlags_Image);
-                rfDeko3dInvalidateRasterStateAfterPass();
+                rainfall::deko3d::invalidateRasterStateAfterPass();
 
                 if (efb.clear) {
                     efbClearPending = true;
@@ -901,7 +901,7 @@ static void rfDeko3dProcessFrame(RFGPUFrameData* frameData) {
         }
 
         if (cmdStart < frameData->commandCount) {
-            rfDeko3dPrepareDrawCommandRange(frameData, cmdStart, frameData->commandCount);
+            rainfall::deko3d::prepareDrawCommandRange(frameData, cmdStart, frameData->commandCount);
             if (efbClearPending) {
                 clearOffscreenEFBRegion(deko3dGetCmdBuf(), efbClearX, efbClearY, efbClearW,
                                         efbClearH, efbClearR, efbClearG, efbClearB, efbClearA);
@@ -928,7 +928,7 @@ static void rfDeko3dProcessFrame(RFGPUFrameData* frameData) {
     dkCmdBufBarrier(deko3dGetCmdBuf(), DkBarrier_Primitives, DkInvalidateFlags_Image);
     recordDepthReadbackCopies(deko3dGetCmdBuf());
     presentOffscreen(deko3dGetCmdBuf(), slot);
-    rfDeko3dSignalUniformStreamFences(deko3dGetCmdBuf());
+    rainfall::deko3d::signalUniformStreamFences(deko3dGetCmdBuf());
     signalFrameFence(deko3dGetCmdBuf());
 
     DkCmdList frameList = dkCmdBufFinishList(deko3dGetCmdBuf());
@@ -939,7 +939,7 @@ static void rfDeko3dProcessFrame(RFGPUFrameData* frameData) {
         dkImageViewDefaults(&overlayView, &g_framebuffers[slot]);
         s_onDeko3dPresentOverlay(&overlayView, static_cast<int>(g_fbWidth),
                                  static_cast<int>(g_fbHeight));
-        rfDeko3dInvalidateCachedDrawState();
+        rainfall::deko3d::invalidateCachedDrawState();
     }
 
     dkQueuePresentImage(deko3dGetQueue(), g_swapchain, slot);
@@ -952,7 +952,7 @@ static void rfDeko3dProcessFrame(RFGPUFrameData* frameData) {
         resolveDepthReadbackFromCPU();
     }
 
-    rfTextureCacheFlushDeferred();
+    rainfall::texturecache::flushDeferred();
     if (g_rfBackend) {
         g_rfBackend->efbFlushDeferredDestroy();
     }
@@ -1014,7 +1014,7 @@ void deko3dGraphicsInitialize(NWindow* window, u32 width, u32 height) {
 }
 
 void deko3dGraphicsUpdate(void) {
-    /* Present path is merged into RFBackendDeko3d::endFrame via rfDeko3dProcessFrame. */
+    /* Present path is merged into RFBackendDeko3d::endFrame via processFrame. */
 }
 
 void deko3dGraphicsShutdown(void) {
@@ -1132,10 +1132,10 @@ bool RFBackendDeko3d::init(const RFBackendInitParams* params) {
     reset(&s_frameData);
     snapshotFrameClearColor(&s_frameData);
     g_rfRenderState.frameData = &s_frameData;
-    rfSetGPUFrameData(&s_frameData);
+    rainfall::gpu::setGPUFrameData(&s_frameData);
 
-    rfDeko3dBackendBootstrapInit();
-    rfDeko3dSetGameBase(static_cast<float>(gameW), static_cast<float>(gameH));
+    rainfall::deko3d::backendBootstrapInit();
+    rainfall::deko3d::setGameBase(static_cast<float>(gameW), static_cast<float>(gameH));
     shaderInit();
     registerOffscreenDepthSampling();
 
@@ -1178,9 +1178,9 @@ void RFBackendDeko3d::shutdown() {
     recycleFrameResources();
     dkQueueWaitIdle(deko3dGetQueue());
 
-    rfTextureCacheFlushDeferred();
+    rainfall::texturecache::flushDeferred();
     deko3d_textureFlushDeferredDestroy();
-    rfDeko3dBackendBootstrapShutdown();
+    rainfall::deko3d::backendBootstrapShutdown();
     shaderShutdown();
 
     destroyDepthToIA8Pipeline();
@@ -1208,7 +1208,7 @@ void RFBackendDeko3d::shutdown() {
 
     g_rfRenderState.frameData = nullptr;
     g_rfRenderState.cpuDepthBuffer = nullptr;
-    rfSetGPUFrameData(nullptr);
+    rainfall::gpu::setGPUFrameData(nullptr);
 
     s_frameFenceValid = false;
     s_frameResourcesNeedReset = false;
@@ -1230,8 +1230,8 @@ void RFBackendDeko3d::endFrame() {
         return;
     }
     snapshotFrameClearColor(&s_frameData);
-    rfDeko3dProcessFrame(&s_frameData);
-    rfDeko3dSetInstancingAllowed(true);
+    processFrame(&s_frameData);
+    rainfall::deko3d::setInstancingAllowed(true);
 }
 
 bool RFBackendDeko3d::processEvents() {

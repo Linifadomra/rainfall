@@ -7,21 +7,25 @@
 
 #if RAINFALL_DEV_MODE
 
-static inline void* rfTrackedSDLMalloc(size_t size, const char* file, int line) {
+namespace rainfall::tracked {
+static inline void* sdlMalloc(size_t size, const char* file, int line) {
     void* p = SDL_malloc(size);
     if (p) rainfall::dev::cpuTrackerRecord(p, size, file, line);
     return p;
 }
 
-static inline void rfTrackedSDLFree(void* ptr) {
+static inline void sdlFree(void* ptr) {
     if (ptr) rainfall::dev::cpuTrackerRemove(ptr);
     SDL_free(ptr);
 }
+} // namespace rainfall::tracked
 
-#define SDL_malloc(size) rfTrackedSDLMalloc((size), __FILE__, __LINE__)
-#define SDL_free(ptr)    rfTrackedSDLFree((ptr))
 
-static inline SDL_GPUTexture* rfTrackedCreateTexture(SDL_GPUDevice* device,
+#define SDL_malloc(size) rainfall::tracked::sdlMalloc((size), __FILE__, __LINE__)
+#define SDL_free(ptr)    rainfall::tracked::sdlFree((ptr))
+
+namespace rainfall::tracked {
+static inline SDL_GPUTexture* createTexture(SDL_GPUDevice* device,
                                                       const SDL_GPUTextureCreateInfo* ci,
                                                       const char* file, int line) {
     SDL_GPUTexture* tex = SDL_CreateGPUTexture(device, ci);
@@ -39,7 +43,7 @@ static inline SDL_GPUTexture* rfTrackedCreateTexture(SDL_GPUDevice* device,
     return tex;
 }
 
-static inline SDL_GPUBuffer* rfTrackedCreateBuffer(SDL_GPUDevice* device,
+static inline SDL_GPUBuffer* createBuffer(SDL_GPUDevice* device,
                                                     const SDL_GPUBufferCreateInfo* ci,
                                                     const char* file, int line) {
     SDL_GPUBuffer* buf = SDL_CreateGPUBuffer(device, ci);
@@ -49,7 +53,7 @@ static inline SDL_GPUBuffer* rfTrackedCreateBuffer(SDL_GPUDevice* device,
     return buf;
 }
 
-static inline SDL_GPUTransferBuffer* rfTrackedCreateTransferBuffer(SDL_GPUDevice* device,
+static inline SDL_GPUTransferBuffer* createTransferBuffer(SDL_GPUDevice* device,
                                                                     const SDL_GPUTransferBufferCreateInfo* ci,
                                                                     const char* file, int line) {
     SDL_GPUTransferBuffer* buf = SDL_CreateGPUTransferBuffer(device, ci);
@@ -59,7 +63,7 @@ static inline SDL_GPUTransferBuffer* rfTrackedCreateTransferBuffer(SDL_GPUDevice
     return buf;
 }
 
-static inline SDL_GPUGraphicsPipeline* rfTrackedCreateGraphicsPipeline(SDL_GPUDevice* device,
+static inline SDL_GPUGraphicsPipeline* createGraphicsPipeline(SDL_GPUDevice* device,
                                                                         const SDL_GPUGraphicsPipelineCreateInfo* ci,
                                                                         const char* file, int line) {
     SDL_GPUGraphicsPipeline* pipe = SDL_CreateGPUGraphicsPipeline(device, ci);
@@ -69,7 +73,7 @@ static inline SDL_GPUGraphicsPipeline* rfTrackedCreateGraphicsPipeline(SDL_GPUDe
     return pipe;
 }
 
-static inline SDL_GPUShader* rfTrackedCreateShader(SDL_GPUDevice* device,
+static inline SDL_GPUShader* createShader(SDL_GPUDevice* device,
                                                     const SDL_GPUShaderCreateInfo* ci,
                                                     const char* file, int line) {
     SDL_GPUShader* shader = SDL_CreateGPUShader(device, ci);
@@ -79,7 +83,7 @@ static inline SDL_GPUShader* rfTrackedCreateShader(SDL_GPUDevice* device,
     return shader;
 }
 
-static inline SDL_GPUSampler* rfTrackedCreateSampler(SDL_GPUDevice* device,
+static inline SDL_GPUSampler* createSampler(SDL_GPUDevice* device,
                                                       const SDL_GPUSamplerCreateInfo* ci,
                                                       const char* file, int line) {
     SDL_GPUSampler* sampler = SDL_CreateGPUSampler(device, ci);
@@ -89,54 +93,56 @@ static inline SDL_GPUSampler* rfTrackedCreateSampler(SDL_GPUDevice* device,
     return sampler;
 }
 
-static inline void rfTrackedReleaseTexture(SDL_GPUDevice* device, SDL_GPUTexture* tex) {
+static inline void releaseTexture(SDL_GPUDevice* device, SDL_GPUTexture* tex) {
     if (tex) rainfall::dev::gpuTrackerRemove(RF_GPU_RES_TEXTURE, tex);
     SDL_ReleaseGPUTexture(device, tex);
 }
 
-static inline void rfTrackedReleaseBuffer(SDL_GPUDevice* device, SDL_GPUBuffer* buf) {
+static inline void releaseBuffer(SDL_GPUDevice* device, SDL_GPUBuffer* buf) {
     if (buf) rainfall::dev::gpuTrackerRemove(RF_GPU_RES_BUFFER, buf);
     SDL_ReleaseGPUBuffer(device, buf);
 }
 
-static inline void rfTrackedReleaseTransferBuffer(SDL_GPUDevice* device, SDL_GPUTransferBuffer* buf) {
+static inline void releaseTransferBuffer(SDL_GPUDevice* device, SDL_GPUTransferBuffer* buf) {
     if (buf) rainfall::dev::gpuTrackerRemove(RF_GPU_RES_TRANSFER_BUFFER, buf);
     SDL_ReleaseGPUTransferBuffer(device, buf);
 }
 
-static inline void rfTrackedReleaseGraphicsPipeline(SDL_GPUDevice* device, SDL_GPUGraphicsPipeline* pipe) {
+static inline void releaseGraphicsPipeline(SDL_GPUDevice* device, SDL_GPUGraphicsPipeline* pipe) {
     if (pipe) rainfall::dev::gpuTrackerRemove(RF_GPU_RES_PIPELINE, pipe);
     SDL_ReleaseGPUGraphicsPipeline(device, pipe);
 }
 
-static inline void rfTrackedReleaseShader(SDL_GPUDevice* device, SDL_GPUShader* shader) {
+static inline void releaseShader(SDL_GPUDevice* device, SDL_GPUShader* shader) {
     if (shader) rainfall::dev::gpuTrackerRemove(RF_GPU_RES_SHADER, shader);
     SDL_ReleaseGPUShader(device, shader);
 }
 
-static inline void rfTrackedReleaseSampler(SDL_GPUDevice* device, SDL_GPUSampler* sampler) {
+static inline void releaseSampler(SDL_GPUDevice* device, SDL_GPUSampler* sampler) {
     if (sampler) rainfall::dev::gpuTrackerRemove(RF_GPU_RES_SAMPLER, sampler);
     SDL_ReleaseGPUSampler(device, sampler);
 }
 
-static inline void rfTrackedReleaseFence(SDL_GPUDevice* device, SDL_GPUFence* fence) {
+static inline void releaseFence(SDL_GPUDevice* device, SDL_GPUFence* fence) {
     if (fence) rainfall::dev::gpuTrackerRemove(RF_GPU_RES_FENCE, fence);
     SDL_ReleaseGPUFence(device, fence);
 }
+} // namespace rainfall::tracked
 
-#define SDL_CreateGPUTexture(device, ci)              rfTrackedCreateTexture((device), (ci), __FILE__, __LINE__)
-#define SDL_CreateGPUBuffer(device, ci)                rfTrackedCreateBuffer((device), (ci), __FILE__, __LINE__)
-#define SDL_CreateGPUTransferBuffer(device, ci)        rfTrackedCreateTransferBuffer((device), (ci), __FILE__, __LINE__)
-#define SDL_CreateGPUGraphicsPipeline(device, ci)      rfTrackedCreateGraphicsPipeline((device), (ci), __FILE__, __LINE__)
-#define SDL_CreateGPUShader(device, ci)                rfTrackedCreateShader((device), (ci), __FILE__, __LINE__)
-#define SDL_CreateGPUSampler(device, ci)                rfTrackedCreateSampler((device), (ci), __FILE__, __LINE__)
 
-#define SDL_ReleaseGPUTexture(device, tex)              rfTrackedReleaseTexture((device), (tex))
-#define SDL_ReleaseGPUBuffer(device, buf)                rfTrackedReleaseBuffer((device), (buf))
-#define SDL_ReleaseGPUTransferBuffer(device, buf)        rfTrackedReleaseTransferBuffer((device), (buf))
-#define SDL_ReleaseGPUGraphicsPipeline(device, pipe)     rfTrackedReleaseGraphicsPipeline((device), (pipe))
-#define SDL_ReleaseGPUShader(device, shader)             rfTrackedReleaseShader((device), (shader))
-#define SDL_ReleaseGPUSampler(device, sampler)           rfTrackedReleaseSampler((device), (sampler))
-#define SDL_ReleaseGPUFence(device, fence)               rfTrackedReleaseFence((device), (fence))
+#define SDL_CreateGPUTexture(device, ci)              rainfall::tracked::createTexture((device), (ci), __FILE__, __LINE__)
+#define SDL_CreateGPUBuffer(device, ci)                rainfall::tracked::createBuffer((device), (ci), __FILE__, __LINE__)
+#define SDL_CreateGPUTransferBuffer(device, ci)        rainfall::tracked::createTransferBuffer((device), (ci), __FILE__, __LINE__)
+#define SDL_CreateGPUGraphicsPipeline(device, ci)      rainfall::tracked::createGraphicsPipeline((device), (ci), __FILE__, __LINE__)
+#define SDL_CreateGPUShader(device, ci)                rainfall::tracked::createShader((device), (ci), __FILE__, __LINE__)
+#define SDL_CreateGPUSampler(device, ci)                rainfall::tracked::createSampler((device), (ci), __FILE__, __LINE__)
+
+#define SDL_ReleaseGPUTexture(device, tex)              rainfall::tracked::releaseTexture((device), (tex))
+#define SDL_ReleaseGPUBuffer(device, buf)                rainfall::tracked::releaseBuffer((device), (buf))
+#define SDL_ReleaseGPUTransferBuffer(device, buf)        rainfall::tracked::releaseTransferBuffer((device), (buf))
+#define SDL_ReleaseGPUGraphicsPipeline(device, pipe)     rainfall::tracked::releaseGraphicsPipeline((device), (pipe))
+#define SDL_ReleaseGPUShader(device, shader)             rainfall::tracked::releaseShader((device), (shader))
+#define SDL_ReleaseGPUSampler(device, sampler)           rainfall::tracked::releaseSampler((device), (sampler))
+#define SDL_ReleaseGPUFence(device, fence)               rainfall::tracked::releaseFence((device), (fence))
 
 #endif

@@ -10,10 +10,13 @@
 #include <string.h>
 #include <string>
 
-extern "C" const u8* rfPostProcessGetSlotUniforms(u32 idx);
-extern "C" u32       rfPostProcessGetSlotUniformSize(u32 idx);
-extern "C" bool      rfPostProcessSlotIsActive(u32 idx);
-extern "C" u32       rfPostProcessGetActiveCount(void);
+namespace rainfall::postprocess {
+const u8* getSlotUniforms(u32 idx);
+u32       getSlotUniformSize(u32 idx);
+bool      slotIsActive(u32 idx);
+u32       getActiveCount(void);
+} // namespace rainfall::postprocess
+
 
 struct RFPPSDLSlot {
     SDL_GPUShader*           vs       = nullptr;
@@ -34,7 +37,8 @@ static bool                 s_ppDepthSampleable = false;
 static RFPPSDLSlot          s_sdlSlots[RF_PP_MAX_EFFECTS];
 
 
-void rfPostProcessSDL3Init(SDL_GPUDevice* device, SDL_GPUTextureFormat colorFmt) {
+namespace rainfall::postprocess {
+void sdl3Init(SDL_GPUDevice* device, SDL_GPUTextureFormat colorFmt) {
     s_ppDevice   = device;
     s_ppColorFmt = colorFmt;
 
@@ -57,9 +61,9 @@ void rfPostProcessSDL3Init(SDL_GPUDevice* device, SDL_GPUTextureFormat colorFmt)
     s_ppDepthSampler = SDL_CreateGPUSampler(s_ppDevice, &dsci);
 }
 
-void rfPostProcessSDL3Shutdown(void) {
+void sdl3Shutdown(void) {
     for (u32 i = 0; i < RF_PP_MAX_EFFECTS; i++)
-        rfPostProcessSDL3UnregisterEffect(i);
+        rainfall::postprocess::sdl3UnregisterEffect(i);
 
     if (s_ppPingPong) {
         SDL_ReleaseGPUTexture(s_ppDevice, s_ppPingPong);
@@ -79,12 +83,12 @@ void rfPostProcessSDL3Shutdown(void) {
     s_ppHeight   = 0;
 }
 
-void rfPostProcessSDL3SetDepthTexture(SDL_GPUTexture* depthTex, bool isSampleable) {
+void sdl3SetDepthTexture(SDL_GPUTexture* depthTex, bool isSampleable) {
     s_ppDepthTex = depthTex;
     s_ppDepthSampleable = isSampleable;
 }
 
-bool rfPostProcessSDL3RegisterEffect(u32 idx, const char* hlslSource, u32 uniformDataSize, u32 flags) {
+bool sdl3RegisterEffect(u32 idx, const char* hlslSource, u32 uniformDataSize, u32 flags) {
     if (!s_ppDevice || idx >= RF_PP_MAX_EFFECTS || !hlslSource) return false;
 
     RFPPSDLSlot& slot = s_sdlSlots[idx];
@@ -93,16 +97,16 @@ bool rfPostProcessSDL3RegisterEffect(u32 idx, const char* hlslSource, u32 unifor
     u32 numUniformBuffers = (uniformDataSize > 0) ? 1 : 0;
     u32 numSamplers = (flags & RF_PP_FLAG_NEEDS_DEPTH) ? 2 : 1;
 
-    std::string ppVSSource = rainfall::shader::rfShaderGenPostProcessVertex(true);
-    slot.vs = rfGPUCompileShaderFromHLSL(s_ppDevice, ppVSSource.c_str(),
+    std::string ppVSSource = rainfall::shader::postProcessVertex(true);
+    slot.vs = rainfall::gpu::compileShaderFromHLSL(s_ppDevice, ppVSSource.c_str(),
                                           "VSMain", SDL_GPU_SHADERSTAGE_VERTEX, 0, 0);
-    slot.fs = rfGPUCompileShaderFromHLSL(s_ppDevice, hlslSource,
+    slot.fs = rainfall::gpu::compileShaderFromHLSL(s_ppDevice, hlslSource,
                                           "PSMain", SDL_GPU_SHADERSTAGE_FRAGMENT,
                                           numUniformBuffers, numSamplers);
 
     if (!slot.vs || !slot.fs) {
         RF_ERROR("postfx", "shader compile failed for slot %u", idx);
-        rfPostProcessSDL3UnregisterEffect(idx);
+        rainfall::postprocess::sdl3UnregisterEffect(idx);
         return false;
     }
 
@@ -122,14 +126,14 @@ bool rfPostProcessSDL3RegisterEffect(u32 idx, const char* hlslSource, u32 unifor
     slot.pipeline = SDL_CreateGPUGraphicsPipeline(s_ppDevice, &pci);
     if (!slot.pipeline) {
         RF_ERROR("postfx", "pipeline creation failed for slot %u: %s", idx, SDL_GetError());
-        rfPostProcessSDL3UnregisterEffect(idx);
+        rainfall::postprocess::sdl3UnregisterEffect(idx);
         return false;
     }
 
     return true;
 }
 
-void rfPostProcessSDL3UnregisterEffect(u32 idx) {
+void sdl3UnregisterEffect(u32 idx) {
     if (idx >= RF_PP_MAX_EFFECTS || !s_ppDevice) return;
     RFPPSDLSlot& slot = s_sdlSlots[idx];
     if (slot.pipeline) { SDL_ReleaseGPUGraphicsPipeline(s_ppDevice, slot.pipeline); slot.pipeline = nullptr; }
@@ -138,12 +142,12 @@ void rfPostProcessSDL3UnregisterEffect(u32 idx) {
     slot.flags = 0;
 }
 
-bool rfPostProcessSDL3Execute(SDL_GPUCommandBuffer* cmdBuf,
+bool sdl3Execute(SDL_GPUCommandBuffer* cmdBuf,
                                SDL_GPUTexture* src,
                                u32 renderW, u32 renderH,
                                SDL_GPUTexture** outTex)
 {
-    if (rfPostProcessGetActiveCount() == 0) {
+    if (rainfall::postprocess::getActiveCount() == 0) {
         *outTex = src;
         return false;
     }
@@ -172,7 +176,7 @@ bool rfPostProcessSDL3Execute(SDL_GPUCommandBuffer* cmdBuf,
     SDL_GPUTexture* writeTex = s_ppPingPong;
 
     for (u32 i = 0; i < RF_PP_MAX_EFFECTS; i++) {
-        if (!rfPostProcessSlotIsActive(i)) continue;
+        if (!rainfall::postprocess::slotIsActive(i)) continue;
         RFPPSDLSlot& slot = s_sdlSlots[i];
         if (!slot.pipeline) continue;
 
@@ -199,9 +203,9 @@ bool rfPostProcessSDL3Execute(SDL_GPUCommandBuffer* cmdBuf,
             SDL_BindGPUFragmentSamplers(rp, 0, &tsb, 1);
         }
 
-        u32 uSize = rfPostProcessGetSlotUniformSize(i);
+        u32 uSize = rainfall::postprocess::getSlotUniformSize(i);
         if (uSize > 0)
-            SDL_PushGPUFragmentUniformData(cmdBuf, 0, rfPostProcessGetSlotUniforms(i), uSize);
+            SDL_PushGPUFragmentUniformData(cmdBuf, 0, rainfall::postprocess::getSlotUniforms(i), uSize);
 
         SDL_DrawGPUPrimitives(rp, 3, 1, 0, 0);
         SDL_EndGPURenderPass(rp);
@@ -215,7 +219,7 @@ bool rfPostProcessSDL3Execute(SDL_GPUCommandBuffer* cmdBuf,
     return true;
 }
 
-void rfPostProcessSDL3OnResize(u32 newW, u32 newH) {
+void sdl3OnResize(u32 newW, u32 newH) {
     (void)newW; (void)newH;
     if (s_ppPingPong) {
         SDL_ReleaseGPUTexture(s_ppDevice, s_ppPingPong);
@@ -224,5 +228,7 @@ void rfPostProcessSDL3OnResize(u32 newW, u32 newH) {
         s_ppHeight   = 0;
     }
 }
+} // namespace rainfall::postprocess
+
 
 #endif
