@@ -125,6 +125,7 @@ typedef struct RFShaderConfig {
     u8 texEfbLumaAlpha;
     u8 texEfbLuma4;
     u8 texCoordManualMask;
+    u8 efbIndirectDepthMask;
 
     u8 numIndStages;
     struct {

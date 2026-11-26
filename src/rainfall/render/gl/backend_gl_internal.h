@@ -37,6 +37,8 @@ unsigned int rfGLResolveVertexArrayHandle(u64 vertexBufferHandle);
 unsigned int rfGLResolveVertexBufferHandle(u64 vertexBufferHandle);
 void rfGLSetInstancingAllowed(bool isAllowed);
 void rfGLPrepareDrawCommandRange(RFGPUFrameData* frame, u32 startCmd, u32 endCmd);
+int  rfGLDrawRangeSamplesSceneDepth(const RFGPUFrameData* frame, u32 startCmd, u32 endCmd);
+unsigned int rfGLGetSceneDepthSnapshot(void);
 void rfGLFlushDrawCommandRangeInternal(unsigned int vertexBuffer,
                                         unsigned int vertexArray,
                                         struct RFGPUFrameData* frame,

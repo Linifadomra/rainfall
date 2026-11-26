@@ -3,6 +3,7 @@
 #include "rainfall/render/rf_host_alloc.h"
 #include "dolphin/gx.h"
 #include "rainfall/render/gx_internal/internal.h"
+#include "rainfall/render/gx_internal/device.hpp"
 #include "rainfall/render/common/efb_copy_policy.h"
 #include "rainfall/render/common/efb_dest_table.h"
 #include "rainfall/render/common/gx_render_maps.h"
@@ -66,6 +67,8 @@ static constexpr GLuint kBindStateUniforms = 1;
 static constexpr GLuint kBindBoneUniforms  = 2;
 static constexpr GLuint kBindFSUniforms    = 3;
 static constexpr GLuint kBindFSPaletteUniforms = 4;
+static constexpr GLuint kBindSceneDepthTexture = 8;
+static constexpr GLuint kBindBgCopyTexture = 9;
 
 static GLuint s_bootstrapProgram             = 0;
 static RFGLPipeline* s_bootstrapPipelineTriList   = nullptr;
@@ -144,6 +147,8 @@ static int s_flushCurrentTextureUnit = -1;
 
 static GLuint s_whiteTexture   = 0;
 static GLuint s_defaultSampler = 0;
+static GLuint s_blackTexture   = 0;
+static GLuint s_bgCopySampler  = 0;
 
 void rfGLSetInstancingAllowed(bool isAllowed) {
     s_instancingEnabled = isAllowed;
@@ -455,6 +460,10 @@ static void rfGLInitializeSamplerUniforms(RFGLPipeline* pipeline) {
             glUniform1i(pipeline->samplerUniformLoc[t], t);
         }
     }
+    GLint sceneDepthLoc = glGetUniformLocation(pipeline->program, "rfSceneDepth");
+    if (sceneDepthLoc >= 0) glUniform1i(sceneDepthLoc, (GLint)kBindSceneDepthTexture);
+    GLint bgCopyLoc = glGetUniformLocation(pipeline->program, "rfBgCopy");
+    if (bgCopyLoc >= 0) glUniform1i(bgCopyLoc, (GLint)kBindBgCopyTexture);
     glUseProgram(0);
 }
 
@@ -1214,6 +1223,17 @@ static void createWhiteTexture(void) {
     glSamplerParameteri(s_defaultSampler, GL_TEXTURE_WRAP_S, GL_REPEAT);
     glSamplerParameteri(s_defaultSampler, GL_TEXTURE_WRAP_T, GL_REPEAT);
     glSamplerParameteri(s_defaultSampler, GL_TEXTURE_WRAP_R, GL_REPEAT);
+
+    u8 black[4] = {0, 0, 0, 0};
+    s_blackTexture = rfGLTextureCreateInternal(1, 1, black, 1);
+    rfGLTextureFlushUploadsInternal();
+
+    glGenSamplers(1, &s_bgCopySampler);
+    glSamplerParameteri(s_bgCopySampler, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glSamplerParameteri(s_bgCopySampler, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glSamplerParameteri(s_bgCopySampler, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glSamplerParameteri(s_bgCopySampler, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glSamplerParameteri(s_bgCopySampler, GL_TEXTURE_WRAP_R, GL_CLAMP_TO_EDGE);
 }
 
 namespace {
@@ -1514,6 +1534,8 @@ extern "C" void rfGLBackendBootstrapShutdown(void) {
 
     if (s_defaultSampler) { glDeleteSamplers(1, &s_defaultSampler); s_defaultSampler = 0; }
     if (s_whiteTexture)   { glDeleteTextures(1, &s_whiteTexture);   s_whiteTexture   = 0; }
+    if (s_bgCopySampler)  { glDeleteSamplers(1, &s_bgCopySampler);  s_bgCopySampler  = 0; }
+    if (s_blackTexture)   { glDeleteTextures(1, &s_blackTexture);   s_blackTexture   = 0; }
 
     {
         std::lock_guard<std::mutex> lock(s_pendingTexUploadsMutex);
@@ -1859,6 +1881,22 @@ extern "C" void rfGLPrepareDrawCommandRange(RFGPUFrameData* frame, u32 startCmd,
     if (!frame || startCmd >= endCmd) return;
     rfGLPrepareDrawResources(frame, startCmd, endCmd);
 }
+static bool rfGLDrawSamplesSceneDepth(const RFGPUDrawCommand& cmd) {
+    return (cmd.flags & RF_DRAW_FLAG_SCENE_DEPTH) != 0 && cmd.vertexCount != 0 &&
+           cmd.shaderConfigOffset != 0xFFFFFFFFu && cmd.renderState.depthTest &&
+           cmd.renderState.depthFunc != GX_ALWAYS;
+}
+
+extern "C" int rfGLDrawRangeSamplesSceneDepth(const RFGPUFrameData* frame, u32 startCmd, u32 endCmd) {
+    if (!frame)
+        return 0;
+    for (u32 i = startCmd; i < endCmd && i < frame->commandCount; i++) {
+        if (rfGLDrawSamplesSceneDepth(frame->commands[i]))
+            return 1;
+    }
+    return 0;
+}
+
 // TODO remove hack
 static const float kGxRasterOffset = 1.0f / 12.0f;
 
@@ -2178,6 +2216,21 @@ extern "C" void rfGLFlushDrawCommandRangeInternal(unsigned int vertexBuffer,
                 rfDevStatsRecordTextureSwitch();
 #endif
             }
+        }
+
+        if (hasShaderPipeline && (cmd.flags & RF_DRAW_FLAG_SCENE_DEPTH) && s_blackTexture) {
+            GLuint sceneDepth = rfGLDrawSamplesSceneDepth(cmd) ? rfGLGetSceneDepthSnapshot() : 0;
+            GLuint farDepth = reversedDepth ? s_blackTexture : s_whiteTexture;
+            GLuint bgCopy = 0;
+            if (const void* bgDest = rainfall::gx::GetEfbCopyFallback())
+                bgCopy = (GLuint)gl_efbLookup(bgDest, 0, 0);
+            glActiveTexture(GL_TEXTURE0 + kBindSceneDepthTexture);
+            glBindTexture(GL_TEXTURE_2D, sceneDepth ? sceneDepth : farDepth);
+            glBindSampler(kBindSceneDepthTexture, s_defaultSampler);
+            glActiveTexture(GL_TEXTURE0 + kBindBgCopyTexture);
+            glBindTexture(GL_TEXTURE_2D, bgCopy ? bgCopy : s_blackTexture);
+            glBindSampler(kBindBgCopyTexture, s_bgCopySampler ? s_bgCopySampler : s_defaultSampler);
+            s_flushCurrentTextureUnit = (int)kBindBgCopyTexture;
         }
 
         if (cmd.indexCount > 0) {

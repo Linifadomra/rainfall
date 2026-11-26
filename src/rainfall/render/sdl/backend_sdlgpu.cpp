@@ -76,6 +76,9 @@ public:
     int efbIsColorCopy(const void* destPtr) override {
         return rfGPUEFBIsColorCopyDest(destPtr);
     }
+    bool supportsDepthAwareRefraction() override {
+        return sdlgpu_supportsDepthAwareRefraction();
+    }
     void efbCopyCleanup() override { rfGPUEFBCopyCleanup(); }
     void efbFlushDeferredDestroy() override { rfGPUEFBFlushDeferredDestroy(); }
 
