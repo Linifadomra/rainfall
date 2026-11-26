@@ -194,6 +194,18 @@ void rfInputHooks_SetGyroMirror(RFInputLocalState* state, bool mirror) {
     s_gyroMirrorGlobal = mirror;
 }
 
+void rfInputHooks_SetMainStickInvert(RFInputLocalState* state, bool invertX, bool invertY) {
+    if (!state) return;
+    state->invertStickX = invertX;
+    state->invertStickY = invertY;
+}
+
+void rfInputHooks_SetCStickInvert(RFInputLocalState* state, bool invertX, bool invertY) {
+    if (!state) return;
+    state->invertCStickX = invertX;
+    state->invertCStickY = invertY;
+}
+
 void rfInputHooks_SetResetCombo(RFInputLocalState* state, u16 padBitMask, OSTime holdTime) {
     if (!state) return;
     state->resetComboMask = padBitMask;
@@ -361,6 +373,8 @@ static void rfHooks_UpdateMainStick(PADStatus* pad, RFInputLocalState* state) {
         stickX -= getActionAxis(state, layout.stickLeft,  slot);
         stickX += getActionAxis(state, layout.stickRight, slot);
     }
+    if (state->invertStickX) stickX = -stickX;
+    if (state->invertStickY) stickY = -stickY;
     applyDeadzone(stickX, stickY, state->deadzoneLeft);
     if (state->virtualNotches) applyVirtualNotches(stickX, stickY, state->virtualNotchIntensity);
 
@@ -426,12 +440,16 @@ static void rfHooks_UpdateCStick(PADStatus* pad, RFInputLocalState* state) {
     }
 
     if (!gyroActive) {
+        float auxX = 0.0f;
+        float auxY = 0.0f;
         for (int slot = 0; slot < state->slotCount; slot++) {
-            cstickY += getActionAxis(state, layout.auxUp,    slot);
-            cstickY -= getActionAxis(state, layout.auxDown,  slot);
-            cstickX -= getActionAxis(state, layout.auxLeft,  slot);
-            cstickX += getActionAxis(state, layout.auxRight, slot);
+            auxY += getActionAxis(state, layout.auxUp,    slot);
+            auxY -= getActionAxis(state, layout.auxDown,  slot);
+            auxX -= getActionAxis(state, layout.auxLeft,  slot);
+            auxX += getActionAxis(state, layout.auxRight, slot);
         }
+        cstickX += state->invertCStickX ? -auxX : auxX;
+        cstickY += state->invertCStickY ? -auxY : auxY;
     }
     applyDeadzone(cstickX, cstickY, dz);
 

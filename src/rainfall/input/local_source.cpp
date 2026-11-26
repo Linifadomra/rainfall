@@ -58,6 +58,12 @@ void LocalSource::SetVirtualNotches(bool enabled) {
 void LocalSource::SetVirtualNotchIntensity(float intensity) {
     rfInputHooks_SetVirtualNotchIntensity(&m_state, intensity);
 }
+void LocalSource::SetMainStickInvert(bool invertX, bool invertY) {
+    rfInputHooks_SetMainStickInvert(&m_state, invertX, invertY);
+}
+void LocalSource::SetCStickInvert(bool invertX, bool invertY) {
+    rfInputHooks_SetCStickInvert(&m_state, invertX, invertY);
+}
 void LocalSource::SetGyroMirror(bool mirror) {
     rfInputHooks_SetGyroMirror(&m_state, mirror);
 }
