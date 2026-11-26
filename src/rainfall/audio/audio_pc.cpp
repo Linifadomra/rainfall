@@ -1,8 +1,8 @@
 #include "rainfall/log.h"
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include <math.h>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <cmath>
 
 #include <mutex>
 
@@ -17,7 +17,7 @@ extern "C" unsigned int __stdcall timeEndPeriod(unsigned int uPeriod);
 #include <pthread.h>
 #include <sched.h>
 #include <sys/resource.h>
-#include <time.h>
+#include <ctime>
 #endif
 
 #include "dolphin/types.h"
@@ -69,7 +69,7 @@ struct ADPCMState {
 extern "C" u32 pcGetCurrentFrame();
 static bool g_audioInitialized = false;
 static bool g_audioRunning = false;
-static AIDCallback g_dmaCallback = NULL;
+static AIDCallback g_dmaCallback = nullptr;
 static u32 g_dspSampleRate = AI_SAMPLERATE_48KHZ;
 
 static uintptr_t g_dmaStartAddr = 0;
@@ -98,7 +98,7 @@ static void audioShutdownAtExit(void) {
     g_audioThreadRunning = false;
     if (g_audioThread) {
         if (SDL_GetThreadID(g_audioThread) != SDL_GetCurrentThreadID()) {
-            SDL_WaitThread(g_audioThread, NULL);
+            SDL_WaitThread(g_audioThread, nullptr);
         }
         g_audioThread = nullptr;
     }
@@ -228,7 +228,7 @@ static int SDLCALL audioThreadProc(void* param) {
 #else
         {
             struct timespec ts = { 0, 500000 };
-            clock_nanosleep(CLOCK_MONOTONIC, 0, &ts, NULL);
+            clock_nanosleep(CLOCK_MONOTONIC, 0, &ts, nullptr);
         }
 #endif
     }
@@ -273,7 +273,7 @@ void reset() {
     if (g_audioThread) {
         g_audioThreadRunning = false;
         if (SDL_GetThreadID(g_audioThread) != SDL_GetCurrentThreadID()) {
-            SDL_WaitThread(g_audioThread, NULL);
+            SDL_WaitThread(g_audioThread, nullptr);
             g_audioThread = nullptr;
         }
     }
@@ -296,7 +296,7 @@ void startDMA() {
     g_audioRunning = true;
     if (!g_audioThread) {
         g_audioThreadRunning = true;
-        g_audioThread = SDL_CreateThread(audioThreadProc, "AudioThread", NULL);
+        g_audioThread = SDL_CreateThread(audioThreadProc, "AudioThread", nullptr);
     }
 }
 
@@ -306,7 +306,7 @@ void stopDMA() {
     g_audioRunning = false;
     if (g_audioThread) {
         g_audioThreadRunning = false;
-        SDL_WaitThread(g_audioThread, NULL);
+        SDL_WaitThread(g_audioThread, nullptr);
         g_audioThread = nullptr;
     }
     rainfall::audio::sDLDeviceClear();
@@ -664,7 +664,7 @@ static int SDLCALL astPlaybackThreadProc(void* param) {
     spec.freq = (int)g_astHeader.sampleRate;
 
     SDL_AudioStream* astStream = SDL_OpenAudioDeviceStream(
-        SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, NULL, NULL);
+        SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr, nullptr);
     if (!astStream) {
         RF_ERROR("audio", "AST stream open failed: %s", SDL_GetError());
         g_astPlaying = false;
@@ -811,7 +811,7 @@ u32 PC_PlayAST(const char* filename, bool loop) {
     SDL_UnlockMutex(g_astDecodeLock);
 
 #if HAS_SDL3
-    g_astThread = SDL_CreateThread(astPlaybackThreadProc, "ASTThread", NULL);
+    g_astThread = SDL_CreateThread(astPlaybackThreadProc, "ASTThread", nullptr);
     if (!g_astThread) {
         g_astPlaying = false;
         return 0;
@@ -1091,7 +1091,7 @@ void PC_StopAST(u32 token) {
     g_astPaused = false;
     g_astFadeSamplesRemaining = 0;
     if (g_astThread) {
-        SDL_WaitThread(g_astThread, NULL);
+        SDL_WaitThread(g_astThread, nullptr);
         g_astThread = nullptr;
     }
     if (g_astFile) {

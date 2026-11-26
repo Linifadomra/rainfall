@@ -3,9 +3,9 @@
 
 #include <SDL3/SDL.h>
 #include "gpu_track_sdl.h"
-#include <string.h>
-#include <stdlib.h>
-#include <math.h>
+#include <cstring>
+#include <cstdlib>
+#include <cmath>
 
 namespace rainfall::gpu {
 void shaderPrecompile(void);
@@ -250,7 +250,7 @@ RFPerfResult rainfall::splash::run(SDL_GPUDevice* device, SDL_Window* window,
         SDL_UploadToGPUBuffer(cp, &src, &dst, false);
         SDL_EndGPUCopyPass(cp);
 
-        SDL_GPUTexture* swapTex = NULL;
+        SDL_GPUTexture* swapTex = nullptr;
         u32 sw, sh;
         if (!SDL_WaitAndAcquireGPUSwapchainTexture(cmd, window, &swapTex, &sw, &sh)) {
             SDL_SubmitGPUCommandBuffer(cmd);
@@ -271,7 +271,7 @@ RFPerfResult rainfall::splash::run(SDL_GPUDevice* device, SDL_Window* window,
         cti.clear_color.b = 0.025f;
         cti.clear_color.a = 1.0f;
 
-        SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(cmd, &cti, 1, NULL);
+        SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(cmd, &cti, 1, nullptr);
 
         f32 uniforms[4] = { aspect, totalTime, alpha, 0.0f };
 

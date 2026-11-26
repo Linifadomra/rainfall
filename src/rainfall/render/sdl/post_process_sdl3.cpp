@@ -6,8 +6,8 @@
 #include "rainfall/render/gpu/gpu_pipeline.h"
 #include "rainfall/log.h"
 #include <SDL3/SDL_gpu.h>
-#include <stdio.h>
-#include <string.h>
+#include <cstdio>
+#include <cstring>
 #include <string>
 
 namespace rainfall::postprocess {

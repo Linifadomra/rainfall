@@ -5,8 +5,8 @@
 #include "shader_gen_common.h"
 #include "shader_gen_dialect.h"
 
-#include <stdio.h>
-#include <stdarg.h>
+#include <cstdio>
+#include <cstdarg>
 #include <sstream>
 #include <string>
 

@@ -21,7 +21,7 @@ void pcEmbeddedTexClampDims(const void* ptr, uint8_t format, uint16_t* width, ui
 #include <cstdlib>
 #include <mutex>
 #include <shared_mutex>
-#include <string.h>
+#include <cstring>
 #include <vector>
 #include <unordered_map>
 #ifdef __APPLE__

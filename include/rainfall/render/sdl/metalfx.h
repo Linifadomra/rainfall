@@ -1,7 +1,6 @@
 #pragma once
 
 #include <SDL3/SDL_gpu.h>
-#include <stdbool.h>
 
 #ifdef __cplusplus
 extern "C" {

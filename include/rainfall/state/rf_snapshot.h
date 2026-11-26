@@ -1,8 +1,8 @@
 #ifndef RAINFALL_STATE_RF_SNAPSHOT_H
 #define RAINFALL_STATE_RF_SNAPSHOT_H
 
-#include <stddef.h>
-#include <stdint.h>
+#include <cstddef>
+#include <cstdint>
 
 #if defined(__cplusplus)
 #define RF_SNAP_TLS thread_local

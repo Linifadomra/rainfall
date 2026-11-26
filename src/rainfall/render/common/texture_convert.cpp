@@ -2,7 +2,7 @@
 #include <dolphin/types.h>
 #include <dolphin/gx/GXEnum.h>
 #include <rainfall/render/gx_internal/texture.h>
-#include <string.h>
+#include <cstring>
 
 static inline u8 expand4to8(u8 val) {
     return (val << 4) | val;

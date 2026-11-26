@@ -3,7 +3,7 @@
 #include "rainfall/render/backend.h"
 #include "rainfall/render/texture/texture_pack.h"
 #include "rainfall/platform/pc.h"
-#include <stddef.h>
+#include <cstddef>
 
 GXPaletteEntry g_palettes[GX_MAX_PALETTES];
 
@@ -243,7 +243,7 @@ void Device::GXInitTexObjUserData(GXTexObj* obj, void* user_data) {
     ((PCTexObjData*)obj)->userData = user_data;
 }
 void* Device::GXGetTexObjUserData(const GXTexObj* obj) {
-    return obj ? ((const PCTexObjData*)obj)->userData : NULL;
+    return obj ? ((const PCTexObjData*)obj)->userData : nullptr;
 }
 
 u16 Device::GXGetTexObjWidth(const GXTexObj* obj) {
@@ -410,7 +410,7 @@ void Device::GXLoadTexObj(const GXTexObj* obj, GXTexMapID id) {
     m_submitState.textures[id].efbLumaMode = 0;
 
     {
-        void* efbTex = NULL;
+        void* efbTex = nullptr;
         int isColorCopy = 0;
         if (g_rfBackend) {
             RFGPUHandle h = g_rfBackend->efbLookupEx(
@@ -447,7 +447,7 @@ void Device::GXLoadTexObj(const GXTexObj* obj, GXTexMapID id) {
 
             if (texFormatIsPaletted(pcData->format)) {
                 texObjInvalidateCache(mutablePcData);
-                m_submitState.textures[id].gpuTexture = NULL;
+                m_submitState.textures[id].gpuTexture = nullptr;
             } else {
                 void* gpuTex = mutablePcData->cachedGpuTexture;
                 if (gpuTex) {
@@ -484,7 +484,7 @@ void Device::GXLoadTexObj(const GXTexObj* obj, GXTexMapID id) {
                 m_submitState.textures[id].gpuTexture = gpuTex;
             }
         } else {
-            m_submitState.textures[id].gpuTexture = NULL;
+            m_submitState.textures[id].gpuTexture = nullptr;
         }
     }
 
@@ -540,8 +540,8 @@ void Device::GXInitTexPreLoadRegion(GXTexRegion* region, u32 tmem_even, u32 size
 void Device::GXInitTlutRegion(GXTlutRegion* region, u32 tmem_addr, GXTlutSize tlut_size) { RF_STUB(); (void)region; (void)tmem_addr; (void)tlut_size; }
 void Device::GXInvalidateTexRegion(GXTexRegion* region) { RF_STUB(); (void)region; }
 void Device::GXInvalidateTexAll(void) { g_rfTextureCache.invalidateAll(); }
-GXTexRegionCallback Device::GXSetTexRegionCallback(GXTexRegionCallback f) { RF_STUB(); (void)f; return NULL; }
-GXTlutRegionCallback Device::GXSetTlutRegionCallback(GXTlutRegionCallback f) { RF_STUB(); (void)f; return NULL; }
+GXTexRegionCallback Device::GXSetTexRegionCallback(GXTexRegionCallback f) { RF_STUB(); (void)f; return nullptr; }
+GXTlutRegionCallback Device::GXSetTlutRegionCallback(GXTlutRegionCallback f) { RF_STUB(); (void)f; return nullptr; }
 void Device::GXPreLoadEntireTexture(GXTexObj* tex_obj, GXTexRegion* region) { RF_STUB(); (void)tex_obj; (void)region; }
 
 void Device::GXSetTexCoordScaleManually(GXTexCoordID coord, u8 enable, u16 ss, u16 ts) {

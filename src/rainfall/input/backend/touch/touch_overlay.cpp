@@ -1,7 +1,7 @@
 #include "rainfall/input/backend/touch/touch_overlay.h"
 
 #include <SDL3/SDL.h>
-#include <math.h>
+#include <cmath>
 #include <rainfall/input/backend/gyro/gyro_aim.h>
 
 enum {

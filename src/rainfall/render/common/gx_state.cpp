@@ -1,7 +1,7 @@
 #include "rainfall/render/gx_internal/state.h"
-#include <string.h>
-#include <stddef.h>
-#include <stdint.h>
+#include <cstring>
+#include <cstddef>
+#include <cstdint>
 
 namespace rainfall::gx {
 u32 getGXStateSize(void) {
@@ -301,7 +301,7 @@ void init(RFGXState* state) {
 
     for (int i = 0; i < GX_MAX_TEXMAP; i++) {
         state->textures[i].valid = GX_FALSE;
-        state->textures[i].data = NULL;
+        state->textures[i].data = nullptr;
         state->textures[i].width = 0;
         state->textures[i].height = 0;
         state->textures[i].maxAniso = 0;
@@ -311,7 +311,7 @@ void init(RFGXState* state) {
         state->textures[i].minLOD = 0.0f;
         state->textures[i].maxLOD = 0.0f;
         state->textures[i].lodBias = 0.0f;
-        state->textures[i].gpuTexture = NULL;
+        state->textures[i].gpuTexture = nullptr;
     }
 
     state->dirtyFlags = RF_DIRTY_ALL;

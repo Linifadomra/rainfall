@@ -2,8 +2,8 @@
 
 #include "rainfall/log.h"
 
-#include <stdlib.h>
-#include <string.h>
+#include <cstdlib>
+#include <cstring>
 
 #if HAS_SDL3
 #include <SDL3/SDL.h>
@@ -62,7 +62,7 @@ bool rainfall::audio::sDLDeviceOpen(u32 sampleRate, int channels) {
     spec.channels = channels;
     spec.freq = (int)sampleRate;
 
-    SDL_AudioStream* stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, NULL, NULL);
+    SDL_AudioStream* stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr, nullptr);
     if (!stream) {
         RF_ERROR("audio", "SDL_OpenAudioDeviceStream failed: %s", SDL_GetError());
         SDL_UnlockMutex(g_sdlDeviceLock);

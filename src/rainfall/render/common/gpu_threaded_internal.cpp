@@ -2,7 +2,7 @@
 
 #include <rainfall/window.h>
 
-#include <string.h>
+#include <cstring>
 
 #include <chrono>
 

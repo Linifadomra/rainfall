@@ -2,7 +2,7 @@
 #include "rainfall/render/gpu/gpu_pipeline.h"
 #include "backend_sdlgpu_internal.h"
 #include <SDL3/SDL.h>
-#include <string.h>
+#include <cstring>
 
 namespace rainfall::gpu {
 bool shaderGetOrCreate(u64 hash, const void* config,

@@ -12,8 +12,8 @@
 
 #include <glad/glad.h>
 
-#include <stdio.h>
-#include <string.h>
+#include <cstdio>
+#include <cstring>
 #include <string>
 #include <unordered_map>
 

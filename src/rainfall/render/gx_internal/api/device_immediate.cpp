@@ -18,8 +18,8 @@ f32 Device::ImmTexScale() {
 }
 
 u8* Device::ImmCurVtx() {
-    if (!m_imm.inBegin || !m_imm.buffer || m_imm.currentVertex >= m_imm.vertexCount) return NULL;
-    if ((m_imm.currentVertex + 1) * RF_GPU_FIXED_VERTEX_STRIDE > m_imm.capacity) return NULL;
+    if (!m_imm.inBegin || !m_imm.buffer || m_imm.currentVertex >= m_imm.vertexCount) return nullptr;
+    if ((m_imm.currentVertex + 1) * RF_GPU_FIXED_VERTEX_STRIDE > m_imm.capacity) return nullptr;
     return m_imm.buffer + m_imm.currentVertex * RF_GPU_FIXED_VERTEX_STRIDE;
 }
 

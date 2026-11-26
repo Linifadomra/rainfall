@@ -1,8 +1,8 @@
 #include "rainfall/render/rf/post_process.h"
 #include "rainfall/render/backend.h"
 #include "rainfall/log.h"
-#include <string.h>
-#include <stdio.h>
+#include <cstring>
+#include <cstdio>
 
 #if HAS_SDL3_GPU && RF_POST_PROCESSING
 #include "rainfall/render/sdl/post_process_sdl3_internal.h"

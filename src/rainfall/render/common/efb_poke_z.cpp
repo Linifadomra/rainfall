@@ -1,7 +1,7 @@
 #include "rainfall/render/common/efb_poke_z.h"
 
-#include <stdlib.h>
-#include <string.h>
+#include <cstdlib>
+#include <cstring>
 
 namespace rainfall::render::efb {
 namespace {

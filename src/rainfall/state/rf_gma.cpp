@@ -1,9 +1,9 @@
 #include "rainfall/state/rf_gma.h"
 #include "rainfall/log.h"
 
-#include <string.h>
-#include <stdlib.h>
-#include <stdio.h>
+#include <cstring>
+#include <cstdlib>
+#include <cstdio>
 #include <mutex>
 
 #if defined(_WIN32)
@@ -205,11 +205,11 @@ void gmaPrintBacktrace(const char* tag) {
     HANDLE proc = GetCurrentProcess();
     if (!s_symInit) {
         SymSetOptions(SYMOPT_UNDNAME | SYMOPT_DEFERRED_LOADS | SYMOPT_LOAD_LINES);
-        SymInitialize(proc, NULL, TRUE);
+        SymInitialize(proc, nullptr, TRUE);
         s_symInit = true;
     }
     void* frames[32];
-    USHORT n = CaptureStackBackTrace(1, 32, frames, NULL);
+    USHORT n = CaptureStackBackTrace(1, 32, frames, nullptr);
     char buf[sizeof(SYMBOL_INFO) + 256];
     SYMBOL_INFO* sym = (SYMBOL_INFO*)buf;
     memset(buf, 0, sizeof(buf));

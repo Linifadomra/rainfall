@@ -23,15 +23,15 @@
 #include <glad/glad.h>
 
 #include <algorithm>
-#include <math.h>
+#include <cmath>
 #include <mutex>
 #include <thread>
-#include <stdio.h>
-#include <string.h>
+#include <cstdio>
+#include <cstring>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
-#include <stddef.h>
+#include <cstddef>
 #include <vector>
 
 #include "rainfall/platform.h"

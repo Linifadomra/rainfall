@@ -14,12 +14,12 @@
 #include "rainfall/render/common/sampler_cache_key.h"
 #include "rainfall/render/common/uniform_matrix_pack.h"
 
-#include <math.h>
-#include <stddef.h>
+#include <cmath>
+#include <cstddef>
 #include <mutex>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
 #include <string>
 #include <unordered_map>
 #include <vector>

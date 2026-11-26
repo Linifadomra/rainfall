@@ -5,7 +5,7 @@
 
 #include "dolphin/types.h"
 
-#include <stdint.h>
+#include <cstdint>
 
 #define RF_TEXPACK_DIR_NAME  "mods"
 #define RF_TEXPACK_SUBDIR    "texturepacks"

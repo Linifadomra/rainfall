@@ -5,7 +5,7 @@
 
 namespace rainfall::gx {
 
-static GXDrawSyncCallback s_drawSyncCallback = NULL;
+static GXDrawSyncCallback s_drawSyncCallback = nullptr;
 static u16 s_drawSyncToken = 0;
 
 void Device::GXSetMisc(GXMiscToken token, u32 val) { RF_STUB(); (void)token; (void)val; }
@@ -30,7 +30,7 @@ GXDrawSyncCallback Device::GXSetDrawSyncCallback(GXDrawSyncCallback cb) {
     s_drawSyncCallback = cb;
     return old;
 }
-GXDrawDoneCallback Device::GXSetDrawDoneCallback(GXDrawDoneCallback cb) { RF_STUB(); (void)cb; return NULL; }
+GXDrawDoneCallback Device::GXSetDrawDoneCallback(GXDrawDoneCallback cb) { RF_STUB(); (void)cb; return nullptr; }
 
 void Device::GXInitFifoBase(GXFifoObj* fifo, void* base, u32 size) { RF_STUB(); (void)fifo; (void)base; (void)size; }
 void Device::GXInitFifoPtrs(GXFifoObj* fifo, void* readPtr, void* writePtr) { RF_STUB(); (void)fifo; (void)readPtr; (void)writePtr; }
@@ -63,11 +63,11 @@ void Device::GXGetFifoStatus(GXFifoObj* fifo, GXBool* overhi, GXBool* underflow,
 void Device::GXGetFifoPtrs(GXFifoObj* fifo, void** readPtr, void** writePtr) {
     RF_STUB();
     (void)fifo;
-    if (readPtr) *readPtr = NULL;
-    if (writePtr) *writePtr = NULL;
+    if (readPtr) *readPtr = nullptr;
+    if (writePtr) *writePtr = nullptr;
 }
 
-void* Device::GXGetFifoBase(const GXFifoObj* fifo) { RF_STUB(); (void)fifo; return NULL; }
+void* Device::GXGetFifoBase(const GXFifoObj* fifo) { RF_STUB(); (void)fifo; return nullptr; }
 u32  Device::GXGetFifoSize(const GXFifoObj* fifo) { RF_STUB(); (void)fifo; return 0; }
 
 void Device::GXGetFifoLimits(const GXFifoObj* fifo, u32* hi, u32* lo) {
@@ -77,16 +77,16 @@ void Device::GXGetFifoLimits(const GXFifoObj* fifo, u32* hi, u32* lo) {
     if (lo) *lo = 0;
 }
 
-GXBreakPtCallback Device::GXSetBreakPtCallback(GXBreakPtCallback cb) { RF_STUB(); (void)cb; return NULL; }
+GXBreakPtCallback Device::GXSetBreakPtCallback(GXBreakPtCallback cb) { RF_STUB(); (void)cb; return nullptr; }
 void Device::GXEnableBreakPt(void* break_pt) { RF_STUB(); (void)break_pt; }
 void Device::GXDisableBreakPt(void) { RF_STUB(); }
 
-OSThread* Device::GXSetCurrentGXThread(void) { RF_STUB(); return NULL; }
-OSThread* Device::GXGetCurrentGXThread(void) { RF_STUB(); return NULL; }
+OSThread* Device::GXSetCurrentGXThread(void) { RF_STUB(); return nullptr; }
+OSThread* Device::GXGetCurrentGXThread(void) { RF_STUB(); return nullptr; }
 
 u32  Device::GXGetOverflowCount(void) { RF_STUB(); return 0; }
 u32  Device::GXResetOverflowCount(void) { RF_STUB(); return 0; }
-volatile void* Device::GXRedirectWriteGatherPipe(void* ptr) { RF_STUB(); (void)ptr; return NULL; }
+volatile void* Device::GXRedirectWriteGatherPipe(void* ptr) { RF_STUB(); (void)ptr; return nullptr; }
 void Device::GXRestoreWriteGatherPipe(void) { RF_STUB(); }
 void Device::__GXCalculateVLim(void) { RF_STUB(); }
 

@@ -3,7 +3,7 @@
 #include "rainfall/render/backend.h"
 #include "rainfall/render/rf/renderer.h"
 #include "rainfall/render/rf/widescreen.h"
-#include <math.h>
+#include <cmath>
 
 namespace rainfall::gx {
 

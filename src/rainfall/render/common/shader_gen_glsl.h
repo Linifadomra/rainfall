@@ -4,7 +4,7 @@
 #include "rainfall/render/gx_internal/shader.h"
 #include "dolphin/types.h"
 
-#include <stddef.h>
+#include <cstddef>
 #include <string>
 
 #define RF_SHADER_GEN_MAX_DRAW_INSTANCES RF_GPU_MAX_DRAW_INSTANCES

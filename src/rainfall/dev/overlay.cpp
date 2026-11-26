@@ -17,7 +17,7 @@
 #if RAINFALL_DEV_MODE
 
 #include <SDL3/SDL.h>
-#include <stdio.h>
+#include <cstdio>
 
 #include "rainfall/render/gx_internal/device.hpp"
 
@@ -488,12 +488,12 @@ static void drawMenuBar(void) {
     if (ImGui::BeginMainMenuBar()) {
         if (ImGui::BeginMenu("Rainfall")) {
             for (const RFDevPanel& panel : s_panels) {
-                ImGui::MenuItem(panel.menuLabel, NULL, panel.visible);
+                ImGui::MenuItem(panel.menuLabel, nullptr, panel.visible);
             }
             ImGui::Separator();
-            ImGui::MenuItem("FPS Counter", NULL, &s_showFPSCounter);
+            ImGui::MenuItem("FPS Counter", nullptr, &s_showFPSCounter);
             if (s_showFPSCounter) {
-                ImGui::MenuItem("  Detailed", NULL, &s_fpsCounterDetailed);
+                ImGui::MenuItem("  Detailed", nullptr, &s_fpsCounterDetailed);
             }
             ImGui::EndMenu();
         }
@@ -667,7 +667,7 @@ static void drawLogPanel(const RFDevPanel& panel) {
         const RFDevLogEntry* ring = rainfall::dev::getLogRing(&count, &head);
         if (ring && count > 0) {
             u32 cap = 0;
-            rainfall::dev::getLogRing(&cap, NULL);
+            rainfall::dev::getLogRing(&cap, nullptr);
             u32 showCount = count < 200 ? count : 200;
             u32 start = head >= showCount ? head - showCount : 0;
 

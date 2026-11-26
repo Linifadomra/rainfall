@@ -5,9 +5,8 @@
 
 #include "dolphin/types.h"
 
-#include <stddef.h>
+#include <cstddef>
 #ifndef __cplusplus
-#include <stdbool.h>
 #endif
 
 #ifdef __cplusplus

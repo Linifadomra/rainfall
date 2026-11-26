@@ -1,7 +1,7 @@
 #include "rainfall/render/gx_internal/shader.h"
 
 #include <span>
-#include <string.h>
+#include <cstring>
 
 namespace rainfall::hash {
 static u64 hashBytes(const void* data, size_t len) {

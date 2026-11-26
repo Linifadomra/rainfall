@@ -1,7 +1,7 @@
 #include "rainfall/log.h"
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
 #include <malloc.h>
 #include <atomic>
 
@@ -62,7 +62,7 @@ extern "C" void NXAuxAudio_Mix(s16* stereoInterleaved, int frameCount) __attribu
 static bool g_audioInitialized = false;
 static bool g_audioRunning = false;
 static bool g_audoutStarted = false;
-static AIDCallback g_dmaCallback = NULL;
+static AIDCallback g_dmaCallback = nullptr;
 static u32 g_dspSampleRate = AI_SAMPLERATE_48KHZ;
 static uintptr_t g_dmaStartAddr = 0;
 static u32 g_dmaLength = 0;
@@ -124,7 +124,7 @@ static Result nxThreadSetCoreMask(Handle threadHandle, s32 core) {
 static void resetQueuedBufferStates() {
     for (u32 i = 0; i < NX_AUDIO_BUFFER_COUNT; i++) {
         g_buffers[i].queueState.store(NX_AUDIO_BUFFER_FREE, std::memory_order_release);
-        g_buffers[i].out.next = NULL;
+        g_buffers[i].out.next = nullptr;
     }
 }
 
@@ -132,7 +132,7 @@ static void resetMixerStateLocked() {
     g_dmaStartAddr = 0;
     g_dmaLength = 0;
     g_dmaEnabled = false;
-    g_dmaCallback = NULL;
+    g_dmaCallback = nullptr;
     g_resamplePos = 0.0f;
     g_dmaQueue.readIndex = 0;
     g_dmaQueue.writeIndex = 0;
@@ -228,7 +228,7 @@ struct ASTHeader {
     u32 padding[4];
 };
 
-static FILE* g_astFile = NULL;
+static FILE* g_astFile = nullptr;
 static ASTHeader g_astHeader;
 static bool g_astPlaying = false;
 static volatile float g_astStreamVolume = 1.0f;
@@ -449,7 +449,7 @@ static void mixFrameToBuffer(s16* dst, u32 outFrames) {
     memset(mixFrameBuffer, 0, sizeof(mixFrameBuffer));
 
     bool dmaEnabled = false;
-    AIDCallback callback = NULL;
+    AIDCallback callback = nullptr;
     u32 dmaFrames = 0;
 
     mutexLock(&g_audioStateLock);
@@ -528,7 +528,7 @@ static Result enqueueFilledBuffer(NXAudoBufferState* state) {
     const u32 outFrames = (NX_DMA_FRAME_SAMPLES * NX_AUDIO_DEVICE_SAMPLE_RATE) / NX_AUDIO_MIX_SAMPLE_RATE;
     mixFrameToBuffer(state->samples, outFrames);
 
-    state->out.next = NULL;
+    state->out.next = nullptr;
     state->out.buffer = state->samples;
     state->out.buffer_size = state->sampleCapacityBytes;
     state->out.data_offset = 0;
@@ -549,7 +549,7 @@ static void audioThreadMain(void* arg) {
     (void)arg;
 
     while (g_audioThreadRunning.load(std::memory_order_acquire)) {
-        AudioOutBuffer* released = NULL;
+        AudioOutBuffer* released = nullptr;
         u32 releasedCount = 0;
         Result rc = audoutWaitPlayFinish(&released, &releasedCount, NX_AUDIO_WAIT_TIMEOUT_NS);
         if (R_FAILED(rc)) {
@@ -563,7 +563,7 @@ static void audioThreadMain(void* arg) {
         }
 
         AudioOutBuffer* cur = released;
-        for (u32 n = 0; n < releasedCount && cur != NULL; n++) {
+        for (u32 n = 0; n < releasedCount && cur != nullptr; n++) {
             AudioOutBuffer* next = cur->next;
             for (u32 i = 0; i < NX_AUDIO_BUFFER_COUNT; i++) {
                 if (&g_buffers[i].out == cur) {
@@ -590,7 +590,7 @@ static bool initNxaudioOut() {
 
     for (u32 i = 0; i < NX_AUDIO_BUFFER_COUNT; i++) {
         g_buffers[i].out = {};
-        g_buffers[i].samples = NULL;
+        g_buffers[i].samples = nullptr;
         g_buffers[i].sampleCapacityBytes = 0;
         g_buffers[i].sampleCapacityBytes = allocBytes;
         g_buffers[i].samples = (s16*)allocAudioAligned(0x1000, allocBytes);
@@ -599,7 +599,7 @@ static bool initNxaudioOut() {
             RF_ERROR("audio", "failed to allocate audout buffer %u", i);
             for (u32 j = 0; j < i; j++) {
                 free(g_buffers[j].samples);
-                g_buffers[j].samples = NULL;
+                g_buffers[j].samples = nullptr;
             }
             audoutExit();
             return false;
@@ -612,7 +612,7 @@ static bool initNxaudioOut() {
         RF_ERROR("audio", "audoutStartAudioOut failed: 0x%08X", rc);
         for (u32 i = 0; i < NX_AUDIO_BUFFER_COUNT; i++) {
             free(g_buffers[i].samples);
-            g_buffers[i].samples = NULL;
+            g_buffers[i].samples = nullptr;
         }
         audoutExit();
         return false;
@@ -634,7 +634,7 @@ static void cleanupNxaudioOut() {
     resetQueuedBufferStates();
     for (u32 i = 0; i < NX_AUDIO_BUFFER_COUNT; i++) {
         free(g_buffers[i].samples);
-        g_buffers[i].samples = NULL;
+        g_buffers[i].samples = nullptr;
         g_buffers[i].sampleCapacityBytes = 0;
     }
     audoutExit();
@@ -730,7 +730,7 @@ void startDMA() {
     }
 
     if (!g_audioThreadCreated) {
-        Result rc = threadCreate(&g_audioThread, audioThreadMain, NULL, NULL, NX_AUDIO_THREAD_STACK_SIZE, NX_AUDIO_THREAD_PRIO, NX_AUDIO_THREAD_CORE);
+        Result rc = threadCreate(&g_audioThread, audioThreadMain, nullptr, nullptr, NX_AUDIO_THREAD_STACK_SIZE, NX_AUDIO_THREAD_PRIO, NX_AUDIO_THREAD_CORE);
         if (R_SUCCEEDED(rc)) {
             nxThreadSetCoreMask(g_audioThread.handle, NX_AUDIO_THREAD_CORE);
             g_audioThreadRunning.store(true, std::memory_order_release);
@@ -857,7 +857,7 @@ void PC_StopAST(u32 token) {
     g_astPlaying = false;
     if (g_astFile) {
         fclose(g_astFile);
-        g_astFile = NULL;
+        g_astFile = nullptr;
     }
     g_astDecodePos    = 0;
     g_astDecodeLen    = 0;

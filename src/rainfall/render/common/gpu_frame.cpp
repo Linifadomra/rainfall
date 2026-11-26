@@ -3,10 +3,10 @@
 #include "rainfall/render/gpu/rf_overflow_log.h"
 #include "rainfall/heap_diag.h"
 #include "rainfall/log.h"
-#include <string.h>
+#include <cstring>
 #include <thread>
 #include <chrono>
-#include <stdlib.h>
+#include <cstdlib>
 #include <atomic>
 #include <algorithm>
 #include <vector>
@@ -160,7 +160,7 @@ void init(RFGPUFrameData* frame, u32 ringSize, u32 uniformSize, u32 maxCommands)
     frame->cpuIndexBuffer = (u8*)malloc(frame->indexBufferCapacity);
     if (!frame->cpuIndexBuffer) {
         free(frame->cpuBuffer);
-        frame->cpuBuffer = NULL;
+        frame->cpuBuffer = nullptr;
         frame->cpuBufferCapacity = 0;
         return;
     }
@@ -169,7 +169,7 @@ void init(RFGPUFrameData* frame, u32 ringSize, u32 uniformSize, u32 maxCommands)
     frame->uniformBuffer = (u8*)malloc(frame->uniformBufferCapacity);
     if (!frame->uniformBuffer) {
         free(frame->cpuBuffer);
-        frame->cpuBuffer = NULL;
+        frame->cpuBuffer = nullptr;
         frame->cpuBufferCapacity = 0;
         return;
     }
@@ -179,9 +179,9 @@ void init(RFGPUFrameData* frame, u32 ringSize, u32 uniformSize, u32 maxCommands)
     if (!frame->commands) {
         free(frame->cpuBuffer);
         free(frame->uniformBuffer);
-        frame->cpuBuffer = NULL;
+        frame->cpuBuffer = nullptr;
         frame->cpuBufferCapacity = 0;
-        frame->uniformBuffer = NULL;
+        frame->uniformBuffer = nullptr;
         frame->uniformBufferCapacity = 0;
         return;
     }
@@ -192,11 +192,11 @@ void init(RFGPUFrameData* frame, u32 ringSize, u32 uniformSize, u32 maxCommands)
         free(frame->commands);
         free(frame->cpuBuffer);
         free(frame->uniformBuffer);
-        frame->commands = NULL;
+        frame->commands = nullptr;
         frame->commandCapacity = 0;
-        frame->cpuBuffer = NULL;
+        frame->cpuBuffer = nullptr;
         frame->cpuBufferCapacity = 0;
-        frame->uniformBuffer = NULL;
+        frame->uniformBuffer = nullptr;
         frame->uniformBufferCapacity = 0;
         return;
     }
@@ -208,13 +208,13 @@ void init(RFGPUFrameData* frame, u32 ringSize, u32 uniformSize, u32 maxCommands)
         free(frame->commands);
         free(frame->cpuBuffer);
         free(frame->uniformBuffer);
-        frame->renderCommandBuffer = NULL;
+        frame->renderCommandBuffer = nullptr;
         frame->renderCommandBufferCapacity = 0;
-        frame->commands = NULL;
+        frame->commands = nullptr;
         frame->commandCapacity = 0;
-        frame->cpuBuffer = NULL;
+        frame->cpuBuffer = nullptr;
         frame->cpuBufferCapacity = 0;
-        frame->uniformBuffer = NULL;
+        frame->uniformBuffer = nullptr;
         frame->uniformBufferCapacity = 0;
         return;
     }
@@ -232,8 +232,8 @@ void init(RFGPUFrameData* frame, u32 ringSize, u32 uniformSize, u32 maxCommands)
     if (!frame->paletteArena || !frame->paletteSnapshots) {
         free(frame->paletteArena);
         free(frame->paletteSnapshots);
-        frame->paletteArena = NULL;
-        frame->paletteSnapshots = NULL;
+        frame->paletteArena = nullptr;
+        frame->paletteSnapshots = nullptr;
         frame->paletteArenaCapacity = 0;
         frame->paletteSnapshotCapacity = 0;
     }
@@ -278,7 +278,7 @@ void reset(RFGPUFrameData* frame) {
     frame->clearColor[3] = 1.0f;
     frame->needsDepthReadback = 0;
     frame->peekZRequestCount = 0;
-    frame->imguiDrawData = NULL;
+    frame->imguiDrawData = nullptr;
     frame->mirrorMode = 0;
 }
 
@@ -409,7 +409,7 @@ u16 snapshotPalette(RFGPUFrameData* frame, const u8* rgba, u16 numEntries, u8 fo
 const u8* getPaletteSnapshot(const RFGPUFrameData* frame, u16 idx,
                                        u8* outFormat, u16* outEntries, u64* outHash) {
     if (!frame || !frame->paletteSnapshots || idx >= frame->paletteSnapshotCount) {
-        return NULL;
+        return nullptr;
     }
     const RFGPUPaletteSnapshotHeader& h = frame->paletteSnapshots[idx];
     if (outFormat) *outFormat = h.format;
@@ -462,13 +462,13 @@ void growRenderCommand(RFGPUFrameData* frame, u32 needed) {
 
 u8* allocRenderCommandBytes(RFGPUFrameData* frame, u32 size) {
     if (!frame || !frame->renderCommandBuffer || size == 0) {
-        return NULL;
+        return nullptr;
     }
     if (frame->renderCommandWriteOffset + size > frame->renderCommandBufferCapacity) {
         growRenderCommand(frame, frame->renderCommandWriteOffset + size);
         if (!frame->renderCommandBuffer ||
             frame->renderCommandWriteOffset + size > frame->renderCommandBufferCapacity) {
-            return NULL;
+            return nullptr;
         }
     }
     u8* ptr = frame->renderCommandBuffer + frame->renderCommandWriteOffset;
@@ -486,7 +486,7 @@ u8* allocVertices(RFGPUFrameData* frame, u32 numVerts, u32* outOffset) {
             g_rfOverflowStats.vertexRingExhausted++;
             RF_OVERFLOW_WARN("vertex ring exhausted: used=%u cap=%u need=%u (draw dropped)",
                              frame->cpuWriteOffset, frame->cpuBufferCapacity, size);
-            return NULL;
+            return nullptr;
         }
         u32 newCap = frame->cpuBufferCapacity ? frame->cpuBufferCapacity : (1024u * 1024u);
         while (newCap < need) {
@@ -500,7 +500,7 @@ u8* allocVertices(RFGPUFrameData* frame, u32 numVerts, u32* outOffset) {
         if (!newBuf) {
             g_rfOverflowStats.vertexRingGrowFail++;
             RF_OVERFLOW_WARN("vertex ring grow failed: need=%u newCap=%u", size, newCap);
-            return NULL;
+            return nullptr;
         }
         frame->cpuBuffer = newBuf;
         frame->cpuBufferCapacity = newCap;
@@ -530,7 +530,7 @@ u32* allocIndices(RFGPUFrameData* frame, u32 numIndices, u32* outByteOffset) {
             if (!newBuf) {
                 g_rfOverflowStats.vertexRingGrowFail++;
                 RF_OVERFLOW_WARN("index ring grow failed: need=%u newCap=%u", size, newCap);
-                return NULL;
+                return nullptr;
             }
             frame->cpuIndexBuffer = newBuf;
             frame->indexBufferCapacity = newCap;
@@ -538,7 +538,7 @@ u32* allocIndices(RFGPUFrameData* frame, u32 numIndices, u32* outByteOffset) {
             g_rfOverflowStats.vertexRingExhausted++;
             RF_OVERFLOW_WARN("index ring exhausted mid-frame: used=%u cap=%u need=%u (draw dropped)",
                              frame->indexWriteOffset, frame->indexBufferCapacity, size);
-            return NULL;
+            return nullptr;
         }
     }
 

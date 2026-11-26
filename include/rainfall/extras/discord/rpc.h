@@ -2,7 +2,7 @@
 #ifndef RAINFALL_EXTRAS_DISCORD_H
 #define RAINFALL_EXTRAS_DISCORD_H
 
-#include <stdint.h>
+#include <cstdint>
 #include <rainfall/rf_export.h>
 
 typedef struct RFDiscordPresence {

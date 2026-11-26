@@ -3,7 +3,7 @@
 #include "rainfall/render/backend.h"
 #include "rainfall/render/common/fog_coefs.h"
 
-#include <string.h>
+#include <cstring>
 
 namespace rainfall::gx {
 

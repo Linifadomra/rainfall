@@ -32,9 +32,9 @@ bool textureHasDeferredMacOSWork(void);
 } // namespace rainfall::gpu
 
 #endif
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
 #include <string>
 #include <thread>
 #include <mutex>
@@ -55,12 +55,12 @@ static bool s_initialized = false;
 static bool s_devInitialized = false;
 #endif
 static RFBackendInitParams s_initParams = {};
-static void (*s_onEvent)(void*) = NULL;
-static void (*s_getClearColor)(float*, float*, float*, float*) = NULL;
+static void (*s_onEvent)(void*) = nullptr;
+static void (*s_getClearColor)(float*, float*, float*, float*) = nullptr;
 static void (*s_onDepthEFBCopy)(SDL_GPUCommandBuffer*, SDL_GPUTexture*,
-                                SDL_GPUTexture*, u16, u16, u16, u16) = NULL;
+                                SDL_GPUTexture*, u16, u16, u16, u16) = nullptr;
 static void (*s_onSwapchainOverlay)(SDL_GPUCommandBuffer*, SDL_GPUTexture*,
-                                    SDL_GPUTexture*, int, int) = NULL;
+                                    SDL_GPUTexture*, int, int) = nullptr;
 
 static SDL_GPUShader* s_depthToIA8VS = nullptr;
 static SDL_GPUShader* s_depthToIA8FS = nullptr;
@@ -1972,12 +1972,12 @@ bool rendererInit(const RFBackendInitParams* params) {
 #if PLATFORM_ANDROID
     {
         SDL_Window* win = static_cast<SDL_Window*>(s_window->getNativeHandle());
-        void* stable = NULL;
+        void* stable = nullptr;
         int stableFor = 0;
         for (int waited = 0; win && waited < 240; waited++) {
             SDL_PumpEvents();
             SDL_PropertiesID props = SDL_GetWindowProperties(win);
-            void* anw = SDL_GetPointerProperty(props, SDL_PROP_WINDOW_ANDROID_WINDOW_POINTER, NULL);
+            void* anw = SDL_GetPointerProperty(props, SDL_PROP_WINDOW_ANDROID_WINDOW_POINTER, nullptr);
             if (anw && anw == stable) {
                 if (++stableFor >= 12)
                     break;
@@ -2009,9 +2009,9 @@ bool rendererInit(const RFBackendInitParams* params) {
             RF_INFO("sdl", "  gpu driver[%d]=%s", i, name ? name : "(null)");
         }
     }
-    s_gpuDevice = NULL;
+    s_gpuDevice = nullptr;
 #if defined(_WIN32)
-    if (rfForcedDriver == NULL) {
+    if (rfForcedDriver == nullptr) {
         RF_INFO("sdl", "trying SDL_CreateGPUDevice(driver=vulkan)");
         s_gpuDevice = SDL_CreateGPUDevice(rfShaderFormats, gpuDebugMode, "vulkan");
         if (!s_gpuDevice) {
@@ -2350,8 +2350,8 @@ void rendererShutdown() {
     rainfall::sdlgpu::releaseWindow();
     s_pipelinesReady = false;
     s_initialized = false;
-    g_rfRenderState.frameData = NULL;
-    g_rfRenderState.cpuDepthBuffer = NULL;
+    g_rfRenderState.frameData = nullptr;
+    g_rfRenderState.cpuDepthBuffer = nullptr;
     rainfall::gpu::setGPUFrameData(nullptr);
     rainfall::gpu::threadedSubmissionStateReset(&s_threadedState);
     g_rfRenderState.lastRenderFrameMs = 0.0f;

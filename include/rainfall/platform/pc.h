@@ -7,9 +7,9 @@
 #ifdef __cplusplus
 #include <cmath>
 #else
-#include <math.h>
+#include <cmath>
 #endif
-#include <stdlib.h>
+#include <cstdlib>
 
 #ifndef M_PI
 #define M_PI 3.14159265358979323846
@@ -247,7 +247,6 @@ constexpr u64 J2D_PANE_ID(const char* s) {
 #ifndef __MWERKS__
 
 #include "rainfall/platform/macros.h"
-#include <stdbool.h>
 
 static inline f32 BSWAP_F32(f32 val) {
     union { f32 f; u32 u; } conv;

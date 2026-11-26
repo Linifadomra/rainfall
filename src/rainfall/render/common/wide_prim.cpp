@@ -4,8 +4,8 @@
 #include "rainfall/render/backend.h"
 #include "rainfall/render/rf/renderer.h"
 
-#include <math.h>
-#include <string.h>
+#include <cmath>
+#include <cstring>
 
 namespace rainfall {
 namespace {

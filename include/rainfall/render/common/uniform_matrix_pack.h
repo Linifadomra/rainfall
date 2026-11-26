@@ -2,8 +2,8 @@
 
 #include "rainfall/render/gpu/gpu.h"
 
-#include <stddef.h>
-#include <string.h>
+#include <cstddef>
+#include <cstring>
 
 
 namespace rainfall::uniforms {

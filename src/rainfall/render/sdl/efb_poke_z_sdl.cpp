@@ -4,8 +4,8 @@
 #include "rainfall/render/common/efb_poke_z.h"
 #include "rainfall/render/gpu/gpu_pipeline.h"
 
-#include <stdlib.h>
-#include <string.h>
+#include <cstdlib>
+#include <cstring>
 
 namespace {
 

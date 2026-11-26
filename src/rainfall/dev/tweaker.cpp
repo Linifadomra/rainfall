@@ -6,8 +6,8 @@
 
 #if RAINFALL_DEV_MODE
 
-#include <string.h>
-#include <stdlib.h>
+#include <cstring>
+#include <cstdlib>
 
 static RFDevGXOverrides s_overrides = {};
 static bool s_initialized = false;

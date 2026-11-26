@@ -1,8 +1,8 @@
 #include "rainfall/state/rf_snapshot.h"
 #include "rainfall/log.h"
 
-#include <string.h>
-#include <stdlib.h>
+#include <cstring>
+#include <cstdlib>
 #include <deque>
 #include <unordered_map>
 #include <vector>

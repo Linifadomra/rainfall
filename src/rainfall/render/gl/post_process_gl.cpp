@@ -10,8 +10,8 @@
 #include "spirv_cross_error_handling.hpp"
 #include <glad/glad.h>
 
-#include <stdio.h>
-#include <string.h>
+#include <cstdio>
+#include <cstring>
 #include <string>
 #include <vector>
 

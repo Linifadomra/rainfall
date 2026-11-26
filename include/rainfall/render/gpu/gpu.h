@@ -5,7 +5,7 @@
 
 #include "dolphin/types.h"
 #include "rainfall/render/gx_internal/shader.h"
-#include <string.h>
+#include <cstring>
 
 #if PLATFORM_ANDROID || PLATFORM_IOS
 #define RF_GPU_RING_BUFFER_SIZE    (8 * 1024 * 1024)

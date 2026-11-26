@@ -1,6 +1,6 @@
 #include "rainfall/render/common/efb_dest_table.h"
 
-#include <string.h>
+#include <cstring>
 
 static void efbDestroyHandle(RFEfbDestTable* table, RFEfbTexHandle handle, RFEfbDestroyMode mode) {
     if (!table || handle == RF_EFB_TEX_NULL || !table->ops.destroy)

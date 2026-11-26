@@ -1,8 +1,8 @@
 #ifndef RAINFALL_HEAP_DIAG_H
 #define RAINFALL_HEAP_DIAG_H
 
-#include <stddef.h>
-#include <stdint.h>
+#include <cstddef>
+#include <cstdint>
 
 
 namespace rainfall::dl {

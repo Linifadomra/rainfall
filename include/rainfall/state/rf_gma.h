@@ -1,8 +1,8 @@
 #ifndef RAINFALL_STATE_RF_GMA_H
 #define RAINFALL_STATE_RF_GMA_H
 
-#include <stddef.h>
-#include <stdint.h>
+#include <cstddef>
+#include <cstdint>
 
 extern uintptr_t rfGmaBeginAddr;
 extern uintptr_t rfGmaEndAddr;

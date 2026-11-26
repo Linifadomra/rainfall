@@ -4,7 +4,7 @@
 #define RAINFALL_GPU_HASH_H
 
 #include "dolphin/types.h"
-#include <stddef.h>
+#include <cstddef>
 
 namespace rainfall::hash {
 inline u64 hashFnv1a(const void* data, size_t len) {

@@ -22,8 +22,8 @@
 
 #include <glad/glad.h>
 
-#include <stdio.h>
-#include <string.h>
+#include <cstdio>
+#include <cstring>
 #include <vector>
 #include <algorithm>
 #include <chrono>
@@ -1016,7 +1016,7 @@ static void decodeRenderCommands(const RFGPUFrameData* frame) {
 
             case RF_GPU_CMD_GX_SET_ARRAY: {
                 GXAttr attr = (GXAttr)rainfall::gl::cmdReadU8(&reader);
-                const void* dataPtr = NULL;
+                const void* dataPtr = nullptr;
                 rainfall::gl::cmdReadBytes(&reader, &dataPtr, sizeof(dataPtr));
                 u8 stride = rainfall::gl::cmdReadU8(&reader);
                 if (attr < GX_VA_MAX_ATTR) {
@@ -1569,7 +1569,7 @@ static void decodeRenderCommands(const RFGPUFrameData* frame) {
 
             case RF_GPU_CMD_GX_LOAD_TEX_OBJ: {
                 GXTexMapID id = (GXTexMapID)rainfall::gl::cmdReadU8(&reader);
-                const void* dataPtr = NULL;
+                const void* dataPtr = nullptr;
                 rainfall::gl::cmdReadBytes(&reader, &dataPtr, sizeof(dataPtr));
                 u16 width = rainfall::gl::cmdReadU16(&reader);
                 u16 height = rainfall::gl::cmdReadU16(&reader);
@@ -1598,7 +1598,7 @@ static void decodeRenderCommands(const RFGPUFrameData* frame) {
                     g_gxState.textures[id].maxAniso = maxAniso;
                     g_gxState.textures[id].minLOD = minLOD;
                     g_gxState.textures[id].maxLOD = maxLOD;
-                    g_gxState.textures[id].gpuTexture = NULL;
+                    g_gxState.textures[id].gpuTexture = nullptr;
                     setDirty(&g_gxState, RF_DIRTY_TEXTURE);
                 }
                 break;

@@ -4,7 +4,7 @@
 
 #if RAINFALL_DEV_MODE
 
-#include <stdlib.h>
+#include <cstdlib>
 
 typedef struct CapturedDraw {
     u32 index;

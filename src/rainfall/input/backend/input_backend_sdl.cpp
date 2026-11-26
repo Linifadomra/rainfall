@@ -161,13 +161,13 @@ void mouseWheel(float y) {
 
 void keyDown(SDL_Keycode key) {
     rainfall::input::backend_NoteActiveDevice(RF_INPUT_DEVICE_KEYBOARD_MOUSE);
-    SDL_Scancode sc = SDL_GetScancodeFromKey(key, NULL);
+    SDL_Scancode sc = SDL_GetScancodeFromKey(key, nullptr);
     rainfall::input::backend_NoteKeyDown((int)sc);
 }
 
 void keyUp(SDL_Keycode key) {
     rainfall::input::backend_NoteActiveDevice(RF_INPUT_DEVICE_KEYBOARD_MOUSE);
-    SDL_Scancode sc = SDL_GetScancodeFromKey(key, NULL);
+    SDL_Scancode sc = SDL_GetScancodeFromKey(key, nullptr);
     rainfall::input::backend_NoteKeyUp((int)sc);
 }
 

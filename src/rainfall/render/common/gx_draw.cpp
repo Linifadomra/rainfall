@@ -2,8 +2,8 @@
 #include "rainfall/render/gx_internal/draw.h"
 #include "rainfall/render/gpu/gpu.h"
 #include "rainfall/heap_diag.h"
-#include <stdlib.h>
-#include <string.h>
+#include <cstdlib>
+#include <cstring>
 #include "cpu_track.h"
 
 static RFDrawState s_drawState;

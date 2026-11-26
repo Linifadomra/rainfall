@@ -2,8 +2,8 @@
 
 #include "dolphin/types.h"
 
-#include <math.h>
-#include <string.h>
+#include <cmath>
+#include <cstring>
 
 #ifdef __cplusplus
 extern "C" {

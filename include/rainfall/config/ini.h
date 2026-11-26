@@ -11,9 +11,9 @@
 #ifndef __INI_H__
 #define __INI_H__
 
-#include <ctype.h>
-#include <stdio.h>
-#include <string.h>
+#include <cctype>
+#include <cstdio>
+#include <cstring>
 #include <sys/stat.h>
 
 #include <algorithm>
@@ -110,7 +110,7 @@ inline int ini_parse_stream(ini_reader reader, void* stream,
 #endif
 
     /* Scan through stream line by line */
-    while (reader(line, (int)max_line, stream) != NULL) {
+    while (reader(line, (int)max_line, stream) != nullptr) {
         offset = strlen(line);
         while (offset == max_line - 1 && line[offset - 1] != '\n') {
             max_line *= 2;
@@ -121,7 +121,7 @@ inline int ini_parse_stream(ini_reader reader, void* stream,
                 return -2;
             }
             line = new_line;
-            if (reader(line + offset, (int)(max_line - offset), stream) == NULL)
+            if (reader(line + offset, (int)(max_line - offset), stream) == nullptr)
                 break;
             if (max_line >= INI_MAX_LINE) break;
             offset += strlen(line + offset);
@@ -157,7 +157,7 @@ inline int ini_parse_stream(ini_reader reader, void* stream,
                 *end = '\0';
                 name = rstrip(start);
                 value = end + 1;
-                end = find_chars_or_comment(value, NULL);
+                end = find_chars_or_comment(value, nullptr);
                 if (*end) *end = '\0';
                 value = lskip(value);
                 rstrip(value);

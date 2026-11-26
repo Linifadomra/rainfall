@@ -1,8 +1,8 @@
 #include "rainfall/audio/jaudio_seq.h"
 
-#include <math.h>
-#include <stdlib.h>
-#include <string.h>
+#include <cmath>
+#include <cstdlib>
+#include <cstring>
 
 #define RFJA_SUBFRAME_SAMPLES 80
 #define RFJA_MAX_TRACKS       32

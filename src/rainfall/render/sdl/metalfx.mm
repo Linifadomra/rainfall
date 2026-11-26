@@ -8,9 +8,9 @@
 #include "rainfall/log.h"
 
 #include <SDL3/SDL.h>
-#include <math.h>
-#include <stdio.h>
-#include <string.h>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
 
 #define RF_MFX_MAX_TEXTURE_SAMPLERS_PER_STAGE 16
 #define RF_MFX_MAX_STORAGE_TEXTURES_PER_STAGE 8

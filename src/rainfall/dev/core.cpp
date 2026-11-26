@@ -11,11 +11,11 @@
 
 #if RAINFALL_DEV_MODE
 
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include <stdarg.h>
-#include <time.h>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <cstdarg>
+#include <ctime>
 
 #ifdef _WIN32
 #include <direct.h>
@@ -232,7 +232,7 @@ void rainfall::dev::flushLogToFile(const char* path) {
     FILE* f = fopen(path, "w");
     if (!f) return;
 
-    time_t now = time(NULL);
+    time_t now = time(nullptr);
     fprintf(f, "=== RAINFALL DEV LOG DUMP ===\n");
     fprintf(f, "Time: %s", ctime(&now));
     fprintf(f, "Frame: %u\n", s_frameNumber);

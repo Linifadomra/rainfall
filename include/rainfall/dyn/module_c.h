@@ -2,7 +2,7 @@
 #define RAINFALL_DYN_MODULE_C_H
 
 #include "dolphin/os/OSModule.h"
-#include <stddef.h>
+#include <cstddef>
 
 typedef void *rfModuleHandle;
 

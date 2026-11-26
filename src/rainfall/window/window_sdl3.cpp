@@ -158,7 +158,7 @@ void RFWindow::applyWindowMode(RFWindowMode mode, int w, int h) {
             if (SDL_GetClosestFullscreenDisplayMode(display, targetW, targetH, 0.0f, true, &closest)) {
                 SDL_SetWindowFullscreenMode(window, &closest);
             } else {
-                SDL_SetWindowFullscreenMode(window, NULL);
+                SDL_SetWindowFullscreenMode(window, nullptr);
             }
             SDL_SetWindowFullscreen(window, true);
             SDL_SyncWindow(window);

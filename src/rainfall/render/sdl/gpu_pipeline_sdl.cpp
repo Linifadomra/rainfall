@@ -41,7 +41,7 @@ bool textureHasDeferredMacOSWork(void);
 
 #endif
 
-#include <math.h>
+#include <cmath>
 
 namespace rainfall::gpu {
 void shaderInit(SDL_GPUDevice* device);
@@ -67,9 +67,9 @@ extern "C" {
 #include <spirv-tools/optimizer.hpp>
 #endif
 #include <mutex>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
 #include <unordered_map>
 #include <vector>
 
@@ -3557,14 +3557,14 @@ static void flushDrawCommandRangeInternal(SDL_GPUCommandBuffer* cmdBuf,
 
         if (instanceCount == 1) {
             if (cmd.drawVtxUniformOffset != lastDrawVtxOff &&
-                cmd.drawVtxUniformOffset != 0xFFFFFFFFu && frame->uniformBuffer != NULL) {
+                cmd.drawVtxUniformOffset != 0xFFFFFFFFu && frame->uniformBuffer != nullptr) {
                 const void* du = frame->uniformBuffer + cmd.drawVtxUniformOffset;
                 SDL_PushGPUVertexUniformData(cmdBuf, 0, du, sizeof(RFGPUDrawVtxUniforms));
                 lastDrawVtxOff = cmd.drawVtxUniformOffset;
             }
         } else {
             const u32 batchBytes = instanceCount * (u32)sizeof(RFGPUDrawVtxUniforms);
-            if (frame->uniformBuffer == NULL || cmd.drawVtxUniformOffset == 0xFFFFFFFFu) {
+            if (frame->uniformBuffer == nullptr || cmd.drawVtxUniformOffset == 0xFFFFFFFFu) {
             } else if (drawUniformsContiguous) {
                 SDL_PushGPUVertexUniformData(cmdBuf, 0,
                                              frame->uniformBuffer + cmd.drawVtxUniformOffset,
@@ -3585,7 +3585,7 @@ static void flushDrawCommandRangeInternal(SDL_GPUCommandBuffer* cmdBuf,
         }
 
         if (cmd.boneVtxUniformOffset != lastBoneVtxOff) {
-            if (cmd.boneVtxUniformOffset != 0xFFFFFFFFu && frame->uniformBuffer != NULL) {
+            if (cmd.boneVtxUniformOffset != 0xFFFFFFFFu && frame->uniformBuffer != nullptr) {
                 SDL_PushGPUVertexUniformData(cmdBuf, 2,
                     frame->uniformBuffer + cmd.boneVtxUniformOffset,
                     sizeof(RFGPUBoneVtxUniforms));
@@ -3594,7 +3594,7 @@ static void flushDrawCommandRangeInternal(SDL_GPUCommandBuffer* cmdBuf,
         }
 
         if (cmd.stateVtxUniformOffset != lastStateVtxOff &&
-            cmd.stateVtxUniformOffset != 0xFFFFFFFFu && frame->uniformBuffer != NULL) {
+            cmd.stateVtxUniformOffset != 0xFFFFFFFFu && frame->uniformBuffer != nullptr) {
             const void* su = frame->uniformBuffer + cmd.stateVtxUniformOffset;
             SDL_PushGPUVertexUniformData(cmdBuf, 1, su, sizeof(RFGPUStateVtxUniforms));
             lastStateVtxOff = cmd.stateVtxUniformOffset;
@@ -3602,7 +3602,7 @@ static void flushDrawCommandRangeInternal(SDL_GPUCommandBuffer* cmdBuf,
 
         if (hasShaderPipeline) {
             if (cmd.fragUniformOffset != lastFragUniformOff &&
-                cmd.fragUniformOffset != 0xFFFFFFFFu && frame->uniformBuffer != NULL) {
+                cmd.fragUniformOffset != 0xFFFFFFFFu && frame->uniformBuffer != nullptr) {
                 const RFGPUFragUniforms* fu =
                     (const RFGPUFragUniforms*)(frame->uniformBuffer + cmd.fragUniformOffset);
                 SDL_PushGPUFragmentUniformData(cmdBuf, 0, fu, sizeof(RFGPUFragUniforms));

@@ -8,8 +8,8 @@
 #include "rainfall/render/gx_internal/texture.h"
 #include "rainfall/profiling.h"
 #include <chrono>
-#include <math.h>
-#include <stdint.h>
+#include <cmath>
+#include <cstdint>
 #include <unordered_map>
 #include "rainfall/render/rf_host_alloc.h"
 

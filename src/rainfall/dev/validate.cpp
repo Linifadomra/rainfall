@@ -4,10 +4,10 @@
 
 #if RAINFALL_DEV_MODE
 
-#include <stdio.h>
-#include <string.h>
-#include <stdarg.h>
-#include <math.h>
+#include <cstdio>
+#include <cstring>
+#include <cstdarg>
+#include <cmath>
 
 bool rainfall::dev::isGarbageU32(u32 val) {
     return val == 0xCCCCCCCC || val == 0xCDCDCDCD ||

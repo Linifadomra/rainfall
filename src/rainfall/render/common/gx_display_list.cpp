@@ -1505,7 +1505,7 @@ static void parseDisplayListInternal(const void* list, u32 nbytes, bool emitDraw
 
             for (u16 vi = 0; vi < vertexCount && pos < nbytes; vi++) {
                 u8* out = (directWriteBuf && vi < vertsToWrite)
-                    ? directWriteBuf + vi * RF_GPU_FIXED_VERTEX_STRIDE : NULL;
+                    ? directWriteBuf + vi * RF_GPU_FIXED_VERTEX_STRIDE : nullptr;
 
                 u8 vtxMtxIdx = (u8)curMtxIdx;
                 if (hasPnMtx && pos < nbytes) {

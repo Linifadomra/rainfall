@@ -11,7 +11,7 @@
 #include <atomic>
 #include <vector>
 #include <mutex>
-#include <string.h>
+#include <cstring>
 
 IRFBackend*            g_rfBackend     = nullptr;
 extern "C" {

@@ -13,10 +13,10 @@
 #include "imgui.h"
 #endif
 
-#include <stdio.h>
-#include <stdlib.h>
-#include <stdarg.h>
-#include <ctype.h>
+#include <cstdio>
+#include <cstdlib>
+#include <cstdarg>
+#include <cctype>
 
 typedef struct {
     char text[256];
@@ -223,7 +223,7 @@ static void cmdFilterShader(int argc, const char** argv) {
         ov->filterShaderHash = 0;
         rainfall::dev::consolePrint(RF_CON_SUCCESS, "Shader filter cleared");
     } else {
-        ov->filterShaderHash = strtoull(argv[1], NULL, 0);
+        ov->filterShaderHash = strtoull(argv[1], nullptr, 0);
         ov->invertShaderFilter = (argc > 2 && strcmp(argv[2], "invert") == 0);
         rainfall::dev::consolePrint(RF_CON_SUCCESS, "Filtering shader 0x%016llX%s",
                           (unsigned long long)ov->filterShaderHash,
@@ -330,7 +330,7 @@ void rainfall::dev::consoleExec(const char* cmdLine) {
     char* tok = strtok(line, " \t");
     while (tok && argc < 16) {
         argv[argc++] = tok;
-        tok = strtok(NULL, " \t");
+        tok = strtok(nullptr, " \t");
     }
     if (argc == 0) return;
 

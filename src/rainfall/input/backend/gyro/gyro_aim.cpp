@@ -1,5 +1,5 @@
 #include <rainfall/input/backend/gyro/gyro_aim.h>
-#include <math.h>
+#include <cmath>
 
 static bool g_enabled;
 static bool g_aiming;

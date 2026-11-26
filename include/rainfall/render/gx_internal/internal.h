@@ -6,10 +6,9 @@
 #include "rainfall/render/texture/texture_cache.h"
 #include "rainfall/render/gx_internal/export.h"
 
-#include "stdbool.h"
-#include <string.h>
-#include <stdlib.h>
-#include <math.h>
+#include <cstring>
+#include <cstdlib>
+#include <cmath>
 
 #define GX_MAX_LIGHTS 8
 #define GX_MAX_PNMTX 20

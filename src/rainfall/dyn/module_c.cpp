@@ -14,7 +14,7 @@ rfModuleHandle findModuleHandle(OSModuleInfo *module)
 void *handleGetProlog(rfModuleHandle handle)
 {
     if (!handle) {
-        return NULL;
+        return nullptr;
     }
     return static_cast<Handle *>(handle)->prolog;
 }
@@ -22,7 +22,7 @@ void *handleGetProlog(rfModuleHandle handle)
 void *handleGetEpilog(rfModuleHandle handle)
 {
     if (!handle) {
-        return NULL;
+        return nullptr;
     }
     return static_cast<Handle *>(handle)->epilog;
 }

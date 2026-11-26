@@ -2,7 +2,7 @@
 
 #if RAINFALL_DEV_MODE
 
-#include <string.h>
+#include <cstring>
 
 static RFDevStats s_stats = {};
 static bool s_initialized = false;

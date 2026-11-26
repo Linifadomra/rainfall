@@ -5,10 +5,10 @@
 
 #if RAINFALL_DEV_MODE
 
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include <time.h>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <ctime>
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
@@ -44,7 +44,7 @@ static void writeStackTrace(FILE* f, CONTEXT* ctx) {
     HANDLE thread = GetCurrentThread();
 
     SymSetOptions(SYMOPT_UNDNAME | SYMOPT_DEFERRED_LOADS | SYMOPT_LOAD_LINES);
-    SymInitialize(process, NULL, TRUE);
+    SymInitialize(process, nullptr, TRUE);
 
     STACKFRAME64 frame = {};
 #ifdef _WIN64
@@ -73,7 +73,7 @@ static void writeStackTrace(FILE* f, CONTEXT* ctx) {
     fprintf(f, "\nCALL STACK:\n");
     for (int i = 0; i < 64; i++) {
         if (!StackWalk64(machineType, process, thread, &frame,
-                         ctx, NULL, SymFunctionTableAccess64, SymGetModuleBase64, NULL))
+                         ctx, nullptr, SymFunctionTableAccess64, SymGetModuleBase64, nullptr))
             break;
         if (frame.AddrPC.Offset == 0) break;
 
@@ -104,7 +104,7 @@ static LONG WINAPI crashHandler(EXCEPTION_POINTERS* exInfo) {
         return EXCEPTION_CONTINUE_SEARCH;
 
     char path[512];
-    time_t now = time(NULL);
+    time_t now = time(nullptr);
     struct tm* t = localtime(&now);
     snprintf(path, sizeof(path), "%s/rf_crash_%04d%02d%02d_%02d%02d%02d.txt",
              s_dumpPath, t->tm_year+1900, t->tm_mon+1, t->tm_mday,
@@ -174,7 +174,7 @@ static LONG WINAPI crashHandler(EXCEPTION_POINTERS* exInfo) {
         u32 start = logHead >= showCount ? logHead - showCount : 0;
         for (u32 i = start; i < logHead && i < start + showCount; i++) {
             u32 cap = 0;
-            rainfall::dev::getLogRing(&cap, NULL);
+            rainfall::dev::getLogRing(&cap, nullptr);
             u32 idx = i % cap;
             const RFDevLogEntry* e = &ring[idx];
             fprintf(f, "  [F%u D%u] %s\n", e->frameNumber, e->drawCallIndex, e->message);
@@ -216,10 +216,10 @@ static LONG CALLBACK vectoredFaultLogger(EXCEPTION_POINTERS* info) {
     }
 
     void* frames[40];
-    USHORT n = CaptureStackBackTrace(0, 40, frames, NULL);
+    USHORT n = CaptureStackBackTrace(0, 40, frames, nullptr);
     for (USHORT i = 0; i < n; ++i) {
         const DWORD64 addr = (DWORD64)(uintptr_t)frames[i];
-        HMODULE mod = NULL;
+        HMODULE mod = nullptr;
         if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
                                    GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
                                (LPCWSTR)frames[i], &mod) && mod) {
@@ -229,7 +229,7 @@ static LONG CALLBACK vectoredFaultLogger(EXCEPTION_POINTERS* info) {
                 base = base ? base + 1 : wide;
                 char name[128];
                 const int written = WideCharToMultiByte(CP_UTF8, 0, base, -1, name,
-                                                        (int)sizeof(name), NULL, NULL);
+                                                        (int)sizeof(name), nullptr, nullptr);
                 if (written > 0) {
                     RF_ERROR("dev", "#%-2d %s+0x%llX", i, name,
                              (unsigned long long)(addr - (DWORD64)(uintptr_t)mod));
@@ -271,7 +271,7 @@ void rainfall::dev::crashHandlerRemove(void) {
 
 void rainfall::dev::crashDumpState(const char* reason) {
     char path[512];
-    time_t now = time(NULL);
+    time_t now = time(nullptr);
     struct tm* t = localtime(&now);
     snprintf(path, sizeof(path), "%s/rf_manual_dump_%04d%02d%02d_%02d%02d%02d.txt",
              s_dumpPath, t->tm_year+1900, t->tm_mon+1, t->tm_mday,
