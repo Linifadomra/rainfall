@@ -77,13 +77,13 @@ bool isCategoryEnabled(RFDevLogCategory cat);
 void setMinLogLevel(RFDevLogLevel level);
 
 #define RF_ASSERT(cond, fmt, ...) \
-    assertImpl(!!(cond), __FILE__, __LINE__, __func__, fmt, ##__VA_ARGS__)
+    rainfall::dev::assertImpl(!!(cond), __FILE__, __LINE__, __func__, fmt, ##__VA_ARGS__)
 
 #define RF_CHECK(cond, fmt, ...) \
-    do { if (!(cond)) logImpl(RF_LOG_CAT_VALIDATE, RF_LOG_WARN, __FILE__, __LINE__, fmt, ##__VA_ARGS__); } while(0)
+    do { if (!(cond)) rainfall::dev::logImpl(RF_LOG_CAT_VALIDATE, RF_LOG_WARN, __FILE__, __LINE__, fmt, ##__VA_ARGS__); } while(0)
 
 #define RF_LOG(cat, level, fmt, ...) \
-    logImpl(cat, level, __FILE__, __LINE__, fmt, ##__VA_ARGS__)
+    rainfall::dev::logImpl(cat, level, __FILE__, __LINE__, fmt, ##__VA_ARGS__)
 
 #define RF_LOG_GX(fmt, ...)       RF_LOG(RF_LOG_CAT_GX,       RF_LOG_INFO, fmt, ##__VA_ARGS__)
 #define RF_LOG_TEV(fmt, ...)      RF_LOG(RF_LOG_CAT_TEV,      RF_LOG_INFO, fmt, ##__VA_ARGS__)
