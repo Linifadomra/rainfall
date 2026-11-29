@@ -666,7 +666,7 @@ static int SDLCALL astPlaybackThreadProc(void* param) {
     SDL_AudioStream* astStream = SDL_OpenAudioDeviceStream(
         SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr, nullptr);
     if (!astStream) {
-        RF_ERROR("audio", "AST stream open failed: %s", SDL_GetError());
+        rainfall::logging::error("audio", "AST stream open failed: %s", SDL_GetError());
         g_astPlaying = false;
         return 1;
     }
@@ -748,7 +748,7 @@ u32 PC_PlayAST(const char* filename, bool loop) {
 
     g_astFile = fopen(filename, "rb");
     if (!g_astFile) {
-        RF_ERROR("audio", "PC_PlayAST: fopen failed for '%s'", filename);
+        rainfall::logging::error("audio", "PC_PlayAST: fopen failed for '%s'", filename);
         return 0;
     }
 

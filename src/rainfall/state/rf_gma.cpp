@@ -215,7 +215,7 @@ void gmaPrintBacktrace(const char* tag) {
     memset(buf, 0, sizeof(buf));
     sym->SizeOfStruct = sizeof(SYMBOL_INFO);
     sym->MaxNameLen = 255;
-    RF_ERROR("gma", "%s backtrace:", tag);
+    rainfall::logging::error("gma", "%s backtrace:", tag);
     for (USHORT i = 0; i < n; ++i) {
         DWORD64 disp = 0;
         DWORD lineDisp = 0;
@@ -225,13 +225,13 @@ void gmaPrintBacktrace(const char* tag) {
         DWORD64 addr = (DWORD64)(uintptr_t)frames[i];
         if (SymFromAddr(proc, addr, &disp, sym)) {
             if (SymGetLineFromAddr64(proc, addr, &lineDisp, &line)) {
-                RF_ERROR("gma", "  #%-2d %s+0x%llX (%s:%lu)", i, sym->Name,
+                rainfall::logging::error("gma", "  #%-2d %s+0x%llX (%s:%lu)", i, sym->Name,
                          (unsigned long long)disp, line.FileName, line.LineNumber);
             } else {
-                RF_ERROR("gma", "  #%-2d %s+0x%llX", i, sym->Name, (unsigned long long)disp);
+                rainfall::logging::error("gma", "  #%-2d %s+0x%llX", i, sym->Name, (unsigned long long)disp);
             }
         } else {
-            RF_ERROR("gma", "  #%-2d 0x%016llX", i, (unsigned long long)addr);
+            rainfall::logging::error("gma", "  #%-2d 0x%016llX", i, (unsigned long long)addr);
         }
     }
 #else
@@ -242,7 +242,7 @@ void gmaPrintBacktrace(const char* tag) {
 void gmaReportCorruption(const char* what) {
     static int s_reported = 0;
     if (s_reported++ < 8) {
-        RF_ERROR("gma", "CORRUPTION: %s (used=%zu live=%zu committed=%zu)", what, gs.used,
+        rainfall::logging::error("gma", "CORRUPTION: %s (used=%zu live=%zu committed=%zu)", what, gs.used,
                  gs.live, gs.committed);
     }
 }
@@ -398,7 +398,7 @@ namespace rainfall::gma {
 int gmaReentryCheck(const char* what) {
     if (g.enabled && g.externallyHeld) {
         gmaReportCorruption(what);
-        RF_FATAL("gma", "%s called while the snapshot holds the arena lock. "
+        rainfall::logging::fatal("gma", "%s called while the snapshot holds the arena lock. "
                  "This would deadlock or corrupt a capture.",
                  what);
         return 1;
@@ -510,7 +510,7 @@ void rainfall::gma::release(void* ptr) {
                          (unsigned long long)(p - g.base), (unsigned long long)blkSize(b),
                          blkFree(b) ? 1 : 0, (unsigned long long)b->prevSize);
             }
-            RF_ERROR("gma", "bad free ptr=%p inArena=%d%s", ptr, inArena ? 1 : 0, detail);
+            rainfall::logging::error("gma", "bad free ptr=%p inArena=%d%s", ptr, inArena ? 1 : 0, detail);
             gmaPrintBacktrace("bad free");
         }
         gmaReportCorruption("rfGmaFree on a pointer that is not a live block header");

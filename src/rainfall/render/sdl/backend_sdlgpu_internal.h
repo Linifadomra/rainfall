@@ -5,9 +5,13 @@
 #include "rainfall/render/gpu/gpu.h"
 
 #if PLATFORM_ANDROID || PLATFORM_IOS
-#define RF_SDL_MAX_DRAW_INSTANCES 1
+namespace rainfall::sdlgpu {
+inline constexpr int kMaxDrawInstances = 1;
+} // namespace rainfall::sdlgpu
 #else
-#define RF_SDL_MAX_DRAW_INSTANCES RF_GPU_MAX_DRAW_INSTANCES
+namespace rainfall::sdlgpu {
+inline constexpr int kMaxDrawInstances = rainfall::gpu::kMaxDrawInstances;
+} // namespace rainfall::sdlgpu
 #endif
 
 

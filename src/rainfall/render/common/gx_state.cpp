@@ -129,7 +129,7 @@ void init(State* state) {
         state->texCoordScales[i].cylWrapT = 0;
     }
 
-    for (int i = 0; i < RF_MAX_TEXMTX; i++) {
+    for (int i = 0; i < kTexmtx; i++) {
         state->texMtx[i][0][0] = 1.0f; state->texMtx[i][0][1] = 0.0f;
         state->texMtx[i][0][2] = 0.0f; state->texMtx[i][0][3] = 0.0f;
         state->texMtx[i][1][0] = 0.0f; state->texMtx[i][1][1] = 1.0f;
@@ -139,7 +139,7 @@ void init(State* state) {
         state->texMtxValid[i] = GX_FALSE;
     }
 
-    for (int i = 0; i < RF_MAX_PTTEXMTX; i++) {
+    for (int i = 0; i < kPttexmtx; i++) {
         state->ptTexMtx[i][0][0] = 1.0f; state->ptTexMtx[i][0][1] = 0.0f;
         state->ptTexMtx[i][0][2] = 0.0f; state->ptTexMtx[i][0][3] = 0.0f;
         state->ptTexMtx[i][1][0] = 0.0f; state->ptTexMtx[i][1][1] = 1.0f;
@@ -167,7 +167,7 @@ void init(State* state) {
 
     state->currentPnMtx = 0;
 
-    for (int i = 0; i < RF_MAX_PNMTX; i++) {
+    for (int i = 0; i < kPnmtx; i++) {
         state->pnMtx[i].pos[0][0] = 1.0f; state->pnMtx[i].pos[0][1] = 0.0f;
         state->pnMtx[i].pos[0][2] = 0.0f; state->pnMtx[i].pos[0][3] = 0.0f;
         state->pnMtx[i].pos[1][0] = 0.0f; state->pnMtx[i].pos[1][1] = 1.0f;
@@ -264,7 +264,7 @@ void init(State* state) {
         state->chanAmbColor[i].a = 0;
     }
 
-    for (int i = 0; i < RF_MAX_LIGHTS; i++) {
+    for (int i = 0; i < kLights; i++) {
         state->lights[i].color.r = 1.0f;
         state->lights[i].color.g = 1.0f;
         state->lights[i].color.b = 1.0f;
@@ -361,10 +361,10 @@ static_assert(GX_MAX_TEVREG == 4);
 static_assert(GX_MAX_TEVSWAP == 4);
 static_assert(GX_MAX_KCOLOR == 4);
 static_assert(GX_MAX_INDTEXSTAGE == 4);
-static_assert(RF_MAX_TEXMTX == 10);
-static_assert(RF_MAX_PTTEXMTX == 20);
-static_assert(RF_MAX_PNMTX == 20);
-static_assert(RF_MAX_LIGHTS == 8);
+static_assert(rainfall::gx::kTexmtx == 10);
+static_assert(rainfall::gx::kPttexmtx == 20);
+static_assert(rainfall::gx::kPnmtx == 20);
+static_assert(rainfall::gx::kLights == 8);
 
 static_assert(sizeof(GXColor) == 4);
 static_assert(sizeof(GXColorS10) == 8);

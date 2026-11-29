@@ -26,28 +26,28 @@ struct ConsoleLine {
 static bool s_open = false;
 static bool s_initialized = false;
 
-static char s_inputBuf[RF_CONSOLE_MAX_INPUT] = {};
-static char s_history[RF_CONSOLE_MAX_HISTORY][RF_CONSOLE_MAX_INPUT] = {};
+static char s_inputBuf[rainfall::dev::kConsoleMaxInput] = {};
+static char s_history[rainfall::dev::kConsoleMaxHistory][rainfall::dev::kConsoleMaxInput] = {};
 static int s_historyCount = 0;
 static int s_historyPos = -1;
 
-static ConsoleLine s_output[RF_CONSOLE_MAX_OUTPUT] = {};
+static ConsoleLine s_output[rainfall::dev::kConsoleMaxOutput] = {};
 static int s_outputCount = 0;
 static int s_outputHead = 0;
 
-static rainfall::ConsoleCommand s_commands[RF_CONSOLE_MAX_COMMANDS] = {};
+static rainfall::ConsoleCommand s_commands[rainfall::dev::kConsoleMaxCommands] = {};
 static int s_commandCount = 0;
 
 static bool s_scrollToBottom = true;
 static bool s_focusInput = false;
 
 static void addOutput(rainfall::dev::ConsoleOutputType type, const char* text) {
-    int idx = s_outputHead % RF_CONSOLE_MAX_OUTPUT;
+    int idx = s_outputHead % rainfall::dev::kConsoleMaxOutput;
     strncpy(s_output[idx].text, text, 255);
     s_output[idx].text[255] = '\0';
     s_output[idx].type = type;
     s_outputHead++;
-    if (s_outputCount < RF_CONSOLE_MAX_OUTPUT) s_outputCount++;
+    if (s_outputCount < rainfall::dev::kConsoleMaxOutput) s_outputCount++;
     s_scrollToBottom = true;
 }
 
@@ -289,7 +289,7 @@ void rainfall::dev::consoleToggle() {
 bool rainfall::dev::consoleIsOpen() { return s_open; }
 
 void rainfall::dev::consoleRegisterCommand(const char* name, const char* help, rainfall::ConsoleCommandFn fn) {
-    if (s_commandCount >= RF_CONSOLE_MAX_COMMANDS) return;
+    if (s_commandCount >= rainfall::dev::kConsoleMaxCommands) return;
     rainfall::ConsoleCommand* cmd = &s_commands[s_commandCount++];
     strncpy(cmd->name, name, 63); cmd->name[63] = '\0';
     strncpy(cmd->help, help, 127); cmd->help[127] = '\0';
@@ -308,20 +308,20 @@ void rainfall::dev::consolePrint(rainfall::dev::ConsoleOutputType type, const ch
 void rainfall::dev::consoleExec(const char* cmdLine) {
     if (!cmdLine || !cmdLine[0]) return;
 
-    char line[RF_CONSOLE_MAX_INPUT];
+    char line[rainfall::dev::kConsoleMaxInput];
     strncpy(line, cmdLine, sizeof(line) - 1);
     line[sizeof(line) - 1] = '\0';
 
-    char display[RF_CONSOLE_MAX_INPUT + 4];
+    char display[rainfall::dev::kConsoleMaxInput + 4];
     snprintf(display, sizeof(display), "> %s", line);
     addOutput(rainfall::dev::ConsoleOutputType::Cmd, display);
 
-    if (s_historyCount < RF_CONSOLE_MAX_HISTORY) {
-        strncpy(s_history[s_historyCount], line, RF_CONSOLE_MAX_INPUT - 1);
+    if (s_historyCount < rainfall::dev::kConsoleMaxHistory) {
+        strncpy(s_history[s_historyCount], line, rainfall::dev::kConsoleMaxInput - 1);
         s_historyCount++;
     } else {
-        memmove(&s_history[0], &s_history[1], (RF_CONSOLE_MAX_HISTORY - 1) * RF_CONSOLE_MAX_INPUT);
-        strncpy(s_history[RF_CONSOLE_MAX_HISTORY - 1], line, RF_CONSOLE_MAX_INPUT - 1);
+        memmove(&s_history[0], &s_history[1], (rainfall::dev::kConsoleMaxHistory - 1) * rainfall::dev::kConsoleMaxInput);
+        strncpy(s_history[rainfall::dev::kConsoleMaxHistory - 1], line, rainfall::dev::kConsoleMaxInput - 1);
     }
     s_historyPos = -1;
 
@@ -420,9 +420,9 @@ void rainfall::dev::consoleDrawImGui() {
         ImGui::BeginChild("ConsoleOutput", ImVec2(0, -footerHeight), false,
                           ImGuiWindowFlags_HorizontalScrollbar);
 
-        u32 start = (s_outputCount < RF_CONSOLE_MAX_OUTPUT) ? 0 : (s_outputHead % RF_CONSOLE_MAX_OUTPUT);
+        u32 start = (s_outputCount < rainfall::dev::kConsoleMaxOutput) ? 0 : (s_outputHead % rainfall::dev::kConsoleMaxOutput);
         for (u32 i = 0; i < (u32)s_outputCount; i++) {
-            u32 idx = (start + i) % RF_CONSOLE_MAX_OUTPUT;
+            u32 idx = (start + i) % rainfall::dev::kConsoleMaxOutput;
             const ConsoleLine* line = &s_output[idx];
             ImVec4 color;
             switch (line->type) {
@@ -456,7 +456,7 @@ void rainfall::dev::consoleDrawImGui() {
 
         ImGui::PushItemWidth(-1);
         ImGui::PushStyleColor(ImGuiCol_FrameBg, ImVec4(0.1f, 0.1f, 0.15f, 1.0f));
-        if (ImGui::InputText("##ConsoleInput", s_inputBuf, RF_CONSOLE_MAX_INPUT, inputFlags, inputCallback)) {
+        if (ImGui::InputText("##ConsoleInput", s_inputBuf, rainfall::dev::kConsoleMaxInput, inputFlags, inputCallback)) {
             if (s_inputBuf[0]) {
                 rainfall::dev::consoleExec(s_inputBuf);
                 s_inputBuf[0] = '\0';

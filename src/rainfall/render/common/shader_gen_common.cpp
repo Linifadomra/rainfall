@@ -254,14 +254,14 @@ std::string vertexShader(const Config& config,
 
     if (config.useBones) {
         vs << "RF_UNIFORM(BoneUniforms, b2, space1, 2)\n";
-        vs << "    RF_MAT4 u_boneMtx[" << RF_GPU_MAX_BONE_MATRICES << "];\n";
+        vs << "    RF_MAT4 u_boneMtx[" << gpu::kMaxBoneMatrices << "];\n";
 #if RF_GPU_MOTION_VECTORS
-        vs << "    RF_MAT4 u_prevBoneMtx[" << RF_GPU_MAX_BONE_MATRICES << "];\n";
+        vs << "    RF_MAT4 u_prevBoneMtx[" << gpu::kMaxBoneMatrices << "];\n";
         vs << "    RF_MAT4 u_prevProjection;\n";
 #endif
         vs << "    uint u_hasBones;\n";
         vs << "    uint _bonePad0, _bonePad1, _bonePad2;\n";
-        vs << "    float4 u_boneNrmMtx[" << (RF_GPU_MAX_BONE_MATRICES * 3) << "];\n";
+        vs << "    float4 u_boneNrmMtx[" << (gpu::kMaxBoneMatrices * 3) << "];\n";
         vs << "RF_UNIFORM_END\n\n";
     } else {
         vs << "RF_DUMMY_BONE_UNIFORMS\n\n";
@@ -605,7 +605,7 @@ std::string vertexShader(const Config& config,
                 identity = need3 ? "float3(" + texN + ", 1.0)" : texN;
             }
             std::string idxSrc = (tcg.src == GX_TG_NRM) ? "float4(normal, 1.0)" : src;
-            std::string sel = "((RF_IN(boneIdx) >> " + std::to_string(RF_VTX_TEXMTX_SHIFT + 4 * i) + "u) & 0xFu)";
+            std::string sel = "((RF_IN(boneIdx) >> " + std::to_string(gpu::kTexmtxShift + 4 * i) + "u) & 0xFu)";
             std::string mat = need3
                 ? "mul(u_texMtx[min(" + sel + ", 9u)], " + stTo3x4Src(idxSrc, tcg.src) + ").xyz"
                 : "mul(u_texMtx[min(" + sel + ", 9u)], " + idxSrc + ").xy";
@@ -766,7 +766,7 @@ std::string fragmentShader(const Config& config,
     fs << preamble(target.language, target.explicitBindings,
                               target.maxDrawInstances, target.reversedDepth);
 
-    const int fsUboBinding = target.explicitBindings ? RF_SHADER_GEN_DEKO3D_FS_UBO_BINDING : 3;
+    const int fsUboBinding = target.explicitBindings ? shadergen::kDeko3dFsUboBinding : 3;
     fs << "RF_UNIFORM(FSUniforms, b0, space3, " << fsUboBinding << ")\n";
     fs << "    float4 u_tevReg[4];\n";
     fs << "    float4 u_kColor[4];\n";
@@ -784,7 +784,7 @@ std::string fragmentShader(const Config& config,
     fs << "RF_UNIFORM_END\n\n";
 
     if (config.texIndexedSampling != 0) {
-        fs << "RF_UNIFORM(FSPaletteUniforms, b1, space3, " << RF_SHADER_GEN_DEKO3D_FS_PALETTE_BINDING << ")\n";
+        fs << "RF_UNIFORM(FSPaletteUniforms, b1, space3, " << shadergen::kDeko3dFsPaletteBinding << ")\n";
         fs << "    float4 u_palette[256];\n";
         fs << "RF_UNIFORM_END\n\n";
     } else {
@@ -796,7 +796,7 @@ std::string fragmentShader(const Config& config,
     if (outNumSamplers) *outNumSamplers = numSamplers + (sceneDepthAware ? 2 : 0);
     fs << "RF_SAMPLERS_BEGIN\n";
     for (int i = 0; i < numSamplers; i++) {
-        int binding = RF_SHADER_GEN_DEKO3D_FS_SAMPLER_BINDING_BASE + i;
+        int binding = shadergen::kDeko3dFsSamplerBindingBase + i;
         fs << "RF_TEXTURE2D(tex" << i << ", " << binding << ", t" << i << ")\n";
         fs << "RF_SAMPLER(samp" << i << ", " << binding << ", s" << i << ")\n";
     }

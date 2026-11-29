@@ -7,9 +7,11 @@
 #include <sstream>
 #include <string>
 
-#define RF_SHADER_GEN_DEKO3D_FS_UBO_BINDING 0
-#define RF_SHADER_GEN_DEKO3D_FS_PALETTE_BINDING 1
-#define RF_SHADER_GEN_DEKO3D_FS_SAMPLER_BINDING_BASE 2
+namespace rainfall::shadergen {
+inline constexpr int kDeko3dFsUboBinding = 0;
+inline constexpr int kDeko3dFsPaletteBinding = 1;
+inline constexpr int kDeko3dFsSamplerBindingBase = 2;
+} // namespace rainfall::shadergen
 
 namespace rainfall::shader {
 

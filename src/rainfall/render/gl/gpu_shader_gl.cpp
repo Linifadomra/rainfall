@@ -34,16 +34,16 @@ static rainfall::HostString s_customVSSource;
 static rainfall::HostString s_customFSSource;
 
 static const rainfall::shadergen::Options kGLShaderGenOptions = {
-    RF_GL_GLSL_VERSION,
+    rainfall::gl::kGlslVersion,
     false,
-    RF_SHADER_GEN_MAX_DRAW_INSTANCES,
+    rainfall::shadergen::kMaxDrawInstances,
     false,
 };
 
 static const rainfall::shadergen::Options kGLReversedDepthShaderGenOptions = {
-    RF_GL_GLSL_VERSION,
+    rainfall::gl::kGlslVersion,
     false,
-    RF_SHADER_GEN_MAX_DRAW_INSTANCES,
+    rainfall::shadergen::kMaxDrawInstances,
     true,
 };
 
@@ -118,9 +118,9 @@ bool shaderGetOrCreate(u64 hash, const shader::Config* config,
     if (!vs || !fs) {
         static int s_failLog = 0;
         if (s_failLog++ < 10) {
-            RF_ERROR("gl", "FAILED hash=%llx", (unsigned long long)hash);
-            if (!vs) RF_ERROR("gl", "VS SOURCE:\n%s", vsSource.c_str());
-            if (!fs) RF_ERROR("gl", "FS SOURCE:\n%s", fsSource.c_str());
+            rainfall::logging::error("gl", "FAILED hash=%llx", (unsigned long long)hash);
+            if (!vs) rainfall::logging::error("gl", "VS SOURCE:\n%s", vsSource.c_str());
+            if (!fs) rainfall::logging::error("gl", "FS SOURCE:\n%s", fsSource.c_str());
         }
         if (vs) glDeleteShader(vs);
         if (fs) glDeleteShader(fs);

@@ -54,19 +54,19 @@ bool rainfall::dev::isGarbageMtx44(const f32 mtx[4][4]) {
 }
 
 static void addError(rainfall::dev::ValidationResult* r, const char* fmt, ...) {
-    if (r->errorCount >= RF_VALIDATE_MAX_MESSAGES) return;
+    if (r->errorCount >= rainfall::dev::kValidateMaxMessages) return;
     va_list args;
     va_start(args, fmt);
-    vsnprintf(r->errors[r->errorCount], RF_VALIDATE_MSG_SIZE, fmt, args);
+    vsnprintf(r->errors[r->errorCount], rainfall::dev::kValidateMsgSize, fmt, args);
     va_end(args);
     r->errorCount++;
 }
 
 static void addWarning(rainfall::dev::ValidationResult* r, const char* fmt, ...) {
-    if (r->warningCount >= RF_VALIDATE_MAX_MESSAGES) return;
+    if (r->warningCount >= rainfall::dev::kValidateMaxMessages) return;
     va_list args;
     va_start(args, fmt);
-    vsnprintf(r->warnings[r->warningCount], RF_VALIDATE_MSG_SIZE, fmt, args);
+    vsnprintf(r->warnings[r->warningCount], rainfall::dev::kValidateMsgSize, fmt, args);
     va_end(args);
     r->warningCount++;
 }
@@ -113,12 +113,12 @@ rainfall::dev::ValidationResult rainfall::dev::validateDrawState(const rainfall:
     }
 
     u32 pnIdx = state->currentPnMtx;
-    if (pnIdx < RF_MAX_PNMTX) {
+    if (pnIdx < rainfall::gx::kPnmtx) {
         if (rainfall::dev::isGarbageMtx34(state->pnMtx[pnIdx].pos)) {
             addError(&result, "modelview matrix (pnMtx[%u].pos) contains garbage/NaN", pnIdx);
         }
     } else {
-        addError(&result, "currentPnMtx=%u exceeds RF_MAX_PNMTX=%u", pnIdx, RF_MAX_PNMTX);
+        addError(&result, "currentPnMtx=%u exceeds RF_MAX_PNMTX=%u", pnIdx, rainfall::gx::kPnmtx);
     }
 
     if (state->vpWidth <= 0 || state->vpHeight <= 0) {

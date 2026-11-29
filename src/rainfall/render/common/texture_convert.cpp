@@ -465,7 +465,7 @@ void decodeC14X2(const u8* src, u8* dst, u16 width, u16 height,
 bool decodeTexture(const u8* src, u8* dst, u16 width, u16 height,
                    u8 format, const u8* palette, u8 palFmt, u16 palEntries) {
     if (!src || !dst || width == 0 || height == 0 || width > 4096 || height > 4096) {
-        RF_ERROR("texture", "decodeTexture: invalid params src=%p dst=%p w=%u h=%u fmt=%u",
+        rainfall::logging::error("texture", "decodeTexture: invalid params src=%p dst=%p w=%u h=%u fmt=%u",
                  (const void*)src, (void*)dst, width, height, format);
         return false;
     }

@@ -181,7 +181,7 @@ static LONG WINAPI crashHandler(EXCEPTION_POINTERS* exInfo) {
         }
 
         fclose(f);
-        RF_INFO("dev", "Crash dump written: %s", path);
+        rainfall::logging::info("dev", "Crash dump written: %s", path);
     }
 
     rainfall::dev::flushLogToFile(path);
@@ -207,10 +207,10 @@ static LONG CALLBACK vectoredFaultLogger(EXCEPTION_POINTERS* info) {
     static int s_logged = 0;
     if (s_logged++ >= 3) return EXCEPTION_CONTINUE_SEARCH;
 
-    RF_ERROR("dev", "FAULT code=0x%08lX addr=%p", (unsigned long)code,
+    rainfall::logging::error("dev", "FAULT code=0x%08lX addr=%p", (unsigned long)code,
              info->ExceptionRecord->ExceptionAddress);
     if (code == EXCEPTION_ACCESS_VIOLATION) {
-        RF_ERROR("dev", "%s address %p",
+        rainfall::logging::error("dev", "%s address %p",
                  info->ExceptionRecord->ExceptionInformation[0] ? "writing" : "reading",
                  (void*)info->ExceptionRecord->ExceptionInformation[1]);
     }
@@ -231,13 +231,13 @@ static LONG CALLBACK vectoredFaultLogger(EXCEPTION_POINTERS* info) {
                 const int written = WideCharToMultiByte(CP_UTF8, 0, base, -1, name,
                                                         (int)sizeof(name), nullptr, nullptr);
                 if (written > 0) {
-                    RF_ERROR("dev", "#%-2d %s+0x%llX", i, name,
+                    rainfall::logging::error("dev", "#%-2d %s+0x%llX", i, name,
                              (unsigned long long)(addr - (DWORD64)(uintptr_t)mod));
                     continue;
                 }
             }
         }
-        RF_ERROR("dev", "#%-2d 0x%016llX", i, (unsigned long long)addr);
+        rainfall::logging::error("dev", "#%-2d 0x%016llX", i, (unsigned long long)addr);
     }
     return EXCEPTION_CONTINUE_SEARCH;
 }
@@ -255,7 +255,7 @@ void rainfall::dev::crashHandlerInstall(const char* dumpPath) {
 #endif
 
     s_installed = true;
-    RF_INFO("dev", "Crash handler installed (dump path: %s)", s_dumpPath);
+    rainfall::logging::info("dev", "Crash handler installed (dump path: %s)", s_dumpPath);
 }
 
 void rainfall::dev::crashHandlerRemove() {
@@ -294,7 +294,7 @@ void rainfall::dev::crashDumpState(const char* reason) {
     }
 
     rainfall::dev::flushLogToFile(path);
-    RF_INFO("dev", "Manual dump written: %s", path);
+    rainfall::logging::info("dev", "Manual dump written: %s", path);
 }
 
 #endif

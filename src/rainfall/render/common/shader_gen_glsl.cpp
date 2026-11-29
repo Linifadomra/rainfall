@@ -12,7 +12,7 @@
 
 namespace rainfall::shadergen {
 static int resolveMaxDrawInstances(const Options& options) {
-    return options.maxDrawInstances > 0 ? options.maxDrawInstances : RF_SHADER_GEN_MAX_DRAW_INSTANCES;
+    return options.maxDrawInstances > 0 ? options.maxDrawInstances : kMaxDrawInstances;
 }
 
 static rainfall::shader::Target makeGLSLTarget(const Options& options) {

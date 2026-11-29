@@ -152,7 +152,7 @@ void Device::GetShaderConfig(shader::Config* config, int uniformMtx) {
             && src == GX_TG_POS
             && postMtx == GX_PTIDENTITY
             && !normalize
-            && i < RF_MAX_TEXMTX
+            && i < kTexmtx
             && m_submitState.texMtxValid[i]) {
             mtx = (u8)(GX_TEXMTX0 + i * 3);
         }
@@ -188,9 +188,9 @@ void Device::GetShaderConfig(shader::Config* config, int uniformMtx) {
     }
 
     if (m_submitState.vtxDesc[GX_VA_CLR0] != GX_NONE)
-        config->vtxAttrMask |= RF_SHADER_VTX_CLR0;
+        config->vtxAttrMask |= shader::kVtxClr0;
     if (m_submitState.vtxDesc[GX_VA_CLR1] != GX_NONE)
-        config->vtxAttrMask |= RF_SHADER_VTX_CLR1;
+        config->vtxAttrMask |= shader::kVtxClr1;
 
     bool alphaEnabled =
         (m_submitState.alphaCompare.comp0 != GX_ALWAYS || m_submitState.alphaCompare.comp1 != GX_ALWAYS);
@@ -209,7 +209,7 @@ void Device::GetShaderConfig(shader::Config* config, int uniformMtx) {
 
     config->preTransformedPos = m_submitState.usePreTransformedPos ? 1 : 0;
     config->useBones = (m_submitState.vtxDesc[GX_VA_PNMTXIDX] == GX_DIRECT && uniformMtx < 0) ? 1 : 0;
-    for (int i = 0; i < RF_VTX_TEXMTX_SLOTS; i++) {
+    for (int i = 0; i < gpu::kTexmtxSlots; i++) {
         if (m_submitState.vtxDesc[GX_VA_TEX0MTXIDX + i] == GX_DIRECT)
             config->texMtxIdxMask |= (u8)(1 << i);
     }

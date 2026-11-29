@@ -4,23 +4,19 @@
 #include <cstddef>
 #include <cstdint>
 
-#if defined(__cplusplus)
-#define RF_SNAP_TLS thread_local
-#else
-#define RF_SNAP_TLS _Thread_local
-#endif
+namespace rainfall::snapshot {
+inline constexpr int kMaxRegions = 8;
+inline constexpr int kMaxSlots = 10;
+} // namespace rainfall::snapshot
 
-#define RF_SNAP_MAX_REGIONS 8
-#define RF_SNAP_MAX_SLOTS 10
-
-#define RF_SNAP_WRITE_WATCH 1u
-#define RF_SNAP_SHADOW_DIFF 2u
-#define RF_SNAP_SPARSE 4u
+namespace rainfall::snapshot {
+inline constexpr std::uint32_t kWriteWatch = 1u;
+inline constexpr std::uint32_t kShadowDiff = 2u;
+inline constexpr std::uint32_t kSparse = 4u;
+} // namespace rainfall::snapshot
 
 namespace rainfall {
 using SnapCompressFn = size_t (*)(const void* src, size_t srcBytes, void* dst, size_t dstCapacity);
-} // namespace rainfall
-namespace rainfall {
 using SnapDecompressFn = int (*)(const void* src, size_t srcBytes, void* dst, size_t dstBytes);
 } // namespace rainfall
 
@@ -102,7 +98,7 @@ int selfTest();
 
 } // namespace rainfall::snapshot
 
-extern RF_SNAP_TLS int rfSnapPhaseDepth;
+extern thread_local int rfSnapPhaseDepth;
 
 #if defined(RAINFALL_HAS_STATE) && RAINFALL_HAS_STATE
 

@@ -26,8 +26,10 @@ struct SDL_GPUTexture;
 extern "C" {
 #endif
 
-#define RF_MAX_PALETTE_ENTRIES 16384
-#define RF_MAX_PALETTES 32
+namespace rainfall::texturecache {
+inline constexpr int kMaxPaletteEntries = 16384;
+inline constexpr int kMaxPalettes = 32;
+} // namespace rainfall::texturecache
 
 namespace rainfall {
 struct Texture {
@@ -59,7 +61,7 @@ struct PaletteEntry {
     bool valid;
     u32 format;
     u16 numEntries;
-    u8 rgba[RF_MAX_PALETTE_ENTRIES][4];
+    u8 rgba[texturecache::kMaxPaletteEntries][4];
 };
 } // namespace rainfall
 
@@ -91,14 +93,8 @@ void flushDeferred();
 
 namespace rainfall {
 using TextureMapAlloc = rainfall::HostAllocator<std::pair<const uintptr_t, rainfall::Texture> >;
-} // namespace rainfall
-namespace rainfall {
 using TextureMap      = std::unordered_multimap<uintptr_t, rainfall::Texture, std::hash<uintptr_t>, std::equal_to<uintptr_t>, rainfall::TextureMapAlloc>;
-} // namespace rainfall
-namespace rainfall {
 using VoidPtrSet      = std::unordered_set<void*, std::hash<void*>, std::equal_to<void*>, rainfall::HostAllocator<void*> >;
-} // namespace rainfall
-namespace rainfall {
 using UintPtrSet      = std::unordered_set<uintptr_t, std::hash<uintptr_t>, std::equal_to<uintptr_t>, rainfall::HostAllocator<uintptr_t> >;
 } // namespace rainfall
 namespace rainfall::gpu {

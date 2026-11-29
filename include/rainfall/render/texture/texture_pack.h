@@ -7,9 +7,11 @@
 
 #include <cstdint>
 
-#define RF_TEXPACK_DIR_NAME  "mods"
-#define RF_TEXPACK_SUBDIR    "texturepacks"
-#define RF_TEXPACK_DUMP_DIR  "dump"
+namespace rainfall::texpack {
+inline constexpr const char* kDirName = "mods";
+inline constexpr const char* kSubdir = "texturepacks";
+inline constexpr const char* kDumpDir = "dump";
+} // namespace rainfall::texpack
 
 namespace rainfall::texpack {
 

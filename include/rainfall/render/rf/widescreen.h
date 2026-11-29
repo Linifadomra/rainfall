@@ -5,8 +5,10 @@
 
 #include "dolphin/types.h"
 
-#define RF_WIDESCREEN_ORTHO_PILLARBOX  0
-#define RF_WIDESCREEN_ORTHO_FULL_WIDTH 1
+namespace rainfall::widescreen {
+inline constexpr int kOrthoPillarbox = 0;
+inline constexpr int kOrthoFullWidth = 1;
+} // namespace rainfall::widescreen
 
 namespace rainfall::widescreen {
 

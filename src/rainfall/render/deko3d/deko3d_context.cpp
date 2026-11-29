@@ -26,12 +26,12 @@ constexpr u32 kCmdMemSize = 128u * 1024u;
 constexpr u32 kCmdMemGrowChunk = 256u * 1024u;
 constexpr u32 kMaxCmdMemBlocks = 4u;
 #endif
-constexpr u32 kVertexMemSize = RF_GPU_RING_BUFFER_SIZE;
-constexpr u32 kIndexMemSize = RF_GPU_RING_BUFFER_SIZE / 4u;
-constexpr u32 kDrawUniformMemSize = RF_DEKO3D_DRAW_UNIFORM_STREAM_SIZE;
-constexpr u32 kFrameUniformMemSize = RF_DEKO3D_FRAME_UNIFORM_STREAM_SIZE;
-constexpr u32 kMaxImageDescriptors = RF_DEKO3D_MAX_IMAGE_DESCRIPTORS;
-constexpr u32 kMaxSamplerDescriptors = RF_DEKO3D_MAX_SAMPLER_DESCRIPTORS;
+constexpr u32 kVertexMemSize = rainfall::gpu::kRingBufferSize;
+constexpr u32 kIndexMemSize = rainfall::gpu::kRingBufferSize / 4u;
+constexpr u32 kDrawUniformMemSize = rainfall::deko::kDrawUniformStreamSize;
+constexpr u32 kFrameUniformMemSize = rainfall::deko::kFrameUniformStreamSize;
+constexpr u32 kMaxImageDescriptors = rainfall::deko::kMaxImageDescriptors;
+constexpr u32 kMaxSamplerDescriptors = rainfall::deko::kMaxSamplerDescriptors;
 
 static DkDevice g_device;
 static DkQueue g_queue;

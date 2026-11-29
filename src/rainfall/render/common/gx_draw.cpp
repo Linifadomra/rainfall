@@ -21,11 +21,11 @@ void init() {
     s_drawState.positions = (f32*)malloc(s_drawState.capacity * 3 * sizeof(f32));
     s_drawState.normals = (f32*)malloc(s_drawState.capacity * 3 * sizeof(f32));
 
-    for (int i = 0; i < RF_DRAW_MAX_COLORS; i++) {
+    for (int i = 0; i < kMaxColors; i++) {
         s_drawState.colors[i] = (u8*)malloc(s_drawState.capacity * 4);
     }
 
-    for (int i = 0; i < RF_DRAW_MAX_TEXCOORDS; i++) {
+    for (int i = 0; i < kMaxTexcoords; i++) {
         s_drawState.texcoords[i] = (f32*)malloc(s_drawState.capacity * 2 * sizeof(f32));
     }
 
@@ -38,11 +38,11 @@ void shutdown() {
     free(s_drawState.positions);
     free(s_drawState.normals);
 
-    for (int i = 0; i < RF_DRAW_MAX_COLORS; i++) {
+    for (int i = 0; i < kMaxColors; i++) {
         free(s_drawState.colors[i]);
     }
 
-    for (int i = 0; i < RF_DRAW_MAX_TEXCOORDS; i++) {
+    for (int i = 0; i < kMaxTexcoords; i++) {
         free(s_drawState.texcoords[i]);
     }
 
@@ -65,11 +65,11 @@ static void drawEnsureCapacity(u32 minCapacity) {
     s_drawState.positions = (f32*)realloc(s_drawState.positions, newCapacity * 3 * sizeof(f32));
     s_drawState.normals = (f32*)realloc(s_drawState.normals, newCapacity * 3 * sizeof(f32));
 
-    for (int i = 0; i < RF_DRAW_MAX_COLORS; i++) {
+    for (int i = 0; i < kMaxColors; i++) {
         s_drawState.colors[i] = (u8*)realloc(s_drawState.colors[i], newCapacity * 4);
     }
 
-    for (int i = 0; i < RF_DRAW_MAX_TEXCOORDS; i++) {
+    for (int i = 0; i < kMaxTexcoords; i++) {
         s_drawState.texcoords[i] = (f32*)realloc(s_drawState.texcoords[i], newCapacity * 2 * sizeof(f32));
     }
 
@@ -91,19 +91,19 @@ void begin(GXPrimitive prim, GXVtxFmt vtxfmt, u16 nverts) {
 
     s_drawState.hasPosition = false;
     s_drawState.hasNormal = false;
-    for (int i = 0; i < RF_DRAW_MAX_COLORS; i++) {
+    for (int i = 0; i < kMaxColors; i++) {
         s_drawState.hasColor[i] = false;
     }
-    for (int i = 0; i < RF_DRAW_MAX_TEXCOORDS; i++) {
+    for (int i = 0; i < kMaxTexcoords; i++) {
         s_drawState.hasTexCoord[i] = false;
     }
 
     s_drawState.curHasPosition = false;
     s_drawState.curHasNormal = false;
-    for (int i = 0; i < RF_DRAW_MAX_COLORS; i++) {
+    for (int i = 0; i < kMaxColors; i++) {
         s_drawState.curHasColor[i] = false;
     }
-    for (int i = 0; i < RF_DRAW_MAX_TEXCOORDS; i++) {
+    for (int i = 0; i < kMaxTexcoords; i++) {
         s_drawState.curHasTexCoord[i] = false;
     }
     s_drawState.curTexCoordChannel = 0;
@@ -169,7 +169,7 @@ void color4u8(u8 r, u8 g, u8 b, u8 a) {
     if (s_drawState.currentVertex >= s_drawState.capacity) return;
 
     u8 channel = s_drawState.curColorChannel;
-    if (channel >= RF_DRAW_MAX_COLORS) channel = 0;
+    if (channel >= kMaxColors) channel = 0;
 
     u32 idx = s_drawState.currentVertex;
     s_drawState.colors[channel][idx * 4 + 0] = r;
@@ -195,7 +195,7 @@ void texCoord2f32(f32 s, f32 t) {
     if (s_drawState.currentVertex >= s_drawState.capacity) return;
 
     u8 channel = s_drawState.curTexCoordChannel;
-    if (channel >= RF_DRAW_MAX_TEXCOORDS) channel = 0;
+    if (channel >= kMaxTexcoords) channel = 0;
 
     u32 idx = s_drawState.currentVertex;
     s_drawState.texcoords[channel][idx * 2 + 0] = s;
@@ -228,10 +228,10 @@ void finishVertex() {
 
     s_drawState.curHasPosition = false;
     s_drawState.curHasNormal = false;
-    for (int i = 0; i < RF_DRAW_MAX_COLORS; i++) {
+    for (int i = 0; i < kMaxColors; i++) {
         s_drawState.curHasColor[i] = false;
     }
-    for (int i = 0; i < RF_DRAW_MAX_TEXCOORDS; i++) {
+    for (int i = 0; i < kMaxTexcoords; i++) {
         s_drawState.curHasTexCoord[i] = false;
     }
     s_drawState.curTexCoordChannel = 0;
@@ -273,7 +273,7 @@ bool vertexBufferBuild(const DrawState* state, VertexBuffer* vb) {
         vertexSize += 12;
     }
 
-    for (int i = 0; i < RF_DRAW_MAX_COLORS; i++) {
+    for (int i = 0; i < kMaxColors; i++) {
         if (state->hasColor[i]) {
             vb->layout[vb->layoutCount].attr = (GXAttr)(GX_VA_CLR0 + i);
             vb->layout[vb->layoutCount].offset = vertexSize;
@@ -286,7 +286,7 @@ bool vertexBufferBuild(const DrawState* state, VertexBuffer* vb) {
         }
     }
 
-    for (int i = 0; i < RF_DRAW_MAX_TEXCOORDS; i++) {
+    for (int i = 0; i < kMaxTexcoords; i++) {
         if (state->hasTexCoord[i]) {
             vb->layout[vb->layoutCount].attr = (GXAttr)(GX_VA_TEX0 + i);
             vb->layout[vb->layoutCount].offset = vertexSize;
@@ -320,14 +320,14 @@ bool vertexBufferBuild(const DrawState* state, VertexBuffer* vb) {
             offset += 12;
         }
 
-        for (int i = 0; i < RF_DRAW_MAX_COLORS; i++) {
+        for (int i = 0; i < kMaxColors; i++) {
             if (state->hasColor[i]) {
                 memcpy(dst + offset, &state->colors[i][v * 4], 4);
                 offset += 4;
             }
         }
 
-        for (int i = 0; i < RF_DRAW_MAX_TEXCOORDS; i++) {
+        for (int i = 0; i < kMaxTexcoords; i++) {
             if (state->hasTexCoord[i]) {
                 memcpy(dst + offset, &state->texcoords[i][v * 2], 8);
                 offset += 8;
@@ -365,7 +365,7 @@ void writeFixedVertex(u8* dst, const DrawState* state, u32 v) {
         fDst[2] = state->normals[v * 3 + 2];
     }
 
-    for (int c = 0; c < RF_DRAW_MAX_COLORS; c++) {
+    for (int c = 0; c < kMaxColors; c++) {
         u8* cDst = dst + 24 + c * 4;
         if (state->hasColor[c]) {
             cDst[0] = state->colors[c][v * 4 + 0];

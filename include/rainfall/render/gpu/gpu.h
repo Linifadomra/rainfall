@@ -8,29 +8,39 @@
 #include <cstring>
 
 #if PLATFORM_ANDROID || PLATFORM_IOS
-#define RF_GPU_RING_BUFFER_SIZE    (8 * 1024 * 1024)
-#define RF_GPU_MAX_DRAW_COMMANDS   16384
+namespace rainfall::gpu {
+inline constexpr int kRingBufferSize = (8 * 1024 * 1024);
+inline constexpr int kMaxDrawCommands = 16384;
+} // namespace rainfall::gpu
 #else
-#define RF_GPU_RING_BUFFER_SIZE    (32 * 1024 * 1024)
-#define RF_GPU_MAX_DRAW_COMMANDS   65536
+namespace rainfall::gpu {
+inline constexpr int kRingBufferSize = (32 * 1024 * 1024);
+inline constexpr int kMaxDrawCommands = 65536;
+} // namespace rainfall::gpu
 #endif
-#define RF_GPU_UNIFORM_BUFFER_SIZE (4 * 1024 * 1024)
-#define RF_GPU_RENDER_COMMAND_BUFFER_SIZE (4 * 1024 * 1024)
-#define RF_GPU_MAX_EFB_COPIES      64
-#define RF_GPU_FRAME_QUEUE_DEPTH   3
-#define RF_GPU_TEXTURE_DESTROY_DELAY (2 * RF_GPU_FRAME_QUEUE_DEPTH + 2)
-#define RF_GPU_PEEKZ_MAX           64
+namespace rainfall::gpu {
+inline constexpr int kUniformBufferSize = (4 * 1024 * 1024);
+inline constexpr int kRenderCommandBufferSize = (4 * 1024 * 1024);
+inline constexpr int kMaxEfbCopies = 64;
+inline constexpr int kFrameQueueDepth = 3;
+inline constexpr int kTextureDestroyDelay = (2 * rainfall::gpu::kFrameQueueDepth + 2);
+inline constexpr int kPeekzMax = 64;
+} // namespace rainfall::gpu
 
-#define RF_PIPELINE_CACHE_VERSION 21
+namespace rainfall::gpu {
+inline constexpr int kCacheVersion = 21;
+} // namespace rainfall::gpu
 
-#define RF_GPU_FIXED_VERTEX_STRIDE 60
-#define RF_VTX_BONE_MASK           0xFFu
-#define RF_VTX_TEXMTX_SHIFT        8
-#define RF_VTX_TEXMTX_SLOTS        6
-#define RF_MAX_TEXMTX_SLOTS        10
-#define RF_VTX_TEXMTX_IDENTITY     0xFu
-#define RF_GPU_MAX_BONE_MATRICES   20
-#define RF_GPU_STATE_VTX_DEDUP_MAX 64
+namespace rainfall::gpu {
+inline constexpr int kFixedVertexStride = 60;
+inline constexpr u32 kBoneMask = 0xFFu;
+inline constexpr int kTexmtxShift = 8;
+inline constexpr int kTexmtxSlots = 6;
+inline constexpr int kMaxTexmtxSlots = 10;
+inline constexpr u32 kTexmtxIdentity = 0xFu;
+inline constexpr int kMaxBoneMatrices = 20;
+inline constexpr int kStateVtxDedupMax = 64;
+} // namespace rainfall::gpu
 
 #if defined(__APPLE__)
 #define RF_GPU_MOTION_VECTORS 1
@@ -38,28 +48,34 @@
 #define RF_GPU_MOTION_VECTORS 0
 #endif
 
-#define RF_GPU_STRINGIFY_INNER(x) #x
-#define RF_GPU_STRINGIFY(x) RF_GPU_STRINGIFY_INNER(x)
 
-#define RF_GPU_DRAW_UNIFORM_BLOCK_LIMIT 16384
+namespace rainfall::gpu {
+inline constexpr int kDrawUniformBlockLimit = 16384;
+} // namespace rainfall::gpu
 #if RF_GPU_MOTION_VECTORS
-#define RF_GPU_MAX_DRAW_INSTANCES 64
+namespace rainfall::gpu {
+inline constexpr int kMaxDrawInstances = 64;
+} // namespace rainfall::gpu
 #else
-#define RF_GPU_MAX_DRAW_INSTANCES 128
+namespace rainfall::gpu {
+inline constexpr int kMaxDrawInstances = 128;
+} // namespace rainfall::gpu
 #endif
 
-#define RF_GPU_ATTR_POSITION  0
-#define RF_GPU_ATTR_NORMAL    1
-#define RF_GPU_ATTR_COLOR0    2
-#define RF_GPU_ATTR_COLOR1    3
-#define RF_GPU_ATTR_TEX0      4
-#define RF_GPU_ATTR_TEX1      5
-#define RF_GPU_ATTR_TEX2      6
-#define RF_GPU_ATTR_TEX3      7
-#define RF_GPU_ATTR_TEX4      8
-#define RF_GPU_ATTR_TEX5      9
-#define RF_GPU_ATTR_TEX6      10
-#define RF_GPU_ATTR_TEX7      11
+namespace rainfall::gpu {
+inline constexpr int kAttrPosition = 0;
+inline constexpr int kAttrNormal = 1;
+inline constexpr int kAttrColor0 = 2;
+inline constexpr int kAttrColor1 = 3;
+inline constexpr int kAttrTex0 = 4;
+inline constexpr int kAttrTex1 = 5;
+inline constexpr int kAttrTex2 = 6;
+inline constexpr int kAttrTex3 = 7;
+inline constexpr int kAttrTex4 = 8;
+inline constexpr int kAttrTex5 = 9;
+inline constexpr int kAttrTex6 = 10;
+inline constexpr int kAttrTex7 = 11;
+} // namespace rainfall::gpu
 
 namespace rainfall::gpu {
 struct LightData {
@@ -97,14 +113,14 @@ struct DrawVtxUniforms {
 
 namespace rainfall::gpu {
 struct BoneVtxUniforms {
-    float boneMtx[RF_GPU_MAX_BONE_MATRICES][16];
+    float boneMtx[kMaxBoneMatrices][16];
 #if RF_GPU_MOTION_VECTORS
-    float prevBoneMtx[RF_GPU_MAX_BONE_MATRICES][16];
+    float prevBoneMtx[kMaxBoneMatrices][16];
     float prevProjection[16];
 #endif
     u32   hasBones;
     u32   _pad[3];
-    float boneNrmMtx[RF_GPU_MAX_BONE_MATRICES][3][4];
+    float boneNrmMtx[kMaxBoneMatrices][3][4];
 };
 } // namespace rainfall::gpu
 
@@ -166,7 +182,9 @@ struct RenderState {
 };
 } // namespace rainfall::gpu
 
-#define RF_GPU_PALETTE_SNAPSHOT_NONE 0xFFFFu
+namespace rainfall::gpu {
+inline constexpr u32 kPaletteSnapshotNone = 0xFFFFu;
+} // namespace rainfall::gpu
 
 namespace rainfall::gpu {
 struct TexBinding {
@@ -216,11 +234,13 @@ struct Scissor {
 };
 } // namespace rainfall::gpu
 
-#define RF_DRAW_FLAG_CLONED_FROM_PREV  0x01u
-#define RF_DRAW_FLAG_HASH_FINALIZED    0x02u
-#define RF_DRAW_FLAG_SCENE_DEPTH       0x04u
-#define RF_GPU_TEXBINDINGS_OFFSET_NONE  0xFFFFFFFFu
-#define RF_GPU_TEXBINDINGS_SLOT_STRIDE  ((u32)(8u * sizeof(rainfall::gpu::TexBinding)))
+namespace rainfall::gpu {
+inline constexpr u32 kClonedFromPrev = 0x01u;
+inline constexpr u32 kHashFinalized = 0x02u;
+inline constexpr u32 kSceneDepth = 0x04u;
+inline constexpr u32 kTexbindingsOffsetNone = 0xFFFFFFFFu;
+inline constexpr u32 kTexbindingsSlotStride = ((u32)(8u * sizeof(rainfall::gpu::TexBinding)));
+} // namespace rainfall::gpu
 
 namespace rainfall::gpu {
 struct DrawCommand {
@@ -265,9 +285,11 @@ struct EFBCopyCmd {
 };
 } // namespace rainfall::gpu
 
-#define RF_EFB_COPY_KIND_TEXTURE      0
-#define RF_EFB_COPY_KIND_SAVE_COLOR   1
-#define RF_EFB_COPY_KIND_RESTORE_COLOR 2
+namespace rainfall::efb {
+inline constexpr int kCopyKindTexture = 0;
+inline constexpr int kCopyKindSaveColor = 1;
+inline constexpr int kCopyKindRestoreColor = 2;
+} // namespace rainfall::efb
 
 namespace rainfall::gpu {
 enum class RenderCommandOpcode {
@@ -355,7 +377,7 @@ struct FrameData {
     u32 preMergeCommandCount;
     u32 postMergeCommandCount;
 
-    rainfall::gpu::EFBCopyCmd efbCopies[RF_GPU_MAX_EFB_COPIES];
+    rainfall::gpu::EFBCopyCmd efbCopies[kMaxEfbCopies];
     u32 efbCopyCount;
 
     u8* renderCommandBuffer;
@@ -379,8 +401,8 @@ struct FrameData {
     u32 cachedDrawVtxOffset;
     u32 cachedBoneVtxOffset;
     u32 cachedStateVtxOffset;
-    u32 stateVtxDedupOffsets[RF_GPU_STATE_VTX_DEDUP_MAX];
-    u64 stateVtxDedupHashes[RF_GPU_STATE_VTX_DEDUP_MAX];
+    u32 stateVtxDedupOffsets[kStateVtxDedupMax];
+    u64 stateVtxDedupHashes[kStateVtxDedupMax];
     u32 stateVtxDedupCount;
     u32 cachedFragOffset;
     u32 cachedShaderConfigOffset;
@@ -389,8 +411,8 @@ struct FrameData {
     u8 needsDepthReadback;
     u8 peekZRequestCount;
     u8 _peekZPad[3];
-    s16 peekZRequestX[RF_GPU_PEEKZ_MAX];
-    s16 peekZRequestY[RF_GPU_PEEKZ_MAX];
+    s16 peekZRequestX[kPeekzMax];
+    s16 peekZRequestY[kPeekzMax];
     void* imguiDrawData;
     u8 mirrorMode;
 };
@@ -398,7 +420,7 @@ struct FrameData {
 
 namespace rainfall::gpu {
 struct FrameTripleBuffer {
-    rainfall::gpu::FrameData frames[RF_GPU_FRAME_QUEUE_DEPTH];
+    rainfall::gpu::FrameData frames[kFrameQueueDepth];
     u32 cpuWriteIndex;
     u32 submitIndex;
     u32 gpuReadIndex;

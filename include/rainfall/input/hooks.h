@@ -41,7 +41,9 @@ struct ActionBinding {
 };
 } // namespace rainfall::input
 
-#define RF_NO_GAMEPAD_DEVICE (-1)
+namespace rainfall::input {
+inline constexpr int kNoGamepadDevice = (-1);
+} // namespace rainfall::input
 
 namespace rainfall {
 struct InputLocalState {

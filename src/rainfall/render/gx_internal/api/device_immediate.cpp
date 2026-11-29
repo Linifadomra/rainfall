@@ -19,8 +19,8 @@ f32 Device::ImmTexScale() {
 
 u8* Device::ImmCurVtx() {
     if (!m_imm.inBegin || !m_imm.buffer || m_imm.currentVertex >= m_imm.vertexCount) return nullptr;
-    if ((m_imm.currentVertex + 1) * RF_GPU_FIXED_VERTEX_STRIDE > m_imm.capacity) return nullptr;
-    return m_imm.buffer + m_imm.currentVertex * RF_GPU_FIXED_VERTEX_STRIDE;
+    if ((m_imm.currentVertex + 1) * rainfall::gpu::kFixedVertexStride > m_imm.capacity) return nullptr;
+    return m_imm.buffer + m_imm.currentVertex * rainfall::gpu::kFixedVertexStride;
 }
 
 u8 Device::ImmCalcAttrsPerVertex() {
@@ -117,22 +117,22 @@ void Device::ImmFlush() {
         u32 dv = 0;
         for (u32 q = 0; q < quadCount; q++) {
             u32 v0 = q * 4, v1 = q * 4 + 1, v2 = q * 4 + 2, v3 = q * 4 + 3;
-            memcpy(dst + (dv++) * RF_GPU_FIXED_VERTEX_STRIDE, m_imm.buffer + v0 * RF_GPU_FIXED_VERTEX_STRIDE, RF_GPU_FIXED_VERTEX_STRIDE);
-            memcpy(dst + (dv++) * RF_GPU_FIXED_VERTEX_STRIDE, m_imm.buffer + v1 * RF_GPU_FIXED_VERTEX_STRIDE, RF_GPU_FIXED_VERTEX_STRIDE);
-            memcpy(dst + (dv++) * RF_GPU_FIXED_VERTEX_STRIDE, m_imm.buffer + v2 * RF_GPU_FIXED_VERTEX_STRIDE, RF_GPU_FIXED_VERTEX_STRIDE);
-            memcpy(dst + (dv++) * RF_GPU_FIXED_VERTEX_STRIDE, m_imm.buffer + v0 * RF_GPU_FIXED_VERTEX_STRIDE, RF_GPU_FIXED_VERTEX_STRIDE);
-            memcpy(dst + (dv++) * RF_GPU_FIXED_VERTEX_STRIDE, m_imm.buffer + v2 * RF_GPU_FIXED_VERTEX_STRIDE, RF_GPU_FIXED_VERTEX_STRIDE);
-            memcpy(dst + (dv++) * RF_GPU_FIXED_VERTEX_STRIDE, m_imm.buffer + v3 * RF_GPU_FIXED_VERTEX_STRIDE, RF_GPU_FIXED_VERTEX_STRIDE);
+            memcpy(dst + (dv++) * rainfall::gpu::kFixedVertexStride, m_imm.buffer + v0 * rainfall::gpu::kFixedVertexStride, rainfall::gpu::kFixedVertexStride);
+            memcpy(dst + (dv++) * rainfall::gpu::kFixedVertexStride, m_imm.buffer + v1 * rainfall::gpu::kFixedVertexStride, rainfall::gpu::kFixedVertexStride);
+            memcpy(dst + (dv++) * rainfall::gpu::kFixedVertexStride, m_imm.buffer + v2 * rainfall::gpu::kFixedVertexStride, rainfall::gpu::kFixedVertexStride);
+            memcpy(dst + (dv++) * rainfall::gpu::kFixedVertexStride, m_imm.buffer + v0 * rainfall::gpu::kFixedVertexStride, rainfall::gpu::kFixedVertexStride);
+            memcpy(dst + (dv++) * rainfall::gpu::kFixedVertexStride, m_imm.buffer + v2 * rainfall::gpu::kFixedVertexStride, rainfall::gpu::kFixedVertexStride);
+            memcpy(dst + (dv++) * rainfall::gpu::kFixedVertexStride, m_imm.buffer + v3 * rainfall::gpu::kFixedVertexStride, rainfall::gpu::kFixedVertexStride);
         }
     } else if (m_imm.needsFanConvert) {
         u32 dv = 0;
         for (u32 i = 2; i < srcCount; i++) {
-            memcpy(dst + (dv++) * RF_GPU_FIXED_VERTEX_STRIDE, m_imm.buffer, RF_GPU_FIXED_VERTEX_STRIDE);
-            memcpy(dst + (dv++) * RF_GPU_FIXED_VERTEX_STRIDE, m_imm.buffer + (i - 1) * RF_GPU_FIXED_VERTEX_STRIDE, RF_GPU_FIXED_VERTEX_STRIDE);
-            memcpy(dst + (dv++) * RF_GPU_FIXED_VERTEX_STRIDE, m_imm.buffer + i * RF_GPU_FIXED_VERTEX_STRIDE, RF_GPU_FIXED_VERTEX_STRIDE);
+            memcpy(dst + (dv++) * rainfall::gpu::kFixedVertexStride, m_imm.buffer, rainfall::gpu::kFixedVertexStride);
+            memcpy(dst + (dv++) * rainfall::gpu::kFixedVertexStride, m_imm.buffer + (i - 1) * rainfall::gpu::kFixedVertexStride, rainfall::gpu::kFixedVertexStride);
+            memcpy(dst + (dv++) * rainfall::gpu::kFixedVertexStride, m_imm.buffer + i * rainfall::gpu::kFixedVertexStride, rainfall::gpu::kFixedVertexStride);
         }
     } else {
-        memcpy(dst, m_imm.buffer, srcCount * RF_GPU_FIXED_VERTEX_STRIDE);
+        memcpy(dst, m_imm.buffer, srcCount * rainfall::gpu::kFixedVertexStride);
     }
 
     rainfall::draw::submitDraw(offset, outCount, m_imm.sdlPrim);
@@ -164,7 +164,7 @@ void Device::GXBegin(GXPrimitive type, GXVtxFmt vtxfmt, u16 nverts) {
         m_imm.inBegin = false;
         return;
     }
-    u32 needed = (u32)nverts * RF_GPU_FIXED_VERTEX_STRIDE;
+    u32 needed = (u32)nverts * rainfall::gpu::kFixedVertexStride;
     if (needed > m_imm.capacity) {
         u32 newCap = m_imm.capacity ? m_imm.capacity : 8192;
         while (newCap < needed) newCap *= 2;
@@ -563,7 +563,7 @@ void Device::GXTexCoord1x16(u16 idx) {
 void Device::GXMatrixIndex1u8(u8 x) {
     if (GXIsDLRecording()) { GXParam1u8(x); return; }
     u8 slot = x / 3;
-    if (x % 3 != 0 || slot >= RF_MAX_PNMTX)
+    if (x % 3 != 0 || slot >= rainfall::gx::kPnmtx)
         slot = 0;
     m_imm.curMatrixIndex = slot;
     u8* v = ImmCurVtx();

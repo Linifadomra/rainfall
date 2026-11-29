@@ -462,7 +462,7 @@ static inline f32 DL_ReadF32(const u8* data) {
 
 namespace rainfall::uniforms {
 static inline u32 clampPnMtxIndex(u32 idx) {
-    return (idx < RF_MAX_PNMTX) ? idx : (RF_MAX_PNMTX - 1);
+    return (idx < gx::kPnmtx) ? idx : (gx::kPnmtx - 1);
 }
 } // namespace rainfall::uniforms
 
@@ -472,7 +472,7 @@ static void DL_ApplyXFWord(rainfall::gx::State* state, u32 addr, u32 val, u32* x
         u32 mtxWord = addr - 0x0078;
         u32 mtxSlot = mtxWord / 12;
         u32 mtxElement = mtxWord % 12;
-        if (mtxSlot < RF_MAX_TEXMTX) {
+        if (mtxSlot < rainfall::gx::kTexmtx) {
             u32 row = mtxElement / 4;
             u32 col = mtxElement % 4;
             f32 fval;
@@ -483,11 +483,11 @@ static void DL_ApplyXFWord(rainfall::gx::State* state, u32 addr, u32 val, u32* x
         }
     }
 
-    if (addr >= 0x0500 && addr < 0x0500 + RF_MAX_PTTEXMTX * 12) {
+    if (addr >= 0x0500 && addr < 0x0500 + rainfall::gx::kPttexmtx * 12) {
         u32 ptWord = addr - 0x0500;
         u32 ptSlot = ptWord / 12;
         u32 ptElement = ptWord % 12;
-        if (ptSlot < RF_MAX_PTTEXMTX) {
+        if (ptSlot < rainfall::gx::kPttexmtx) {
             u32 row = ptElement / 4;
             u32 col = ptElement % 4;
             f32 fval;
@@ -498,10 +498,10 @@ static void DL_ApplyXFWord(rainfall::gx::State* state, u32 addr, u32 val, u32* x
         }
     }
 
-    if (addr < (u32)(RF_MAX_PNMTX * 12)) {
+    if (addr < (u32)(rainfall::gx::kPnmtx * 12)) {
         u32 mtxSlot = addr / 12;
         u32 mtxElement = addr % 12;
-        if (mtxSlot < RF_MAX_PNMTX) {
+        if (mtxSlot < rainfall::gx::kPnmtx) {
             u32 row = mtxElement / 4;
             u32 col = mtxElement % 4;
             f32 fval;
@@ -511,11 +511,11 @@ static void DL_ApplyXFWord(rainfall::gx::State* state, u32 addr, u32 val, u32* x
         }
     }
 
-    if (addr >= 0x0400 && addr < (u32)(0x0400 + RF_MAX_PNMTX * 9)) {
+    if (addr >= 0x0400 && addr < (u32)(0x0400 + rainfall::gx::kPnmtx * 9)) {
         u32 nrmWord = addr - 0x0400;
         u32 nrmSlot = nrmWord / 9;
         u32 nrmElement = nrmWord % 9;
-        if (nrmSlot < RF_MAX_PNMTX) {
+        if (nrmSlot < rainfall::gx::kPnmtx) {
             u32 row = nrmElement / 3;
             u32 col = nrmElement % 3;
             f32 fval;
@@ -1110,7 +1110,7 @@ static void dlFlushBatch(dl::CachedList* captureTarget, u32 thisDrawCommandIndex
         if (s_dlBatchRingOffset < s_dlCapture.vertexBaseOffset) {
             s_dlCaptureInvalid = true;
         } else {
-            u32 outSize = s_dlBatchVertCount * RF_GPU_FIXED_VERTEX_STRIDE;
+            u32 outSize = s_dlBatchVertCount * gpu::kFixedVertexStride;
 
             dl::CachedDraw& draw = captureTarget->draws.emplace_back();
             draw.uniformMtx = (s8)batchMtx;
@@ -1122,7 +1122,7 @@ static void dlFlushBatch(dl::CachedList* captureTarget, u32 thisDrawCommandIndex
             draw.indexCount = s_dlBatchIndexCount;
             if (s_dlBatchIndexCount > 0) {
                 draw.indexDataOffset = (u32)captureTarget->indexData.size();
-                u32 baseAbs = s_dlBatchRingOffset / RF_GPU_FIXED_VERTEX_STRIDE;
+                u32 baseAbs = s_dlBatchRingOffset / gpu::kFixedVertexStride;
                 const u32* src = (const u32*)(rainfall::gx::GetDevice().GPUFrameData()->cpuIndexBuffer + s_dlBatchIndexOffset);
                 for (u32 k = 0; k < s_dlBatchIndexCount; k++) {
                     captureTarget->indexData.push_back(src[k] - baseAbs);
@@ -1163,7 +1163,7 @@ static void dlReplayCachedDraw(const dl::CachedList* replayList, const dl::Cache
             g_rfDLUniformMtx = -1;
             return;
         }
-        u32 baseAbs = vtxByteOff / RF_GPU_FIXED_VERTEX_STRIDE;
+        u32 baseAbs = vtxByteOff / gpu::kFixedVertexStride;
         const u32* rel = replayList->indexData.data() + d.indexDataOffset;
         for (u32 k = 0; k < d.indexCount; k++) {
             dst[k] = baseAbs + rel[k];
@@ -1313,7 +1313,7 @@ static void parseDisplayListInternal(const void* list, u32 nbytes, bool emitDraw
             }
             bool hasPnMtx = (state->vtxDesc[GX_VA_PNMTXIDX] == GX_DIRECT);
             u32 curMtxIdx = state->currentPnMtx;
-            if (curMtxIdx >= RF_MAX_PNMTX)
+            if (curMtxIdx >= rainfall::gx::kPnmtx)
                 curMtxIdx = 0;
 
             u8 sdlPrim = 0;
@@ -1474,7 +1474,7 @@ static void parseDisplayListInternal(const void* list, u32 nbytes, bool emitDraw
                     widenOutBuf = allocVertices(rainfall::gx::GetDevice().GPUFrameData(), widenReserve,
                                                 &directRingOffset);
                     if (widenOutBuf) {
-                        directWriteBuf = widenOutBuf + outVertCount * RF_GPU_FIXED_VERTEX_STRIDE;
+                        directWriteBuf = widenOutBuf + outVertCount * rainfall::gpu::kFixedVertexStride;
                         directIsDirect = true;
                     }
                     g_dlStatDrawsNonTri++;
@@ -1500,7 +1500,7 @@ static void parseDisplayListInternal(const void* list, u32 nbytes, bool emitDraw
                         }
                     } else {
                         directWriteBuf = rainfall::gx::GetDevice().GPUFrameData()->cpuBuffer + s_dlBatchRingOffset +
-                                         s_dlBatchVertCount * RF_GPU_FIXED_VERTEX_STRIDE;
+                                         s_dlBatchVertCount * rainfall::gpu::kFixedVertexStride;
                         directRingOffset = s_dlBatchRingOffset;
                     }
                     if (directWriteBuf) {
@@ -1521,29 +1521,29 @@ static void parseDisplayListInternal(const void* list, u32 nbytes, bool emitDraw
 
             for (u16 vi = 0; vi < vertexCount && pos < nbytes; vi++) {
                 u8* out = (directWriteBuf && vi < vertsToWrite)
-                    ? directWriteBuf + vi * RF_GPU_FIXED_VERTEX_STRIDE : nullptr;
+                    ? directWriteBuf + vi * rainfall::gpu::kFixedVertexStride : nullptr;
 
                 u8 vtxMtxIdx = (u8)curMtxIdx;
                 if (hasPnMtx && pos < nbytes) {
                     u8 raw = data[pos++];
                     vtxMtxIdx = raw / 3;
-                    if (raw % 3 != 0 || vtxMtxIdx >= RF_MAX_PNMTX)
+                    if (raw % 3 != 0 || vtxMtxIdx >= rainfall::gx::kPnmtx)
                         vtxMtxIdx = 0;
                 }
                 u32 texMtxSlots = 0;
-                for (u8 t = 0; t < RF_VTX_TEXMTX_SLOTS; t++)
-                    texMtxSlots |= (u32)RF_VTX_TEXMTX_IDENTITY << (RF_VTX_TEXMTX_SHIFT + 4 * t);
+                for (u8 t = 0; t < rainfall::gpu::kTexmtxSlots; t++)
+                    texMtxSlots |= (u32)rainfall::gpu::kTexmtxIdentity << (rainfall::gpu::kTexmtxShift + 4 * t);
                 for (u8 k = 0; k < numTexMtxSkip && pos < nbytes; k++) {
                     u8 raw = data[pos++];
                     u8 texgen = texMtxIdxTexgen[k];
-                    if (texgen >= RF_VTX_TEXMTX_SLOTS)
+                    if (texgen >= rainfall::gpu::kTexmtxSlots)
                         continue;
-                    u32 slot = RF_VTX_TEXMTX_IDENTITY;
+                    u32 slot = rainfall::gpu::kTexmtxIdentity;
                     if (raw >= GX_TEXMTX0 && (raw - GX_TEXMTX0) % 3 == 0 &&
-                        (u32)(raw - GX_TEXMTX0) / 3 < RF_MAX_TEXMTX_SLOTS)
+                        (u32)(raw - GX_TEXMTX0) / 3 < rainfall::gpu::kMaxTexmtxSlots)
                         slot = (raw - GX_TEXMTX0) / 3;
-                    texMtxSlots &= ~(0xFu << (RF_VTX_TEXMTX_SHIFT + 4 * texgen));
-                    texMtxSlots |= slot << (RF_VTX_TEXMTX_SHIFT + 4 * texgen);
+                    texMtxSlots &= ~(0xFu << (rainfall::gpu::kTexmtxShift + 4 * texgen));
+                    texMtxSlots |= slot << (rainfall::gpu::kTexmtxShift + 4 * texgen);
                 }
                 f32 px = 0, py = 0, pz = 0;
 
@@ -1895,7 +1895,7 @@ static void parseDisplayListInternal(const void* list, u32 nbytes, bool emitDraw
 
             if (emitDraws && rainfall::gx::GetDevice().GPUFrameData() && outVertCount > 0 && directWriteBuf) {
                 if (needWiden && widenOutBuf) {
-                    const u8* srcVerts = widenOutBuf + outVertCount * RF_GPU_FIXED_VERTEX_STRIDE;
+                    const u8* srcVerts = widenOutBuf + outVertCount * rainfall::gpu::kFixedVertexStride;
                     u32 emitted = 0;
                     if (primType == GX_POINTS) {
                         emitted = rainfall::widenPoints(*state, srcVerts, vertexCount,
@@ -1911,7 +1911,7 @@ static void parseDisplayListInternal(const void* list, u32 nbytes, bool emitDraw
                         state->usePreTransformedPos = 1;
                         setDirty(state, rainfall::gx::dirty::Tev);
 
-                        const u32 outSize = emitted * RF_GPU_FIXED_VERTEX_STRIDE;
+                        const u32 outSize = emitted * rainfall::gpu::kFixedVertexStride;
                         if (captureTarget) {
                             if (directRingOffset < captureBaseOffset) {
                                 s_dlCaptureInvalid = true;
@@ -1935,17 +1935,17 @@ static void parseDisplayListInternal(const void* list, u32 nbytes, bool emitDraw
                     u32* idst = (u32*)(rainfall::gx::GetDevice().GPUFrameData()->cpuIndexBuffer + s_dlBatchIndexOffset) +
                                 s_dlBatchIndexCount;
                     rainfall::gx::dlEmitIndices(idst, primType, vertexCount,
-                                      s_dlBatchRingOffset / RF_GPU_FIXED_VERTEX_STRIDE +
+                                      s_dlBatchRingOffset / rainfall::gpu::kFixedVertexStride +
                                       s_dlBatchVertCount);
                     s_dlBatchVertCount += vertsToWrite;
                     s_dlBatchIndexCount += idxCount;
                 } else if (directIsDirect) {
-                    u32 outSize = vertsToWrite * RF_GPU_FIXED_VERTEX_STRIDE;
+                    u32 outSize = vertsToWrite * rainfall::gpu::kFixedVertexStride;
                     if (sdlPrim == 0) {
                         u32 idxOff = 0;
                         u32* idst = allocIndices(rainfall::gx::GetDevice().GPUFrameData(), idxCount, &idxOff);
                         if (idst) {
-                            u32 baseAbs = directRingOffset / RF_GPU_FIXED_VERTEX_STRIDE;
+                            u32 baseAbs = directRingOffset / rainfall::gpu::kFixedVertexStride;
                             rainfall::gx::dlEmitIndices(idst, primType, vertexCount, baseAbs);
                             if (captureTarget) {
                                 if (directRingOffset < captureBaseOffset) {
@@ -2884,7 +2884,7 @@ void GXCallDisplayList(const void* list, u32 nbytes) {
                 rainfall::gx::parseDisplayListInternal(list, nbytes, false);
                 return;
             }
-            u32 totalVerts = entry.vertexDataSize / RF_GPU_FIXED_VERTEX_STRIDE;
+            u32 totalVerts = entry.vertexDataSize / rainfall::gpu::kFixedVertexStride;
             u8* dst = allocVertices(rainfall::gx::GetDevice().GPUFrameData(), totalVerts, &baseOffset);
             if (!dst) {
                 rainfall::gx::parseDisplayListInternal(list, nbytes, false);
@@ -3084,7 +3084,7 @@ void GXCallDisplayListFast(const void* list, u32 nbytes, void** cachePtr, u32* c
                 rainfall::gx::parseDisplayListInternal(list, nbytes, false);
                 return;
             }
-            u32 totalVerts = cachedList->vertexDataSize / RF_GPU_FIXED_VERTEX_STRIDE;
+            u32 totalVerts = cachedList->vertexDataSize / rainfall::gpu::kFixedVertexStride;
             u8* dst = allocVertices(rainfall::gx::GetDevice().GPUFrameData(), totalVerts, &baseOffset);
             if (!dst) {
                 rainfall::gx::parseDisplayListInternal(list, nbytes, false);

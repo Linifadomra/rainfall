@@ -28,7 +28,7 @@ GLuint compile(GLenum type, const char* source) {
     if (!ok) {
         char log[512] = {};
         glGetShaderInfoLog(shader, sizeof(log) - 1, nullptr, log);
-        RF_ERROR("bloomblur", "shader compile failed: %s", log);
+        rainfall::logging::error("bloomblur", "shader compile failed: %s", log);
         glDeleteShader(shader);
         return 0;
     }

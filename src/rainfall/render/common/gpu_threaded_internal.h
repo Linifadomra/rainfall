@@ -20,8 +20,8 @@ namespace rainfall::gpu {
 struct ThreadedSubmissionState {
     std::mutex frameMutex;
     std::condition_variable frameCv;
-    ThreadedFrameSlotState frameStates[RF_GPU_FRAME_QUEUE_DEPTH];
-    u32 frameSubmitQueue[RF_GPU_FRAME_QUEUE_DEPTH];
+    ThreadedFrameSlotState frameStates[kFrameQueueDepth];
+    u32 frameSubmitQueue[kFrameQueueDepth];
     u32 frameSubmitQueueHead;
     u32 frameSubmitQueueCount;
     u32 currentWriteFrame;

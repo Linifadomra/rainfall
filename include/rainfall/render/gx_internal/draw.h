@@ -6,9 +6,11 @@
 #include "dolphin/types.h"
 #include "dolphin/gx/GXEnum.h"
 
-#define RF_DRAW_MAX_VERTS      65536
-#define RF_DRAW_MAX_TEXCOORDS  8
-#define RF_DRAW_MAX_COLORS     2
+namespace rainfall::draw {
+inline constexpr int kMaxVerts = 65536;
+inline constexpr int kMaxTexcoords = 8;
+inline constexpr int kMaxColors = 2;
+} // namespace rainfall::draw
 
 namespace rainfall {
 struct DrawState {
@@ -21,18 +23,18 @@ struct DrawState {
 
     f32* positions;
     f32* normals;
-    u8* colors[RF_DRAW_MAX_COLORS];
-    f32* texcoords[RF_DRAW_MAX_TEXCOORDS];
+    u8* colors[draw::kMaxColors];
+    f32* texcoords[draw::kMaxTexcoords];
 
     bool hasPosition;
     bool hasNormal;
-    bool hasColor[RF_DRAW_MAX_COLORS];
-    bool hasTexCoord[RF_DRAW_MAX_TEXCOORDS];
+    bool hasColor[draw::kMaxColors];
+    bool hasTexCoord[draw::kMaxTexcoords];
 
     bool curHasPosition;
     bool curHasNormal;
-    bool curHasColor[RF_DRAW_MAX_COLORS];
-    bool curHasTexCoord[RF_DRAW_MAX_TEXCOORDS];
+    bool curHasColor[draw::kMaxColors];
+    bool curHasTexCoord[draw::kMaxTexcoords];
 
     u8 curTexCoordChannel;
     u8 curColorChannel;

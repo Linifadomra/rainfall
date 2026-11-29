@@ -49,11 +49,11 @@ void mouseSetScroll(float sy) {
 
 mouseButton mapButton(int button) {
     switch (button) {
-    case RF_MOUSE_BUTTON_LEFT:
+    case rainfall::input::kMouseButtonLeft:
         return MOUSE_LEFT;
-    case RF_MOUSE_BUTTON_RIGHT:
+    case rainfall::input::kMouseButtonRight:
         return MOUSE_RIGHT;
-    case RF_MOUSE_BUTTON_MIDDLE:
+    case rainfall::input::kMouseButtonMiddle:
         return MOUSE_MIDDLE;
     default:
         return 0;

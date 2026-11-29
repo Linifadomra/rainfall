@@ -44,7 +44,7 @@ void rainfall::dev::statsEndFrame(u32 preMergeDraws, u32 postMergeDraws, u32 ver
     s_stats.uniformBufferUsagePercent = uniformCapacity > 0 ? (f32)uniformBytes / (f32)uniformCapacity * 100.0f : 0;
     s_stats.frameNumber++;
 
-    u32 hi = s_stats.historyIndex % RF_DEV_STATS_HISTORY_SIZE;
+    u32 hi = s_stats.historyIndex % rainfall::dev::kStatsHistorySize;
     s_stats.drawCallHistory[hi] = (f32)preMergeDraws;
     s_stats.vertexBytesHistory[hi] = (f32)vertexBytes;
     s_stats.shaderSwitchHistory[hi] = (f32)s_stats.shaderSwitches;

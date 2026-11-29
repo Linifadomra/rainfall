@@ -111,10 +111,10 @@ void rainfall::input::hooksInitState(rainfall::InputLocalState* state) {
     state->virtualNotches    = false;
     state->gyroMirror        = false;
 
-    state->gamepadDeviceIndex = RF_NO_GAMEPAD_DEVICE;
+    state->gamepadDeviceIndex = rainfall::input::kNoGamepadDevice;
     state->keyboardEnabled    = true;
 
-    state->slotCount = RF_GC_BINDING_SLOTS;
+    state->slotCount = rainfall::input::kGcBindingSlots;
 
     state->actionPadTable      = kRfDefaultActionPadTable;
     state->actionPadTableCount = kRfDefaultActionPadTableCount;
@@ -306,16 +306,16 @@ static float getBindingValue(const rainfall::InputLocalState* state, rainfall::i
             return rainfall::input::keyHeld(binding.code) ? 1.0f : 0.0f;
 
         case rainfall::input::SourceType::GamepadButton:
-            if (state->gamepadDeviceIndex == RF_NO_GAMEPAD_DEVICE) return 0.0f;
+            if (state->gamepadDeviceIndex == rainfall::input::kNoGamepadDevice) return 0.0f;
             return rainfall::input::gamepadButtonHeld(state->gamepadDeviceIndex, binding.code) ? 1.0f : 0.0f;
 
         case rainfall::input::SourceType::GamepadAxisPos: {
-            if (state->gamepadDeviceIndex == RF_NO_GAMEPAD_DEVICE) return 0.0f;
+            if (state->gamepadDeviceIndex == rainfall::input::kNoGamepadDevice) return 0.0f;
             float v = rainfall::input::gamepadAxisValue(state->gamepadDeviceIndex, binding.code);
             return v > 0.0f ? v : 0.0f;
         }
         case rainfall::input::SourceType::GamepadAxisNeg: {
-            if (state->gamepadDeviceIndex == RF_NO_GAMEPAD_DEVICE) return 0.0f;
+            if (state->gamepadDeviceIndex == rainfall::input::kNoGamepadDevice) return 0.0f;
             float v = rainfall::input::gamepadAxisValue(state->gamepadDeviceIndex, binding.code);
             return v < 0.0f ? -v : 0.0f;
         }

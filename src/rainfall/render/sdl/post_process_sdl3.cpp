@@ -36,7 +36,7 @@ static SDL_GPUSampler*      s_ppSampler   = nullptr;
 static SDL_GPUSampler*      s_ppDepthSampler = nullptr;
 static SDL_GPUTexture*      s_ppDepthTex  = nullptr;
 static bool                 s_ppDepthSampleable = false;
-static rainfall::postprocess::SDLSlot          s_sdlSlots[RF_PP_MAX_EFFECTS];
+static rainfall::postprocess::SDLSlot          s_sdlSlots[rainfall::postprocess::kMaxEffects];
 
 
 namespace rainfall::postprocess {
@@ -64,7 +64,7 @@ void sdl3Init(SDL_GPUDevice* device, SDL_GPUTextureFormat colorFmt) {
 }
 
 void sdl3Shutdown() {
-    for (u32 i = 0; i < RF_PP_MAX_EFFECTS; i++)
+    for (u32 i = 0; i < kMaxEffects; i++)
         rainfall::postprocess::sdl3UnregisterEffect(i);
 
     if (s_ppPingPong) {
@@ -91,13 +91,13 @@ void sdl3SetDepthTexture(SDL_GPUTexture* depthTex, bool isSampleable) {
 }
 
 bool sdl3RegisterEffect(u32 idx, const char* hlslSource, u32 uniformDataSize, u32 flags) {
-    if (!s_ppDevice || idx >= RF_PP_MAX_EFFECTS || !hlslSource) return false;
+    if (!s_ppDevice || idx >= kMaxEffects || !hlslSource) return false;
 
     SDLSlot& slot = s_sdlSlots[idx];
     slot.flags = flags;
 
     u32 numUniformBuffers = (uniformDataSize > 0) ? 1 : 0;
-    u32 numSamplers = (flags & RF_PP_FLAG_NEEDS_DEPTH) ? 2 : 1;
+    u32 numSamplers = (flags & kFlagNeedsDepth) ? 2 : 1;
 
     std::string ppVSSource = rainfall::shader::postProcessVertex(true);
     slot.vs = rainfall::gpu::compileShaderFromHLSL(s_ppDevice, ppVSSource.c_str(),
@@ -107,7 +107,7 @@ bool sdl3RegisterEffect(u32 idx, const char* hlslSource, u32 uniformDataSize, u3
                                           numUniformBuffers, numSamplers);
 
     if (!slot.vs || !slot.fs) {
-        RF_ERROR("postfx", "shader compile failed for slot %u", idx);
+        rainfall::logging::error("postfx", "shader compile failed for slot %u", idx);
         rainfall::postprocess::sdl3UnregisterEffect(idx);
         return false;
     }
@@ -127,7 +127,7 @@ bool sdl3RegisterEffect(u32 idx, const char* hlslSource, u32 uniformDataSize, u3
 
     slot.pipeline = SDL_CreateGPUGraphicsPipeline(s_ppDevice, &pci);
     if (!slot.pipeline) {
-        RF_ERROR("postfx", "pipeline creation failed for slot %u: %s", idx, SDL_GetError());
+        rainfall::logging::error("postfx", "pipeline creation failed for slot %u: %s", idx, SDL_GetError());
         rainfall::postprocess::sdl3UnregisterEffect(idx);
         return false;
     }
@@ -136,7 +136,7 @@ bool sdl3RegisterEffect(u32 idx, const char* hlslSource, u32 uniformDataSize, u3
 }
 
 void sdl3UnregisterEffect(u32 idx) {
-    if (idx >= RF_PP_MAX_EFFECTS || !s_ppDevice) return;
+    if (idx >= kMaxEffects || !s_ppDevice) return;
     SDLSlot& slot = s_sdlSlots[idx];
     if (slot.pipeline) { SDL_ReleaseGPUGraphicsPipeline(s_ppDevice, slot.pipeline); slot.pipeline = nullptr; }
     if (slot.vs)       { SDL_ReleaseGPUShader(s_ppDevice, slot.vs); slot.vs = nullptr; }
@@ -177,12 +177,12 @@ bool sdl3Execute(SDL_GPUCommandBuffer* cmdBuf,
     SDL_GPUTexture* readTex  = src;
     SDL_GPUTexture* writeTex = s_ppPingPong;
 
-    for (u32 i = 0; i < RF_PP_MAX_EFFECTS; i++) {
+    for (u32 i = 0; i < kMaxEffects; i++) {
         if (!rainfall::postprocess::slotIsActive(i)) continue;
         SDLSlot& slot = s_sdlSlots[i];
         if (!slot.pipeline) continue;
 
-        bool needsDepth = (slot.flags & RF_PP_FLAG_NEEDS_DEPTH) && s_ppDepthTex && s_ppDepthSampleable;
+        bool needsDepth = (slot.flags & kFlagNeedsDepth) && s_ppDepthTex && s_ppDepthSampleable;
 
         SDL_GPUColorTargetInfo ct = {};
         ct.texture  = writeTex;

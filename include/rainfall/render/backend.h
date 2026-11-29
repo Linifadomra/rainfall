@@ -10,17 +10,9 @@
 
 namespace rainfall::gpu {
 struct FrameData;
-} // namespace rainfall::gpu
-namespace rainfall::gpu {
 struct RenderState;
-} // namespace rainfall::gpu
-namespace rainfall::gpu {
 struct Viewport;
-} // namespace rainfall::gpu
-namespace rainfall::gpu {
 struct Scissor;
-} // namespace rainfall::gpu
-namespace rainfall::gpu {
 struct TexBinding;
 } // namespace rainfall::gpu
 namespace rainfall::shader {
@@ -39,16 +31,20 @@ namespace rainfall {
 using ScreenshotCallback = void (*)(const unsigned char* rgba, int width, int height, void* user);
 } // namespace rainfall
 
-#define RF_GPU_HANDLE_NULL ((rainfall::gpu::Handle)0)
+namespace rainfall::gpu {
+inline constexpr rainfall::gpu::Handle kHandleNull = ((rainfall::gpu::Handle)0);
+} // namespace rainfall::gpu
 
 namespace rainfall {
 using PrimitiveType = u8;
 } // namespace rainfall
-#define RF_PRIM_TRIANGLELIST  0
-#define RF_PRIM_TRIANGLESTRIP 1
-#define RF_PRIM_LINELIST      2
-#define RF_PRIM_LINESTRIP     3
-#define RF_PRIM_POINTLIST     4
+namespace rainfall::backend {
+inline constexpr int kTrianglelist = 0;
+inline constexpr int kTrianglestrip = 1;
+inline constexpr int kLinelist = 2;
+inline constexpr int kLinestrip = 3;
+inline constexpr int kPointlist = 4;
+} // namespace rainfall::backend
 
 namespace rainfall::backend {
 enum class Kind {
@@ -134,7 +130,7 @@ public:
     virtual rainfall::gpu::Handle efbLookupEx(const void* destPtr, u16 w, u16 h, int* outIsColorCopy) {
         rainfall::gpu::Handle handle = efbLookup(destPtr, w, h);
         if (outIsColorCopy)
-            *outIsColorCopy = (handle != RF_GPU_HANDLE_NULL) ? efbIsColorCopy(destPtr) : 0;
+            *outIsColorCopy = (handle != rainfall::gpu::kHandleNull) ? efbIsColorCopy(destPtr) : 0;
         return handle;
     }
     virtual int  efbIsKnownDest(const void* destPtr) = 0;

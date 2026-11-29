@@ -97,17 +97,17 @@ IRFBackend* backendSelect(Choice          choice,
         backend = rainfall::backend::createSDL3();
         if (backend) {
             if (backend->init(params)) {
-                RF_INFO("render", "backend = %s", backend->name);
+                rainfall::logging::info("render", "backend = %s", backend->name);
                 return backend;
             }
             backend->shutdown();
             backend = nullptr;
             if (choice == Choice::Sdl3gpu) {
-                RF_ERROR("render", "hardcoded backend 'sdl3gpu' failed to init");
+                rainfall::logging::error("render", "hardcoded backend 'sdl3gpu' failed to init");
                 return nullptr;
             }
         } else if (choice == Choice::Sdl3gpu) {
-            RF_ERROR("render", "backend 'sdl3gpu' is not built into this binary");
+            rainfall::logging::error("render", "backend 'sdl3gpu' is not built into this binary");
             return nullptr;
         }
     }
@@ -118,17 +118,17 @@ IRFBackend* backendSelect(Choice          choice,
         backend = rainfall::backend::createGL();
         if (backend) {
             if (backend->init(params)) {
-                RF_INFO("render", "backend = %s", backend->name);
+                rainfall::logging::info("render", "backend = %s", backend->name);
                 return backend;
             }
             backend->shutdown();
             backend = nullptr;
             if (choice == Choice::Opengl) {
-                RF_ERROR("render", "hardcoded backend 'opengl' failed to init");
+                rainfall::logging::error("render", "hardcoded backend 'opengl' failed to init");
                 return nullptr;
             }
         } else if (choice == Choice::Opengl) {
-            RF_ERROR("render", "backend 'opengl' is not built into this binary");
+            rainfall::logging::error("render", "backend 'opengl' is not built into this binary");
             return nullptr;
         }
     }
@@ -158,9 +158,9 @@ IRFBackend* backendSelect(Choice          choice,
 #endif
 
     if (choice == Choice::Auto) {
-        RF_ERROR("render", "auto-detect failed: no backend could initialize");
+        rainfall::logging::error("render", "auto-detect failed: no backend could initialize");
     } else {
-        RF_ERROR("render", "unknown backend choice: %s",
+        rainfall::logging::error("render", "unknown backend choice: %s",
                  rainfall::backend::backendChoiceName(choice));
     }
     return nullptr;
@@ -243,7 +243,7 @@ u32 copyPublishedDepthSamples(u32 capacity, u32* px,
 bool rainfall::renderer::init(const rainfall::RendererConfig* config) {
     if (!config) return false;
     if (g_rfBackend) {
-        RF_WARN("render", "rfRendererInit called twice");
+        rainfall::logging::warn("render", "rfRendererInit called twice");
         return false;
     }
 
@@ -354,7 +354,7 @@ float rainfall::renderer::readDepth(u16 x, u16 y, bool* hit) {
     int bestIdx = -1;
 
     rainfall::gpu::FrameData* frameData = rainfall::renderer::getFrameData();
-    u32 slot = frameData ? frameData->peekZRequestCount : RF_GPU_PEEKZ_MAX;
+    u32 slot = frameData ? frameData->peekZRequestCount : rainfall::gpu::kPeekzMax;
 
     {
         std::lock_guard<std::mutex> lock(s_depthCacheMutex);
@@ -385,7 +385,7 @@ float rainfall::renderer::readDepth(u16 x, u16 y, bool* hit) {
 
     if (hit) *hit = (bestIdx != -1);
 
-    if (frameData && frameData->peekZRequestCount < RF_GPU_PEEKZ_MAX) {
+    if (frameData && frameData->peekZRequestCount < rainfall::gpu::kPeekzMax) {
         u8 idx = frameData->peekZRequestCount++;
         frameData->peekZRequestX[idx] = (s16)x;
         frameData->peekZRequestY[idx] = (s16)y;

@@ -16,9 +16,11 @@ inline DkImageRect dkImageRect2D(u32 x, u32 y, u32 w, u32 h) {
 } // namespace rainfall::deko3d
 
 
-#define RF_DEKO3D_DRAW_UNIFORM_STREAM_SIZE (32u * 1024u * 1024u)
-#define RF_DEKO3D_FRAME_UNIFORM_STREAM_SIZE (RF_GPU_UNIFORM_BUFFER_SIZE + (512u * 1024u))
-#define RF_DEKO3D_MAX_DRAW_INSTANCES RF_GPU_MAX_DRAW_INSTANCES
+namespace rainfall::deko {
+inline constexpr u32 kDrawUniformStreamSize = (32u * 1024u * 1024u);
+inline constexpr u32 kFrameUniformStreamSize = (gpu::kUniformBufferSize + (512u * 1024u));
+inline constexpr int kMaxDrawInstances = gpu::kMaxDrawInstances;
+} // namespace rainfall::deko
 
 struct NWindow;
 void deko3dGraphicsInitialize(NWindow* window, u32 width, u32 height);

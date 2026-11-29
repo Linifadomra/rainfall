@@ -6,15 +6,17 @@
 #include "dolphin/types.h"
 #include "rainfall/render/gx_internal/state.h"
 
-#define RF_VALIDATE_MAX_MESSAGES 32
-#define RF_VALIDATE_MSG_SIZE     256
+namespace rainfall::dev {
+inline constexpr int kValidateMaxMessages = 32;
+inline constexpr int kValidateMsgSize = 256;
+} // namespace rainfall::dev
 
 namespace rainfall::dev {
 struct ValidationResult {
     u32 errorCount;
     u32 warningCount;
-    char errors[RF_VALIDATE_MAX_MESSAGES][RF_VALIDATE_MSG_SIZE];
-    char warnings[RF_VALIDATE_MAX_MESSAGES][RF_VALIDATE_MSG_SIZE];
+    char errors[kValidateMaxMessages][kValidateMsgSize];
+    char warnings[kValidateMaxMessages][kValidateMsgSize];
 };
 } // namespace rainfall::dev
 

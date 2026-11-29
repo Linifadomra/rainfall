@@ -9,8 +9,8 @@ extern "C" {
 
 namespace rainfall::efb {
 using TexHandle = u64;
+inline constexpr rainfall::efb::TexHandle kTexNull = ((rainfall::efb::TexHandle)0);
 } // namespace rainfall::efb
-#define RF_EFB_TEX_NULL ((rainfall::efb::TexHandle)0)
 
 
 
@@ -48,7 +48,7 @@ struct DestTableOps {
 
 namespace rainfall::efb {
 struct DestTable {
-    rainfall::efb::DestSlot entries[RF_GPU_MAX_EFB_COPIES];
+    rainfall::efb::DestSlot entries[gpu::kMaxEfbCopies];
     int count;
     u32 currentFrame;
     u8 keepPrevOnResize;

@@ -72,7 +72,7 @@ void rainfall::phase::statAdd(int idx, double millis)
         s_stats[idx].worstMillis = millis;
     }
     if (millis >= spikeThresholdMs()) {
-        RF_DEBUG("perf", "hitch: %-16s %7.2f ms  (n=%u total=%.0f ms)", s_statNames[idx], millis,
+        rainfall::logging::debug("perf", "hitch: %-16s %7.2f ms  (n=%u total=%.0f ms)", s_statNames[idx], millis,
                  s_stats[idx].count, s_stats[idx].totalMillis);
     }
 }

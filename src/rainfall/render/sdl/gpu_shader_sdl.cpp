@@ -75,7 +75,9 @@ static std::unordered_set<u64, std::hash<u64>, std::equal_to<u64>, rainfall::Hos
 static std::unordered_map<u64, rainfall::shader::Config> s_configByHash;
 static std::mutex s_shaderDiskMutex;
 
-#define RF_SHADER_CONFIG_MAGIC 0x53484346u
+namespace rainfall::shader {
+inline constexpr u32 kConfigMagic = 0x53484346u;
+} // namespace rainfall::shader
 
 static bool shaderConfigLogPath(char* out, size_t n) {
     const char* cacheDir = rainfall::gpu::getShaderCacheDir();
@@ -83,14 +85,14 @@ static bool shaderConfigLogPath(char* out, size_t n) {
         if (n) out[0] = 0;
         return false;
     }
-    snprintf(out, n, "%s/shader_configs_v%u.bin", cacheDir, (u32)RF_PIPELINE_CACHE_VERSION);
+    snprintf(out, n, "%s/shader_configs_v%u.bin", cacheDir, (u32)rainfall::gpu::kCacheVersion);
     return true;
 }
 
 static void shaderConfigLogRecord(const void* record, void* user) {
     const rainfall::shader::Config* config = (const rainfall::shader::Config*)record;
-    if (config->numTevStages == 0 || config->numTevStages > RF_SHADER_MAX_TEV_STAGES ||
-        config->numTexGens > RF_SHADER_MAX_TEX_COORDS || config->numIndStages > 4 ||
+    if (config->numTevStages == 0 || config->numTevStages > rainfall::shader::kMaxTevStages ||
+        config->numTexGens > rainfall::shader::kMaxTexCoords || config->numIndStages > 4 ||
         config->numColorChans > 4) {
         return;
     }
@@ -103,7 +105,9 @@ static void shaderConfigLogRecord(const void* record, void* user) {
     (*unique)[rainfall::shader::configHash(config)] = *config;
 }
 
-#define RF_SHADER_LOG_FLUSH_THRESHOLD 64
+namespace rainfall::shader {
+inline constexpr int kLogFlushThreshold = 64;
+} // namespace rainfall::shader
 
 static std::vector<rainfall::shader::Config> s_pendingConfigs;
 
@@ -111,7 +115,7 @@ static void flushShaderConfigsLocked() {
     if (s_pendingConfigs.empty()) return;
     char path[600];
     if (shaderConfigLogPath(path, sizeof(path))) {
-        rainfall::cache::logAppendMany(path, RF_SHADER_CONFIG_MAGIC, (u32)sizeof(rainfall::shader::Config),
+        rainfall::cache::logAppendMany(path, rainfall::shader::kConfigMagic, (u32)sizeof(rainfall::shader::Config),
                              s_pendingConfigs.data(), s_pendingConfigs.size());
     }
     s_pendingConfigs.clear();
@@ -125,7 +129,7 @@ static void saveShaderConfig(u64 hash, const rainfall::shader::Config* config) {
     if (!s_savedConfigHashes.insert(hash).second) return;
 
     s_pendingConfigs.push_back(*config);
-    if (s_pendingConfigs.size() >= RF_SHADER_LOG_FLUSH_THRESHOLD)
+    if (s_pendingConfigs.size() >= rainfall::shader::kLogFlushThreshold)
         flushShaderConfigsLocked();
 }
 
@@ -183,7 +187,7 @@ void shaderPrecompileBegin() {
     std::unordered_map<u64, shader::Config> unique;
     {
         std::lock_guard<std::mutex> diskLock(s_shaderDiskMutex);
-        rainfall::cache::logLoad(path, RF_SHADER_CONFIG_MAGIC, (u32)sizeof(shader::Config),
+        rainfall::cache::logLoad(path, shader::kConfigMagic, (u32)sizeof(shader::Config),
                        shaderConfigLogRecord, &unique);
         for (auto& pair : unique) {
             s_savedConfigHashes.insert(pair.first);
@@ -201,7 +205,7 @@ void shaderPrecompileBegin() {
     s_precompileCompiled = 0;
     s_precompileTotal = (u32)s_precompilePending.size();
 
-    RF_INFO("sdl", "Precompile queued %u configs from cache",
+    rainfall::logging::info("sdl", "Precompile queued %u configs from cache",
             (u32)s_precompilePending.size());
 }
 
@@ -263,7 +267,7 @@ u32 shaderPrecompileStep(float budgetMs) {
 
     u32 remaining = (u32)(total - s_precompileNext);
     if (remaining == 0) {
-        RF_INFO("sdl", "Precompile finished: %u shaders in %.1f ms",
+        rainfall::logging::info("sdl", "Precompile finished: %u shaders in %.1f ms",
                 s_precompileCompiled,
                 (double)s_precompileTicksAccum * 1000.0 / (double)SDL_GetPerformanceFrequency());
         s_precompilePending.clear();
@@ -285,7 +289,7 @@ void shaderPrecompileCustomHLSLSDL(const char* customVS, const char* customFS) {
     std::unordered_map<u64, shader::Config> unique;
     {
         std::lock_guard<std::mutex> diskLock(s_shaderDiskMutex);
-        rainfall::cache::logLoad(path, RF_SHADER_CONFIG_MAGIC, (u32)sizeof(shader::Config),
+        rainfall::cache::logLoad(path, shader::kConfigMagic, (u32)sizeof(shader::Config),
                        shaderConfigLogRecord, &unique);
     }
 
@@ -313,7 +317,9 @@ void shaderPrecompileCustomHLSLSDL(const char* customVS, const char* customFS) {
 } // namespace rainfall::gpu
 
 
-#define RF_SRCKEY_MAGIC 0x534b4331u
+namespace rainfall::gpu {
+inline constexpr u32 kMagic = 0x534b4331u;
+} // namespace rainfall::gpu
 
 namespace rainfall::shader {
 struct SrcKeyRec {
@@ -331,12 +337,12 @@ static bool s_srcKeysLoaded = false;
 static void srcKeyPath(char* out, size_t n) {
     const char* dir = rainfall::gpu::getShaderCacheDir();
     if (!dir || !dir[0]) { out[0] = 0; return; }
-    snprintf(out, n, "%s/shader_srckeys_v%u.bin", dir, (u32)RF_PIPELINE_CACHE_VERSION);
+    snprintf(out, n, "%s/shader_srckeys_v%u.bin", dir, (u32)rainfall::gpu::kCacheVersion);
 }
 
 static void srcKeyLogRecord(const void* record, void* user) {
     const rainfall::shader::SrcKeyRec* rec = (const rainfall::shader::SrcKeyRec*)record;
-    if (rec->numSamplers > RF_SHADER_MAX_TEX_COORDS + 2 || rec->fsUBOs == 0 || rec->fsUBOs > 4)
+    if (rec->numSamplers > rainfall::shader::kMaxTexCoords + 2 || rec->fsUBOs == 0 || rec->fsUBOs > 4)
         return;
     std::unordered_map<u64, rainfall::shader::SrcKeyRec>* map =
         (std::unordered_map<u64, rainfall::shader::SrcKeyRec>*)user;
@@ -349,9 +355,9 @@ static void loadSrcKeysLocked() {
     char path[600];
     srcKeyPath(path, sizeof(path));
     if (!path[0]) return;
-    rainfall::cache::logLoad(path, RF_SRCKEY_MAGIC, (u32)sizeof(rainfall::shader::SrcKeyRec), srcKeyLogRecord,
+    rainfall::cache::logLoad(path, rainfall::gpu::kMagic, (u32)sizeof(rainfall::shader::SrcKeyRec), srcKeyLogRecord,
                    &s_srcKeys);
-    RF_INFO("sdl", "Loaded %u source-key mappings", (u32)s_srcKeys.size());
+    rainfall::logging::info("sdl", "Loaded %u source-key mappings", (u32)s_srcKeys.size());
 }
 
 static std::vector<rainfall::shader::SrcKeyRec> s_pendingSrcKeys;
@@ -361,7 +367,7 @@ static void flushSrcKeysLocked() {
     char path[600];
     srcKeyPath(path, sizeof(path));
     if (path[0]) {
-        rainfall::cache::logAppendMany(path, RF_SRCKEY_MAGIC, (u32)sizeof(rainfall::shader::SrcKeyRec),
+        rainfall::cache::logAppendMany(path, rainfall::gpu::kMagic, (u32)sizeof(rainfall::shader::SrcKeyRec),
                              s_pendingSrcKeys.data(), s_pendingSrcKeys.size());
     }
     s_pendingSrcKeys.clear();
@@ -369,7 +375,7 @@ static void flushSrcKeysLocked() {
 
 static void saveSrcKeyLocked(const rainfall::shader::SrcKeyRec& rec) {
     s_pendingSrcKeys.push_back(rec);
-    if (s_pendingSrcKeys.size() >= RF_SHADER_LOG_FLUSH_THRESHOLD)
+    if (s_pendingSrcKeys.size() >= rainfall::shader::kLogFlushThreshold)
         flushSrcKeysLocked();
 }
 
@@ -409,10 +415,10 @@ u32 shaderSeedImportSDL(const char* seedDir) {
     if (shaderConfigLogPath(dstConfigs, sizeof(dstConfigs))) {
         char srcConfigs[700];
         snprintf(srcConfigs, sizeof(srcConfigs), "%s/shader_configs_v%u.bin", seedDir,
-                 (u32)RF_PIPELINE_CACHE_VERSION);
+                 (u32)kCacheVersion);
         std::lock_guard<std::mutex> diskLock(s_shaderDiskMutex);
         flushShaderConfigsLocked();
-        merged += rainfall::cache::logMerge(srcConfigs, dstConfigs, RF_SHADER_CONFIG_MAGIC,
+        merged += rainfall::cache::logMerge(srcConfigs, dstConfigs, shader::kConfigMagic,
                                   (u32)sizeof(shader::Config));
     }
 
@@ -421,10 +427,10 @@ u32 shaderSeedImportSDL(const char* seedDir) {
     if (dstKeys[0]) {
         char srcKeys[700];
         snprintf(srcKeys, sizeof(srcKeys), "%s/shader_srckeys_v%u.bin", seedDir,
-                 (u32)RF_PIPELINE_CACHE_VERSION);
+                 (u32)kCacheVersion);
         std::lock_guard<std::mutex> diskLock(s_shaderDiskMutex);
         flushSrcKeysLocked();
-        u32 keysMerged = rainfall::cache::logMerge(srcKeys, dstKeys, RF_SRCKEY_MAGIC,
+        u32 keysMerged = rainfall::cache::logMerge(srcKeys, dstKeys, kMagic,
                                          (u32)sizeof(shader::SrcKeyRec));
         if (keysMerged > 0) {
             s_srcKeys.clear();
@@ -433,7 +439,7 @@ u32 shaderSeedImportSDL(const char* seedDir) {
         merged += keysMerged;
     }
 
-    RF_INFO("sdl", "Seed import merged %u records from %s", merged, seedDir);
+    rainfall::logging::info("sdl", "Seed import merged %u records from %s", merged, seedDir);
     return merged;
 }
 
@@ -602,9 +608,9 @@ bool shaderGetOrCreate(u64 hash, const void* configPtr,
     if (!vs || !fs) {
         static std::atomic<int> s_failLog(0);
         if (s_failLog++ < 10) {
-            RF_ERROR("sdl", "FAILED hash=%llx", (unsigned long long)hash);
-            if (!vs) RF_ERROR("sdl", "VS FAILED:\n%s", vsSource.c_str());
-            if (!fs) RF_ERROR("sdl", "FS FAILED:\n%s", fsSource.c_str());
+            rainfall::logging::error("sdl", "FAILED hash=%llx", (unsigned long long)hash);
+            if (!vs) rainfall::logging::error("sdl", "VS FAILED:\n%s", vsSource.c_str());
+            if (!fs) rainfall::logging::error("sdl", "FS FAILED:\n%s", fsSource.c_str());
         }
         if (vs) SDL_ReleaseGPUShader(s_device, vs);
         if (fs) SDL_ReleaseGPUShader(s_device, fs);

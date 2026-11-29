@@ -5,10 +5,12 @@
 
 #include "dolphin/types.h"
 
-#define RF_CONSOLE_MAX_INPUT     256
-#define RF_CONSOLE_MAX_HISTORY    64
-#define RF_CONSOLE_MAX_OUTPUT    512
-#define RF_CONSOLE_MAX_COMMANDS  128
+namespace rainfall::dev {
+inline constexpr int kConsoleMaxInput = 256;
+inline constexpr int kConsoleMaxHistory = 64;
+inline constexpr int kConsoleMaxOutput = 512;
+inline constexpr int kConsoleMaxCommands = 128;
+} // namespace rainfall::dev
 
 namespace rainfall {
 using ConsoleCommandFn = void (*)(int argc, const char** argv);

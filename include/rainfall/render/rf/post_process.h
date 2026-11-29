@@ -6,10 +6,14 @@
 #include "dolphin/types.h"
 #include "rainfall/rf_export.h"
 
-#define RF_PP_MAX_UNIFORM_SIZE 256
-#define RF_PP_MAX_EFFECTS 16
+namespace rainfall::postprocess {
+inline constexpr int kMaxUniformSize = 256;
+inline constexpr int kMaxEffects = 16;
+} // namespace rainfall::postprocess
 
-#define RF_PP_FLAG_NEEDS_DEPTH (1u << 0)
+namespace rainfall::postprocess {
+inline constexpr u32 kFlagNeedsDepth = (1u << 0);
+} // namespace rainfall::postprocess
 
 namespace rainfall::postprocess {
 struct EffectDesc {
@@ -22,8 +26,8 @@ struct EffectDesc {
 
 namespace rainfall::postprocess {
 using EffectID = u32;
+inline constexpr rainfall::postprocess::EffectID kEffectInvalid = ((rainfall::postprocess::EffectID)0);
 } // namespace rainfall::postprocess
-#define RF_PP_EFFECT_INVALID ((rainfall::postprocess::EffectID)0)
 
 namespace rainfall::postprocess {
 

@@ -577,7 +577,7 @@ bool acquireContext() {
     if (s_glContextLockDepth++ == 0) {
         s_glContextMutex.lock();
         if (!s_window->makeGLCurrent(s_glctx)) {
-            RF_ERROR("gl", "SDL_GL_MakeCurrent failed");
+            rainfall::logging::error("gl", "SDL_GL_MakeCurrent failed");
             s_glContextMutex.unlock();
             s_glContextLockDepth = 0;
             return false;
@@ -596,7 +596,7 @@ bool tryAcquireContext() {
         return false;
     }
     if (!s_window->makeGLCurrent(s_glctx)) {
-        RF_ERROR("gl", "SDL_GL_MakeCurrent failed");
+        rainfall::logging::error("gl", "SDL_GL_MakeCurrent failed");
         s_glContextMutex.unlock();
         return false;
     }
@@ -627,7 +627,7 @@ static GLuint compileStage(GLenum type, const char* src) {
     if (!ok) {
         char log[1024];
         glGetShaderInfoLog(sh, sizeof(log), nullptr, log);
-        RF_ERROR("gl", "shader error:\n%s", log);
+        rainfall::logging::error("gl", "shader error:\n%s", log);
         glDeleteShader(sh);
         return 0;
     }
@@ -644,7 +644,7 @@ static GLuint linkSimple(GLuint vs, GLuint fs) {
     if (!ok) {
         char log[1024];
         glGetProgramInfoLog(prog, sizeof(log), nullptr, log);
-        RF_ERROR("gl", "link error:\n%s", log);
+        rainfall::logging::error("gl", "link error:\n%s", log);
         glDeleteProgram(prog);
         return 0;
     }
@@ -657,9 +657,9 @@ static void createDepthToIA8Pipeline() {
     target.explicitBindings = false;
     target.flipDepth = rainfall::gl::reversedDepthActive();
 
-    std::string vsSrc = std::string(RF_GL_GLSL_VERSION) +
+    std::string vsSrc = std::string(rainfall::gl::kGlslVersion) +
                         rainfall::shader::depthToIA8Vertex(target);
-    std::string fsSrc = std::string(RF_GL_GLSL_VERSION) +
+    std::string fsSrc = std::string(rainfall::gl::kGlslVersion) +
                         rainfall::shader::depthToIA8Fragment(target);
 
     GLuint vs = compileStage(GL_VERTEX_SHADER,   vsSrc.c_str());
@@ -713,7 +713,7 @@ static void createOffscreenTargets() {
     }
     GLenum status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
     if (status != GL_FRAMEBUFFER_COMPLETE)
-        RF_ERROR("gl", "offscreen FBO incomplete: 0x%X", status);
+        rainfall::logging::error("gl", "offscreen FBO incomplete: 0x%X", status);
 
     glGenTextures(1, &s_resolveColorTex);
     glBindTexture(GL_TEXTURE_2D, s_resolveColorTex);
@@ -749,7 +749,7 @@ static void createOffscreenTargets() {
     }
     status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
     if (status != GL_FRAMEBUFFER_COMPLETE)
-        RF_ERROR("gl", "resolve FBO incomplete: 0x%X", status);
+        rainfall::logging::error("gl", "resolve FBO incomplete: 0x%X", status);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 
     glGenFramebuffers(1, &s_efbCopyFbo);
@@ -783,7 +783,7 @@ static void createOffscreenTargets() {
     }
     status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
     if (status != GL_FRAMEBUFFER_COMPLETE) {
-        RF_ERROR("gl", "scene depth snapshot FBO incomplete: 0x%X", status);
+        rainfall::logging::error("gl", "scene depth snapshot FBO incomplete: 0x%X", status);
         glDeleteFramebuffers(1, &s_sceneDepthSnapshotFbo);
         s_sceneDepthSnapshotFbo = 0;
     }
@@ -829,7 +829,7 @@ static void deleteOffscreenTargets() {
 static void uploadFrameVertices(const rainfall::gpu::FrameData* frame) {
     if (!frame || (frame->cpuWriteOffset == 0 && frame->indexWriteOffset == 0) || !s_vertexBuffers[0]) return;
     u32 uploadSize = frame->cpuWriteOffset;
-    if (uploadSize > RF_GPU_RING_BUFFER_SIZE) uploadSize = RF_GPU_RING_BUFFER_SIZE;
+    if (uploadSize > rainfall::gpu::kRingBufferSize) uploadSize = rainfall::gpu::kRingBufferSize;
     s_vertexBufferIdx = (s_vertexBufferIdx + 1) & 3;
     s_vertexBuffer = s_vertexBuffers[s_vertexBufferIdx];
     s_vao = s_vaos[s_vertexBufferIdx];
@@ -1119,7 +1119,7 @@ static void decodeRenderCommands(const rainfall::gpu::FrameData* frame) {
             case rainfall::gpu::RenderCommandOpcode::GxLoadPosMtxImm: {
                 u32 id = rainfall::gl::cmdReadU32(&reader);
                 u32 idx = id / 3;
-                if (idx < RF_MAX_PNMTX) {
+                if (idx < rainfall::gx::kPnmtx) {
                     rainfall::gl::cmdReadBytes(&reader, g_gxState.pnMtx[idx].pos, sizeof(rainfall::Mtx34));
                     setDirty(&g_gxState, rainfall::gx::dirty::Posmtx);
                 } else {
@@ -1131,7 +1131,7 @@ static void decodeRenderCommands(const rainfall::gpu::FrameData* frame) {
             case rainfall::gpu::RenderCommandOpcode::GxLoadNrmMtxImm: {
                 u32 id = rainfall::gl::cmdReadU32(&reader);
                 u32 idx = id / 3;
-                if (idx < RF_MAX_PNMTX) {
+                if (idx < rainfall::gx::kPnmtx) {
                     f32 tmp[3][4];
                     rainfall::gl::cmdReadBytes(&reader, tmp, sizeof(rainfall::Mtx34));
                     for (u32 r = 0; r < 3; r++) {
@@ -1150,7 +1150,7 @@ static void decodeRenderCommands(const rainfall::gpu::FrameData* frame) {
                 f32 mtx[3][3];
                 rainfall::gl::cmdReadBytes(&reader, mtx, sizeof(mtx));
                 u32 idx = id / 3;
-                if (idx < RF_MAX_PNMTX) {
+                if (idx < rainfall::gx::kPnmtx) {
                     for (int i = 0; i < 3; i++) {
                         for (int j = 0; j < 3; j++) g_gxState.pnMtx[idx].nrm[i][j] = mtx[i][j];
                         g_gxState.pnMtx[idx].nrm[i][3] = 0.0f;
@@ -1163,7 +1163,7 @@ static void decodeRenderCommands(const rainfall::gpu::FrameData* frame) {
             case rainfall::gpu::RenderCommandOpcode::GxSetCurrentMtx: {
                 u32 id = rainfall::gl::cmdReadU32(&reader);
                 u32 idx = id / 3;
-                if (idx < RF_MAX_PNMTX) {
+                if (idx < rainfall::gx::kPnmtx) {
                     g_gxState.currentPnMtx = idx;
                     setDirty(&g_gxState, rainfall::gx::dirty::Posmtx);
                 }
@@ -1188,14 +1188,14 @@ static void decodeRenderCommands(const rainfall::gpu::FrameData* frame) {
 
                 if (id >= GX_PTTEXMTX0) {
                     u32 ptIdx = (id - GX_PTTEXMTX0) / 3;
-                    if (ptIdx < RF_MAX_PTTEXMTX) {
+                    if (ptIdx < rainfall::gx::kPttexmtx) {
                         memcpy(g_gxState.ptTexMtx[ptIdx], temp34, sizeof(temp34));
                         g_gxState.ptTexMtxValid[ptIdx] = GX_TRUE;
                         setDirty(&g_gxState, rainfall::gx::dirty::Matrix);
                     }
                 } else {
                     u32 slotIdx = (id >= 30) ? (id - 30) / 3 : id;
-                    if (slotIdx < RF_MAX_TEXMTX) {
+                    if (slotIdx < rainfall::gx::kTexmtx) {
                         memcpy(g_gxState.texMtx[slotIdx], temp34, sizeof(temp34));
                         g_gxState.texMtxValid[slotIdx] = GX_TRUE;
                         setDirty(&g_gxState, rainfall::gx::dirty::Matrix);
@@ -1322,7 +1322,7 @@ static void decodeRenderCommands(const rainfall::gpu::FrameData* frame) {
                 lightState.k0 = rainfall::gl::cmdReadF32(&reader);
                 lightState.k1 = rainfall::gl::cmdReadF32(&reader);
                 lightState.k2 = rainfall::gl::cmdReadF32(&reader);
-                if (idx < RF_MAX_LIGHTS) {
+                if (idx < rainfall::gx::kLights) {
                     g_gxState.lights[idx] = lightState;
                     setDirty(&g_gxState, rainfall::gx::dirty::Lighting);
                 }
@@ -1733,7 +1733,7 @@ static void decodeRenderCommands(const rainfall::gpu::FrameData* frame) {
 
             case rainfall::gpu::RenderCommandOpcode::Invalid:
             default:
-                RF_ERROR("gl", "unknown render command opcode %u", (unsigned)reader.data[reader.offset - 1]);
+                rainfall::logging::error("gl", "unknown render command opcode %u", (unsigned)reader.data[reader.offset - 1]);
                 return;
         }
     }
@@ -1839,8 +1839,8 @@ static void readBackDepthToCPU(const rainfall::gpu::FrameData* frameData) {
 
     u32 sparseCount = frameData->peekZRequestCount;
     if (sparseCount == 0) return;
-    if (sparseCount > RF_GPU_PEEKZ_MAX) sparseCount = RF_GPU_PEEKZ_MAX;
-    float depthSamples[RF_GPU_PEEKZ_MAX] = {0};
+    if (sparseCount > rainfall::gpu::kPeekzMax) sparseCount = rainfall::gpu::kPeekzMax;
+    float depthSamples[rainfall::gpu::kPeekzMax] = {0};
 
     glBindFramebuffer(GL_READ_FRAMEBUFFER, s_resolveFbo);
 
@@ -1892,14 +1892,12 @@ static void destroyPokeZ() {
 }
 
 static bool createPokeZProgram() {
-    static const char* vsSrc =
-        RF_GL_GLSL_VERSION
+    static const std::string vsSrc = std::string(rainfall::gl::kGlslVersion) +
         "void main() {\n"
         "    vec2 uv = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);\n"
         "    gl_Position = vec4(uv * 2.0 - 1.0, 0.0, 1.0);\n"
         "}\n";
-    static const char* fsSrc =
-        RF_GL_GLSL_VERSION
+    static const std::string fsSrc = std::string(rainfall::gl::kGlslVersion) +
         "uniform sampler2D uDepthTex;\n"
         "uniform vec4 uRect;\n"
         "uniform vec2 uRenderSize;\n"
@@ -1910,8 +1908,8 @@ static bool createPokeZProgram() {
         "    fragColor = vec4(0.0);\n"
         "}\n";
 
-    GLuint vs = compileStage(GL_VERTEX_SHADER,   vsSrc);
-    GLuint fs = compileStage(GL_FRAGMENT_SHADER, fsSrc);
+    GLuint vs = compileStage(GL_VERTEX_SHADER,   vsSrc.c_str());
+    GLuint fs = compileStage(GL_FRAGMENT_SHADER, fsSrc.c_str());
     if (!vs || !fs) { glDeleteShader(vs); glDeleteShader(fs); return false; }
 
     s_pokeZProgram = linkSimple(vs, fs);
@@ -2326,7 +2324,7 @@ static void processFrame(gpu::FrameData* frameData) {
         float efbClearR = 0, efbClearG = 0, efbClearB = 0, efbClearA = 0;
 
         while (cmdStart < frameData->commandCount || efbIdx < frameData->efbCopyCount) {
-            u32 curEfb = RF_EFB_SPLIT_NONE;
+            u32 curEfb = efb::kSplitNone;
             u32 cmdEnd = rainfall::efb::splitFindNext(frameData->efbCopies, frameData->efbCopyCount,
                                             frameData->commandCount, cmdStart, efbIdx, &curEfb);
 
@@ -2352,10 +2350,10 @@ static void processFrame(gpu::FrameData* frameData) {
                 efbClearPending = false;
             }
 
-            if (curEfb != RF_EFB_SPLIT_NONE) {
+            if (curEfb != efb::kSplitNone) {
                 const gpu::EFBCopyCmd& efb = frameData->efbCopies[curEfb];
-                if (efb.kind != RF_EFB_COPY_KIND_TEXTURE) {
-                    efbColorSnapshot(efb.kind == RF_EFB_COPY_KIND_SAVE_COLOR);
+                if (efb.kind != efb::kCopyKindTexture) {
+                    efbColorSnapshot(efb.kind == efb::kCopyKindSaveColor);
                     rainfall::gl::invalidateRasterStateAfterPass();
                     efbIdx = curEfb + 1;
                     cmdStart = cmdEnd;
@@ -2464,7 +2462,7 @@ static void renderThreadMain() {
         }
 
         if (!rainfall::gl::acquireContext()) {
-            RF_ERROR("gl", "SDL_GL_MakeCurrent failed on render thread");
+            rainfall::logging::error("gl", "SDL_GL_MakeCurrent failed on render thread");
             {
                 std::lock_guard<std::mutex> lock(s_threadedState.frameMutex);
                 s_threadedState.frameStates[frameIndex] = gpu::ThreadedFrameSlotState::Free;
@@ -2487,7 +2485,7 @@ static void renderThreadMain() {
 #if RAINFALL_DEV_MODE
         rainfall::dev::statsEndFrame(processedFrame->preMergeCommandCount, processedFrame->postMergeCommandCount,
                            processedFrame->cpuWriteOffset, processedFrame->uniformWriteOffset,
-                           RF_GPU_RING_BUFFER_SIZE, RF_GPU_UNIFORM_BUFFER_SIZE);
+                           gpu::kRingBufferSize, gpu::kUniformBufferSize);
 #endif
 
         rainfall::gl::presentOverlayAndSwap(processedFrame->imguiDrawData);
@@ -2542,7 +2540,7 @@ bool rainfall::backend::GL::init(const rainfall::backend::InitParams* params) {
     s_window = params->window ? params->window : &s_ownedWindow;
     s_ownsWindow = params->window == nullptr;
     if (!s_ownsWindow && !s_window->isValid()) {
-        RF_ERROR("gl", "host window is not valid");
+        rainfall::logging::error("gl", "host window is not valid");
         rainfall::gl::releaseWindow();
         return false;
     }
@@ -2588,12 +2586,12 @@ bool rainfall::backend::GL::init(const rainfall::backend::InitParams* params) {
     g_rfRenderState.windowHeight    = s_windowHeight;
     g_rfRenderState.gameAspectRatio = s_gameAspectRatio.load(std::memory_order_relaxed);
 
-    RF_INFO("gl", "gl init: gameW=%d gameH=%d winW=%d winH=%d renderW=%d renderH=%d",
+    rainfall::logging::info("gl", "gl init: gameW=%d gameH=%d winW=%d winH=%d renderW=%d renderH=%d",
             gameW, gameH, winW, winH, s_renderWidth, s_renderHeight);
 
     if (s_ownsWindow) {
         if (!rainfall::window::initSubsystem()) {
-            RF_ERROR("gl", "rfWindowInitSubsystem failed");
+            rainfall::logging::error("gl", "rfWindowInitSubsystem failed");
             rainfall::gl::releaseWindow();
             return false;
         }
@@ -2609,7 +2607,7 @@ bool rainfall::backend::GL::init(const rainfall::backend::InitParams* params) {
 
         const char* title = params->windowTitle ? params->windowTitle : "Rainfall";
         if (!s_window->create(title, s_windowWidth, s_windowHeight, windowFlags)) {
-            RF_ERROR("gl", "Window::create failed");
+            rainfall::logging::error("gl", "Window::create failed");
             rainfall::gl::releaseWindow();
             return false;
         }
@@ -2635,7 +2633,7 @@ bool rainfall::backend::GL::init(const rainfall::backend::InitParams* params) {
 
     s_glctx = s_window->createGLContext();
     if (!s_glctx) {
-        RF_ERROR("gl", "createGLContext failed");
+        rainfall::logging::error("gl", "createGLContext failed");
         rainfall::gl::releaseWindow();
         return false;
     }
@@ -2648,7 +2646,7 @@ bool rainfall::backend::GL::init(const rainfall::backend::InitParams* params) {
     s_window->setGLSwapInterval(s_glctx, 0);
 
     if (!gladLoadGLLoader(reinterpret_cast<GLADloadproc>(rainfall::gl::procAddressLoader))) {
-        RF_ERROR("gl", "gladLoadGLLoader failed");
+        rainfall::logging::error("gl", "gladLoadGLLoader failed");
         rainfall::gl::releaseContext();
         s_window->destroyGLContext(s_glctx);
         s_glctx = nullptr;
@@ -2675,10 +2673,10 @@ bool rainfall::backend::GL::init(const rainfall::backend::InitParams* params) {
     if (!glIsGles && (glMajor > 4 || (glMajor == 4 && glMinor >= 1) || rainfall::gl::hasExtension("GL_ARB_viewport_array"))) {
         s_viewportIndexedf = (rainfall::gl::ViewportIndexedfProc)rainfall::gl::procAddressLoader("glViewportIndexedf");
     }
-    RF_INFO("gl", "GL version: %s", glVersionStr ? glVersionStr : "(unknown)");
-    RF_INFO("gl", "GL renderer: %s", glGetString(GL_RENDERER));
+    rainfall::logging::info("gl", "GL version: %s", glVersionStr ? glVersionStr : "(unknown)");
+    rainfall::logging::info("gl", "GL renderer: %s", glGetString(GL_RENDERER));
     if (glMajor < 3 || (glMajor == 3 && glMinor < 3)) {
-        RF_ERROR("gl", "OpenGL 3.3 core required (got %s)",
+        rainfall::logging::error("gl", "OpenGL 3.3 core required (got %s)",
                  glVersionStr ? glVersionStr : "unknown");
         rainfall::gl::releaseContext();
         s_window->destroyGLContext(s_glctx);
@@ -2688,13 +2686,13 @@ bool rainfall::backend::GL::init(const rainfall::backend::InitParams* params) {
     }
 
     reversedDepth = rainfall::gl::enableClipControl(glMajor, glMinor, glIsGles);
-    RF_INFO("gl", "reversed depth: %s", reversedDepth ? "on" : "off");
+    rainfall::logging::info("gl", "reversed depth: %s", reversedDepth ? "on" : "off");
 
     s_peekZWidth  = (u32)s_renderWidth;
     s_peekZHeight = (u32)s_renderHeight;
     s_cpuDepthBuffer = (float*)calloc(64, sizeof(float));
     if (!s_cpuDepthBuffer) {
-        RF_ERROR("gl", "Failed to allocate CPU depth buffer");
+        rainfall::logging::error("gl", "Failed to allocate CPU depth buffer");
         rainfall::gl::releaseContext();
         s_window->destroyGLContext(s_glctx);
         s_glctx = nullptr;
@@ -2715,11 +2713,11 @@ bool rainfall::backend::GL::init(const rainfall::backend::InitParams* params) {
     for (int i = 0; i < 4; i++) {
         glBindVertexArray(s_vaos[i]);
         glBindBuffer(GL_ARRAY_BUFFER, s_vertexBuffers[i]);
-        glBufferData(GL_ARRAY_BUFFER, RF_GPU_RING_BUFFER_SIZE, nullptr, GL_STREAM_DRAW);
+        glBufferData(GL_ARRAY_BUFFER, rainfall::gpu::kRingBufferSize, nullptr, GL_STREAM_DRAW);
         rainfall::gl::backendSetupVertexAttribs();
         glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, s_indexBufferGL);
     }
-    glBufferData(GL_ELEMENT_ARRAY_BUFFER, RF_GPU_RING_BUFFER_SIZE / 4, nullptr, GL_STREAM_DRAW);
+    glBufferData(GL_ELEMENT_ARRAY_BUFFER, rainfall::gpu::kRingBufferSize / 4, nullptr, GL_STREAM_DRAW);
     s_vertexBufferIdx = 0;
     s_vertexBuffer = s_vertexBuffers[0];
     s_vao = s_vaos[0];
@@ -2727,9 +2725,9 @@ bool rainfall::backend::GL::init(const rainfall::backend::InitParams* params) {
     glBindBuffer(GL_ARRAY_BUFFER, 0);
 
     tripleBufferInit(&s_frameQueue,
-                               RF_GPU_RING_BUFFER_SIZE,
-                               RF_GPU_UNIFORM_BUFFER_SIZE,
-                               RF_GPU_MAX_DRAW_COMMANDS);
+                               rainfall::gpu::kRingBufferSize,
+                               rainfall::gpu::kUniformBufferSize,
+                               rainfall::gpu::kMaxDrawCommands);
     g_rfRenderState.frameData = nullptr;
 
     rainfall::gpu::threadedSubmissionStateReset(&s_threadedState);
@@ -2952,7 +2950,7 @@ void rainfall::backend::GL::getStats(u32* drawCount, u32* preMergeCount, u32* ve
 }
 
 rainfall::gpu::Handle rainfall::backend::GL::getNativeDevice() {
-    return RF_GPU_HANDLE_NULL;
+    return rainfall::gpu::kHandleNull;
 }
 
 void rainfall::backend::GL::setWindowViewport(int x, int y, int w, int h) {

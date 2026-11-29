@@ -37,7 +37,7 @@ static inline void packStateVtxUniformsColumnMajor(rainfall::gpu::StateVtxUnifor
 
 static inline void packBoneVtxUniformsColumnMajor(rainfall::gpu::BoneVtxUniforms* dst,
                                                     const rainfall::gpu::BoneVtxUniforms* src) {
-    for (int i = 0; i < RF_GPU_MAX_BONE_MATRICES; i++) {
+    for (int i = 0; i < rainfall::gpu::kMaxBoneMatrices; i++) {
         rainfall::uniforms::transposeMat4(dst->boneMtx[i], src->boneMtx[i]);
 #if RF_GPU_MOTION_VECTORS
         rainfall::uniforms::transposeMat4(dst->prevBoneMtx[i], src->prevBoneMtx[i]);

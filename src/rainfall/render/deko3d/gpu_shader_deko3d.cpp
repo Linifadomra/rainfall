@@ -27,7 +27,9 @@ void switchPipelineCacheDeko3d(u64 newSourceHash);
 
 namespace {
 
-#define RF_DEKO3D_CACHE_MAGIC 0x31434b44u /* 'DKC1' */
+namespace rainfall::deko {
+inline constexpr u32 kCacheMagic = 0x31434b44u;
+} // namespace rainfall::deko
 
 struct GPUCachedShaderEntry {
     DkShader vs;
@@ -76,7 +78,7 @@ static bool s_flushThreadStop = false;
 static const rainfall::shadergen::Options kDekoShaderGenOptions = {
     "#version 460\n",
     true,
-    RF_SHADER_GEN_MAX_DRAW_INSTANCES,
+    rainfall::shadergen::kMaxDrawInstances,
     false,
 };
 
@@ -151,12 +153,12 @@ static void diskCachePath(char* out, size_t outSize) {
         return;
     }
     snprintf(out, outSize, "%s/deko3d_shader_cache_v%u.bin", s_shaderCacheDir,
-             (u32)RF_PIPELINE_CACHE_VERSION);
+             (u32)rainfall::gpu::kCacheVersion);
 }
 
 static u64 srcMapKey(u64 configHash) {
     u64 h = configHash ^ (s_currentShaderSourceHash * 0x9e3779b97f4a7c15ULL);
-    h ^= (u64)RF_PIPELINE_CACHE_VERSION * 0xbf58476d1ce4e5b9ULL;
+    h ^= (u64)rainfall::gpu::kCacheVersion * 0xbf58476d1ce4e5b9ULL;
     h ^= h >> 33;
     h *= 0xff51afd7ed558ccdULL;
     h ^= h >> 29;
@@ -219,8 +221,8 @@ static void loadDiskCacheUnlocked() {
 
     u32 header[4];
     if (!readExact(fp, header, sizeof(header)) ||
-        header[0] != RF_DEKO3D_CACHE_MAGIC ||
-        header[1] != (u32)RF_PIPELINE_CACHE_VERSION) {
+        header[0] != rainfall::deko::kCacheMagic ||
+        header[1] != (u32)rainfall::gpu::kCacheVersion) {
         fclose(fp);
         fprintf(stderr, "[deko3d shader] ignoring incompatible cache file\n");
         fflush(stderr);
@@ -316,7 +318,7 @@ static void flushDiskCacheSync(bool quiet) {
     char path[600];
     char tmpPath[620];
     snprintf(path, sizeof(path), "%s/deko3d_shader_cache_v%u.bin", cacheDir,
-             (u32)RF_PIPELINE_CACHE_VERSION);
+             (u32)rainfall::gpu::kCacheVersion);
     snprintf(tmpPath, sizeof(tmpPath), "%s.tmp", path);
 
     fprintf(stderr, "[deko3d shader] writing cache %s (%u blobs, %u keys)\n",
@@ -336,8 +338,8 @@ static void flushDiskCacheSync(bool quiet) {
     }
 
     u32 header[4] = {
-        RF_DEKO3D_CACHE_MAGIC,
-        (u32)RF_PIPELINE_CACHE_VERSION,
+        rainfall::deko::kCacheMagic,
+        (u32)rainfall::gpu::kCacheVersion,
         (u32)blobs.size(),
         (u32)keys.size(),
     };
@@ -881,7 +883,7 @@ void deko3dShaderSetCacheDir(const char* dir) {
     snprintf(s_shaderCacheDir, sizeof(s_shaderCacheDir), "%s", dir);
     ensureCacheDirExists();
     fprintf(stderr, "[deko3d shader] disk cache: %s/deko3d_shader_cache_v%u.bin\n",
-            s_shaderCacheDir, (u32)RF_PIPELINE_CACHE_VERSION);
+            s_shaderCacheDir, (u32)rainfall::gpu::kCacheVersion);
     fflush(stderr);
     loadDiskCache();
     startDiskCacheFlushThread();
@@ -995,10 +997,10 @@ bool rainfall::backend::Deko3d::shaderGetOrCreate(u64 hash,
     DkShader fs = {};
     bool ok = deko3dShaderGetOrCreateInternal(hash, config, &vs, &fs, outNumSamplers);
     if (outVS) {
-        *outVS = ok ? static_cast<rainfall::gpu::Handle>(hash ^ 0xA5A5A5A5A5A5A5A5ULL) : RF_GPU_HANDLE_NULL;
+        *outVS = ok ? static_cast<rainfall::gpu::Handle>(hash ^ 0xA5A5A5A5A5A5A5A5ULL) : rainfall::gpu::kHandleNull;
     }
     if (outFS) {
-        *outFS = ok ? static_cast<rainfall::gpu::Handle>(hash) : RF_GPU_HANDLE_NULL;
+        *outFS = ok ? static_cast<rainfall::gpu::Handle>(hash) : rainfall::gpu::kHandleNull;
     }
     (void)vs;
     (void)fs;

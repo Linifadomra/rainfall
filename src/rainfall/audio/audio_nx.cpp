@@ -512,7 +512,7 @@ static void mixFrameToBuffer(s16* dst, u32 outFrames) {
 
 static Result enqueueFilledBuffer(NXAudoBufferState* state) {
     if (!state || !state->samples) {
-        RF_ERROR("audio", "refusing to enqueue null audout buffer");
+        rainfall::logging::error("audio", "refusing to enqueue null audout buffer");
         return 0;
     }
 
@@ -520,7 +520,7 @@ static Result enqueueFilledBuffer(NXAudoBufferState* state) {
     if (!state->queueState.compare_exchange_strong(expected, NX_AUDIO_BUFFER_FILLING,
             std::memory_order_acq_rel, std::memory_order_acquire)) {
         if (expected != NX_AUDIO_BUFFER_QUEUED) {
-            RF_WARN("audio", "buffer state %u prevented enqueue", expected);
+            rainfall::logging::warn("audio", "buffer state %u prevented enqueue", expected);
         }
         return 0;
     }
@@ -537,7 +537,7 @@ static Result enqueueFilledBuffer(NXAudoBufferState* state) {
     Result rc = audoutAppendAudioOutBuffer(&state->out);
     if (R_FAILED(rc)) {
         state->queueState.store(NX_AUDIO_BUFFER_FREE, std::memory_order_release);
-        RF_ERROR("audio", "audoutAppendAudioOutBuffer failed: 0x%08X", rc);
+        rainfall::logging::error("audio", "audoutAppendAudioOutBuffer failed: 0x%08X", rc);
         return rc;
     }
 
@@ -554,7 +554,7 @@ static void audioThreadMain(void* arg) {
         Result rc = audoutWaitPlayFinish(&released, &releasedCount, NX_AUDIO_WAIT_TIMEOUT_NS);
         if (R_FAILED(rc)) {
             if (g_audioThreadRunning.load(std::memory_order_acquire)) {
-                RF_ERROR("audio", "audoutWaitPlayFinish failed: 0x%08X", rc);
+                rainfall::logging::error("audio", "audoutWaitPlayFinish failed: 0x%08X", rc);
             }
             continue;
         }
@@ -580,7 +580,7 @@ static void audioThreadMain(void* arg) {
 static bool initNxaudioOut() {
     Result rc = audoutInitialize();
     if (R_FAILED(rc)) {
-        RF_ERROR("audio", "audoutInitialize failed: 0x%08X", rc);
+        rainfall::logging::error("audio", "audoutInitialize failed: 0x%08X", rc);
         return false;
     }
 
@@ -596,7 +596,7 @@ static bool initNxaudioOut() {
         g_buffers[i].samples = (s16*)allocAudioAligned(0x1000, allocBytes);
         g_buffers[i].queueState.store(NX_AUDIO_BUFFER_FREE, std::memory_order_relaxed);
         if (!g_buffers[i].samples) {
-            RF_ERROR("audio", "failed to allocate audout buffer %u", i);
+            rainfall::logging::error("audio", "failed to allocate audout buffer %u", i);
             for (u32 j = 0; j < i; j++) {
                 free(g_buffers[j].samples);
                 g_buffers[j].samples = nullptr;
@@ -609,7 +609,7 @@ static bool initNxaudioOut() {
 
     rc = audoutStartAudioOut();
     if (R_FAILED(rc)) {
-        RF_ERROR("audio", "audoutStartAudioOut failed: 0x%08X", rc);
+        rainfall::logging::error("audio", "audoutStartAudioOut failed: 0x%08X", rc);
         for (u32 i = 0; i < NX_AUDIO_BUFFER_COUNT; i++) {
             free(g_buffers[i].samples);
             g_buffers[i].samples = nullptr;
@@ -626,7 +626,7 @@ static void cleanupNxaudioOut() {
         bool flushed = false;
         Result rc = audoutFlushAudioOutBuffers(&flushed);
         if (R_FAILED(rc)) {
-            RF_ERROR("audio", "audoutFlushAudioOutBuffers failed during cleanup: 0x%08X", rc);
+            rainfall::logging::error("audio", "audoutFlushAudioOutBuffers failed during cleanup: 0x%08X", rc);
         }
         audoutStopAudioOut();
         g_audoutStarted = false;
@@ -695,7 +695,7 @@ void setDMATarget(uintptr_t start_addr, u32 length) {
         pushDMAFrameLocked((const s16*)start_addr, frames);
     } else if (g_inDMACallback.load(std::memory_order_acquire)) {
         if (length != 0 && !isValidDMALength(length)) {
-            RF_WARN("audio", "ignoring DMA update with misaligned length %u", length);
+            rainfall::logging::warn("audio", "ignoring DMA update with misaligned length %u", length);
         }
     }
     mutexUnlock(&g_audioStateLock);
@@ -710,7 +710,7 @@ bool dmaEnabled() {
 
 void startDMA() {
     if (!g_audioInitialized || !g_audoutStarted) {
-        RF_ERROR("audio", "rfAudioEngineStartDMA called before audio initialization");
+        rainfall::logging::error("audio", "rfAudioEngineStartDMA called before audio initialization");
         return;
     }
 
@@ -737,12 +737,12 @@ void startDMA() {
             if (R_FAILED(threadStart(&g_audioThread))) {
                 g_audioThreadRunning.store(false, std::memory_order_release);
                 threadClose(&g_audioThread);
-                RF_ERROR("audio", "threadStart failed");
+                rainfall::logging::error("audio", "threadStart failed");
             } else {
                 g_audioThreadCreated = true;
             }
         } else {
-            RF_ERROR("audio", "threadCreate failed: 0x%08X", rc);
+            rainfall::logging::error("audio", "threadCreate failed: 0x%08X", rc);
         }
     }
 }
@@ -759,7 +759,7 @@ void stopDMA() {
     bool flushed = false;
     Result rc = audoutFlushAudioOutBuffers(&flushed);
     if (R_FAILED(rc)) {
-        RF_ERROR("audio", "audoutFlushAudioOutBuffers failed: 0x%08X", rc);
+        rainfall::logging::error("audio", "audoutFlushAudioOutBuffers failed: 0x%08X", rc);
     }
     resetQueuedBufferStates();
     mutexLock(&g_audioStateLock);
@@ -804,7 +804,7 @@ void PC_GetAudioStatus(bool* initialized, bool* running, int* activeVoices) {
 u32 PC_PlayAST(const char* filename, bool loop) {
     FILE* newFile = fopen(filename, "rb");
     if (!newFile) {
-        RF_ERROR("audio", "PC_PlayAST: fopen failed for '%s'", filename);
+        rainfall::logging::error("audio", "PC_PlayAST: fopen failed for '%s'", filename);
         return 0;
     }
 

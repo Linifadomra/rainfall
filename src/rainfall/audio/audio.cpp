@@ -7,7 +7,7 @@ IRFAudioBackend* g_rfAudioBackend = nullptr;
 
 IRFAudioBackend* rainfall::audio::backendSelect(rainfall::audio::BackendChoice choice) {
     if (choice == rainfall::audio::BackendChoice::Sdl3) {
-        RF_ERROR("audio", "backend 'sdl3' is not built into this binary");
+        rainfall::logging::error("audio", "backend 'sdl3' is not built into this binary");
         return nullptr;
     }
     g_rfAudioBackend = rainfall::audio::backendCreateNX();
@@ -18,7 +18,7 @@ IRFAudioBackend* rainfall::audio::backendSelect(rainfall::audio::BackendChoice c
 
 IRFAudioBackend* rainfall::audio::backendSelect(rainfall::audio::BackendChoice choice) {
     if (choice == rainfall::audio::BackendChoice::Nx) {
-        RF_ERROR("audio", "backend 'nx' is not built into this binary");
+        rainfall::logging::error("audio", "backend 'nx' is not built into this binary");
         return nullptr;
     }
     g_rfAudioBackend = rainfall::audio::backendCreateSDL3();

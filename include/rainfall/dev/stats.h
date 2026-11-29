@@ -5,7 +5,9 @@
 
 #include "dolphin/types.h"
 
-#define RF_DEV_STATS_HISTORY_SIZE 120
+namespace rainfall::dev {
+inline constexpr int kStatsHistorySize = 120;
+} // namespace rainfall::dev
 
 namespace rainfall::dev {
 struct Stats {
@@ -37,9 +39,9 @@ struct Stats {
     u32 frameNumber;
 
     u32 historyIndex;
-    f32 drawCallHistory[RF_DEV_STATS_HISTORY_SIZE];
-    f32 vertexBytesHistory[RF_DEV_STATS_HISTORY_SIZE];
-    f32 shaderSwitchHistory[RF_DEV_STATS_HISTORY_SIZE];
+    f32 drawCallHistory[kStatsHistorySize];
+    f32 vertexBytesHistory[kStatsHistorySize];
+    f32 shaderSwitchHistory[kStatsHistorySize];
 };
 } // namespace rainfall::dev
 

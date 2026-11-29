@@ -12,10 +12,10 @@
 static rainfall::dev::GXOverrides s_overrides = {};
 static bool s_initialized = false;
 
-static rainfall::gpu::Handle s_whiteTexture = RF_GPU_HANDLE_NULL;
-static rainfall::gpu::Handle s_checkerTexture = RF_GPU_HANDLE_NULL;
-static rainfall::gpu::Handle s_uvGradientTexture = RF_GPU_HANDLE_NULL;
-static rainfall::gpu::Handle s_debugSampler = RF_GPU_HANDLE_NULL;
+static rainfall::gpu::Handle s_whiteTexture = rainfall::gpu::kHandleNull;
+static rainfall::gpu::Handle s_checkerTexture = rainfall::gpu::kHandleNull;
+static rainfall::gpu::Handle s_uvGradientTexture = rainfall::gpu::kHandleNull;
+static rainfall::gpu::Handle s_debugSampler = rainfall::gpu::kHandleNull;
 
 static void createDebugTextures() {
     if (!g_rfBackend) return;
@@ -60,10 +60,10 @@ void rainfall::dev::tweakerShutdown() {
         if (s_checkerTexture) g_rfBackend->textureDestroy(s_checkerTexture);
         if (s_uvGradientTexture) g_rfBackend->textureDestroy(s_uvGradientTexture);
     }
-    s_whiteTexture = RF_GPU_HANDLE_NULL;
-    s_checkerTexture = RF_GPU_HANDLE_NULL;
-    s_uvGradientTexture = RF_GPU_HANDLE_NULL;
-    s_debugSampler = RF_GPU_HANDLE_NULL;
+    s_whiteTexture = rainfall::gpu::kHandleNull;
+    s_checkerTexture = rainfall::gpu::kHandleNull;
+    s_uvGradientTexture = rainfall::gpu::kHandleNull;
+    s_debugSampler = rainfall::gpu::kHandleNull;
     s_initialized = false;
 }
 
@@ -121,7 +121,7 @@ void rainfall::dev::tweakerApplyRenderState(rainfall::gpu::RenderState* rs, u64 
 void rainfall::dev::tweakerApplyTextures(void** texBindings, u8 numBindings) {
     if (!s_initialized) return;
 
-    rainfall::gpu::Handle replacement = RF_GPU_HANDLE_NULL;
+    rainfall::gpu::Handle replacement = rainfall::gpu::kHandleNull;
 
     if (s_overrides.forceNoTextures && s_whiteTexture) {
         replacement = s_whiteTexture;

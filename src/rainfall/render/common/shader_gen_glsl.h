@@ -7,7 +7,9 @@
 #include <cstddef>
 #include <string>
 
-#define RF_SHADER_GEN_MAX_DRAW_INSTANCES RF_GPU_MAX_DRAW_INSTANCES
+namespace rainfall::shadergen {
+inline constexpr int kMaxDrawInstances = rainfall::gpu::kMaxDrawInstances;
+} // namespace rainfall::shadergen
 
 #include "shader_gen_common.h"
 

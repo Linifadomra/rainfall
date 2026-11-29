@@ -195,7 +195,7 @@ volatile bool s_hasPacks = false;
 u32  s_overrideHits = 0;
 u32  s_unsupportedWarned = 0;
 
-u64 s_tlutRawHash[RF_MAX_PALETTES] = { 0 };
+u64 s_tlutRawHash[rainfall::texturecache::kMaxPalettes] = { 0 };
 std::mutex s_tlutMutex;
 std::unordered_map<u64, u64> s_rawHashByPaletteContent;
 thread_local u64 t_currentPaletteHash = 0;
@@ -365,7 +365,7 @@ void* uploadLevels(rainfall::texpack::TexFormat fmt, u32 levelCount,
     if (!backend->supportsFormat(fmt)) {
         if (s_unsupportedWarned < 4) {
             s_unsupportedWarned++;
-            RF_WARN("texpack", "GPU does not support texture format %d, skipping override",
+            rainfall::logging::warn("texpack", "GPU does not support texture format %d, skipping override",
                     (int)fmt);
         }
         return nullptr;
@@ -401,7 +401,7 @@ void* uploadLevels(rainfall::texpack::TexFormat fmt, u32 levelCount,
     if (usableLevels < levelCount) {
         if (s_unsupportedWarned < 8) {
             s_unsupportedWarned++;
-            RF_WARN("texpack", "mip chain for %ux%u breaks at level %u "
+            rainfall::logging::warn("texpack", "mip chain for %ux%u breaks at level %u "
                     "(got %ux%u); using %u level(s)",
                     (unsigned)widths[0], (unsigned)heights[0], (unsigned)usableLevels,
                     (unsigned)widths[usableLevels], (unsigned)heights[usableLevels],
@@ -637,7 +637,7 @@ bool loadPackFromDir(TexturePack& pack, const fs::path& dirPath)
     }
 
     if (!pack.index.empty()) {
-        RF_INFO("texpack", "loaded '%s': %u textures (%u mip files linked)",
+        rainfall::logging::info("texpack", "loaded '%s': %u textures (%u mip files linked)",
                 pack.name.c_str(), (unsigned)pack.index.size(), (unsigned)mipsLinked);
     }
     return !pack.index.empty();
@@ -835,7 +835,7 @@ void* overrideCallback(const void* imagePtr, u16 width, u16 height, u8 format,
 
     u64 tlutHash = 0;
     if (Rainfall::isTexFormatPaletted(format) && t_currentFormat == format &&
-        t_currentTlutIdx < RF_MAX_PALETTES) {
+        t_currentTlutIdx < rainfall::texturecache::kMaxPalettes) {
         std::lock_guard<std::mutex> tlutLock(s_tlutMutex);
         auto byContent = s_rawHashByPaletteContent.find(t_currentPaletteHash);
         tlutHash = (t_currentPaletteHash != 0 && byContent != s_rawHashByPaletteContent.end())
@@ -888,12 +888,12 @@ void* overrideCallback(const void* imagePtr, u16 width, u16 height, u8 format,
 
         s_overrideHits++;
         if (s_overrideHits <= 20) {
-            RF_INFO("texpack", "override #%u: %016llx/%016llx %ux%u fmt=%u -> %ux%u mips=%u",
+            rainfall::logging::info("texpack", "override #%u: %016llx/%016llx %ux%u fmt=%u -> %ux%u mips=%u",
                     (unsigned)s_overrideHits, (unsigned long long)texHash,
                     (unsigned long long)tlutHash, (unsigned)width, (unsigned)height,
                     (unsigned)format, (unsigned)newW, (unsigned)newH, (unsigned)mipLevels);
         } else if (s_overrideHits == 21) {
-            RF_WARN("texpack", "(suppressing further override logs)");
+            rainfall::logging::warn("texpack", "(suppressing further override logs)");
         }
         return tex;
     }
@@ -925,7 +925,7 @@ void rainfall::texpack::noteTlutData(u32 tlutIdx, const void* data, u32 byteSize
     if (!s_hasPacks && !s_dumpEnabled) {
         return;
     }
-    if (tlutIdx >= RF_MAX_PALETTES || !data || byteSize == 0) {
+    if (tlutIdx >= rainfall::texturecache::kMaxPalettes || !data || byteSize == 0) {
         return;
     }
     const u64 rawHash = (u64)XXH64(data, (size_t)byteSize, 0);
@@ -973,7 +973,7 @@ void rainfall::texpack::rescan()
     std::error_code ec;
     const fs::path root(s_rootDir.c_str());
     if (!fs::exists(root, ec) || !fs::is_directory(root, ec)) {
-        RF_WARN("texpack", "no texture pack directory at %s", s_rootDir.c_str());
+        rainfall::logging::warn("texpack", "no texture pack directory at %s", s_rootDir.c_str());
         return;
     }
 
@@ -1001,7 +1001,7 @@ void rainfall::texpack::rescan()
         total += (u32)p.index.size();
     }
     s_hasPacks = !s_packs.empty();
-    RF_INFO("texpack", "%u pack(s), %u texture(s) indexed from %s%s", (unsigned)s_packs.size(),
+    rainfall::logging::info("texpack", "%u pack(s), %u texture(s) indexed from %s%s", (unsigned)s_packs.size(),
             (unsigned)total, s_rootDir.c_str(),
             s_hasPacks ? "" : " (override path disabled, no hashing performed)");
 }
@@ -1024,12 +1024,12 @@ void rainfall::texpack::init(const char* baseDir)
     }
 
     s_rootDir = base;
-    s_rootDir += RF_TEXPACK_DIR_NAME;
+    s_rootDir += rainfall::texpack::kDirName;
     s_rootDir += "/";
-    s_rootDir += RF_TEXPACK_SUBDIR;
+    s_rootDir += rainfall::texpack::kSubdir;
 
     s_dumpDir = base;
-    s_dumpDir += RF_TEXPACK_DUMP_DIR;
+    s_dumpDir += rainfall::texpack::kDumpDir;
     s_dumpDir += "/textures";
 
     std::error_code ec;
@@ -1047,7 +1047,7 @@ void rainfall::texpack::initCustom(const char* packDir, const char* dumpDir)
 {
     std::lock_guard<std::recursive_mutex> lock(s_mutex);
     if (s_initialized) {
-        RF_WARN("texpack", "already initialized");
+        rainfall::logging::warn("texpack", "already initialized");
         return;
     }
 
@@ -1177,13 +1177,13 @@ void rainfall::texpack::setDumpEnabled(int enabled)
 {
     std::lock_guard<std::recursive_mutex> lock(s_mutex);
     if (enabled && s_dumpDir.empty()) {
-        RF_WARN("texpack", "no dump directory configured, cannot enable dumping");
+        rainfall::logging::warn("texpack", "no dump directory configured, cannot enable dumping");
         return;
     }
     if (enabled) {
         std::error_code ec;
         fs::create_directories(fs::path(s_dumpDir.c_str()), ec);
-        RF_INFO("texpack", "texture dumping enabled, writing to %s", s_dumpDir.c_str());
+        rainfall::logging::info("texpack", "texture dumping enabled, writing to %s", s_dumpDir.c_str());
     }
     s_dumpEnabled = (enabled != 0);
 }
@@ -1212,7 +1212,7 @@ void rainfall::texpack::dumpTexture(const void* imagePtr, u16 width, u16 height,
     }
 
     u64 tlutHash = 0;
-    if (Rainfall::isTexFormatPaletted(format) && tlutIdx < RF_MAX_PALETTES) {
+    if (Rainfall::isTexFormatPaletted(format) && tlutIdx < rainfall::texturecache::kMaxPalettes) {
         std::lock_guard<std::mutex> tlutLock(s_tlutMutex);
         tlutHash = s_tlutRawHash[tlutIdx];
         if (paletteRGBA && paletteEntries > 0) {

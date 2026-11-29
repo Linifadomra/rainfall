@@ -149,7 +149,7 @@ static u32 s_uniformBufferOffsetAlign = 256u;
 
 static rainfall::gpu::TexBinding s_flushTexBindings[8] = {};
 static u8 s_flushNumTexBindings = 0;
-static u32 s_flushTexBindingsOffset = RF_GPU_TEXBINDINGS_OFFSET_NONE;
+static u32 s_flushTexBindingsOffset = rainfall::gpu::kTexbindingsOffsetNone;
 static bool s_flushTexCacheValid = false;
 static GLuint s_flushBoundTextures[8] = {};
 static u64 s_flushBoundSamplers[8] = {};
@@ -358,23 +358,23 @@ bool shaderGetOrCreate(u64 hash, const shader::Config* config,
 static void setupVertexAttribPointers(u32 baseOffset) {
     struct FloatA { GLuint loc; GLint size; GLenum type; GLboolean norm; GLuint offset; };
     static const FloatA floatAttribs[] = {
-        { RF_GPU_ATTR_POSITION, 3, GL_FLOAT,         GL_FALSE,  0  },
-        { RF_GPU_ATTR_NORMAL,   3, GL_FLOAT,         GL_FALSE,  12 },
-        { RF_GPU_ATTR_COLOR0,   4, GL_UNSIGNED_BYTE, GL_TRUE,   24 },
-        { RF_GPU_ATTR_COLOR1,   4, GL_UNSIGNED_BYTE, GL_TRUE,   28 },
-        { RF_GPU_ATTR_TEX0,     2, GL_FLOAT,         GL_FALSE,  32 },
-        { RF_GPU_ATTR_TEX1,     2, GL_FLOAT,         GL_FALSE,  40 },
-        { RF_GPU_ATTR_TEX3,     2, GL_FLOAT,         GL_FALSE,  52 },
+        { gpu::kAttrPosition, 3, GL_FLOAT,         GL_FALSE,  0  },
+        { gpu::kAttrNormal,   3, GL_FLOAT,         GL_FALSE,  12 },
+        { gpu::kAttrColor0,   4, GL_UNSIGNED_BYTE, GL_TRUE,   24 },
+        { gpu::kAttrColor1,   4, GL_UNSIGNED_BYTE, GL_TRUE,   28 },
+        { gpu::kAttrTex0,     2, GL_FLOAT,         GL_FALSE,  32 },
+        { gpu::kAttrTex1,     2, GL_FLOAT,         GL_FALSE,  40 },
+        { gpu::kAttrTex3,     2, GL_FLOAT,         GL_FALSE,  52 },
     };
     for (const auto& a : floatAttribs) {
         glEnableVertexAttribArray(a.loc);
         glVertexAttribPointer(a.loc, a.size, a.type, a.norm,
-                              RF_GPU_FIXED_VERTEX_STRIDE,
+                              gpu::kFixedVertexStride,
                               (const void*)(uintptr_t)(baseOffset + a.offset));
     }
-    glEnableVertexAttribArray(RF_GPU_ATTR_TEX2);
-    glVertexAttribIPointer(RF_GPU_ATTR_TEX2, 1, GL_UNSIGNED_INT,
-                           RF_GPU_FIXED_VERTEX_STRIDE,
+    glEnableVertexAttribArray(gpu::kAttrTex2);
+    glVertexAttribIPointer(gpu::kAttrTex2, 1, GL_UNSIGNED_INT,
+                           gpu::kFixedVertexStride,
                            (const void*)(uintptr_t)(baseOffset + 48));
 }
 
@@ -395,14 +395,14 @@ static const char* shaderStageName(GLenum type) {
 
 static GLuint compileShader(GLenum type, const char* source) {
     if (!source || !source[0]) {
-        RF_ERROR("gl", "shader compile error: empty %s shader source",
+        rainfall::logging::error("gl", "shader compile error: empty %s shader source",
                  rainfall::gl::shaderStageName(type));
         return 0;
     }
 
     GLuint shader = glCreateShader(type);
     if (!shader) {
-        RF_ERROR("gl", "shader compile error: glCreateShader failed for %s shader (GL error 0x%x)",
+        rainfall::logging::error("gl", "shader compile error: glCreateShader failed for %s shader (GL error 0x%x)",
                  rainfall::gl::shaderStageName(type), (unsigned)glGetError());
         return 0;
     }
@@ -417,10 +417,10 @@ static GLuint compileShader(GLenum type, const char* source) {
         std::vector<char> log((size_t)(logLen > 0 ? logLen + 1 : 4096), '\0');
         GLsizei written = 0;
         glGetShaderInfoLog(shader, (GLsizei)log.size(), &written, log.data());
-        RF_ERROR("gl", "%s shader compile error (logLen=%d):\n%s",
+        rainfall::logging::error("gl", "%s shader compile error (logLen=%d):\n%s",
                  rainfall::gl::shaderStageName(type), (int)logLen, log.data());
         if (written <= 0) {
-            RF_ERROR("gl", "first lines of %s shader source:\n%.512s",
+            rainfall::logging::error("gl", "first lines of %s shader source:\n%.512s",
                      rainfall::gl::shaderStageName(type), source);
         }
         glDeleteShader(shader);
@@ -453,7 +453,7 @@ static GLuint linkProgram(GLuint vs, GLuint fs) {
     if (!ok) {
         char log[2048];
         glGetProgramInfoLog(prog, sizeof(log), nullptr, log);
-        RF_ERROR("gl", "program link error:\n%s", log);
+        rainfall::logging::error("gl", "program link error:\n%s", log);
         glDeleteProgram(prog);
         return 0;
     }
@@ -760,7 +760,9 @@ static void applyRenderState(const rainfall::gl::Pipeline* p) {
     }
 }
 
-#define RF_GL_PIPELINE_CACHE_MAGIC 0x52464350u
+namespace rainfall::gl {
+inline constexpr u32 kPipelineCacheMagic = 0x52464350u;
+} // namespace rainfall::gl
 
 #pragma pack(push, 1)
 namespace rainfall::gl {
@@ -817,7 +819,7 @@ static void buildPipelineCachePath(char* out, size_t outSize) {
         return;
     }
     snprintf(out, outSize, "%s/pipeline_cache_v%u.bin",
-             s_shaderCacheDir, (u32)RF_PIPELINE_CACHE_VERSION);
+             s_shaderCacheDir, (u32)gpu::kCacheVersion);
 }
 
 static void shaderCacheRecordPipeline(u64 pipelineKey, u64 shaderHash,
@@ -842,7 +844,7 @@ static void shaderCacheRecordPipeline(u64 pipelineKey, u64 shaderHash,
     entry.renderState = *renderState;
     entry.config = *config;
 
-    rainfall::cache::logAppend(path, RF_GL_PIPELINE_CACHE_MAGIC, (u32)sizeof(PipelineCacheEntry),
+    rainfall::cache::logAppend(path, kPipelineCacheMagic, (u32)sizeof(PipelineCacheEntry),
                      &entry);
 }
 
@@ -902,8 +904,8 @@ static void pipelineCacheLoadRecord(const void* record, void* user) {
     PipelineCacheEntry entry;
     memcpy(&entry, record, sizeof(entry));
 
-    if (entry.config.numTevStages == 0 || entry.config.numTevStages > RF_SHADER_MAX_TEV_STAGES ||
-        entry.config.numTexGens > RF_SHADER_MAX_TEX_COORDS ||
+    if (entry.config.numTevStages == 0 || entry.config.numTevStages > shader::kMaxTevStages ||
+        entry.config.numTexGens > shader::kMaxTexCoords ||
         entry.config.numIndStages > 4 || entry.config.numColorChans > 4 || entry.primType > 4)
         return;
     for (int i = 0; i < entry.config.numTevStages; i++) {
@@ -929,11 +931,11 @@ static void pipelinePrecompileFromDisk() {
     ctx.seen.reserve(256);
     ctx.unique = 0;
 
-    rainfall::cache::logLoad(path, RF_GL_PIPELINE_CACHE_MAGIC, (u32)sizeof(PipelineCacheEntry),
+    rainfall::cache::logLoad(path, kPipelineCacheMagic, (u32)sizeof(PipelineCacheEntry),
                    rainfall::gl::pipelineCacheLoadRecord, &ctx);
 
     if (ctx.unique > 0) {
-        RF_INFO("gl", "precompiled %u pipeline%s from disk cache",
+        rainfall::logging::info("gl", "precompiled %u pipeline%s from disk cache",
                  ctx.unique, ctx.unique == 1 ? "" : "s");
     }
 }
@@ -1274,7 +1276,7 @@ static void createWhiteTexture() {
 namespace {
 static rainfall::efb::DestTable s_efbTable;
 static std::recursive_mutex s_efbTableMutex;
-static GLuint s_efbDeferredDestroy[RF_GPU_MAX_EFB_COPIES];
+static GLuint s_efbDeferredDestroy[rainfall::gpu::kMaxEfbCopies];
 static int s_efbDeferredDestroyCount = 0;
 
 static void efbDeferDestroy(GLuint tex) {
@@ -1282,7 +1284,7 @@ static void efbDeferDestroy(GLuint tex) {
     for (int i = 0; i < s_efbDeferredDestroyCount; i++) {
         if (s_efbDeferredDestroy[i] == tex) return;
     }
-    if (s_efbDeferredDestroyCount < RF_GPU_MAX_EFB_COPIES) {
+    if (s_efbDeferredDestroyCount < rainfall::gpu::kMaxEfbCopies) {
         s_efbDeferredDestroy[s_efbDeferredDestroyCount++] = tex;
     } else {
         glDeleteTextures(1, &tex);
@@ -1504,28 +1506,28 @@ void backendBootstrapInit() {
 
     rainfall::shader::BootstrapTarget target;
     target.language = shader::Lang::Glsl;
-    target.maxDrawInstances = RF_GL_MAX_DRAW_INSTANCES;
+    target.maxDrawInstances = kMaxDrawInstances;
     target.explicitBindings = false;
     target.boneWithPrev = true;
     target.drawArray = true;
-    std::string bootstrapVSSource = std::string(RF_GL_GLSL_VERSION) +
+    std::string bootstrapVSSource = std::string(kGlslVersion) +
                                     rainfall::shader::bootstrapVertex(target);
-    std::string bootstrapFSSource = std::string(RF_GL_GLSL_VERSION) +
+    std::string bootstrapFSSource = std::string(kGlslVersion) +
                                     rainfall::shader::bootstrapFragment(target);
     s_bootstrapProgram = rainfall::gl::compileProgramFromSources(bootstrapVSSource.c_str(), bootstrapFSSource.c_str());
 
     if (!s_bootstrapProgram) {
-        RF_ERROR("gl", "failed to compile bootstrap shaders");
+        rainfall::logging::error("gl", "failed to compile bootstrap shaders");
         return;
     }
 
-    rainfall::gl::initUniformStream(&s_drawUniformStream, RF_GL_DRAW_UNIFORM_STREAM_SIZE);
-    rainfall::gl::initUniformStream(&s_stateUniformStream, RF_GL_FRAME_UNIFORM_STREAM_SIZE);
-    rainfall::gl::initUniformStream(&s_boneUniformStream, RF_GL_FRAME_UNIFORM_STREAM_SIZE);
-    rainfall::gl::initUniformStream(&s_fragUniformStream, RF_GL_FRAME_UNIFORM_STREAM_SIZE);
-    rainfall::gl::initUniformStream(&s_fragPaletteUniformStream, RF_GL_FRAME_UNIFORM_STREAM_SIZE);
+    rainfall::gl::initUniformStream(&s_drawUniformStream, kDrawUniformStreamSize);
+    rainfall::gl::initUniformStream(&s_stateUniformStream, kFrameUniformStreamSize);
+    rainfall::gl::initUniformStream(&s_boneUniformStream, kFrameUniformStreamSize);
+    rainfall::gl::initUniformStream(&s_fragUniformStream, kFrameUniformStreamSize);
+    rainfall::gl::initUniformStream(&s_fragPaletteUniformStream, kFrameUniformStreamSize);
     if (!s_drawUniformStream.persistent)
-        rainfall::gl::initUniformStream(&s_drawInstStream, RF_GL_INST_UNIFORM_STREAM_SIZE);
+        rainfall::gl::initUniformStream(&s_drawInstStream, kInstUniformStreamSize);
     rainfall::gl::invalidateCachedDrawStateInternal();
 
     s_bootstrapPipelineTriList   = createPipelineWithState(s_bootstrapProgram,
@@ -1682,7 +1684,7 @@ static ResolvedTextureBinding resolveTextureBinding(const gpu::FrameData* frame,
     u8 snapFmt = 0;
     u16 snapEntries = 0;
     u64 snapHash = 0;
-    if (binding.paletteSnapshotIdx != RF_GPU_PALETTE_SNAPSHOT_NONE) {
+    if (binding.paletteSnapshotIdx != gpu::kPaletteSnapshotNone) {
         snapRGBA = rainfall::frame::getPaletteSnapshot(frame, binding.paletteSnapshotIdx,
                                                 &snapFmt, &snapEntries, &snapHash);
     }
@@ -1923,7 +1925,7 @@ static void prepareDrawResources(gpu::FrameData* frame, u32 startCmd, u32 endCmd
         }
 
         if (cmd.numTexBindings == 0 ||
-            cmd.texBindingsOffset == RF_GPU_TEXBINDINGS_OFFSET_NONE) {
+            cmd.texBindingsOffset == gpu::kTexbindingsOffsetNone) {
             continue;
         }
 
@@ -1942,7 +1944,7 @@ void prepareDrawCommandRange(gpu::FrameData* frame, u32 startCmd, u32 endCmd) {
     rainfall::gl::prepareDrawResources(frame, startCmd, endCmd);
 }
 static bool drawSamplesSceneDepth(const gpu::DrawCommand& cmd) {
-    return (cmd.flags & RF_DRAW_FLAG_SCENE_DEPTH) != 0 && cmd.vertexCount != 0 &&
+    return (cmd.flags & gpu::kSceneDepth) != 0 && cmd.vertexCount != 0 &&
            cmd.shaderConfigOffset != 0xFFFFFFFFu && cmd.renderState.depthTest &&
            cmd.renderState.depthFunc != GX_ALWAYS;
 }
@@ -2009,7 +2011,7 @@ void flushDrawCommandRangeInternal(unsigned int vertexBuffer,
         s_lastBoundDrawVao = vertexArray;
     }
 
-    static gpu::DrawVtxUniforms s_drawInstRepack[RF_GL_MAX_DRAW_INSTANCES];
+    static gpu::DrawVtxUniforms s_drawInstRepack[kMaxDrawInstances];
 
     for (u32 i = startCmd; i < endCmd; ) {
         gpu::DrawCommand& cmd0 = frame->commands[i];
@@ -2043,7 +2045,7 @@ void flushDrawCommandRangeInternal(unsigned int vertexBuffer,
                 ++cmdSpan;
                 continue;
             }
-            if (instanceCount >= (u32)RF_GL_MAX_DRAW_INSTANCES) break;
+            if (instanceCount >= (u32)kMaxDrawInstances) break;
             if (!rainfall::gl::drawCommandsShareInstanceBatch(cmd0, cn)) break;
             ++instanceCount;
             ++cmdSpan;
@@ -2281,7 +2283,7 @@ void flushDrawCommandRangeInternal(unsigned int vertexBuffer,
             }
         }
 
-        if (hasShaderPipeline && (cmd.flags & RF_DRAW_FLAG_SCENE_DEPTH) && s_blackTexture) {
+        if (hasShaderPipeline && (cmd.flags & gpu::kSceneDepth) && s_blackTexture) {
             GLuint sceneDepth = drawSamplesSceneDepth(cmd) ? getSceneDepthSnapshot() : 0;
             GLuint farDepth = reversedDepth ? s_blackTexture : s_whiteTexture;
             GLuint bgCopy = 0;
@@ -2301,7 +2303,7 @@ void flushDrawCommandRangeInternal(unsigned int vertexBuffer,
                                     GL_UNSIGNED_INT, (const void*)(uintptr_t)cmd.indexOffset,
                                     (GLsizei)instanceCount);
         } else {
-            const GLint firstVertex = (GLint)(cmd.vertexOffset / RF_GPU_FIXED_VERTEX_STRIDE);
+            const GLint firstVertex = (GLint)(cmd.vertexOffset / gpu::kFixedVertexStride);
             glDrawArraysInstanced(pipeline->primitiveType, firstVertex, (GLsizei)cmd.vertexCount,
                                   (GLsizei)instanceCount);
         }

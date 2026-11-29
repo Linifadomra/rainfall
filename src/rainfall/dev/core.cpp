@@ -67,7 +67,7 @@ void rainfall::dev::init(const rainfall::dev::Config* config) {
     s_drawIndex = 0;
     s_initialized = true;
 
-    RF_INFO("dev", "dev mode initialized (ring=%u entries, validation=%s, capture=%s)",
+    rainfall::logging::info("dev", "dev mode initialized (ring=%u entries, validation=%s, capture=%s)",
             ringSize,
             s_config.enableValidation ? "ON" : "OFF",
             s_config.enableCapture ? "ON" : "OFF");
@@ -173,12 +173,12 @@ void rainfall::dev::logImpl(rainfall::dev::LogCategory cat, rainfall::dev::LogLe
     const char* sep = strrchr(file, '/');
     if (!sep) sep = strrchr(file, '\\');
     if (sep) fileShort = sep + 1;
-    strncpy(entry->file, fileShort, RF_DEV_LOG_FILE_SIZE - 1);
-    entry->file[RF_DEV_LOG_FILE_SIZE - 1] = '\0';
+    strncpy(entry->file, fileShort, rainfall::dev::kLogFileSize - 1);
+    entry->file[rainfall::dev::kLogFileSize - 1] = '\0';
 
     va_list args;
     va_start(args, fmt);
-    vsnprintf(entry->message, RF_DEV_LOG_MSG_SIZE, fmt, args);
+    vsnprintf(entry->message, rainfall::dev::kLogMsgSize, fmt, args);
     va_end(args);
 
     s_logRingHead++;
@@ -213,7 +213,7 @@ void rainfall::dev::assertImpl(bool cond, const char* file, u32 line,
     rainfall::dev::logImpl(rainfall::dev::LogCategory::Crash, rainfall::LogLevel::Fatal, file, line,
                  "ASSERT FAILED in %s: %s", func, msg);
 
-    RF_FATAL("dev", "assertion failed: %s:%u (%s): %s", file, line, func, msg);
+    rainfall::logging::fatal("dev", "assertion failed: %s:%u (%s): %s", file, line, func, msg);
     DEBUG_TRAP();
 }
 

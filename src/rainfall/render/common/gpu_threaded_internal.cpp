@@ -13,7 +13,7 @@ float threadedNsToMs(u64 ns) {
 
 static bool threadedHasFreeFrameLocked(const ThreadedSubmissionState* state) {
     if (!state) return false;
-    for (u32 i = 0; i < RF_GPU_FRAME_QUEUE_DEPTH; i++) {
+    for (u32 i = 0; i < kFrameQueueDepth; i++) {
         if (state->frameStates[i] == ThreadedFrameSlotState::Free) return true;
     }
     return false;
@@ -21,7 +21,7 @@ static bool threadedHasFreeFrameLocked(const ThreadedSubmissionState* state) {
 
 void threadedSubmissionStateReset(ThreadedSubmissionState* state) {
     if (!state) return;
-    for (u32 i = 0; i < RF_GPU_FRAME_QUEUE_DEPTH; i++) {
+    for (u32 i = 0; i < kFrameQueueDepth; i++) {
         state->frameStates[i] = ThreadedFrameSlotState::Free;
         state->frameSubmitQueue[i] = 0;
     }
@@ -129,7 +129,7 @@ u32 threadedAcquireWriteFrameIndexBlocking(ThreadedSubmissionState* state) {
     }
     rainfall::gpu::threadedPublishGameThreadStats(state, nowNs);
 
-    for (u32 i = 0; i < RF_GPU_FRAME_QUEUE_DEPTH; i++) {
+    for (u32 i = 0; i < kFrameQueueDepth; i++) {
         if (state->frameStates[i] == ThreadedFrameSlotState::Free) {
             state->frameStates[i] = ThreadedFrameSlotState::Writing;
             return i;
@@ -143,7 +143,7 @@ bool threadedTryDequeueFrameIndexLocked(ThreadedSubmissionState* state, u32* out
     while (state->frameSubmitQueueCount > 0) {
         const u32 frameIndex = state->frameSubmitQueue[state->frameSubmitQueueHead];
         state->frameSubmitQueueHead =
-            (state->frameSubmitQueueHead + 1) % RF_GPU_FRAME_QUEUE_DEPTH;
+            (state->frameSubmitQueueHead + 1) % kFrameQueueDepth;
         state->frameSubmitQueueCount--;
         if (state->frameStates[frameIndex] != ThreadedFrameSlotState::Queued) continue;
         state->frameStates[frameIndex] = ThreadedFrameSlotState::Reading;
@@ -154,14 +154,14 @@ bool threadedTryDequeueFrameIndexLocked(ThreadedSubmissionState* state, u32* out
 }
 
 void threadedEnqueueFrameLocked(ThreadedSubmissionState* state, u32 frameIndex) {
-    if (!state || frameIndex >= RF_GPU_FRAME_QUEUE_DEPTH) return;
-    if (state->frameSubmitQueueCount >= RF_GPU_FRAME_QUEUE_DEPTH) {
+    if (!state || frameIndex >= kFrameQueueDepth) return;
+    if (state->frameSubmitQueueCount >= kFrameQueueDepth) {
         state->frameStates[frameIndex] = ThreadedFrameSlotState::Free;
         return;
     }
     state->frameStates[frameIndex] = ThreadedFrameSlotState::Queued;
     const u32 queueIndex =
-        (state->frameSubmitQueueHead + state->frameSubmitQueueCount) % RF_GPU_FRAME_QUEUE_DEPTH;
+        (state->frameSubmitQueueHead + state->frameSubmitQueueCount) % kFrameQueueDepth;
     state->frameSubmitQueue[queueIndex] = frameIndex;
     state->frameSubmitQueueCount++;
     rainfall::renderthread::noteFrameSubmitted();

@@ -6,11 +6,13 @@
 #include "dolphin/types.h"
 #include "dolphin/gx/GXEnum.h"
 
-#define RF_SHADER_MAX_TEV_STAGES    16
-#define RF_SHADER_MAX_TEXTURES      8
-#define RF_SHADER_MAX_TEX_COORDS    8
-#define RF_SHADER_MAX_COLORS        2
-#define RF_SHADER_CACHE_SIZE        256
+namespace rainfall::shader {
+inline constexpr int kMaxTevStages = 16;
+inline constexpr int kMaxTextures = 8;
+inline constexpr int kMaxTexCoords = 8;
+inline constexpr int kMaxColors = 2;
+inline constexpr int kCacheSize = 256;
+} // namespace rainfall::shader
 
 namespace rainfall::shader {
 struct TevColorConfig {
@@ -105,16 +107,18 @@ struct SwapTableEntry {
 };
 } // namespace rainfall::shader
 
-#define RF_SHADER_VTX_CLR0 0x1u
-#define RF_SHADER_VTX_CLR1 0x2u
+namespace rainfall::shader {
+inline constexpr u32 kVtxClr0 = 0x1u;
+inline constexpr u32 kVtxClr1 = 0x2u;
+} // namespace rainfall::shader
 
 namespace rainfall::shader {
 struct Config {
     u8 numTevStages;
-    rainfall::shader::TevStageConfig tevStages[RF_SHADER_MAX_TEV_STAGES];
+    rainfall::shader::TevStageConfig tevStages[kMaxTevStages];
 
     u8 numTexGens;
-    rainfall::shader::TexGenConfig texGens[RF_SHADER_MAX_TEX_COORDS];
+    rainfall::shader::TexGenConfig texGens[kMaxTexCoords];
 
     u8 numColorChans;
     rainfall::shader::ColorChanConfig colorChans[4];
@@ -132,7 +136,7 @@ struct Config {
 
     u32 vtxAttrMask;
 
-    u8 texFormats[RF_SHADER_MAX_TEXTURES];
+    u8 texFormats[kMaxTextures];
     u8 texEnabled;
     u8 texIndexedSampling;
     u8 texIndexedLinear;

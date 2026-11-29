@@ -74,7 +74,7 @@ int rainfall::input::profileActionCount(rainfall::input::Profile profile) {
 }
 
 int rainfall::input::profileBindingSlots(rainfall::input::Profile profile) {
-    return profile == rainfall::input::Profile::Wii ? RF_WII_BINDING_SLOTS : RF_GC_BINDING_SLOTS;
+    return profile == rainfall::input::Profile::Wii ? rainfall::input::kWiiBindingSlots : rainfall::input::kGcBindingSlots;
 }
 
 const char* rainfall::input::actionName(rainfall::input::Profile profile, int action) {

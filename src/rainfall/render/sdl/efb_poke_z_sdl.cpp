@@ -129,7 +129,7 @@ void pokeZSDLInit(SDL_GPUDevice* device, SDL_GPUTextureFormat colorFormat,
     s_fragmentShader = rainfall::gpu::compileShaderFromHLSL(device, kFragmentSource, "PSMain",
                                                   SDL_GPU_SHADERSTAGE_FRAGMENT, 1, 1);
     if (!s_vertexShader || !s_fragmentShader) {
-        RF_ERROR("sdl", "poke-Z shader compile failed");
+        rainfall::logging::error("sdl", "poke-Z shader compile failed");
         rainfall::efb::pokeZSDLShutdown();
         return;
     }
@@ -147,7 +147,7 @@ void pokeZSDLInit(SDL_GPUDevice* device, SDL_GPUTextureFormat colorFormat,
     s_sampler = SDL_CreateGPUSampler(device, &samplerInfo);
 
     if (!s_pipeline || !s_pipelineMrt || !s_sampler) {
-        RF_ERROR("sdl", "poke-Z pipeline failed: %s", SDL_GetError());
+        rainfall::logging::error("sdl", "poke-Z pipeline failed: %s", SDL_GetError());
         rainfall::efb::pokeZSDLShutdown();
         return;
     }

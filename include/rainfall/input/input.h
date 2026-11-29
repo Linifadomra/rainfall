@@ -20,8 +20,10 @@ enum class SourceType {
 };
 } // namespace rainfall::input
 
-#define RF_GC_BINDING_SLOTS  2
-#define RF_WII_BINDING_SLOTS 4
+namespace rainfall::input {
+inline constexpr int kGcBindingSlots = 2;
+inline constexpr int kWiiBindingSlots = 4;
+} // namespace rainfall::input
 
 namespace rainfall::input {
 enum class Profile {

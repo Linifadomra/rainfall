@@ -44,14 +44,14 @@ bool rainfall::audio::sDLDeviceOpen(u32 sampleRate, int channels) {
             SDL_UnlockMutex(g_sdlDeviceLock);
             return true;
         }
-        RF_WARN("audio", "rfAudioSDLDeviceOpen: reopening with mismatched settings (had %uHz/%dch, now %uHz/%dch)",
+        rainfall::logging::warn("audio", "rfAudioSDLDeviceOpen: reopening with mismatched settings (had %uHz/%dch, now %uHz/%dch)",
             g_sdlDeviceSampleRate, g_sdlDeviceChannels, sampleRate, channels);
         closeLocked();
     }
 
     if (!SDL_WasInit(SDL_INIT_AUDIO)) {
         if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) {
-            RF_ERROR("audio", "SDL_InitSubSystem(AUDIO) failed: %s", SDL_GetError());
+            rainfall::logging::error("audio", "SDL_InitSubSystem(AUDIO) failed: %s", SDL_GetError());
             SDL_UnlockMutex(g_sdlDeviceLock);
             return false;
         }
@@ -64,14 +64,14 @@ bool rainfall::audio::sDLDeviceOpen(u32 sampleRate, int channels) {
 
     SDL_AudioStream* stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr, nullptr);
     if (!stream) {
-        RF_ERROR("audio", "SDL_OpenAudioDeviceStream failed: %s", SDL_GetError());
+        rainfall::logging::error("audio", "SDL_OpenAudioDeviceStream failed: %s", SDL_GetError());
         SDL_UnlockMutex(g_sdlDeviceLock);
         return false;
     }
 
     if (g_sdlDeviceMuted) {
         if (!SDL_SetAudioStreamGain(stream, 0.0f)) {
-            RF_ERROR("audio", "SDL_SetAudioStreamGain failed: %s", SDL_GetError());
+            rainfall::logging::error("audio", "SDL_SetAudioStreamGain failed: %s", SDL_GetError());
             SDL_DestroyAudioStream(stream);
             SDL_UnlockMutex(g_sdlDeviceLock);
             return false;
@@ -79,7 +79,7 @@ bool rainfall::audio::sDLDeviceOpen(u32 sampleRate, int channels) {
     }
 
     if (!SDL_ResumeAudioStreamDevice(stream)) {
-        RF_ERROR("audio", "SDL_ResumeAudioStreamDevice failed: %s", SDL_GetError());
+        rainfall::logging::error("audio", "SDL_ResumeAudioStreamDevice failed: %s", SDL_GetError());
         SDL_DestroyAudioStream(stream);
         SDL_UnlockMutex(g_sdlDeviceLock);
         return false;
@@ -93,7 +93,7 @@ bool rainfall::audio::sDLDeviceOpen(u32 sampleRate, int channels) {
 #else
     (void)sampleRate;
     (void)channels;
-    RF_ERROR("audio", "rfAudioSDLDeviceOpen: built without SDL3 support");
+    rainfall::logging::error("audio", "rfAudioSDLDeviceOpen: built without SDL3 support");
     return false;
 #endif
 }
@@ -123,20 +123,20 @@ bool rainfall::audio::sDLDevicePush(const s16* interleaved, int numFrames) {
 #if HAS_SDL3
     if (!interleaved || numFrames <= 0) return false;
     if (!g_sdlDeviceLock) {
-        RF_ERROR("audio", "rfAudioSDLDevicePush: device not open");
+        rainfall::logging::error("audio", "rfAudioSDLDevicePush: device not open");
         return false;
     }
 
     SDL_LockMutex(g_sdlDeviceLock);
     if (!g_sdlDeviceStream) {
         SDL_UnlockMutex(g_sdlDeviceLock);
-        RF_ERROR("audio", "rfAudioSDLDevicePush: device not open");
+        rainfall::logging::error("audio", "rfAudioSDLDevicePush: device not open");
         return false;
     }
     int bytes = numFrames * g_sdlDeviceChannels * (int)sizeof(s16);
     bool ok = SDL_PutAudioStreamData(g_sdlDeviceStream, interleaved, bytes);
     if (!ok) {
-        RF_ERROR("audio", "SDL_PutAudioStreamData failed: %s", SDL_GetError());
+        rainfall::logging::error("audio", "SDL_PutAudioStreamData failed: %s", SDL_GetError());
     }
     SDL_UnlockMutex(g_sdlDeviceLock);
     return ok;
@@ -159,7 +159,7 @@ int rainfall::audio::sDLDeviceGetQueuedFrames() {
     int channels = g_sdlDeviceChannels;
     SDL_UnlockMutex(g_sdlDeviceLock);
     if (queued < 0) {
-        RF_ERROR("audio", "SDL_GetAudioStreamQueued failed: %s", SDL_GetError());
+        rainfall::logging::error("audio", "SDL_GetAudioStreamQueued failed: %s", SDL_GetError());
         return 0;
     }
     if (channels <= 0) return 0;
@@ -172,18 +172,18 @@ int rainfall::audio::sDLDeviceGetQueuedFrames() {
 bool rainfall::audio::sDLDeviceClear() {
 #if HAS_SDL3
     if (!g_sdlDeviceLock) {
-        RF_ERROR("audio", "rfAudioSDLDeviceClear: device not open");
+        rainfall::logging::error("audio", "rfAudioSDLDeviceClear: device not open");
         return false;
     }
     SDL_LockMutex(g_sdlDeviceLock);
     if (!g_sdlDeviceStream) {
         SDL_UnlockMutex(g_sdlDeviceLock);
-        RF_ERROR("audio", "rfAudioSDLDeviceClear: device not open");
+        rainfall::logging::error("audio", "rfAudioSDLDeviceClear: device not open");
         return false;
     }
     bool ok = SDL_ClearAudioStream(g_sdlDeviceStream);
     if (!ok) {
-        RF_ERROR("audio", "SDL_ClearAudioStream failed: %s", SDL_GetError());
+        rainfall::logging::error("audio", "SDL_ClearAudioStream failed: %s", SDL_GetError());
     }
     SDL_UnlockMutex(g_sdlDeviceLock);
     return ok;
@@ -195,18 +195,18 @@ bool rainfall::audio::sDLDeviceClear() {
 bool rainfall::audio::sDLDeviceDrain(u32 timeoutMs) {
 #if HAS_SDL3
     if (!g_sdlDeviceLock) {
-        RF_ERROR("audio", "rfAudioSDLDeviceDrain: device not open");
+        rainfall::logging::error("audio", "rfAudioSDLDeviceDrain: device not open");
         return false;
     }
 
     SDL_LockMutex(g_sdlDeviceLock);
     if (!g_sdlDeviceStream) {
         SDL_UnlockMutex(g_sdlDeviceLock);
-        RF_ERROR("audio", "rfAudioSDLDeviceDrain: device not open");
+        rainfall::logging::error("audio", "rfAudioSDLDeviceDrain: device not open");
         return false;
     }
     if (!SDL_FlushAudioStream(g_sdlDeviceStream)) {
-        RF_ERROR("audio", "SDL_FlushAudioStream failed: %s", SDL_GetError());
+        rainfall::logging::error("audio", "SDL_FlushAudioStream failed: %s", SDL_GetError());
         SDL_UnlockMutex(g_sdlDeviceLock);
         return false;
     }
@@ -217,13 +217,13 @@ bool rainfall::audio::sDLDeviceDrain(u32 timeoutMs) {
     for (;;) {
         if (!g_sdlDeviceStream) {
             SDL_UnlockMutex(g_sdlDeviceLock);
-            RF_ERROR("audio", "rfAudioSDLDeviceDrain: device closed while draining");
+            rainfall::logging::error("audio", "rfAudioSDLDeviceDrain: device closed while draining");
             return false;
         }
         int queued = SDL_GetAudioStreamQueued(g_sdlDeviceStream);
         if (queued < 0) {
             SDL_UnlockMutex(g_sdlDeviceLock);
-            RF_ERROR("audio", "SDL_GetAudioStreamQueued failed: %s", SDL_GetError());
+            rainfall::logging::error("audio", "SDL_GetAudioStreamQueued failed: %s", SDL_GetError());
             return false;
         }
         if (queued == 0) {
@@ -232,7 +232,7 @@ bool rainfall::audio::sDLDeviceDrain(u32 timeoutMs) {
         }
         if (SDL_GetPerformanceCounter() >= deadlineNs) {
             SDL_UnlockMutex(g_sdlDeviceLock);
-            RF_ERROR("audio", "rfAudioSDLDeviceDrain: timed out with %d bytes still queued", queued);
+            rainfall::logging::error("audio", "rfAudioSDLDeviceDrain: timed out with %d bytes still queued", queued);
             return false;
         }
         SDL_UnlockMutex(g_sdlDeviceLock);
@@ -248,18 +248,18 @@ bool rainfall::audio::sDLDeviceDrain(u32 timeoutMs) {
 bool rainfall::audio::sDLDevicePause() {
 #if HAS_SDL3
     if (!g_sdlDeviceLock) {
-        RF_ERROR("audio", "rfAudioSDLDevicePause: device not open");
+        rainfall::logging::error("audio", "rfAudioSDLDevicePause: device not open");
         return false;
     }
     SDL_LockMutex(g_sdlDeviceLock);
     if (!g_sdlDeviceStream) {
         SDL_UnlockMutex(g_sdlDeviceLock);
-        RF_ERROR("audio", "rfAudioSDLDevicePause: device not open");
+        rainfall::logging::error("audio", "rfAudioSDLDevicePause: device not open");
         return false;
     }
     bool ok = SDL_PauseAudioStreamDevice(g_sdlDeviceStream);
     if (!ok) {
-        RF_ERROR("audio", "SDL_PauseAudioStreamDevice failed: %s", SDL_GetError());
+        rainfall::logging::error("audio", "SDL_PauseAudioStreamDevice failed: %s", SDL_GetError());
     }
     SDL_UnlockMutex(g_sdlDeviceLock);
     return ok;
@@ -271,18 +271,18 @@ bool rainfall::audio::sDLDevicePause() {
 bool rainfall::audio::sDLDeviceResume() {
 #if HAS_SDL3
     if (!g_sdlDeviceLock) {
-        RF_ERROR("audio", "rfAudioSDLDeviceResume: device not open");
+        rainfall::logging::error("audio", "rfAudioSDLDeviceResume: device not open");
         return false;
     }
     SDL_LockMutex(g_sdlDeviceLock);
     if (!g_sdlDeviceStream) {
         SDL_UnlockMutex(g_sdlDeviceLock);
-        RF_ERROR("audio", "rfAudioSDLDeviceResume: device not open");
+        rainfall::logging::error("audio", "rfAudioSDLDeviceResume: device not open");
         return false;
     }
     bool ok = SDL_ResumeAudioStreamDevice(g_sdlDeviceStream);
     if (!ok) {
-        RF_ERROR("audio", "SDL_ResumeAudioStreamDevice failed: %s", SDL_GetError());
+        rainfall::logging::error("audio", "SDL_ResumeAudioStreamDevice failed: %s", SDL_GetError());
     }
     SDL_UnlockMutex(g_sdlDeviceLock);
     return ok;
@@ -300,7 +300,7 @@ bool rainfall::audio::sDLDeviceSetMuted(bool muted) {
     if (g_sdlDeviceStream) {
         ok = SDL_SetAudioStreamGain(g_sdlDeviceStream, muted ? 0.0f : 1.0f);
         if (!ok) {
-            RF_ERROR("audio", "SDL_SetAudioStreamGain failed: %s", SDL_GetError());
+            rainfall::logging::error("audio", "SDL_SetAudioStreamGain failed: %s", SDL_GetError());
         }
     }
     SDL_UnlockMutex(g_sdlDeviceLock);

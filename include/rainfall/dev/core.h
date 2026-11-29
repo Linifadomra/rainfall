@@ -40,8 +40,10 @@ struct Config {
 };
 } // namespace rainfall::dev
 
-#define RF_DEV_LOG_MSG_SIZE    256
-#define RF_DEV_LOG_FILE_SIZE    64
+namespace rainfall::dev {
+inline constexpr int kLogMsgSize = 256;
+inline constexpr int kLogFileSize = 64;
+} // namespace rainfall::dev
 
 namespace rainfall::dev {
 struct LogEntry {
@@ -49,9 +51,9 @@ struct LogEntry {
     rainfall::dev::LogLevel level;
     u32 frameNumber;
     u32 drawCallIndex;
-    char file[RF_DEV_LOG_FILE_SIZE];
+    char file[kLogFileSize];
     u32 line;
-    char message[RF_DEV_LOG_MSG_SIZE];
+    char message[kLogMsgSize];
 };
 } // namespace rainfall::dev
 

@@ -81,7 +81,7 @@ void Device::GXGetProjectionv(f32* proj) {
 
 void Device::GXLoadPosMtxImm(const f32 mtx[3][4], u32 id) {
     u32 idx = id / 3;
-    if (idx >= RF_MAX_PNMTX)
+    if (idx >= kPnmtx)
         return;
     rainfall::gx::cmdWriteOpcode(gpu::RenderCommandOpcode::GxLoadPosMtxImm);
     rainfall::gx::cmdWriteU32(id);
@@ -99,7 +99,7 @@ void Device::GXLoadPosMtxIndx(u16 mtx_indx, u32 id) {
 
 void Device::GXLoadNrmMtxImm(const f32 mtx[3][4], u32 id) {
     u32 idx = id / 3;
-    if (idx >= RF_MAX_PNMTX)
+    if (idx >= kPnmtx)
         return;
     rainfall::gx::cmdWriteOpcode(gpu::RenderCommandOpcode::GxLoadNrmMtxImm);
     rainfall::gx::cmdWriteU32(id);
@@ -114,7 +114,7 @@ void Device::GXLoadNrmMtxImm(const f32 mtx[3][4], u32 id) {
 
 void Device::GXLoadNrmMtxImm3x3(const f32 mtx[3][3], u32 id) {
     u32 idx = id / 3;
-    if (idx >= RF_MAX_PNMTX)
+    if (idx >= kPnmtx)
         return;
     rainfall::gx::cmdWriteOpcode(gpu::RenderCommandOpcode::GxLoadNrmMtxImm3x3);
     rainfall::gx::cmdWriteU32(id);
@@ -136,7 +136,7 @@ void Device::GXLoadNrmMtxIndx3x3(u16 mtx_indx, u32 id) {
 
 void Device::GXSetCurrentMtx(u32 id) {
     u32 idx = id / 3;
-    if (idx < RF_MAX_PNMTX) {
+    if (idx < kPnmtx) {
         rainfall::gx::cmdWriteOpcode(gpu::RenderCommandOpcode::GxSetCurrentMtx);
         rainfall::gx::cmdWriteU32(id);
         m_submitState.currentPnMtx = idx;
@@ -154,7 +154,7 @@ void Device::GXLoadTexMtxImm(const f32 mtx[][4], u32 id, GXTexMtxType type) {
         rainfall::gx::cmdWriteData(mtx, sizeof(f32) * 8);
     if (id >= GX_TEXMTX0 && id <= GX_TEXMTX9) {
         u32 idx = (id - GX_TEXMTX0) / 3;
-        if (idx < RF_MAX_TEXMTX) {
+        if (idx < kTexmtx) {
             if (type == GX_MTX3x4)
                 memcpy(m_submitState.texMtx[idx], mtx, sizeof(Mtx34));
             else {
@@ -168,7 +168,7 @@ void Device::GXLoadTexMtxImm(const f32 mtx[][4], u32 id, GXTexMtxType type) {
         }
     } else if (id >= GX_PTTEXMTX0 && id <= GX_PTTEXMTX19) {
         u32 idx = (id - GX_PTTEXMTX0) / 3;
-        if (idx < RF_MAX_PTTEXMTX) {
+        if (idx < kPttexmtx) {
             if (type == GX_MTX3x4)
                 memcpy(m_submitState.ptTexMtx[idx], mtx, sizeof(Mtx34));
             else {

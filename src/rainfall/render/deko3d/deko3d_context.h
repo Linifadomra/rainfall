@@ -16,8 +16,10 @@ enum class UniformStream {
 };
 } // namespace rainfall::deko
 
-#define RF_DEKO3D_MAX_IMAGE_DESCRIPTORS 4096u
-#define RF_DEKO3D_MAX_SAMPLER_DESCRIPTORS 4096u
+namespace rainfall::deko {
+inline constexpr u32 kMaxImageDescriptors = 4096u;
+inline constexpr u32 kMaxSamplerDescriptors = 4096u;
+} // namespace rainfall::deko
 
 void deko3dContextInit();
 void deko3dContextShutdown();

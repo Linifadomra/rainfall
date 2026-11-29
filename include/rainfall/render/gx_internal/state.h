@@ -11,10 +11,12 @@
 
 #ifndef RAINFALL_SKIP_STATE_TYPES
 
-#define RF_MAX_TEXMTX      10
-#define RF_MAX_PTTEXMTX    20
-#define RF_MAX_PNMTX       20
-#define RF_MAX_LIGHTS        8
+namespace rainfall::gx {
+inline constexpr int kTexmtx = 10;
+inline constexpr int kPttexmtx = 20;
+inline constexpr int kPnmtx = 20;
+inline constexpr int kLights = 8;
+} // namespace rainfall::gx
 
 namespace rainfall::gx::dirty {
 inline constexpr u32 None = 0;
@@ -296,17 +298,17 @@ struct State {
     rainfall::TexCoordScale texCoordScales[GX_MAX_TEXCOORD];
     u8 numTexGens;
 
-    rainfall::Mtx34 texMtx[RF_MAX_TEXMTX];
-    GXBool texMtxValid[RF_MAX_TEXMTX];
+    rainfall::Mtx34 texMtx[kTexmtx];
+    GXBool texMtxValid[kTexmtx];
 
-    rainfall::Mtx34 ptTexMtx[RF_MAX_PTTEXMTX];
-    GXBool ptTexMtxValid[RF_MAX_PTTEXMTX];
+    rainfall::Mtx34 ptTexMtx[kPttexmtx];
+    GXBool ptTexMtxValid[kPttexmtx];
 
     rainfall::IndStage indStages[GX_MAX_INDTEXSTAGE];
     rainfall::IndTexMtxInfo indTexMtx[3];
     u8 numIndStages;
 
-    rainfall::PnMtx pnMtx[RF_MAX_PNMTX];
+    rainfall::PnMtx pnMtx[kPnmtx];
     u32 currentPnMtx;
 
     rainfall::Mtx44 projection;
@@ -345,7 +347,7 @@ struct State {
     GXColor chanMatColor[4];
     GXColor chanAmbColor[4];
 
-    rainfall::LightState lights[RF_MAX_LIGHTS];
+    rainfall::LightState lights[kLights];
 
     rainfall::FogState fog;
 

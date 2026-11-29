@@ -55,7 +55,7 @@ bool ensurePipeline(SDL_GPUDevice* device, SDL_GPUTextureFormat format) {
     s_sampler = SDL_CreateGPUSampler(device, &sampler);
 
     if (s_pipeline == nullptr || s_sampler == nullptr) {
-        RF_ERROR("bloomblur", "pipeline setup failed: %s", SDL_GetError());
+        rainfall::logging::error("bloomblur", "pipeline setup failed: %s", SDL_GetError());
         rainfall::efb::bloomBlurSDL3Shutdown();
         s_failed = true;
         return false;

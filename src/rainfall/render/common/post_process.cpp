@@ -17,12 +17,12 @@ struct EffectSlot {
     bool enabled     = true;
     u32  uniformSize = 0;
     u32  flags       = 0;
-    alignas(16) u8 uniformData[RF_PP_MAX_UNIFORM_SIZE] = {};
+    alignas(16) u8 uniformData[rainfall::postprocess::kMaxUniformSize] = {};
     char debugName[64] = {};
 };
 } // namespace rainfall::postprocess
 
-static rainfall::postprocess::EffectSlot s_slots[RF_PP_MAX_EFFECTS];
+static rainfall::postprocess::EffectSlot s_slots[rainfall::postprocess::kMaxEffects];
 static u32 s_activeCount = 0;
 
 static inline bool isSDL3Backend() {
@@ -46,14 +46,14 @@ static inline bool isBackendSupported() {
 }
 
 static inline rainfall::postprocess::EffectSlot* slotFromID(rainfall::postprocess::EffectID id) {
-    if (id == RF_PP_EFFECT_INVALID || id > RF_PP_MAX_EFFECTS) return nullptr;
+    if (id == rainfall::postprocess::kEffectInvalid || id > rainfall::postprocess::kMaxEffects) return nullptr;
     rainfall::postprocess::EffectSlot* slot = &s_slots[id - 1];
     return slot->occupied ? slot : nullptr;
 }
 
 static void recomputeActiveCount() {
     u32 count = 0;
-    for (u32 i = 0; i < RF_PP_MAX_EFFECTS; i++) {
+    for (u32 i = 0; i < rainfall::postprocess::kMaxEffects; i++) {
         if (s_slots[i].occupied && s_slots[i].enabled) count++;
     }
     s_activeCount = count;
@@ -74,22 +74,22 @@ void rainfall::postprocess::beginFrame() {}
 rainfall::postprocess::EffectID rainfall::postprocess::registerEffect(
     const rainfall::postprocess::EffectDesc* desc)
 {
-    if (!desc || !desc->hlslSource) return RF_PP_EFFECT_INVALID;
-    if (!isBackendSupported()) return RF_PP_EFFECT_INVALID;
+    if (!desc || !desc->hlslSource) return rainfall::postprocess::kEffectInvalid;
+    if (!isBackendSupported()) return rainfall::postprocess::kEffectInvalid;
 
-    if (desc->uniformDataSize > RF_PP_MAX_UNIFORM_SIZE) {
-        RF_ERROR("postfx", "uniformDataSize %u exceeds max %u", desc->uniformDataSize,
-                 RF_PP_MAX_UNIFORM_SIZE);
-        return RF_PP_EFFECT_INVALID;
+    if (desc->uniformDataSize > rainfall::postprocess::kMaxUniformSize) {
+        rainfall::logging::error("postfx", "uniformDataSize %u exceeds max %u", desc->uniformDataSize,
+                 rainfall::postprocess::kMaxUniformSize);
+        return rainfall::postprocess::kEffectInvalid;
     }
 
-    u32 idx = RF_PP_MAX_EFFECTS;
-    for (u32 i = 0; i < RF_PP_MAX_EFFECTS; i++) {
+    u32 idx = rainfall::postprocess::kMaxEffects;
+    for (u32 i = 0; i < rainfall::postprocess::kMaxEffects; i++) {
         if (!s_slots[i].occupied) { idx = i; break; }
     }
-    if (idx == RF_PP_MAX_EFFECTS) {
-        RF_ERROR("postfx", "effect table full");
-        return RF_PP_EFFECT_INVALID;
+    if (idx == rainfall::postprocess::kMaxEffects) {
+        rainfall::logging::error("postfx", "effect table full");
+        return rainfall::postprocess::kEffectInvalid;
     }
 
     rainfall::postprocess::EffectSlot* slot = &s_slots[idx];
@@ -103,7 +103,7 @@ rainfall::postprocess::EffectID rainfall::postprocess::registerEffect(
     if (isSDL3Backend()) {
         if (!rainfall::postprocess::sdl3RegisterEffect(idx, desc->hlslSource, desc->uniformDataSize, desc->flags)) {
             memset(slot, 0, sizeof(*slot));
-            return RF_PP_EFFECT_INVALID;
+            return rainfall::postprocess::kEffectInvalid;
         }
     }
 #endif
@@ -111,7 +111,7 @@ rainfall::postprocess::EffectID rainfall::postprocess::registerEffect(
     if (isGLBackend()) {
         if (!rainfall::postprocess::glRegisterEffect(idx, desc->hlslSource, desc->uniformDataSize, desc->flags)) {
             memset(slot, 0, sizeof(*slot));
-            return RF_PP_EFFECT_INVALID;
+            return rainfall::postprocess::kEffectInvalid;
         }
     }
 #endif
@@ -167,8 +167,8 @@ bool rainfall::postprocess::isActive() {
 }
 
 bool rainfall::postprocess::needsDepth() {
-    for (u32 i = 0; i < RF_PP_MAX_EFFECTS; i++) {
-        if (s_slots[i].occupied && s_slots[i].enabled && (s_slots[i].flags & RF_PP_FLAG_NEEDS_DEPTH))
+    for (u32 i = 0; i < rainfall::postprocess::kMaxEffects; i++) {
+        if (s_slots[i].occupied && s_slots[i].enabled && (s_slots[i].flags & rainfall::postprocess::kFlagNeedsDepth))
             return true;
     }
     return false;
@@ -177,7 +177,7 @@ bool rainfall::postprocess::needsDepth() {
 void rainfall::postprocess::clearAll() {
 #if HAS_SDL3_GPU && RF_POST_PROCESSING
     if (isSDL3Backend()) {
-        for (u32 i = 0; i < RF_PP_MAX_EFFECTS; i++) {
+        for (u32 i = 0; i < rainfall::postprocess::kMaxEffects; i++) {
             if (s_slots[i].occupied)
                 rainfall::postprocess::sdl3UnregisterEffect(i);
         }
@@ -185,7 +185,7 @@ void rainfall::postprocess::clearAll() {
 #endif
 #if HAS_OPENGL_BACKEND && RF_POST_PROCESSING
     if (isGLBackend()) {
-        for (u32 i = 0; i < RF_PP_MAX_EFFECTS; i++) {
+        for (u32 i = 0; i < rainfall::postprocess::kMaxEffects; i++) {
             if (s_slots[i].occupied)
                 rainfall::postprocess::glUnregisterEffect(i);
         }
@@ -197,17 +197,17 @@ void rainfall::postprocess::clearAll() {
 
 namespace rainfall::postprocess {
 const u8* getSlotUniforms(u32 idx) {
-    if (idx >= RF_PP_MAX_EFFECTS) return nullptr;
+    if (idx >= kMaxEffects) return nullptr;
     return s_slots[idx].uniformData;
 }
 
 u32 getSlotUniformSize(u32 idx) {
-    if (idx >= RF_PP_MAX_EFFECTS) return 0;
+    if (idx >= kMaxEffects) return 0;
     return s_slots[idx].uniformSize;
 }
 
 bool slotIsActive(u32 idx) {
-    if (idx >= RF_PP_MAX_EFFECTS) return false;
+    if (idx >= kMaxEffects) return false;
     return s_slots[idx].occupied && s_slots[idx].enabled;
 }
 

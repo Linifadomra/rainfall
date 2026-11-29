@@ -41,7 +41,7 @@ static constexpr u32 kBindStateUniforms = 1;
 static constexpr u32 kBindBoneUniforms = 2;
 static constexpr u32 kBindFSUniforms = 0; /* fragment stage */
 static constexpr u32 kBindFSPaletteUniforms = 1;
-static constexpr u32 kBindFSSamplers = RF_SHADER_GEN_DEKO3D_FS_SAMPLER_BINDING_BASE;
+static constexpr u32 kBindFSSamplers = rainfall::shadergen::kDeko3dFsSamplerBindingBase;
 
 namespace rainfall::deko {
 struct Pipeline {
@@ -117,7 +117,7 @@ static u32 s_uniformBufferOffsetAlign = DK_UNIFORM_BUF_ALIGNMENT;
 
 static rainfall::gpu::TexBinding s_flushTexBindings[8] = {};
 static u8 s_flushNumTexBindings = 0;
-static u32 s_flushTexBindingsOffset = RF_GPU_TEXBINDINGS_OFFSET_NONE;
+static u32 s_flushTexBindingsOffset = rainfall::gpu::kTexbindingsOffsetNone;
 static bool s_flushTexCacheValid = false;
 static DkResHandle s_flushBoundTextures[8] = {};
 static u32 s_flushBoundSamplers[8] = {};
@@ -135,9 +135,11 @@ static rainfall::deko::Pipeline* s_bootstrapPipelineLineList = nullptr;
 static rainfall::deko::Pipeline* s_bootstrapPipelineLineStrip = nullptr;
 static rainfall::deko::Pipeline* s_bootstrapPipelinePoints = nullptr;
 
-#define RF_DEKO3D_VERTEX_ATTRIB_COUNT 8
+namespace rainfall::deko {
+inline constexpr int kVertexAttribCount = 8;
+} // namespace rainfall::deko
 
-static DkVtxAttribState s_vertexAttribState[RF_DEKO3D_VERTEX_ATTRIB_COUNT];
+static DkVtxAttribState s_vertexAttribState[rainfall::deko::kVertexAttribCount];
 static DkVtxBufferState s_vertexBufferState[1];
 static bool s_vertexLayoutReady = false;
 
@@ -1277,7 +1279,7 @@ void textureFlushDeferredDestroy() {
 
 namespace {
 static rainfall::efb::DestTable s_efbTable;
-static u32 s_efbDeferredDestroy[RF_GPU_MAX_EFB_COPIES];
+static u32 s_efbDeferredDestroy[rainfall::gpu::kMaxEfbCopies];
 static int s_efbDeferredDestroyCount = 0;
 
 static void efbDeferDestroy(u32 texIndex) {
@@ -1287,7 +1289,7 @@ static void efbDeferDestroy(u32 texIndex) {
         if (s_efbDeferredDestroy[i] == texIndex)
             return;
     }
-    if (s_efbDeferredDestroyCount < RF_GPU_MAX_EFB_COPIES) {
+    if (s_efbDeferredDestroyCount < rainfall::gpu::kMaxEfbCopies) {
         s_efbDeferredDestroy[s_efbDeferredDestroyCount++] = texIndex;
     } else {
         rainfall::deko3d::queueTextureDestroy(texIndex);
@@ -1484,7 +1486,7 @@ static void setupVertexLayout() {
         {48, DkVtxAttribSize_1x32, DkVtxAttribType_Uint},
         {52, DkVtxAttribSize_2x32, DkVtxAttribType_Float},
     };
-    for (u32 i = 0; i < RF_DEKO3D_VERTEX_ATTRIB_COUNT; i++) {
+    for (u32 i = 0; i < deko::kVertexAttribCount; i++) {
         s_vertexAttribState[i] = {};
         s_vertexAttribState[i].bufferId = 0;
         s_vertexAttribState[i].offset = defs[i].offset;
@@ -1492,7 +1494,7 @@ static void setupVertexLayout() {
         s_vertexAttribState[i].type = defs[i].type;
     }
     s_vertexBufferState[0] = {};
-    s_vertexBufferState[0].stride = RF_GPU_FIXED_VERTEX_STRIDE;
+    s_vertexBufferState[0].stride = gpu::kFixedVertexStride;
     s_vertexBufferState[0].divisor = 0;
     s_vertexLayoutReady = true;
 }
@@ -1586,7 +1588,7 @@ static deko::ResolvedTextureBinding resolveTextureBinding(const gpu::FrameData* 
     u8 snapFmt = 0;
     u16 snapEntries = 0;
     u64 snapHash = 0;
-    if (frame && binding.paletteSnapshotIdx != RF_GPU_PALETTE_SNAPSHOT_NONE) {
+    if (frame && binding.paletteSnapshotIdx != gpu::kPaletteSnapshotNone) {
         snapRGBA = rainfall::frame::getPaletteSnapshot(frame, binding.paletteSnapshotIdx, &snapFmt,
                                                 &snapEntries, &snapHash);
     }
@@ -1915,7 +1917,7 @@ static void prepareDrawResources(gpu::FrameData* frame, u32 startCmd, u32 endCmd
                 getOrCreatePipeline(cmd.shaderHash, cmd.primitiveType, &cmd.renderState, shaderConfig);
         }
         if (cmd.numTexBindings == 0 ||
-            cmd.texBindingsOffset == RF_GPU_TEXBINDINGS_OFFSET_NONE) {
+            cmd.texBindingsOffset == gpu::kTexbindingsOffsetNone) {
             continue;
         }
         gpu::TexBinding* texBindings =
@@ -2068,7 +2070,7 @@ void flushDrawCommandRangeInternal(DkGpuAddr defaultVertexAddr,
         rainfall::deko3d::prepareUniformStreams(frame, startCmd, endCmd);
     }
 
-    static gpu::DrawVtxUniforms s_drawInstRepack[RF_DEKO3D_MAX_DRAW_INSTANCES];
+    static gpu::DrawVtxUniforms s_drawInstRepack[deko::kMaxDrawInstances];
 
     for (u32 i = startCmd; i < endCmd;) {
         gpu::DrawCommand& cmd0 = frame->commands[i];
@@ -2103,7 +2105,7 @@ void flushDrawCommandRangeInternal(DkGpuAddr defaultVertexAddr,
                 ++cmdSpan;
                 continue;
             }
-            if (instanceCount >= static_cast<u32>(RF_DEKO3D_MAX_DRAW_INSTANCES)) {
+            if (instanceCount >= static_cast<u32>(deko::kMaxDrawInstances)) {
                 break;
             }
             if (!rainfall::deko3d::drawCommandsShareInstanceBatch(cmd0, cn)) {
@@ -2138,7 +2140,7 @@ void flushDrawCommandRangeInternal(DkGpuAddr defaultVertexAddr,
         }
 
         if (vertexAddr != lastVertexAddr || vertexSize != lastVertexSize) {
-            dkCmdBufBindVtxAttribState(cmdbuf, s_vertexAttribState, RF_DEKO3D_VERTEX_ATTRIB_COUNT);
+            dkCmdBufBindVtxAttribState(cmdbuf, s_vertexAttribState, deko::kVertexAttribCount);
             dkCmdBufBindVtxBufferState(cmdbuf, s_vertexBufferState, 1);
             dkCmdBufBindVtxBuffer(cmdbuf, 0, vertexAddr, vertexSize);
             lastVertexAddr = vertexAddr;
@@ -2220,7 +2222,7 @@ void flushDrawCommandRangeInternal(DkGpuAddr defaultVertexAddr,
                              fragPaletteRangeOff, instanceCount, hasFragPalette);
 
         if (hasShaderPipeline && cmd.numTexBindings > 0 &&
-            cmd.texBindingsOffset != RF_GPU_TEXBINDINGS_OFFSET_NONE) {
+            cmd.texBindingsOffset != gpu::kTexbindingsOffsetNone) {
             const gpu::TexBinding* cmdBindings = reinterpret_cast<const gpu::TexBinding*>(
                 frame->texBindingsPool + cmd.texBindingsOffset);
             bool texChanged =
@@ -2250,7 +2252,7 @@ void flushDrawCommandRangeInternal(DkGpuAddr defaultVertexAddr,
                                     firstIndex, 0, 0);
             }
         } else {
-            const u32 firstVertex = cmd.vertexOffset / RF_GPU_FIXED_VERTEX_STRIDE;
+            const u32 firstVertex = cmd.vertexOffset / gpu::kFixedVertexStride;
             dkCmdBufDraw(cmdbuf, pipeline->primitiveType, cmd.vertexCount, instanceCount,
                          firstVertex, 0);
         }
@@ -2456,7 +2458,7 @@ void backendBootstrapInit() {
 
     rainfall::shader::BootstrapTarget bp;
     bp.language = shader::Lang::Glsl;
-    bp.maxDrawInstances = RF_DEKO3D_MAX_DRAW_INSTANCES;
+    bp.maxDrawInstances = deko::kMaxDrawInstances;
     bp.explicitBindings = true;
     bp.boneWithPrev = false;
     bp.drawArray = true;

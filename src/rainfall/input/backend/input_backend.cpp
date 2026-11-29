@@ -10,7 +10,7 @@ rainfall::InputContext s_inputContext = { rainfall::input::Device::KeyboardMouse
 
 namespace {
 
-int             lastPressedKey         = RF_INPUT_KEY_UNKNOWN;
+int             lastPressedKey         = rainfall::input::kKeyUnknown;
 bool            lastPressedKeyFresh    = false;
 int             lastScancodePoll       = 0;
 bool            lastScancodeFresh      = false;
@@ -73,30 +73,30 @@ bool rainfall::input::isWindowFocused() {
 }
 
 bool rainfall::input::keyHeld(int code) {
-    if (code < 0 || code >= RF_INPUT_KEY_COUNT) return false;
+    if (code < 0 || code >= rainfall::input::kKeyCount) return false;
     return s_input.keys[code];
 }
 
 bool rainfall::input::gamepadButtonHeld(int device, int code) {
-    if (device < 0 || device >= RF_INPUT_MAX_GAMEPADS) return false;
-    if (code < 0 || code >= RF_INPUT_GAMEPAD_BUTTON_COUNT) return false;
+    if (device < 0 || device >= rainfall::input::kMaxGamepads) return false;
+    if (code < 0 || code >= rainfall::input::kGamepadButtonCount) return false;
     return s_input.gamepads[device].connected && s_input.gamepads[device].buttons[code];
 }
 
 float rainfall::input::gamepadAxisValue(int device, int code) {
-    if (device < 0 || device >= RF_INPUT_MAX_GAMEPADS) return 0.0f;
-    if (code < 0 || code >= RF_INPUT_GAMEPAD_AXIS_COUNT) return 0.0f;
+    if (device < 0 || device >= rainfall::input::kMaxGamepads) return 0.0f;
+    if (code < 0 || code >= rainfall::input::kGamepadAxisCount) return 0.0f;
     if (!s_input.gamepads[device].connected) return 0.0f;
     return s_input.gamepads[device].axes[code];
 }
 
 bool rainfall::input::isGamepadConnected(int device) {
-    if (device < 0 || device >= RF_INPUT_MAX_GAMEPADS) return false;
+    if (device < 0 || device >= rainfall::input::kMaxGamepads) return false;
     return s_input.gamepads[device].connected;
 }
 
 int rainfall::input::getGamepadDeviceCount() {
-    return RF_INPUT_MAX_GAMEPADS;
+    return rainfall::input::kMaxGamepads;
 }
 
 bool rainfall::input::isBindingHeld(rainfall::input::Binding binding) {
@@ -106,15 +106,15 @@ bool rainfall::input::isBindingHeld(rainfall::input::Binding binding) {
         case rainfall::input::SourceType::Keyboard:
             return rainfall::input::keyHeld(binding.code);
         case rainfall::input::SourceType::GamepadButton:
-            for (int d = 0; d < RF_INPUT_MAX_GAMEPADS; d++)
+            for (int d = 0; d < rainfall::input::kMaxGamepads; d++)
                 if (rainfall::input::gamepadButtonHeld(d, binding.code)) return true;
             return false;
         case rainfall::input::SourceType::GamepadAxisPos:
-            for (int d = 0; d < RF_INPUT_MAX_GAMEPADS; d++)
+            for (int d = 0; d < rainfall::input::kMaxGamepads; d++)
                 if (rainfall::input::gamepadAxisValue(d, binding.code) > 0.5f) return true;
             return false;
         case rainfall::input::SourceType::GamepadAxisNeg:
-            for (int d = 0; d < RF_INPUT_MAX_GAMEPADS; d++)
+            for (int d = 0; d < rainfall::input::kMaxGamepads; d++)
                 if (rainfall::input::gamepadAxisValue(d, binding.code) < -0.5f) return true;
             return false;
         case rainfall::input::SourceType::Gyro: {
@@ -133,7 +133,7 @@ void rainfall::input::clearData() {
     s_input.gyroX = 0.0f;
     s_input.gyroY = 0.0f;
     s_input.gyroZ = 0.0f;
-    lastPressedKey        = RF_INPUT_KEY_UNKNOWN;
+    lastPressedKey        = rainfall::input::kKeyUnknown;
     lastGamepadInputFresh = false;
     lastPressedKeyFresh   = false;
     lastScancodeFresh     = false;
@@ -193,7 +193,7 @@ void backend_NoteActiveDevice(Device device) {
 }
 
 void backend_NoteKeyDown(int scancode) {
-    if (scancode < 0 || scancode >= RF_INPUT_KEY_COUNT) return;
+    if (scancode < 0 || scancode >= kKeyCount) return;
     s_input.keys[scancode] = true;
     lastPressedKey         = scancode;
     lastPressedKeyFresh    = true;
@@ -202,14 +202,14 @@ void backend_NoteKeyDown(int scancode) {
 }
 
 void backend_NoteKeyUp(int scancode) {
-    if (scancode < 0 || scancode >= RF_INPUT_KEY_COUNT) return;
+    if (scancode < 0 || scancode >= kKeyCount) return;
     s_input.keys[scancode] = false;
     if (lastPressedKey == scancode)
         lastPressedKeyFresh = false;
 }
 
 void backend_NoteGamepadConnected(int device, bool connected) {
-    if (device < 0 || device >= RF_INPUT_MAX_GAMEPADS) return;
+    if (device < 0 || device >= kMaxGamepads) return;
     s_input.gamepads[device].connected = connected;
     if (!connected) {
         s_input.gamepads[device] = GamepadState{};
@@ -217,14 +217,14 @@ void backend_NoteGamepadConnected(int device, bool connected) {
 }
 
 void backend_NoteGamepadButton(int device, int button, bool down) {
-    if (device < 0 || device >= RF_INPUT_MAX_GAMEPADS) return;
-    if (button < 0 || button >= RF_INPUT_GAMEPAD_BUTTON_COUNT) return;
+    if (device < 0 || device >= kMaxGamepads) return;
+    if (button < 0 || button >= kGamepadButtonCount) return;
     s_input.gamepads[device].buttons[button] = down;
 }
 
 void backend_NoteGamepadAxis(int device, int axis, float value) {
-    if (device < 0 || device >= RF_INPUT_MAX_GAMEPADS) return;
-    if (axis < 0 || axis >= RF_INPUT_GAMEPAD_AXIS_COUNT) return;
+    if (device < 0 || device >= kMaxGamepads) return;
+    if (axis < 0 || axis >= kGamepadAxisCount) return;
     s_input.gamepads[device].axes[axis] = value;
 
     if (value > 0.5f) {

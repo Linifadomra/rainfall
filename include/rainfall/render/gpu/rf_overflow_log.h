@@ -54,7 +54,7 @@ static inline double overflowMonoSeconds() {
         ++s_rfOvfCnt;                                                                              \
         double _rfOvfNow = rainfall::overflowlog::overflowMonoSeconds();                                                \
         if (_rfOvfNow - s_rfOvfLast >= 1.0) {                                                      \
-            RF_WARN("overflow", fmt " (x%llu since last report)", ##__VA_ARGS__,                   \
+            rainfall::logging::warn("overflow", fmt " (x%llu since last report)", ##__VA_ARGS__,                   \
                     s_rfOvfCnt);                                                                   \
             s_rfOvfLast = _rfOvfNow;                                                               \
             s_rfOvfCnt = 0;                                                                        \

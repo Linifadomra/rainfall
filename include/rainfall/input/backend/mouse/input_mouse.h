@@ -41,9 +41,11 @@ struct interface_mouse_state {
 #define MOUSE_SCROLL_LEFT ((mouseButton)1 << 9)
 #define MOUSE_SCROLL_RIGHT ((mouseButton)1 << 10)
 
-#define RF_MOUSE_BUTTON_LEFT   1
-#define RF_MOUSE_BUTTON_MIDDLE 2
-#define RF_MOUSE_BUTTON_RIGHT  3
+namespace rainfall::input {
+inline constexpr int kMouseButtonLeft = 1;
+inline constexpr int kMouseButtonMiddle = 2;
+inline constexpr int kMouseButtonRight = 3;
+} // namespace rainfall::input
 
 #ifdef __cplusplus
 extern "C" {

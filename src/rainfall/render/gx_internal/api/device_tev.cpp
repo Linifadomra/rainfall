@@ -195,7 +195,7 @@ void Device::GXSetTevSwapModeTable(GXTevSwapSel table, GXTevColorChan red, GXTev
     }
 }
 
-void Device::GXSetTevClampMode() { RF_STUB(); }
+void Device::GXSetTevClampMode() { rainfall::logging::stub(); }
 
 void Device::GXSetTevOrder(GXTevStageID stage, GXTexCoordID coord, GXTexMapID map, GXChannelID color) {
     if (stage < GX_MAX_TEVSTAGE) {
@@ -381,6 +381,6 @@ void Device::GXSetTevIndRepeat(GXTevStageID tev_stage) {
     GXSetTevIndirect(tev_stage, GX_INDTEXSTAGE0, GX_ITF_8, GX_ITB_NONE, GX_ITM_OFF, GX_ITW_OFF, GX_ITW_OFF, GX_TRUE, GX_FALSE, GX_ITBA_OFF);
 }
 
-void Device::__GXSetIndirectMask(u32 mask) { RF_STUB(); (void)mask; }
+void Device::__GXSetIndirectMask(u32 mask) { rainfall::logging::stub(); (void)mask; }
 
 } // namespace rainfall::gx

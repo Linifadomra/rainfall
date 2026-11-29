@@ -16,7 +16,7 @@
 #include <unistd.h>
 #endif
 
-RF_SNAP_TLS int rfSnapPhaseDepth = 0;
+thread_local int rfSnapPhaseDepth = 0;
 
 namespace {
 
@@ -86,7 +86,7 @@ struct Engine {
     rainfall::SnapConfig cfg;
     size_t pageSize;
 
-    Region regions[RF_SNAP_MAX_REGIONS];
+    Region regions[rainfall::snapshot::kMaxRegions];
     int regionCount;
 
     std::deque<PageRec> recs;
@@ -106,7 +106,7 @@ struct Engine {
     int captureSkipCounter;
     unsigned restoreMask;
 
-    Slot slots[RF_SNAP_MAX_SLOTS];
+    Slot slots[rainfall::snapshot::kMaxSlots];
 
     rainfall::SnapStats stats;
     double ratioAccum;
@@ -226,7 +226,7 @@ int decompressToPage(const void* src, size_t srcBytes, uint8_t* dst) {
 
 bool pageCommitted(const Region& r, size_t page) {
 #if defined(_WIN32)
-    if (!(r.flags & RF_SNAP_SPARSE)) return page < r.activePages;
+    if (!(r.flags & rainfall::snapshot::kSparse)) return page < r.activePages;
     MEMORY_BASIC_INFORMATION mbi;
     void* addr = r.base + page * e.pageSize;
     if (VirtualQuery(addr, &mbi, sizeof(mbi)) == 0) return false;
@@ -285,7 +285,7 @@ void collectDirty(bool reset, std::vector<uint32_t>& out) {
     for (int i = 0; i < e.regionCount; ++i) {
         Region& r = e.regions[i];
         if (!r.valid) continue;
-        if (r.flags & RF_SNAP_SHADOW_DIFF) collectShadowDiff(i, out, reset);
+        if (r.flags & rainfall::snapshot::kShadowDiff) collectShadowDiff(i, out, reset);
         else collectWriteWatch(i, reset, out);
     }
 }
@@ -294,7 +294,7 @@ void resetWatches() {
 #if defined(_WIN32)
     for (int i = 0; i < e.regionCount; ++i) {
         Region& r = e.regions[i];
-        if (!r.valid || (r.flags & RF_SNAP_SHADOW_DIFF)) continue;
+        if (!r.valid || (r.flags & rainfall::snapshot::kShadowDiff)) continue;
         if (!r.activePages) continue;
         ResetWriteWatch(r.base, r.activePages * e.pageSize);
     }
@@ -356,7 +356,7 @@ void evictOldestTick() {
 
 size_t skipUncommittedRun(const Region& r, size_t page) {
 #if defined(_WIN32)
-    if (r.flags & RF_SNAP_SHADOW_DIFF) return 0;
+    if (r.flags & rainfall::snapshot::kShadowDiff) return 0;
     MEMORY_BASIC_INFORMATION mbi;
     uint8_t* addr = r.base + page * e.pageSize;
     if (VirtualQuery(addr, &mbi, sizeof(mbi)) == 0) return r.pageCount - page;
@@ -442,7 +442,7 @@ bool resolvePage(uint32_t key, uint32_t tick, bool apply) {
     if (page >= r.pageCount) return false;
     uint8_t* dst = r.base + page * e.pageSize;
 
-    if (!(r.flags & RF_SNAP_SHADOW_DIFF) && !pageCommitted(r, page)) return false;
+    if (!(r.flags & rainfall::snapshot::kShadowDiff) && !pageCommitted(r, page)) return false;
 
     uint64_t rec = findRecordAtOrBefore(key, tick);
     if (rec != kNoRec) {
@@ -547,7 +547,7 @@ void rainfall::snapshot::shutdown() {
     PhaseGuard pg;
     std::lock_guard<std::mutex> guard(e.lock);
     resetTimelineLocked();
-    for (int i = 0; i < RF_SNAP_MAX_SLOTS; ++i) freeSlot(i);
+    for (int i = 0; i < rainfall::snapshot::kMaxSlots; ++i) freeSlot(i);
     for (int i = 0; i < e.regionCount; ++i) {
         if (e.regions[i].shadow) free(e.regions[i].shadow);
         e.regions[i].shadow = nullptr;
@@ -569,7 +569,7 @@ void rainfall::snapshot::setCaptureInterval(int everyNTicks) {
 }
 
 int rainfall::snapshot::registerRegion(const char* name, void* base, size_t size, unsigned flags) {
-    if (!e.ready || e.regionCount >= RF_SNAP_MAX_REGIONS || !base || !size) return -1;
+    if (!e.ready || e.regionCount >= rainfall::snapshot::kMaxRegions || !base || !size) return -1;
     PhaseGuard pg;
     std::lock_guard<std::mutex> guard(e.lock);
     int idx = e.regionCount;
@@ -580,10 +580,10 @@ int rainfall::snapshot::registerRegion(const char* name, void* base, size_t size
     r.size = size - (size % e.pageSize);
     r.flags = flags;
     r.pageCount = r.size / e.pageSize;
-    r.activePages = (flags & RF_SNAP_WRITE_WATCH) ? 0 : r.pageCount;
+    r.activePages = (flags & rainfall::snapshot::kWriteWatch) ? 0 : r.pageCount;
     r.baselineCursor = 0;
     r.valid = true;
-    if (flags & RF_SNAP_SHADOW_DIFF) {
+    if (flags & rainfall::snapshot::kShadowDiff) {
         r.shadow = (uint8_t*)malloc(r.size);
         if (!r.shadow) { r.valid = false; return -1; }
         memcpy(r.shadow, r.base, r.size);
@@ -710,7 +710,7 @@ uint32_t rainfall::snapshot::captureTick() {
         if (!r.valid) continue;
         size_t page = keyPage(key);
         if (page >= r.pageCount) continue;
-        const uint8_t* src = (r.flags & RF_SNAP_SHADOW_DIFF) && r.shadow
+        const uint8_t* src = (r.flags & rainfall::snapshot::kShadowDiff) && r.shadow
                                  ? r.shadow + page * e.pageSize
                                  : r.base + page * e.pageSize;
 
@@ -799,24 +799,24 @@ int rainfall::snapshot::restoreTick(uint32_t tick) {
     }
     e.stats.lastRestoreSkipped = unresolved;
     if (unresolved) {
-        RF_ERROR("rewind", "snap: REFUSED restore to tick %u: %u of %zu affected pages have no "
+        rainfall::logging::error("rewind", "snap: REFUSED restore to tick %u: %u of %zu affected pages have no "
                  "resolvable history; state left untouched",
                  tick, unresolved, affected.size());
         return 0;
     }
 
-    RF_INFO("rewind", "snap: affected=%zu pages, applying...", affected.size());
+    rainfall::logging::info("rewind", "snap: affected=%zu pages, applying...", affected.size());
     for (auto& kv : affected) {
         resolvePage(kv.first, tick, true);
     }
-    RF_INFO("rewind", "snap: applied");
+    rainfall::logging::info("rewind", "snap: applied");
 
     resetWatches();
     for (auto& kv : affected) {
         Region& r = e.regions[keyRegion(kv.first)];
-        if (r.flags & RF_SNAP_SHADOW_DIFF) syncShadow(kv.first);
+        if (r.flags & rainfall::snapshot::kShadowDiff) syncShadow(kv.first);
     }
-    RF_INFO("rewind", "snap: watches reset, shadows synced");
+    rainfall::logging::info("rewind", "snap: watches reset, shadows synced");
 
     e.currentTick = tick;
     e.stats.lastRestoreMs = nowMs() - t0;
@@ -899,7 +899,7 @@ void rainfall::snapshot::resetTimelineEx(const char* reason) {
         if (e.currentTick >= oldest) lost = e.currentTick - oldest + 1;
     }
     if (lost > 1) {
-        RF_INFO("rewind", "timeline reset: %s (discarded %u ticks / %.1fs of rewind)",
+        rainfall::logging::info("rewind", "timeline reset: %s (discarded %u ticks / %.1fs of rewind)",
                 reason ? reason : "unspecified", lost, (double)lost / 30.0);
     }
     resetTimelineLocked();
@@ -908,7 +908,7 @@ void rainfall::snapshot::resetTimelineEx(const char* reason) {
 void rainfall::snapshot::resetTimeline() { rainfall::snapshot::resetTimelineEx("unspecified"); }
 
 int rainfall::snapshot::saveSlot(int slot) {
-    if (!e.ready || slot < 0 || slot >= RF_SNAP_MAX_SLOTS) return 0;
+    if (!e.ready || slot < 0 || slot >= rainfall::snapshot::kMaxSlots) return 0;
     PhaseGuard pg;
     std::lock_guard<std::mutex> guard(e.lock);
     freeSlot(slot);
@@ -927,7 +927,7 @@ int rainfall::snapshot::saveSlot(int slot) {
         Region& r = e.regions[ri];
         if (!r.valid) continue;
         for (size_t p = 0; p < r.activePages; ++p) {
-            if (!(r.flags & RF_SNAP_SHADOW_DIFF) && !pageCommitted(r, p)) continue;
+            if (!(r.flags & rainfall::snapshot::kShadowDiff) && !pageCommitted(r, p)) continue;
             const uint8_t* src = r.base + p * e.pageSize;
             if (ofs + e.pageSize + 16 > cap) {
                 size_t ncap = cap * 2;
@@ -957,7 +957,7 @@ int rainfall::snapshot::saveSlot(int slot) {
 }
 
 int rainfall::snapshot::loadSlot(int slot) {
-    if (!e.ready || slot < 0 || slot >= RF_SNAP_MAX_SLOTS) return 0;
+    if (!e.ready || slot < 0 || slot >= rainfall::snapshot::kMaxSlots) return 0;
     Slot& s = e.slots[slot];
     if (!s.valid) return 0;
     PhaseGuard pg;
@@ -970,7 +970,7 @@ int rainfall::snapshot::loadSlot(int slot) {
         if (!r.valid) { unresolved++; continue; }
         size_t page = keyPage(sp.key);
         if (page >= r.pageCount) { unresolved++; continue; }
-        if (!(r.flags & RF_SNAP_SHADOW_DIFF) && !pageCommitted(r, page)) { unresolved++; continue; }
+        if (!(r.flags & rainfall::snapshot::kShadowDiff) && !pageCommitted(r, page)) { unresolved++; continue; }
         if (sp.storedSize != sp.rawSize) {
             if (e.scratchPage.size() < e.pageSize) e.scratchPage.resize(e.pageSize * 2);
             if (!doDecompress(s.blob + sp.blobOfs, sp.storedSize, e.scratchPage.data(), e.pageSize))
@@ -978,7 +978,7 @@ int rainfall::snapshot::loadSlot(int slot) {
         }
     }
     if (unresolved) {
-        RF_ERROR("rewind", "snap: REFUSED slot load: %u of %zu pages unresolvable; state left untouched",
+        rainfall::logging::error("rewind", "snap: REFUSED slot load: %u of %zu pages unresolvable; state left untouched",
                  unresolved, s.pages.size());
         return 0;
     }
@@ -995,12 +995,12 @@ int rainfall::snapshot::loadSlot(int slot) {
 }
 
 int rainfall::snapshot::slotValid(int slot) {
-    if (!e.ready || slot < 0 || slot >= RF_SNAP_MAX_SLOTS) return 0;
+    if (!e.ready || slot < 0 || slot >= rainfall::snapshot::kMaxSlots) return 0;
     return e.slots[slot].valid ? 1 : 0;
 }
 
 void rainfall::snapshot::clearSlot(int slot) {
-    if (!e.ready || slot < 0 || slot >= RF_SNAP_MAX_SLOTS) return;
+    if (!e.ready || slot < 0 || slot >= rainfall::snapshot::kMaxSlots) return;
     PhaseGuard pg;
     std::lock_guard<std::mutex> guard(e.lock);
     freeSlot(slot);
@@ -1051,7 +1051,7 @@ uint64_t rainfall::snapshot::hashRegionsMasked(uint32_t includeFlags, int restor
         if (includeFlags && !(r.flags & includeFlags)) continue;
         if (restorableOnly && !(e.restoreMask & (1u << ri))) continue;
         for (size_t p = 0; p < r.activePages; ++p) {
-            if (!(r.flags & RF_SNAP_SHADOW_DIFF) && !pageCommitted(r, p)) continue;
+            if (!(r.flags & rainfall::snapshot::kShadowDiff) && !pageCommitted(r, p)) continue;
             const uint64_t* w = (const uint64_t*)(r.base + p * e.pageSize);
             size_t words = e.pageSize / 8;
             for (size_t i = 0; i < words; ++i) {
@@ -1071,7 +1071,7 @@ uint64_t rainfall::snapshot::hashRegionIndex(int region) {
     if (!r.valid) return 0;
     uint64_t h = 1469598103934665603ull;
     for (size_t p = 0; p < r.activePages; ++p) {
-        if (!(r.flags & RF_SNAP_SHADOW_DIFF) && !pageCommitted(r, p)) continue;
+        if (!(r.flags & rainfall::snapshot::kShadowDiff) && !pageCommitted(r, p)) continue;
         const uint64_t* w = (const uint64_t*)(r.base + p * e.pageSize);
         size_t words = e.pageSize / 8;
         for (size_t i = 0; i < words; ++i) {

@@ -5,30 +5,34 @@
 #include <dolphin/types.h>
 #include <rainfall/input/input.h>
 
-#define RF_INPUT_KEY_COUNT            512
-#define RF_INPUT_MOUSE_BUTTON_COUNT   8
-#define RF_INPUT_GAMEPAD_BUTTON_COUNT 32
-#define RF_INPUT_GAMEPAD_AXIS_COUNT   16
-#define RF_INPUT_MAX_GAMEPADS         4
+namespace rainfall::input {
+inline constexpr int kKeyCount = 512;
+inline constexpr int kMouseButtonCount = 8;
+inline constexpr int kGamepadButtonCount = 32;
+inline constexpr int kGamepadAxisCount = 16;
+inline constexpr int kMaxGamepads = 4;
+} // namespace rainfall::input
 
-#define RF_INPUT_KEY_UNKNOWN 0
+namespace rainfall::input {
+inline constexpr int kKeyUnknown = 0;
+} // namespace rainfall::input
 
 namespace rainfall {
 struct GamepadState {
-    bool  buttons[RF_INPUT_GAMEPAD_BUTTON_COUNT];
-    float axes[RF_INPUT_GAMEPAD_AXIS_COUNT];
+    bool  buttons[input::kGamepadButtonCount];
+    float axes[input::kGamepadAxisCount];
     bool  connected;
 };
 } // namespace rainfall
 
 namespace rainfall {
 struct InputState {
-    bool  keys[RF_INPUT_KEY_COUNT];
-    bool  mouseButtons[RF_INPUT_MOUSE_BUTTON_COUNT];
+    bool  keys[input::kKeyCount];
+    bool  mouseButtons[input::kMouseButtonCount];
     float mouseX, mouseY;
     float mouseDeltaX, mouseDeltaY;
     float scrollY;
-    rainfall::GamepadState gamepads[RF_INPUT_MAX_GAMEPADS];
+    rainfall::GamepadState gamepads[input::kMaxGamepads];
     float gyroX, gyroY, gyroZ;       ///< radians/sec
     float accelX, accelY, accelZ;    ///< m/s^2
 };

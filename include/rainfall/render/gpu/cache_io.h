@@ -13,8 +13,10 @@
 extern "C" {
 #endif
 
-#define RF_CACHE_LOG_FORMAT_VERSION 1
-#define RF_CACHE_BLOB_FORMAT_VERSION 1
+namespace rainfall::gpu {
+inline constexpr int kLogFormatVersion = 1;
+inline constexpr int kBlobFormatVersion = 1;
+} // namespace rainfall::gpu
 
 namespace rainfall {
 using CacheLogRecordFn = void (*)(const void* record, void* user);

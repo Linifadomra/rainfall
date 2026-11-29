@@ -18,7 +18,7 @@ public:
 
     bool IsActionHeld(int action) const;
 
-    void SetBindings(rainfall::input::Binding* bindings, int actionCount, int slotCount = RF_GC_BINDING_SLOTS);
+    void SetBindings(rainfall::input::Binding* bindings, int actionCount, int slotCount = rainfall::input::kGcBindingSlots);
     void SetActionPadTable(const rainfall::input::ActionBinding* table, int count);
     void SetDeadzones(float left, float right);
     void SetMouseSensitivity(float sensitivity);

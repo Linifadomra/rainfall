@@ -397,7 +397,7 @@ void* rainfall::TextureCache::getOrDecodeImpl(const void* imagePtr, u16 width, u
     if (!imagePtr || clampW == 0 || clampH == 0 || clampW > 4096 || clampH > 4096) {
         static std::atomic<u32> s_invalidParamLogs{0};
         if (s_invalidParamLogs.fetch_add(1, std::memory_order_relaxed) < 16) {
-            RF_ERROR("texture", "getOrDecode: invalid params ptr=%p w=%u h=%u fmt=%u",
+            rainfall::logging::error("texture", "getOrDecode: invalid params ptr=%p w=%u h=%u fmt=%u",
                      imagePtr, clampW, clampH, format);
         }
         return nullptr;
@@ -411,7 +411,7 @@ void* rainfall::TextureCache::getOrDecodeImpl(const void* imagePtr, u16 width, u
     if (probeBytes == 0 || !rainfall::crash::memoryIsReadable(imagePtr, probeBytes)) {
         static std::atomic<u32> s_unreadableLogs{0};
         if (s_unreadableLogs.fetch_add(1, std::memory_order_relaxed) < 32) {
-            RF_ERROR("texture",
+            rainfall::logging::error("texture",
                      "getOrDecode: UNREADABLE texture data ptr=%p w=%u h=%u fmt=%u need=%u",
                      imagePtr, clampW, clampH, format, probeBytes);
         }
@@ -764,7 +764,7 @@ bool rainfall::TextureCache::isValid(void* tex) const {
 }
 
 static const u8* getPaletteRGBA(rainfall::PaletteEntry* palettes, u32 tlutIdx, u8* format, u16* numEntries) {
-    if (!palettes || tlutIdx >= RF_MAX_PALETTES || !palettes[tlutIdx].valid)
+    if (!palettes || tlutIdx >= rainfall::texturecache::kMaxPalettes || !palettes[tlutIdx].valid)
         return nullptr;
     *format = (u8)palettes[tlutIdx].format;
     *numEntries = palettes[tlutIdx].numEntries;

@@ -43,11 +43,11 @@ bool supportsDepthAwareRefraction() {
 }
 
 void saveEfbColor() {
-    rainfall::gx::GetDevice().EfbColorSnapshot(RF_EFB_COPY_KIND_SAVE_COLOR);
+    rainfall::gx::GetDevice().EfbColorSnapshot(efb::kCopyKindSaveColor);
 }
 
 void restoreEfbColor() {
-    rainfall::gx::GetDevice().EfbColorSnapshot(RF_EFB_COPY_KIND_RESTORE_COLOR);
+    rainfall::gx::GetDevice().EfbColorSnapshot(efb::kCopyKindRestoreColor);
 }
 
 void setForceNoDepthWrite(bool val) {

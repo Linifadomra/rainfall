@@ -15,7 +15,7 @@ bool LocalSource::IsConnected() {
 
 void LocalSource::SetMotor(u32 command) {
     int device = m_state.gamepadDeviceIndex;
-    if (device == RF_NO_GAMEPAD_DEVICE) return;
+    if (device == input::kNoGamepadDevice) return;
     if (command == 1)      pcRumbleStart(m_rumble, device);
     else if (command == 2) pcRumbleStopHard(m_rumble, device);
     else if (command == 0) pcRumbleStopSoft(m_rumble, device);
@@ -79,8 +79,8 @@ bool LocalSource::IsMouseLocked() const { return rainfall::input::hooksIsLockMou
 void LocalSource::Tick() { pcRumbleTick(m_rumble, m_state.gamepadDeviceIndex); }
 
 LocalSource* GetLocalSource(int channel) {
-    static LocalSource s_local[RF_INPUT_MAX_GAMEPADS];
-    if (channel < 0 || channel >= RF_INPUT_MAX_GAMEPADS) return nullptr;
+    static LocalSource s_local[input::kMaxGamepads];
+    if (channel < 0 || channel >= input::kMaxGamepads) return nullptr;
     return &s_local[channel];
 }
 
@@ -93,7 +93,7 @@ void pcRumblePreview(float strength) {
 
     rainfall::pad::LocalSource* source = rainfall::pad::GetLocalSource(0);
     const int device = source->m_state.gamepadDeviceIndex;
-    if (device == RF_NO_GAMEPAD_DEVICE || !rainfall::input::gamepadIsConnected(device)) return;
+    if (device == rainfall::input::kNoGamepadDevice || !rainfall::input::gamepadIsConnected(device)) return;
 
     source->SetMotor(2);
     source->SetMotor(1);
@@ -102,8 +102,8 @@ void pcRumblePreview(float strength) {
 namespace rainfall::pad {
 
 void InitLocalSources() {
-    SetMaxChannels(RF_INPUT_MAX_GAMEPADS);
-    for (int ch = 0; ch < RF_INPUT_MAX_GAMEPADS; ch++) {
+    SetMaxChannels(input::kMaxGamepads);
+    for (int ch = 0; ch < input::kMaxGamepads; ch++) {
         LocalSource* src = GetLocalSource(ch);
         src->SetKeyboardEnabled(ch == 0); // keyboard only ever feeds player 1
         RegisterSource(ch, src);
@@ -111,32 +111,32 @@ void InitLocalSources() {
 }
 
 void UpdateGamepadAssignments() {
-    static int  s_channelDevice[RF_INPUT_MAX_GAMEPADS];
+    static int  s_channelDevice[input::kMaxGamepads];
     static bool s_initialized = false;
     if (!s_initialized) {
-        for (int i = 0; i < RF_INPUT_MAX_GAMEPADS; i++) s_channelDevice[i] = RF_NO_GAMEPAD_DEVICE;
+        for (int i = 0; i < input::kMaxGamepads; i++) s_channelDevice[i] = input::kNoGamepadDevice;
         s_initialized = true;
     }
 
-    for (int ch = 0; ch < RF_INPUT_MAX_GAMEPADS; ch++) {
+    for (int ch = 0; ch < input::kMaxGamepads; ch++) {
         int dev = s_channelDevice[ch];
-        if (dev != RF_NO_GAMEPAD_DEVICE && !rainfall::input::gamepadIsConnected(dev)) {
-            s_channelDevice[ch] = RF_NO_GAMEPAD_DEVICE;
-            GetLocalSource(ch)->SetGamepadDevice(RF_NO_GAMEPAD_DEVICE);
+        if (dev != input::kNoGamepadDevice && !rainfall::input::gamepadIsConnected(dev)) {
+            s_channelDevice[ch] = input::kNoGamepadDevice;
+            GetLocalSource(ch)->SetGamepadDevice(input::kNoGamepadDevice);
         }
     }
 
-    for (int dev = 0; dev < RF_INPUT_MAX_GAMEPADS; dev++) {
+    for (int dev = 0; dev < input::kMaxGamepads; dev++) {
         if (!rainfall::input::gamepadIsConnected(dev)) continue;
 
         bool claimed = false;
-        for (int ch = 0; ch < RF_INPUT_MAX_GAMEPADS; ch++) {
+        for (int ch = 0; ch < input::kMaxGamepads; ch++) {
             if (s_channelDevice[ch] == dev) { claimed = true; break; }
         }
         if (claimed) continue;
 
-        for (int ch = 0; ch < RF_INPUT_MAX_GAMEPADS; ch++) {
-            if (s_channelDevice[ch] == RF_NO_GAMEPAD_DEVICE) {
+        for (int ch = 0; ch < input::kMaxGamepads; ch++) {
+            if (s_channelDevice[ch] == input::kNoGamepadDevice) {
                 s_channelDevice[ch] = dev;
                 GetLocalSource(ch)->SetGamepadDevice(dev);
                 break;

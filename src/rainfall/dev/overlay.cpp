@@ -300,7 +300,7 @@ static void overlayInitFinish() {
     if (ImGui::GetIO().IniFilename)
         ImGui::LoadIniSettingsFromDisk(ImGui::GetIO().IniFilename);
 
-    RF_INFO("dev", "Overlay initialized (F9=panels, `=console)");
+    rainfall::logging::info("dev", "Overlay initialized (F9=panels, `=console)");
 }
 } // namespace rainfall::dev
 
@@ -590,12 +590,12 @@ static void drawStatsPanel(const rainfall::dev::Panel& panel) {
             ImGui::TextColored(ImVec4(1,1,0.3f,1), "WARNINGS: %u", stats->validationWarnings);
 
         ImGui::Separator();
-        ImGui::PlotLines("##Draws", stats->drawCallHistory, RF_DEV_STATS_HISTORY_SIZE,
-                         stats->historyIndex % RF_DEV_STATS_HISTORY_SIZE, "Draw calls", 0, 2000, ImVec2(-1, 50));
-        ImGui::PlotLines("##VBytes", stats->vertexBytesHistory, RF_DEV_STATS_HISTORY_SIZE,
-                         stats->historyIndex % RF_DEV_STATS_HISTORY_SIZE, "VB bytes", 0, 0, ImVec2(-1, 50));
-        ImGui::PlotLines("##ShaderSwitches", stats->shaderSwitchHistory, RF_DEV_STATS_HISTORY_SIZE,
-                         stats->historyIndex % RF_DEV_STATS_HISTORY_SIZE, "Shader switches", 0, 0, ImVec2(-1, 50));
+        ImGui::PlotLines("##Draws", stats->drawCallHistory, rainfall::dev::kStatsHistorySize,
+                         stats->historyIndex % rainfall::dev::kStatsHistorySize, "Draw calls", 0, 2000, ImVec2(-1, 50));
+        ImGui::PlotLines("##VBytes", stats->vertexBytesHistory, rainfall::dev::kStatsHistorySize,
+                         stats->historyIndex % rainfall::dev::kStatsHistorySize, "VB bytes", 0, 0, ImVec2(-1, 50));
+        ImGui::PlotLines("##ShaderSwitches", stats->shaderSwitchHistory, rainfall::dev::kStatsHistorySize,
+                         stats->historyIndex % rainfall::dev::kStatsHistorySize, "Shader switches", 0, 0, ImVec2(-1, 50));
     }
     ImGui::End();
 }
@@ -808,7 +808,7 @@ static void drawGXStatePanel(const rainfall::dev::Panel& panel) {
         if (ImGui::CollapsingHeader("Matrices")) {
             ImGui::Text("Current PnMtx: %u", g_gxState.currentPnMtx);
             u32 idx = g_gxState.currentPnMtx;
-            if (idx < RF_MAX_PNMTX) {
+            if (idx < rainfall::gx::kPnmtx) {
                 const f32 (*mv)[4] = g_gxState.pnMtx[idx].pos;
                 ImGui::Text("ModelView:");
                 for (int r = 0; r < 3; r++)
@@ -820,9 +820,9 @@ static void drawGXStatePanel(const rainfall::dev::Panel& panel) {
                 ImGui::Text("  [%.3f  %.3f  %.3f  %.3f]", pr[r][0], pr[r][1], pr[r][2], pr[r][3]);
 
             int validTexMtx = 0;
-            for (int i = 0; i < RF_MAX_TEXMTX; i++)
+            for (int i = 0; i < rainfall::gx::kTexmtx; i++)
                 if (g_gxState.texMtxValid[i]) validTexMtx++;
-            ImGui::Text("Valid TexMtx: %d / %d", validTexMtx, RF_MAX_TEXMTX);
+            ImGui::Text("Valid TexMtx: %d / %d", validTexMtx, rainfall::gx::kTexmtx);
         }
 
         if (ImGui::CollapsingHeader("TEV Registers")) {
@@ -1130,7 +1130,7 @@ static void drawGamepadSelector(int slot) {
 }
 
 static void drawInputDeviceList() {
-    for (int i = 0; i < RF_INPUT_MAX_GAMEPADS; i++) {
+    for (int i = 0; i < rainfall::input::kMaxGamepads; i++) {
         ImGui::PushID(i);
         bool connected = rainfall::input::gamepadIsConnected(i);
         ImGui::TextColored(connected ? ImVec4(0.45f, 0.9f, 0.55f, 1.0f) : ImVec4(0.55f, 0.55f, 0.58f, 1.0f),
@@ -1149,9 +1149,9 @@ static void drawInputDeviceList() {
                 ImGui::SameLine();
                 ImGui::TextDisabled("axis %d  %+.2f", axis, v);
             }
-            char buttons[RF_INPUT_GAMEPAD_BUTTON_COUNT * 4 + 1] = {};
+            char buttons[rainfall::input::kGamepadButtonCount * 4 + 1] = {};
             int len = 0;
-            for (int b = 0; b < RF_INPUT_GAMEPAD_BUTTON_COUNT; b++) {
+            for (int b = 0; b < rainfall::input::kGamepadButtonCount; b++) {
                 if (rainfall::input::gamepadButtonHeld(i, b)) len += snprintf(buttons + len, sizeof(buttons) - len, "%d ", b);
             }
             ImGui::TextDisabled("buttons held: %s", len ? buttons : "none");

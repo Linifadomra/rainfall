@@ -189,7 +189,7 @@ void Device::GXLoadLightObjImm(const GXLightObj* lt_obj, GXLightID light) {
     u32 idx = 0;
     u32 id = (u32)light;
     while (id > 1) { id >>= 1; idx++; }
-    if (idx >= RF_MAX_LIGHTS) return;
+    if (idx >= rainfall::gx::kLights) return;
     rainfall::gx::cmdWriteOpcode(rainfall::gpu::RenderCommandOpcode::GxLoadLightObjImm);
     rainfall::gx::cmdWriteU8((u8)light);
     rainfall::gx::cmdWriteF32(LT_POSX(lt_obj)); rainfall::gx::cmdWriteF32(LT_POSY(lt_obj)); rainfall::gx::cmdWriteF32(LT_POSZ(lt_obj));

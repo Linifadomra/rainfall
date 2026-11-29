@@ -80,10 +80,12 @@ u32 pipelineSeedImport(const char* seedDir);
 u32 shaderSeedImportSDL(const char* seedDir);
 } // namespace rainfall::gpu
 
-#define RF_PREBUILD_IDLE      0
-#define RF_PREBUILD_RUNNING   1
-#define RF_PREBUILD_COMPLETE  2
-#define RF_PREBUILD_CANCELLED 3
+namespace rainfall::gpu {
+inline constexpr int kIdle = 0;
+inline constexpr int kRunning = 1;
+inline constexpr int kComplete = 2;
+inline constexpr int kCancelled = 3;
+} // namespace rainfall::gpu
 
 namespace rainfall::gpu {
 void shaderPrebuildBegin(const char* seedDir);

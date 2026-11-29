@@ -10,10 +10,14 @@
 #include <cstdio>
 #include <cstring>
 
-#define RF_SWITCH_DEFAULT_WIDTH  1280
-#define RF_SWITCH_DEFAULT_HEIGHT 720
+namespace rainfall::window {
+inline constexpr int kDefaultWidth = 1280;
+inline constexpr int kDefaultHeight = 720;
+} // namespace rainfall::window
 
-#define RF_SWITCH_HEAP_RESERVE (64ull * 1024 * 1024)
+namespace rainfall::window {
+inline constexpr u64 kHeapReserve = (64ull * 1024 * 1024);
+} // namespace rainfall::window
 
 extern "C" std::atomic<bool> g_rfSwitchHasFocus;
 extern "C" std::atomic<bool> g_rfSwitchShouldClose;
@@ -34,8 +38,8 @@ void __libnx_initheap() {
     svcGetInfo(&used, InfoType_UsedMemorySize, CUR_PROCESS_HANDLE, 0);
 
     u64 available = (total > used) ? (total - used) : 0;
-    u64 budget = (available > RF_SWITCH_HEAP_RESERVE)
-                     ? (available - RF_SWITCH_HEAP_RESERVE)
+    u64 budget = (available > rainfall::window::kHeapReserve)
+                     ? (available - rainfall::window::kHeapReserve)
                      : 0;
 
     u64 spare = budget & ~u64(0x1FFFFF);
@@ -86,8 +90,8 @@ NWindow* asNWindow(void* w) {
 }
 
 bool s_libnxWindowReady = false;
-int s_windowWidth = RF_SWITCH_DEFAULT_WIDTH;
-int s_windowHeight = RF_SWITCH_DEFAULT_HEIGHT;
+int s_windowWidth = rainfall::window::kDefaultWidth;
+int s_windowHeight = rainfall::window::kDefaultHeight;
 
 }
 
@@ -104,15 +108,15 @@ bool rainfall::Window::create(const char* title, int width, int height, u32 flag
     (void)flags;
 
     if (width <= 0) {
-        width = RF_SWITCH_DEFAULT_WIDTH;
+        width = rainfall::window::kDefaultWidth;
     }
     if (height <= 0) {
-        height = RF_SWITCH_DEFAULT_HEIGHT;
+        height = rainfall::window::kDefaultHeight;
     }
 
     NWindow* window = nwindowGetDefault();
     if (!window) {
-        RF_ERROR("window", "nwindowGetDefault failed");
+        rainfall::logging::error("window", "nwindowGetDefault failed");
         return false;
     }
 
@@ -129,7 +133,7 @@ bool rainfall::Window::create(const char* title, int width, int height, u32 flag
     if (!sameSize) {
         if (R_FAILED(nwindowSetDimensions(window, static_cast<u32>(width),
                                           static_cast<u32>(height)))) {
-            RF_ERROR("window", "nwindowSetDimensions failed");
+            rainfall::logging::error("window", "nwindowSetDimensions failed");
             return false;
         }
     }

@@ -157,11 +157,11 @@ bool rainfall::ThpPlayer::readContainer() {
     u8 hdr[THP_HDR_BYTES] = {};
     mFile.read((char*)hdr, THP_HDR_BYTES);
     if (!mFile) {
-        RF_ERROR("movie", "header read failed");
+        rainfall::logging::error("movie", "header read failed");
         return false;
     }
     if (std::memcmp(hdr, "THP\0", 4) != 0) {
-        RF_ERROR("movie", "bad magic");
+        rainfall::logging::error("movie", "bad magic");
         return false;
     }
 
@@ -179,13 +179,13 @@ bool rainfall::ThpPlayer::readContainer() {
     u8 compInfo[THP_COMP_INFO_BYTES];
     mFile.read((char*)compInfo, sizeof(compInfo));
     if (!mFile) {
-        RF_ERROR("movie", "comp info read failed");
+        rainfall::logging::error("movie", "comp info read failed");
         return false;
     }
 
     u32 numComponents = readU32(compInfo);
     if (numComponents == 0 || numComponents > 16) {
-        RF_ERROR("movie", "bad component count %u", numComponents);
+        rainfall::logging::error("movie", "bad component count %u", numComponents);
         return false;
     }
 
@@ -207,12 +207,12 @@ bool rainfall::ThpPlayer::readContainer() {
             mSampleRate = readU32(info + 4);
             mHasAudio   = (mChannels > 0);
         } else {
-            RF_ERROR("movie", "unknown component kind 0x%02x", kind);
+            rainfall::logging::error("movie", "unknown component kind 0x%02x", kind);
         }
     }
 
     if (!sawVideo) {
-        RF_ERROR("movie", "no video component");
+        rainfall::logging::error("movie", "no video component");
         return false;
     }
 
@@ -227,7 +227,7 @@ bool rainfall::ThpPlayer::open(const char* path) {
 
     mFile.open(path, std::ios::binary);
     if (!mFile) {
-        RF_ERROR("movie", "cannot open %s", path);
+        rainfall::logging::error("movie", "cannot open %s", path);
         mFailed = true;
         return false;
     }
@@ -238,7 +238,7 @@ bool rainfall::ThpPlayer::open(const char* path) {
         return false;
     }
     if (mW <= 0 || mH <= 0 || mW > 4096 || mH > 4096) {
-        RF_ERROR("movie", "invalid dims %dx%d", mW, mH);
+        rainfall::logging::error("movie", "invalid dims %dx%d", mW, mH);
         close();
         mFailed = true;
         return false;
@@ -278,18 +278,18 @@ void rainfall::ThpPlayer::close() {
 bool rainfall::ThpPlayer::decodeVideo(const u8* src, u32 size) {
     auto jpeg = reinflateJpeg(src, size);
     if (jpeg.empty()) {
-        RF_ERROR("movie", "jpeg reinflate empty");
+        rainfall::logging::error("movie", "jpeg reinflate empty");
         return false;
     }
 
     int w = 0, h = 0, ch = 0;
     u8* rgb = stbi_load_from_memory(jpeg.data(), (int)jpeg.size(), &w, &h, &ch, 3);
     if (!rgb) {
-        RF_ERROR("movie", "jpeg decode: %s", stbi_failure_reason());
+        rainfall::logging::error("movie", "jpeg decode: %s", stbi_failure_reason());
         return false;
     }
     if (w != mW || h != mH) {
-        RF_ERROR("movie", "frame %dx%d != container %dx%d", w, h, mW, mH);
+        rainfall::logging::error("movie", "frame %dx%d != container %dx%d", w, h, mW, mH);
         stbi_image_free(rgb);
         return false;
     }
@@ -322,7 +322,7 @@ static bool audioHeaderValid(const u8* src, u32 size, bool stereo) {
 bool rainfall::ThpPlayer::decodeAudio(const u8* src, u32 size) {
     if (!mHasAudio || size == 0) return true;
     if (size < THP_AUDIO_REC_BYTES) {
-        RF_ERROR("movie", "audio block too small (%u)", size);
+        rainfall::logging::error("movie", "audio block too small (%u)", size);
         return false;
     }
 
@@ -331,7 +331,7 @@ bool rainfall::ThpPlayer::decodeAudio(const u8* src, u32 size) {
     if (samples == 0) return true;
 
     if (!audioHeaderValid(src, size, mChannels >= 2)) {
-        RF_ERROR("movie", "bad audio block (samples=%u stride=%u size=%u), skipping", samples,
+        rainfall::logging::error("movie", "bad audio block (samples=%u stride=%u size=%u), skipping", samples,
                  stride, size);
         return false;
     }
@@ -345,7 +345,7 @@ bool rainfall::ThpPlayer::decodeAudio(const u8* src, u32 size) {
     const u8* leftData  = src + THP_AUDIO_REC_BYTES;
     const u8* rightData = stereo ? (src + THP_AUDIO_REC_BYTES + stride) : nullptr;
     if (stereo && rightData + stride > src + size) {
-        RF_ERROR("movie", "audio right past payload");
+        rainfall::logging::error("movie", "audio right past payload");
         return false;
     }
 
@@ -412,7 +412,7 @@ bool rainfall::ThpPlayer::decodeNextFrame() {
     u8 hdr[16] = {};
     mFile.read((char*)hdr, mFrameHdrBytes);
     if (!mFile) {
-        RF_ERROR("movie", "frame header read failed at %u", mFrame);
+        rainfall::logging::error("movie", "frame header read failed at %u", mFrame);
         mFailed = true;
         return false;
     }
@@ -422,14 +422,14 @@ bool rainfall::ThpPlayer::decodeNextFrame() {
     u32 audioSize = mHasAudio ? readU32(hdr + THP_FRAME_AUDIO_SIZE) : 0;
 
     if (mCurSize == 0 || imageSize == 0) {
-        RF_ERROR("movie", "zero frame/image size at %u", mFrame);
+        rainfall::logging::error("movie", "zero frame/image size at %u", mFrame);
         mFailed = true;
         return false;
     }
 
     u32 payload = imageSize + audioSize;
     if (payload > 0x4000000) {
-        RF_ERROR("movie", "frame %u payload %u too big", mFrame, payload);
+        rainfall::logging::error("movie", "frame %u payload %u too big", mFrame, payload);
         mFailed = true;
         return false;
     }
@@ -443,7 +443,7 @@ bool rainfall::ThpPlayer::decodeNextFrame() {
         mFile.clear();
     }
     if (!mFile) {
-        RF_ERROR("movie", "frame payload read failed at %u", mFrame);
+        rainfall::logging::error("movie", "frame payload read failed at %u", mFrame);
         mFailed = true;
         return false;
     }
@@ -451,7 +451,7 @@ bool rainfall::ThpPlayer::decodeNextFrame() {
     if (!decodeVideo(mPayload.data(), imageSize)) {
         ++mBadFrames;
         if (mBadFrames > 64 && mBadFrames * 4 > mFrame) {
-            RF_ERROR("movie", "too many undecodable frames (%u of %u), giving up", mBadFrames,
+            rainfall::logging::error("movie", "too many undecodable frames (%u of %u), giving up", mBadFrames,
                      mFrame);
             mFailed = true;
             return false;
@@ -466,7 +466,7 @@ bool rainfall::ThpPlayer::decodeNextFrame() {
         if (pad <= (int)kPadSlack)
             decodeAudio(mPayload.data() + imageSize + pad, audioSize);
         else
-            RF_ERROR("movie", "frame %u: no valid audio block, skipping", mFrame);
+            rainfall::logging::error("movie", "frame %u: no valid audio block, skipping", mFrame);
     }
 
     mPrevSize = mCurSize;
@@ -560,7 +560,7 @@ bool RFThpDecodeVideoFrame(const u8* frameData, u32 size,
                             s32& outW, s32& outH) {
     auto jpeg = reinflateJpeg(frameData, size);
     if (jpeg.empty()) {
-        RF_ERROR("movie", "jpeg reinflate empty");
+        rainfall::logging::error("movie", "jpeg reinflate empty");
         return false;
     }
 

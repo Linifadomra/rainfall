@@ -16,14 +16,14 @@
 #define g_gxState (*rainfall::gx::GetDevice().SubmitState())
 #define s_gpuFrameData (rainfall::gx::GetDevice().GPUFrameData())
 
-#define RF_SHADER_DIRTY                                                                            \
-    (rainfall::gx::dirty::Tev | rainfall::gx::dirty::Texgen | rainfall::gx::dirty::Lighting | rainfall::gx::dirty::Alpha | rainfall::gx::dirty::Fog |          \
-     rainfall::gx::dirty::Indirect | rainfall::gx::dirty::Cull | rainfall::gx::dirty::Texture | rainfall::gx::dirty::Ztex | rainfall::gx::dirty::Pixelfmt)
-#define RF_TEXBIND_DIRTY (rainfall::gx::dirty::Tev | rainfall::gx::dirty::Texture)
-#define RF_DRAW_VTX_DIRTY (rainfall::gx::dirty::Posmtx)
-#define RF_STATE_VTX_DIRTY (rainfall::gx::dirty::Matrix | rainfall::gx::dirty::Lighting)
-#define RF_FRAG_DIRTY (rainfall::gx::dirty::Tev | rainfall::gx::dirty::Fog | rainfall::gx::dirty::Lighting | rainfall::gx::dirty::Indirect | rainfall::gx::dirty::Texture)
-#define RF_RSTATE_DIRTY (rainfall::gx::dirty::Blend | rainfall::gx::dirty::Zmode | rainfall::gx::dirty::Cull)
+namespace rainfall::draw {
+inline constexpr u32 kShaderDirty = (rainfall::gx::dirty::Tev | rainfall::gx::dirty::Texgen | rainfall::gx::dirty::Lighting | rainfall::gx::dirty::Alpha | rainfall::gx::dirty::Fog |           rainfall::gx::dirty::Indirect | rainfall::gx::dirty::Cull | rainfall::gx::dirty::Texture | rainfall::gx::dirty::Ztex | rainfall::gx::dirty::Pixelfmt);
+inline constexpr u32 kTexbindDirty = (rainfall::gx::dirty::Tev | rainfall::gx::dirty::Texture);
+inline constexpr u32 kVtxDirty = (rainfall::gx::dirty::Posmtx);
+inline constexpr u32 kStateVtxDirty = (rainfall::gx::dirty::Matrix | rainfall::gx::dirty::Lighting);
+inline constexpr u32 kFragDirty = (rainfall::gx::dirty::Tev | rainfall::gx::dirty::Fog | rainfall::gx::dirty::Lighting | rainfall::gx::dirty::Indirect | rainfall::gx::dirty::Texture);
+inline constexpr u32 kRstateDirty = (rainfall::gx::dirty::Blend | rainfall::gx::dirty::Zmode | rainfall::gx::dirty::Cull);
+} // namespace rainfall::draw
 
 static f32 s_dlFogA = 0, s_dlFogB = 0.5f, s_dlFogC = 0;
 static bool s_dlFogCoefValid = false;
@@ -44,7 +44,7 @@ static rainfall::gpu::FragUniforms s_fragUniforms;
 static rainfall::gpu::RenderState s_renderState;
 static rainfall::gpu::DrawVtxUniforms s_drawVtxUniforms;
 static_assert(sizeof(rainfall::gpu::DrawVtxUniforms) % 16 == 0, "gpu::DrawVtxUniforms must match the std140 array stride");
-static_assert(sizeof(rainfall::gpu::DrawVtxUniforms) * RF_GPU_MAX_DRAW_INSTANCES <= RF_GPU_DRAW_UNIFORM_BLOCK_LIMIT,
+static_assert(sizeof(rainfall::gpu::DrawVtxUniforms) * rainfall::gpu::kMaxDrawInstances <= rainfall::gpu::kDrawUniformBlockLimit,
               "instanced draw uniform block exceeds RF_GPU_DRAW_UNIFORM_BLOCK_LIMIT");
 static rainfall::gpu::BoneVtxUniforms s_boneVtxUniforms;
 static bool s_boneVtxDirty = true;
@@ -66,7 +66,7 @@ static float s_frameRenderH = 480.0f;
 namespace rainfall {
 struct MotionXformEntry {
     float modelView[16];
-    float boneMtx[RF_GPU_MAX_BONE_MATRICES][16];
+    float boneMtx[rainfall::gpu::kMaxBoneMatrices][16];
     float projection[16];
     u32 hasBones;
 };
@@ -323,7 +323,7 @@ void submitDrawWithVertexBuffer(u64 vertexBufferHandle, u32 ringOffset,
     s_uniformMtx = uniformMtx;
 
     bool wantBones = (g_gxState.vtxDesc[GX_VA_PNMTXIDX] == GX_DIRECT && s_uniformMtx < 0);
-    bool shaderChanged = (dirty & RF_SHADER_DIRTY) != 0 || uniformMtxModeChanged ||
+    bool shaderChanged = (dirty & kShaderDirty) != 0 || uniformMtxModeChanged ||
                          wantBones != (s_shaderConfig.useBones != 0);
     if (shaderChanged) {
         rainfall::gx::GetDevice().GetShaderConfig(&s_shaderConfig, s_uniformMtx);
@@ -376,14 +376,14 @@ void submitDrawWithVertexBuffer(u64 vertexBufferHandle, u32 ringOffset,
             if (slotUsed[t])
                 rainfall::gpu::buildTexBinding(&s_texBindings[t], &g_gxState.textures[t]);
         }
-    } else if ((dirty & RF_TEXBIND_DIRTY) || s_forceTexBindingRebuild) {
+    } else if ((dirty & kTexbindDirty) || s_forceTexBindingRebuild) {
         for (u8 t = 0; t < s_numTexBindings; t++) {
             rainfall::gpu::buildTexBinding(&s_texBindings[t], &g_gxState.textures[t]);
         }
     }
     s_forceTexBindingRebuild = false;
 
-    if ((dirty & RF_FRAG_DIRTY) || !s_fragInitialized) {
+    if ((dirty & kFragDirty) || !s_fragInitialized) {
         rainfall::gx::GetDevice().GetFragUniforms(&s_fragUniforms, s_fragInitialized ? dirty : (u32)gx::dirty::All,
                                                    s_dlFogCoefValid, s_dlFogA, s_dlFogB, s_dlFogC);
         s_fragInitialized = true;
@@ -416,7 +416,7 @@ void submitDrawWithVertexBuffer(u64 vertexBufferHandle, u32 ringOffset,
         s_stateVtxUniforms._timePad = 0.0f;
         s_stateVtxDirty = true;
     }
-    if (dirty & RF_RSTATE_DIRTY) {
+    if (dirty & kRstateDirty) {
         rainfall::gx::GetDevice().GetRenderState(&s_renderState);
         rainfall::gpu::invalidatePipelineKeys();
     }
@@ -457,7 +457,7 @@ void submitDrawWithVertexBuffer(u64 vertexBufferHandle, u32 ringOffset,
             needPalette = false;
         }
     }
-    if ((dirty & RF_DRAW_VTX_DIRTY) || shaderChanged || uniformMtxChanged
+    if ((dirty & kVtxDirty) || shaderChanged || uniformMtxChanged
 #if RF_GPU_MOTION_VECTORS
         || s_motionXformKey != s_lastMotionKeyBuilt
 #endif
@@ -470,7 +470,7 @@ void submitDrawWithVertexBuffer(u64 vertexBufferHandle, u32 ringOffset,
 #endif
         s_boneVtxDirty = true;
     }
-    if ((dirty & RF_STATE_VTX_DIRTY) || shaderChanged) {
+    if ((dirty & kStateVtxDirty) || shaderChanged) {
         rainfall::uniforms::buildStateVtxUniforms(&s_stateVtxUniforms, &s_shaderConfig, dirty, shaderChanged);
         s_stateVtxDirty = true;
     }
@@ -495,7 +495,7 @@ void submitDrawWithVertexBuffer(u64 vertexBufferHandle, u32 ringOffset,
 
     gpu::Scissor scissorEff = s_scissor;
     if (orthoProj && rainfall::widescreen::isEnabled()
-        && rainfall::widescreen::getOrthoMode() == RF_WIDESCREEN_ORTHO_PILLARBOX) {
+        && rainfall::widescreen::getOrthoMode() == widescreen::kOrthoPillarbox) {
         float wscale = rainfall::widescreen::getScale();
         float vpLeft = s_viewport.x;
         float vpRight = s_viewport.x + s_viewport.w;

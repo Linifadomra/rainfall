@@ -11,9 +11,13 @@
 #include <string>
 
 #if PLATFORM_ANDROID || PLATFORM_IOS
-#define RF_HLSL_MAX_DRAW_INSTANCES 1
+namespace rainfall::shadergen {
+inline constexpr int kHlslMaxDrawInstances = 1;
+} // namespace rainfall::shadergen
 #else
-#define RF_HLSL_MAX_DRAW_INSTANCES RF_GPU_MAX_DRAW_INSTANCES
+namespace rainfall::shadergen {
+inline constexpr int kHlslMaxDrawInstances = rainfall::gpu::kMaxDrawInstances;
+} // namespace rainfall::shadergen
 #endif
 
 namespace rainfall::shadergen {
@@ -26,7 +30,7 @@ static rainfall::shader::Target makeHLSLTarget() {
 #endif
     target.explicitBindings = false;
     target.reversedDepth = true;
-    target.maxDrawInstances = RF_HLSL_MAX_DRAW_INSTANCES;
+    target.maxDrawInstances = rainfall::shadergen::kHlslMaxDrawInstances;
     target.velocityMRT = rainfall::gpu::motionVelocityMRTEnabled() != 0;
     return target;
 }

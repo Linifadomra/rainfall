@@ -5,6 +5,8 @@
 
 #include "rainfall/rf_export.h"
 
+#include <source_location>
+
 namespace rainfall {
 enum class LogLevel {
     Debug,
@@ -15,34 +17,18 @@ enum class LogLevel {
 };
 } // namespace rainfall
 
-#if defined(__GNUC__) || defined(__clang__)
-#define RF_LOG_PRINTF_FMT __attribute__((format(printf, 3, 4)))
-#else
-#define RF_LOG_PRINTF_FMT
-#endif
-
 namespace rainfall::logging {
 
-RF_EXPORT void       write(rainfall::LogLevel level, const char* tag, const char* fmt, ...)
-    RF_LOG_PRINTF_FMT;
-RF_EXPORT void       setMinLevel(rainfall::LogLevel level);
+[[gnu::format(printf, 3, 4)]] RF_EXPORT void write(rainfall::LogLevel level, const char* tag, const char* fmt, ...);
+[[gnu::format(printf, 2, 3)]] RF_EXPORT void debug(const char* tag, const char* fmt, ...);
+[[gnu::format(printf, 2, 3)]] RF_EXPORT void info(const char* tag, const char* fmt, ...);
+[[gnu::format(printf, 2, 3)]] RF_EXPORT void warn(const char* tag, const char* fmt, ...);
+[[gnu::format(printf, 2, 3)]] RF_EXPORT void error(const char* tag, const char* fmt, ...);
+[[gnu::format(printf, 2, 3)]] RF_EXPORT void fatal(const char* tag, const char* fmt, ...);
+RF_EXPORT void stub(std::source_location where = std::source_location::current());
+RF_EXPORT void setMinLevel(rainfall::LogLevel level);
 RF_EXPORT rainfall::LogLevel getMinLevel();
 
 } // namespace rainfall::logging
-
-#define RF_DEBUG(tag, ...) rainfall::logging::write(rainfall::LogLevel::Debug, tag, __VA_ARGS__)
-#define RF_INFO(tag, ...)  rainfall::logging::write(rainfall::LogLevel::Info,  tag, __VA_ARGS__)
-#define RF_WARN(tag, ...)  rainfall::logging::write(rainfall::LogLevel::Warn,  tag, __VA_ARGS__)
-#define RF_ERROR(tag, ...) rainfall::logging::write(rainfall::LogLevel::Error, tag, __VA_ARGS__)
-#define RF_FATAL(tag, ...) rainfall::logging::write(rainfall::LogLevel::Fatal, tag, __VA_ARGS__)
-
-#define RF_STUB() \
-    do { \
-        static bool rfStubReported = false; \
-        if (!rfStubReported) { \
-            rfStubReported = true; \
-            rainfall::logging::write(rainfall::LogLevel::Warn, "stub", "%s is a stub PLEASE FIX ME!!!", __func__); \
-        } \
-    } while (0)
 
 #endif

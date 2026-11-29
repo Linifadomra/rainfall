@@ -835,7 +835,7 @@ static void processFrame(rainfall::gpu::FrameData* frameData) {
         float efbClearA = 0.0f;
 
         while (cmdStart < frameData->commandCount || efbIdx < frameData->efbCopyCount) {
-            u32 curEfb = RF_EFB_SPLIT_NONE;
+            u32 curEfb = rainfall::efb::kSplitNone;
             u32 cmdEnd = rainfall::efb::splitFindNext(frameData->efbCopies, frameData->efbCopyCount,
                                             frameData->commandCount, cmdStart, efbIdx, &curEfb);
 
@@ -862,7 +862,7 @@ static void processFrame(rainfall::gpu::FrameData* frameData) {
                 efbClearPending = false;
             }
 
-            if (curEfb != RF_EFB_SPLIT_NONE) {
+            if (curEfb != rainfall::efb::kSplitNone) {
                 const rainfall::gpu::EFBCopyCmd& efb = frameData->efbCopies[curEfb];
                 const u32 destTexIndex = static_cast<u32>(
                     reinterpret_cast<uintptr_t>(
@@ -1127,8 +1127,8 @@ bool rainfall::backend::Deko3d::init(const rainfall::backend::InitParams* params
 
     ensureDepthReadbackBuffer(64 * sizeof(float));
 
-    rainfall::frame::init(&s_frameData, RF_GPU_RING_BUFFER_SIZE, RF_GPU_UNIFORM_BUFFER_SIZE,
-                   RF_GPU_MAX_DRAW_COMMANDS);
+    rainfall::frame::init(&s_frameData, rainfall::gpu::kRingBufferSize, rainfall::gpu::kUniformBufferSize,
+                   rainfall::gpu::kMaxDrawCommands);
     reset(&s_frameData);
     snapshotFrameClearColor(&s_frameData);
     g_rfRenderState.frameData = &s_frameData;

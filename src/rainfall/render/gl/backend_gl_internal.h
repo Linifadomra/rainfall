@@ -4,11 +4,13 @@
 #include "rainfall/render/backend.h"
 #include "rainfall/render/gpu/gpu.h"
 
-#define RF_GL_DRAW_UNIFORM_STREAM_SIZE (32 * 1024 * 1024)
-#define RF_GL_INST_UNIFORM_STREAM_SIZE (4 * 1024 * 1024)
-#define RF_GL_FRAME_UNIFORM_STREAM_SIZE (RF_GPU_UNIFORM_BUFFER_SIZE + (512 * 1024))
-#define RF_GL_MAX_DRAW_INSTANCES RF_GPU_MAX_DRAW_INSTANCES
-#define RF_GL_GLSL_VERSION "#version 330 core\n"
+namespace rainfall::gl {
+inline constexpr int kDrawUniformStreamSize = (32 * 1024 * 1024);
+inline constexpr int kInstUniformStreamSize = (4 * 1024 * 1024);
+inline constexpr int kFrameUniformStreamSize = (rainfall::gpu::kUniformBufferSize + (512 * 1024));
+inline constexpr int kMaxDrawInstances = rainfall::gpu::kMaxDrawInstances;
+inline constexpr const char* kGlslVersion = "#version 330 core\n";
+} // namespace rainfall::gl
 
 
 namespace rainfall::gl {

@@ -9,7 +9,7 @@ namespace rainfall::gx {
 
 void Device::GetDrawVtxUniforms(gpu::DrawVtxUniforms* du, int uniformMtx) {
     u32 idx = (uniformMtx >= 0) ? (u32)uniformMtx : m_submitState.currentPnMtx;
-    if (idx >= RF_MAX_PNMTX)
+    if (idx >= kPnmtx)
         idx = 0;
     const f32(*mv)[4] = m_submitState.pnMtx[idx].pos;
     memcpy(&du->modelView[0], &mv[0][0], 48);
@@ -25,7 +25,7 @@ void Device::GetBoneVtxUniforms(gpu::BoneVtxUniforms* bu) {
     bu->hasBones = hasPnMtx ? 1u : 0u;
     bu->_pad[0] = bu->_pad[1] = bu->_pad[2] = 0u;
     if (hasPnMtx) {
-        for (int i = 0; i < RF_MAX_PNMTX; i++) {
+        for (int i = 0; i < kPnmtx; i++) {
             const f32(*m)[4] = m_submitState.pnMtx[i].pos;
             float* d = bu->boneMtx[i];
             d[0]  = m[0][0]; d[1]  = m[0][1]; d[2]  = m[0][2]; d[3]  = m[0][3];
@@ -94,7 +94,7 @@ void Device::GetStateVtxUniformsTexMtx(gpu::StateVtxUniforms* su) {
     }
 
     for (int i = 0; i < 10; i++) {
-        if (i < RF_MAX_PTTEXMTX && m_submitState.ptTexMtxValid[i]) {
+        if (i < kPttexmtx && m_submitState.ptTexMtxValid[i]) {
             memcpy(&su->ptTexMtx[i][0], &m_submitState.ptTexMtx[i][0][0], 48);
             su->ptTexMtx[i][12] = 0;
             su->ptTexMtx[i][13] = 0;

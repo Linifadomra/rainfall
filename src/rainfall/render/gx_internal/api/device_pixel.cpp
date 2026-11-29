@@ -115,13 +115,13 @@ void Device::GXSetTexCopyDst(u16 wd, u16 ht, GXTexFmt fmt, GXBool mipmap) {
 }
 
 void Device::GXSetDispCopySrc(u16 left, u16 top, u16 wd, u16 ht) {
-    RF_STUB();
+    rainfall::logging::stub();
     (void)left; (void)top; (void)wd; (void)ht;
 }
-void Device::GXSetDispCopyDst(u16 wd, u16 ht) { RF_STUB(); (void)wd; (void)ht; }
-void Device::GXSetDispCopyFrame2Field(GXCopyMode mode) { RF_STUB(); (void)mode; }
-void Device::GXSetCopyClamp(GXClamp clamp) { RF_STUB(); (void)clamp; }
-void Device::GXSetDispCopyYScale(f32 vscale) { RF_STUB(); (void)vscale; }
+void Device::GXSetDispCopyDst(u16 wd, u16 ht) { rainfall::logging::stub(); (void)wd; (void)ht; }
+void Device::GXSetDispCopyFrame2Field(GXCopyMode mode) { rainfall::logging::stub(); (void)mode; }
+void Device::GXSetCopyClamp(GXClamp clamp) { rainfall::logging::stub(); (void)clamp; }
+void Device::GXSetDispCopyYScale(f32 vscale) { rainfall::logging::stub(); (void)vscale; }
 
 void Device::GXSetCopyClear(GXColor clear_clr, u32 clear_z) {
     m_copyClearParams.color = clear_clr;
@@ -133,8 +133,8 @@ void Device::GXSetCopyClear(GXColor clear_clr, u32 clear_z) {
     m_submitState.clearZ = clear_z;
 }
 
-void Device::GXSetDispCopyGamma(GXGamma gamma) { RF_STUB(); (void)gamma; }
-void Device::GXCopyDisp(void* dest, GXBool clear) { RF_STUB(); (void)dest; (void)clear; }
+void Device::GXSetDispCopyGamma(GXGamma gamma) { rainfall::logging::stub(); (void)gamma; }
+void Device::GXCopyDisp(void* dest, GXBool clear) { rainfall::logging::stub(); (void)dest; (void)clear; }
 
 #ifndef _GX_TF_ZTF
 #define _GX_TF_ZTF 0x10
@@ -146,10 +146,10 @@ void Device::GXCopyTex(void* dest, GXBool clear) {
     if (dstWd == 0 || dstHt == 0) return;
     u8 isDepth = (m_efbCopyParams.dstFmt & _GX_TF_ZTF) ? 1 : 0;
     u8 isCtf = (m_efbCopyParams.dstFmt & 0x20) ? 1 : 0;
-    if (m_gpuFrameData->efbCopyCount >= RF_GPU_MAX_EFB_COPIES) {
+    if (m_gpuFrameData->efbCopyCount >= gpu::kMaxEfbCopies) {
         g_rfOverflowStats.efbCopyArrayFull++;
         RF_OVERFLOW_WARN("EFB copy array full: cap=%d (copy dropped, dest texture stale)",
-                         RF_GPU_MAX_EFB_COPIES);
+                         gpu::kMaxEfbCopies);
         return;
     }
     if (g_rfBackend) {
@@ -172,12 +172,12 @@ void Device::GXCopyTex(void* dest, GXBool clear) {
     cmd.clearG = m_copyClearParams.color.g;
     cmd.clearB = m_copyClearParams.color.b;
     cmd.clearA = m_copyClearParams.color.a;
-    cmd.kind = RF_EFB_COPY_KIND_TEXTURE;
+    cmd.kind = efb::kCopyKindTexture;
 }
 
 void Device::EfbColorSnapshot(u8 kind) {
     if (!m_gpuFrameData || !rainfall::render::supportsDepthAwareRefraction()) return;
-    if (m_gpuFrameData->efbCopyCount >= RF_GPU_MAX_EFB_COPIES) {
+    if (m_gpuFrameData->efbCopyCount >= gpu::kMaxEfbCopies) {
         g_rfOverflowStats.efbCopyArrayFull++;
         return;
     }
@@ -194,7 +194,7 @@ void Device::SetForceNoDepthWrite(bool enable) {
     state::setDirty(&m_submitState, gx::dirty::Zmode);
 }
 
-void Device::GXClearBoundingBox() { RF_STUB(); }
+void Device::GXClearBoundingBox() { rainfall::logging::stub(); }
 void Device::GXReadBoundingBox(u16* left, u16* top, u16* right, u16* bottom) {
     if (left) *left = 0; if (top) *top = 0;
     if (right) *right = (u16)g_rfRenderState.gameWidth;
@@ -203,6 +203,6 @@ void Device::GXReadBoundingBox(u16* left, u16* top, u16* right, u16* bottom) {
 
 u16 Device::GXGetNumXfbLines(u16 efbHeight, f32 yScale) { (void)yScale; return efbHeight; }
 f32 Device::GXGetYScaleFactor(u16 efbHeight, u16 xfbHeight) { return efbHeight == 0 ? 1.0f : (f32)xfbHeight / (f32)efbHeight; }
-void Device::GXAdjustForOverscan(const GXRenderModeObj* rmin, GXRenderModeObj* rmout, u16 hor, u16 ver) { RF_STUB(); (void)rmin; (void)rmout; (void)hor; (void)ver; }
+void Device::GXAdjustForOverscan(const GXRenderModeObj* rmin, GXRenderModeObj* rmout, u16 hor, u16 ver) { rainfall::logging::stub(); (void)rmin; (void)rmout; (void)hor; (void)ver; }
 
 } // namespace rainfall::gx

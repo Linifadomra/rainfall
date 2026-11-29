@@ -169,7 +169,7 @@ BOOL OSSendMessage(OSMessageQueue* queue, OSMessage msg, s32 flags) {
             ULONGLONG now = GetTickCount64();
             if (now - s_lastWarn > 500) {
                 s_lastWarn = now;
-                RF_WARN("os", "OSSendMessage blocked %llu ms (queue=%p cap=%d)",
+                rainfall::logging::warn("os", "OSSendMessage blocked %llu ms (queue=%p cap=%d)",
                         (unsigned long long)waited, (void*)queue, (int)queue->capacity);
             }
         }
@@ -350,7 +350,7 @@ void* OSAllocFromArenaLo(u32 size, u32 align) {
     u32 alignedOffset = (g_arenaOffset + align - 1) & ~(align - 1);
 
     if (alignedOffset + size > sizeof(g_arenaLo)) {
-        RF_ERROR("os", "arena allocation failed: out of memory");
+        rainfall::logging::error("os", "arena allocation failed: out of memory");
         return NULL;
     }
 

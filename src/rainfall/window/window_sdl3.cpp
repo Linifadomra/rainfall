@@ -229,13 +229,13 @@ bool rainfall::window::initSubsystem() {
     SDL_SetHint(SDL_HINT_MAC_PRESS_AND_HOLD, "0");
 #endif
     const char* videoDriver = SDL_getenv("SDL_VIDEO_DRIVER");
-    RF_INFO("window", "SDL_Init VIDEO (SDL_VIDEO_DRIVER=%s)",
+    rainfall::logging::info("window", "SDL_Init VIDEO (SDL_VIDEO_DRIVER=%s)",
             (videoDriver && videoDriver[0]) ? videoDriver : "(auto)");
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) {
-        RF_ERROR("window", "SDL_Init failed: %s", SDL_GetError());
+        rainfall::logging::error("window", "SDL_Init failed: %s", SDL_GetError());
         return false;
     }
-    RF_INFO("window", "SDL_Init ok, current video driver=%s",
+    rainfall::logging::info("window", "SDL_Init ok, current video driver=%s",
             SDL_GetCurrentVideoDriver() ? SDL_GetCurrentVideoDriver() : "(null)");
     return true;
 }

@@ -415,7 +415,7 @@ void Device::GXLoadTexObj(const GXTexObj* obj, GXTexMapID id) {
         if (g_rfBackend) {
             gpu::Handle h = g_rfBackend->efbLookupEx(
                 dataPtr, pcData->width, pcData->height, &isColorCopy);
-            if (h != RF_GPU_HANDLE_NULL)
+            if (h != gpu::kHandleNull)
                 efbTex = (void*)(uintptr_t)h;
         }
         if (efbTex) {
@@ -537,12 +537,12 @@ void Device::GXInitTexPreLoadRegion(GXTexRegion* region, u32 tmem_even, u32 size
     (void)region; (void)tmem_even; (void)size_even; (void)tmem_odd; (void)size_odd;
 }
 
-void Device::GXInitTlutRegion(GXTlutRegion* region, u32 tmem_addr, GXTlutSize tlut_size) { RF_STUB(); (void)region; (void)tmem_addr; (void)tlut_size; }
-void Device::GXInvalidateTexRegion(GXTexRegion* region) { RF_STUB(); (void)region; }
+void Device::GXInitTlutRegion(GXTlutRegion* region, u32 tmem_addr, GXTlutSize tlut_size) { rainfall::logging::stub(); (void)region; (void)tmem_addr; (void)tlut_size; }
+void Device::GXInvalidateTexRegion(GXTexRegion* region) { rainfall::logging::stub(); (void)region; }
 void Device::GXInvalidateTexAll() { g_rfTextureCache.invalidateAll(); }
-GXTexRegionCallback Device::GXSetTexRegionCallback(GXTexRegionCallback f) { RF_STUB(); (void)f; return nullptr; }
-GXTlutRegionCallback Device::GXSetTlutRegionCallback(GXTlutRegionCallback f) { RF_STUB(); (void)f; return nullptr; }
-void Device::GXPreLoadEntireTexture(GXTexObj* tex_obj, GXTexRegion* region) { RF_STUB(); (void)tex_obj; (void)region; }
+GXTexRegionCallback Device::GXSetTexRegionCallback(GXTexRegionCallback f) { rainfall::logging::stub(); (void)f; return nullptr; }
+GXTlutRegionCallback Device::GXSetTlutRegionCallback(GXTlutRegionCallback f) { rainfall::logging::stub(); (void)f; return nullptr; }
+void Device::GXPreLoadEntireTexture(GXTexObj* tex_obj, GXTexRegion* region) { rainfall::logging::stub(); (void)tex_obj; (void)region; }
 
 void Device::GXSetTexCoordScaleManually(GXTexCoordID coord, u8 enable, u16 ss, u16 ts) {
     if (coord >= GX_MAX_TEXCOORD) return;

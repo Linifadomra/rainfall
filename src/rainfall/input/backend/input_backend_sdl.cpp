@@ -27,10 +27,10 @@ void backend_NoteAccel(float x, float y, float z);
 
 namespace {
 
-SDL_Gamepad* gamepads[RF_INPUT_MAX_GAMEPADS] = {};
+SDL_Gamepad* gamepads[rainfall::input::kMaxGamepads] = {};
 
 int findSlotForJoystick(SDL_JoystickID which) {
-    for (int i = 0; i < RF_INPUT_MAX_GAMEPADS; i++) {
+    for (int i = 0; i < rainfall::input::kMaxGamepads; i++) {
         if (gamepads[i] && SDL_GetJoystickID(SDL_GetGamepadJoystick(gamepads[i])) == which)
             return i;
     }
@@ -38,7 +38,7 @@ int findSlotForJoystick(SDL_JoystickID which) {
 }
 
 int findFreeSlot() {
-    for (int i = 0; i < RF_INPUT_MAX_GAMEPADS; i++)
+    for (int i = 0; i < rainfall::input::kMaxGamepads; i++)
         if (!gamepads[i]) return i;
     return -1;
 }
@@ -99,14 +99,14 @@ void openGamepad(SDL_JoystickID which, int preferredSlot = -1) {
 
     SDL_Gamepad* pad = SDL_OpenGamepad(which);
     if (!pad) {
-        RF_DEBUG("input", "SDL_OpenGamepad failed for id %u (%s), will retry", (unsigned)which, SDL_GetError());
+        rainfall::logging::debug("input", "SDL_OpenGamepad failed for id %u (%s), will retry", (unsigned)which, SDL_GetError());
         return;
     }
 
     gamepads[slot] = pad;
     enableGamepadGyro(pad);
     rainfall::input::backend_NoteGamepadConnected(slot, true);
-    RF_DEBUG("input", "gamepad opened in slot %d", slot);
+    rainfall::logging::debug("input", "gamepad opened in slot %d", slot);
 }
 
 void closeGamepad(SDL_JoystickID which) {
@@ -203,12 +203,12 @@ bool rainfall::input::mouseIsGyroSource() {
 }
 
 bool rainfall::input::gamepadIsConnected(int device) {
-    if (device < 0 || device >= RF_INPUT_MAX_GAMEPADS) return false;
+    if (device < 0 || device >= rainfall::input::kMaxGamepads) return false;
     return gamepads[device] != nullptr;
 }
 
 const char* rainfall::input::gamepadGetName(int device) {
-    if (device < 0 || device >= RF_INPUT_MAX_GAMEPADS || !gamepads[device]) return "";
+    if (device < 0 || device >= rainfall::input::kMaxGamepads || !gamepads[device]) return "";
     const char* name = SDL_GetGamepadName(gamepads[device]);
     return name ? name : "";
 }
@@ -217,7 +217,7 @@ void rainfall::input::gamepadInitAttached() {
     int count = 0;
     SDL_JoystickID* pads = SDL_GetGamepads(&count);
     if (pads) {
-        for (int i = 0; i < count && i < RF_INPUT_MAX_GAMEPADS; i++) {
+        for (int i = 0; i < count && i < rainfall::input::kMaxGamepads; i++) {
             openGamepad(pads[i]);
         }
         SDL_free(pads);
@@ -229,7 +229,7 @@ void rainfall::input::gamepadRefreshDevices() {
     if (nowNs - lastRefreshNs < kRefreshIntervalNs) return;
     lastRefreshNs = nowNs;
 
-    for (int i = 0; i < RF_INPUT_MAX_GAMEPADS; i++) {
+    for (int i = 0; i < rainfall::input::kMaxGamepads; i++) {
         if (gamepads[i] && !SDL_GamepadConnected(gamepads[i])) {
             SDL_CloseGamepad(gamepads[i]);
             gamepads[i] = nullptr;
@@ -248,12 +248,12 @@ void rainfall::input::gamepadRefreshDevices() {
 }
 
 void rainfall::input::gamepadRumble(int device, u16 lowFreq, u16 highFreq, u32 durationMs) {
-    if (device < 0 || device >= RF_INPUT_MAX_GAMEPADS || !gamepads[device]) return;
+    if (device < 0 || device >= rainfall::input::kMaxGamepads || !gamepads[device]) return;
     SDL_RumbleGamepad(gamepads[device], lowFreq, highFreq, durationMs);
 }
 
 void rainfall::input::gamepadStopRumble(int device) {
-    if (device < 0 || device >= RF_INPUT_MAX_GAMEPADS || !gamepads[device]) return;
+    if (device < 0 || device >= rainfall::input::kMaxGamepads || !gamepads[device]) return;
     SDL_RumbleGamepad(gamepads[device], 0, 0, 0);
 }
 
@@ -270,8 +270,8 @@ void rainfall::input::mouseGyroTick() {
 namespace rainfall::input {
 
 bool swapGamepadSlots(int a, int b) {
-    if (a < 0 || a >= RF_INPUT_MAX_GAMEPADS ||
-        b < 0 || b >= RF_INPUT_MAX_GAMEPADS) return false;
+    if (a < 0 || a >= kMaxGamepads ||
+        b < 0 || b >= kMaxGamepads) return false;
     if (a == b) return true;
 
     std::swap(gamepads[a], gamepads[b]);
@@ -286,7 +286,7 @@ bool swapGamepadSlots(int a, int b) {
 }
 
 void assignGamepadToSlot(std::uint32_t joystickId, int slot) {
-    if (slot < 0 || slot >= RF_INPUT_MAX_GAMEPADS) return;
+    if (slot < 0 || slot >= kMaxGamepads) return;
 
     const SDL_JoystickID which = static_cast<SDL_JoystickID>(joystickId);
 
@@ -295,7 +295,7 @@ void assignGamepadToSlot(std::uint32_t joystickId, int slot) {
     if (source == slot) return;
     if (source >= 0) {
         swapGamepadSlots(source, slot);
-        RF_DEBUG("input", "Swapped controllers in port %d and %d", source, slot);
+        rainfall::logging::debug("input", "Swapped controllers in port %d and %d", source, slot);
         return;
     }
 
@@ -307,7 +307,7 @@ void assignGamepadToSlot(std::uint32_t joystickId, int slot) {
 }
 
 std::uint32_t gamepadIdForSlot(int slot) {
-    if (slot < 0 || slot >= RF_INPUT_MAX_GAMEPADS) return 0;
+    if (slot < 0 || slot >= kMaxGamepads) return 0;
     if (!gamepads[slot]) return 0;
     return SDL_GetGamepadID(gamepads[slot]);
 }

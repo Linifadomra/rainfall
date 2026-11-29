@@ -184,7 +184,7 @@ bool logScanReadOnly(const char* path, u32 magic, u32 recordSize, CacheLogScan* 
 
     CacheLogHeader header;
     memcpy(&header, buf, headerSize);
-    if (header.magic != magic || header.formatVersion != (u32)RF_CACHE_LOG_FORMAT_VERSION ||
+    if (header.magic != magic || header.formatVersion != (u32)rainfall::gpu::kLogFormatVersion ||
         header.recordSize != recordSize ||
         header.headerCrc != rainfall::cache::crc32(buf, headerSize - sizeof(u32))) {
         free(buf);
@@ -271,7 +271,7 @@ u32 logLoad(const char* path, u32 magic, u32 recordSize,
 
     CacheLogHeader header;
     memcpy(&header, buf, headerSize);
-    if (header.magic != magic || header.formatVersion != (u32)RF_CACHE_LOG_FORMAT_VERSION ||
+    if (header.magic != magic || header.formatVersion != (u32)gpu::kLogFormatVersion ||
         header.recordSize != recordSize ||
         header.headerCrc != rainfall::cache::crc32(buf, headerSize - sizeof(u32))) {
         free(buf);
@@ -340,7 +340,7 @@ bool logAppendMany(const char* path, u32 magic, u32 recordSize,
     if (needHeader) {
         CacheLogHeader header;
         header.magic = magic;
-        header.formatVersion = (u32)RF_CACHE_LOG_FORMAT_VERSION;
+        header.formatVersion = (u32)gpu::kLogFormatVersion;
         header.recordSize = recordSize;
         header.headerCrc = rainfall::cache::crc32(&header, headerSize - sizeof(u32));
         memcpy(frame, &header, headerSize);
@@ -459,7 +459,7 @@ bool blobWrite(const char* path, const void* data, size_t size) {
 
     CacheBlobHeader header;
     header.magic = kCacheBlobMagic;
-    header.formatVersion = (u32)RF_CACHE_BLOB_FORMAT_VERSION;
+    header.formatVersion = (u32)gpu::kBlobFormatVersion;
     header.payloadSize = (u32)size;
     header.payloadCrc = rainfall::cache::crc32(data, size);
     memcpy(buf, &header, headerSize);
@@ -490,7 +490,7 @@ bool blobRead(const char* path, void** outData, size_t* outSize) {
     CacheBlobHeader header;
     memcpy(&header, buf, headerSize);
     if (header.magic != kCacheBlobMagic ||
-        header.formatVersion != (u32)RF_CACHE_BLOB_FORMAT_VERSION ||
+        header.formatVersion != (u32)gpu::kBlobFormatVersion ||
         (size_t)header.payloadSize != size - headerSize || header.payloadSize == 0 ||
         header.payloadCrc != rainfall::cache::crc32(buf + headerSize, (size_t)header.payloadSize)) {
         free(buf);
