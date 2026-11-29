@@ -60,7 +60,7 @@ void rainfall::dev::captureEndFrame(void) {
     if (!s_capturing) return;
     s_capturing = false;
 
-    RF_LOG(RF_LOG_CAT_CAPTURE, RF_LOG_INFO, "Frame %u captured: %u draws", rainfall::dev::getFrameNumber(), s_captureCount);
+    RF_LOG(rainfall::dev::LogCategory::Capture, rainfall::LogLevel::Info, "Frame %u captured: %u draws", rainfall::dev::getFrameNumber(), s_captureCount);
 }
 
 void rainfall::dev::captureRecordDraw(const rainfall::gx::State* state,
@@ -100,7 +100,7 @@ void rainfall::dev::captureRecordDraw(const rainfall::gx::State* state,
 
 void rainfall::dev::captureTrigger(void) {
     s_captureArmed = true;
-    RF_LOG(RF_LOG_CAT_CAPTURE, RF_LOG_INFO, "Frame capture armed (will capture next frame)");
+    RF_LOG(rainfall::dev::LogCategory::Capture, rainfall::LogLevel::Info, "Frame capture armed (will capture next frame)");
 }
 
 bool rainfall::dev::captureIsCapturing(void) { return s_capturing; }

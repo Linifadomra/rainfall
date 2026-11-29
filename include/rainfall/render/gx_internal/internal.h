@@ -125,7 +125,7 @@ GXLIB_API void setGPUFrameData(FrameData* frame);
 #endif
 
 namespace rainfall::gx {
-static inline void cmdWriteOpcode(RFGPURenderCommandOpcode opcode) {
+static inline void cmdWriteOpcode(rainfall::gpu::RenderCommandOpcode opcode) {
 #if RF_GX_RECORD_RENDER_COMMANDS
     if (!s_gpuFrameData) return;
     rfGPUFramePushByte(s_gpuFrameData, (u8)opcode);

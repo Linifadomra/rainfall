@@ -40,8 +40,8 @@ bool ensureProgram() {
         return s_program != 0;
     }
 
-    std::string vsSource = rainfall::shader::bloomBlurVertex(RF_SHADER_LANG_GLSL);
-    std::string fsSource = rainfall::shader::bloomBlurFragment(RF_SHADER_LANG_GLSL);
+    std::string vsSource = rainfall::shader::bloomBlurVertex(rainfall::shader::Lang::Glsl);
+    std::string fsSource = rainfall::shader::bloomBlurFragment(rainfall::shader::Lang::Glsl);
     GLuint vs = compile(GL_VERTEX_SHADER, vsSource.c_str());
     GLuint fs = compile(GL_FRAGMENT_SHADER, fsSource.c_str());
     if (vs != 0 && fs != 0) {

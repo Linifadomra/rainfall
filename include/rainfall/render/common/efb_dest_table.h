@@ -14,10 +14,12 @@ typedef u64 TexHandle;
 
 
 
-typedef enum RFEfbDestroyMode {
-    RF_EFB_DESTROY_DEFER = 0,
-    RF_EFB_DESTROY_NOW = 1,
-} RFEfbDestroyMode;
+namespace rainfall::efb {
+enum class DestroyMode {
+    Defer = 0,
+    Now = 1,
+};
+} // namespace rainfall::efb
 
 namespace rainfall::efb {
 struct DestSlot {
@@ -39,7 +41,7 @@ namespace rainfall::efb {
 struct DestTableOps {
     void* ctx;
     rainfall::efb::TexHandle (*create)(u16 w, u16 h, u8 isDepth, void* ctx);
-    void (*destroy)(rainfall::efb::TexHandle handle, RFEfbDestroyMode mode, void* ctx);
+    void (*destroy)(rainfall::efb::TexHandle handle, DestroyMode mode, void* ctx);
     void (*onContentLost)(const void* destPtr, void* ctx);
 };
 } // namespace rainfall::efb

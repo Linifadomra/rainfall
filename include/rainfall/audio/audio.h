@@ -4,23 +4,27 @@
 
 typedef void (*PCPCMSourceFn)(void* user, s16* out, int numStereoFrames);
 
-typedef enum RFAudioBackendKind {
-    RF_AUDIO_BACKEND_KIND_NONE = 0,
-    RF_AUDIO_BACKEND_KIND_SDL3 = 1,
-    RF_AUDIO_BACKEND_KIND_NX   = 2,
-} RFAudioBackendKind;
+namespace rainfall::audio {
+enum class BackendKind {
+    None = 0,
+    Sdl3 = 1,
+    Nx = 2,
+};
+} // namespace rainfall::audio
 
-typedef enum RFAudioBackendChoice {
-    RF_AUDIO_BACKEND_CHOICE_AUTO = 0,
-    RF_AUDIO_BACKEND_CHOICE_SDL3 = 1,
-    RF_AUDIO_BACKEND_CHOICE_NX   = 2,
-} RFAudioBackendChoice;
+namespace rainfall::audio {
+enum class BackendChoice {
+    Auto = 0,
+    Sdl3 = 1,
+    Nx = 2,
+};
+} // namespace rainfall::audio
 
 #ifdef __cplusplus
 
 class IRFAudioBackend {
 public:
-    RFAudioBackendKind kind = RF_AUDIO_BACKEND_KIND_NONE;
+    rainfall::audio::BackendKind kind = rainfall::audio::BackendKind::None;
     const char*        name = nullptr;
 
     virtual ~IRFAudioBackend() = default;
@@ -48,7 +52,7 @@ namespace rainfall::audio {
 IRFAudioBackend* backendCreateSDL3();
 IRFAudioBackend* backendCreateNX();
 
-IRFAudioBackend* backendSelect(RFAudioBackendChoice choice);
+IRFAudioBackend* backendSelect(BackendChoice choice);
 
 IRFAudioBackend& backend();
 

@@ -2,7 +2,7 @@
 
 #include <cstring>
 
-static void efbDestroyHandle(rainfall::efb::DestTable* table, rainfall::efb::TexHandle handle, RFEfbDestroyMode mode) {
+static void efbDestroyHandle(rainfall::efb::DestTable* table, rainfall::efb::TexHandle handle, rainfall::efb::DestroyMode mode) {
     if (!table || handle == RF_EFB_TEX_NULL || !table->ops.destroy)
         return;
     table->ops.destroy(handle, mode, table->ops.ctx);
@@ -99,16 +99,16 @@ TexHandle destTableGetOrCreate(DestTable* table, const void* destPtr, u16 logica
 
         if (table->keepPrevOnResize) {
             if (slot->prevTexture != RF_EFB_TEX_NULL) {
-                efbDestroyHandle(table, slot->prevTexture, RF_EFB_DESTROY_DEFER);
+                efbDestroyHandle(table, slot->prevTexture, DestroyMode::Defer);
                 slot->prevTexture = RF_EFB_TEX_NULL;
             }
             if (slot->hasContent && slot->texture != RF_EFB_TEX_NULL) {
                 slot->prevTexture = slot->texture;
             } else {
-                efbDestroyHandle(table, slot->texture, RF_EFB_DESTROY_DEFER);
+                efbDestroyHandle(table, slot->texture, DestroyMode::Defer);
             }
         } else {
-            efbDestroyHandle(table, slot->texture, RF_EFB_DESTROY_DEFER);
+            efbDestroyHandle(table, slot->texture, DestroyMode::Defer);
             slot->prevTexture = RF_EFB_TEX_NULL;
         }
 
@@ -131,8 +131,8 @@ TexHandle destTableGetOrCreate(DestTable* table, const void* destPtr, u16 logica
         DestSlot* slot = &table->entries[idx];
         if (slot->destPtr && slot->destPtr != destPtr)
             efbNotifyLost(table, slot->destPtr);
-        efbDestroyHandle(table, slot->texture, RF_EFB_DESTROY_DEFER);
-        efbDestroyHandle(table, slot->prevTexture, RF_EFB_DESTROY_DEFER);
+        efbDestroyHandle(table, slot->texture, DestroyMode::Defer);
+        efbDestroyHandle(table, slot->prevTexture, DestroyMode::Defer);
         efbClearSlotMeta(slot);
         slot->isCtf = 0;
     } else {
@@ -249,8 +249,8 @@ void destTableInvalidateRange(DestTable* table, uintptr_t start, uintptr_t end) 
             continue;
         if (slot->destPtr)
             efbNotifyLost(table, slot->destPtr);
-        efbDestroyHandle(table, slot->texture, RF_EFB_DESTROY_DEFER);
-        efbDestroyHandle(table, slot->prevTexture, RF_EFB_DESTROY_DEFER);
+        efbDestroyHandle(table, slot->texture, DestroyMode::Defer);
+        efbDestroyHandle(table, slot->prevTexture, DestroyMode::Defer);
         efbClearSlotMeta(slot);
     }
 }
@@ -265,7 +265,7 @@ void destTableMarkContent(DestTable* table, const void* destPtr, u8 isDepth) {
             continue;
         slot->hasContent = 1;
         if (slot->prevTexture != RF_EFB_TEX_NULL) {
-            efbDestroyHandle(table, slot->prevTexture, RF_EFB_DESTROY_DEFER);
+            efbDestroyHandle(table, slot->prevTexture, DestroyMode::Defer);
             slot->prevTexture = RF_EFB_TEX_NULL;
         }
         break;
@@ -298,8 +298,8 @@ void destTableCleanup(DestTable* table) {
         DestSlot* slot = &table->entries[i];
         if (slot->destPtr)
             efbNotifyLost(table, slot->destPtr);
-        efbDestroyHandle(table, slot->texture, RF_EFB_DESTROY_NOW);
-        efbDestroyHandle(table, slot->prevTexture, RF_EFB_DESTROY_NOW);
+        efbDestroyHandle(table, slot->texture, DestroyMode::Now);
+        efbDestroyHandle(table, slot->prevTexture, DestroyMode::Now);
         efbClearSlotMeta(slot);
     }
     table->count = 0;

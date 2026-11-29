@@ -61,37 +61,37 @@ void queryExtensionsLocked()
     s_support.queried = true;
 }
 
-GLenum toGLInternalFormat(RFPackTexFormat fmt)
+GLenum toGLInternalFormat(rainfall::texpack::TexFormat fmt)
 {
     switch (fmt) {
-    case RF_PACKTEX_RGBA8:    return GL_RGBA8;
-    case RF_PACKTEX_BC1:      return kCompressedRgbaS3tcDxt1;
-    case RF_PACKTEX_BC1_SRGB: return kCompressedSrgbAlphaS3tcDxt1;
-    case RF_PACKTEX_BC2:      return kCompressedRgbaS3tcDxt3;
-    case RF_PACKTEX_BC2_SRGB: return kCompressedSrgbAlphaS3tcDxt3;
-    case RF_PACKTEX_BC3:      return kCompressedRgbaS3tcDxt5;
-    case RF_PACKTEX_BC3_SRGB: return kCompressedSrgbAlphaS3tcDxt5;
-    case RF_PACKTEX_BC7:      return kCompressedRgbaBptcUnorm;
-    case RF_PACKTEX_BC7_SRGB: return kCompressedSrgbAlphaBptcUnorm;
+    case rainfall::texpack::TexFormat::Rgba8:    return GL_RGBA8;
+    case rainfall::texpack::TexFormat::Bc1:      return kCompressedRgbaS3tcDxt1;
+    case rainfall::texpack::TexFormat::Bc1Srgb: return kCompressedSrgbAlphaS3tcDxt1;
+    case rainfall::texpack::TexFormat::Bc2:      return kCompressedRgbaS3tcDxt3;
+    case rainfall::texpack::TexFormat::Bc2Srgb: return kCompressedSrgbAlphaS3tcDxt3;
+    case rainfall::texpack::TexFormat::Bc3:      return kCompressedRgbaS3tcDxt5;
+    case rainfall::texpack::TexFormat::Bc3Srgb: return kCompressedSrgbAlphaS3tcDxt5;
+    case rainfall::texpack::TexFormat::Bc7:      return kCompressedRgbaBptcUnorm;
+    case rainfall::texpack::TexFormat::Bc7Srgb: return kCompressedSrgbAlphaBptcUnorm;
     default:                  return 0;
     }
 }
 
-bool supportsFormatCached(RFPackTexFormat fmt)
+bool supportsFormatCached(rainfall::texpack::TexFormat fmt)
 {
     switch (fmt) {
-    case RF_PACKTEX_RGBA8:
+    case rainfall::texpack::TexFormat::Rgba8:
         return true;
-    case RF_PACKTEX_BC1:
-    case RF_PACKTEX_BC2:
-    case RF_PACKTEX_BC3:
+    case rainfall::texpack::TexFormat::Bc1:
+    case rainfall::texpack::TexFormat::Bc2:
+    case rainfall::texpack::TexFormat::Bc3:
         return s_support.s3tc;
-    case RF_PACKTEX_BC1_SRGB:
-    case RF_PACKTEX_BC2_SRGB:
-    case RF_PACKTEX_BC3_SRGB:
+    case rainfall::texpack::TexFormat::Bc1Srgb:
+    case rainfall::texpack::TexFormat::Bc2Srgb:
+    case rainfall::texpack::TexFormat::Bc3Srgb:
         return s_support.srgbS3tc;
-    case RF_PACKTEX_BC7:
-    case RF_PACKTEX_BC7_SRGB:
+    case rainfall::texpack::TexFormat::Bc7:
+    case rainfall::texpack::TexFormat::Bc7Srgb:
         return s_support.bptc;
     default:
         return false;
@@ -110,14 +110,14 @@ void releaseTextureCallback(void* userdata)
 
  class BackendGL final : public IRFTexturePackBackend {
 public:
-    bool supportsFormat(RFPackTexFormat format) override
+    bool supportsFormat(rainfall::texpack::TexFormat format) override
     {
         return supportsFormatCached(format);
     }
 
-    bool canGenerateMips(RFPackTexFormat format) override
+    bool canGenerateMips(rainfall::texpack::TexFormat format) override
     {
-        return format == RF_PACKTEX_RGBA8;
+        return format == rainfall::texpack::TexFormat::Rgba8;
     }
 
     void* createTexture(const rainfall::PackTexUpload& upload) override
@@ -144,7 +144,7 @@ public:
         for (u32 i = 0; i < upload.levelCount; i++) {
             const GLsizei w = upload.levelWidth[i] > 0 ? upload.levelWidth[i] : 1;
             const GLsizei h = upload.levelHeight[i] > 0 ? upload.levelHeight[i] : 1;
-            if (upload.format == RF_PACKTEX_RGBA8) {
+            if (upload.format == rainfall::texpack::TexFormat::Rgba8) {
                 glTexImage2D(GL_TEXTURE_2D, (GLint)i, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE,
                              upload.levelData[i]);
             } else {

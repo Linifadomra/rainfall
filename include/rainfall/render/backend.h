@@ -4,6 +4,7 @@
 #define RAINFALL_BACKEND_H
 
 #include "dolphin/types.h"
+#include "rainfall/window.h"
 #include "rainfall/rf_export.h"
 #include <atomic>
 
@@ -49,19 +50,23 @@ typedef u8 PrimitiveType;
 #define RF_PRIM_LINESTRIP     3
 #define RF_PRIM_POINTLIST     4
 
-typedef enum RFBackendKind {
-    RF_BACKEND_KIND_NONE    = 0,
-    RF_BACKEND_KIND_SDL3GPU = 1,
-    RF_BACKEND_KIND_OPENGL  = 2,
-    RF_BACKEND_KIND_DEKO3D  = 3,
-} RFBackendKind;
+namespace rainfall::backend {
+enum class Kind {
+    None = 0,
+    Sdl3gpu = 1,
+    Opengl = 2,
+    Deko3d = 3,
+};
+} // namespace rainfall::backend
 
-typedef enum RFBackendChoice {
-    RF_BACKEND_CHOICE_AUTO    = 0,
-    RF_BACKEND_CHOICE_SDL3GPU = 1,
-    RF_BACKEND_CHOICE_OPENGL  = 2,
-    RF_BACKEND_CHOICE_DEKO3D  = 3,
-} RFBackendChoice;
+namespace rainfall::backend {
+enum class Choice {
+    Auto = 0,
+    Sdl3gpu = 1,
+    Opengl = 2,
+    Deko3d = 3,
+};
+} // namespace rainfall::backend
 
 namespace rainfall::backend {
 struct InitParams {
@@ -70,7 +75,7 @@ struct InitParams {
     int windowWidth;
     int windowHeight;
     float renderScale;
-    int windowMode;
+    rainfall::WindowMode windowMode;
     const char* windowTitle;
     const char* gpuDriver;
     const char* shaderCacheDir;
@@ -93,7 +98,7 @@ struct InitParams {
 
 class IRFBackend {
 public:
-    RFBackendKind kind;
+    rainfall::backend::Kind kind;
     const char*   name;
     bool          reversedDepth = false;
     bool          lodBiasInShader = false;
@@ -236,7 +241,7 @@ RF_EXPORT IRFBackend* createDeko3d();
 
 
 namespace rainfall::backend {
-RF_EXPORT IRFBackend* backendSelect(RFBackendChoice choice,
+RF_EXPORT IRFBackend* backendSelect(Choice choice,
                                       const InitParams* params);
 } // namespace rainfall::backend
 

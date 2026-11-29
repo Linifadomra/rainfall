@@ -57,10 +57,10 @@ static void injectCustomFragmentShader(std::string& fsSource, const char* custom
     if (!customFSRaw || !*customFSRaw) return;
 #ifdef __APPLE__
     rainfall::shader::injectCustomFragment(fsSource, std::string(customFSRaw),
-                                                      RF_SHADER_LANG_MSL);
+                                                      rainfall::shader::Lang::Msl);
 #else
     rainfall::shader::injectCustomFragment(fsSource, std::string(customFSRaw),
-                                                      RF_SHADER_LANG_HLSL);
+                                                      rainfall::shader::Lang::Hlsl);
 #endif
 }
 

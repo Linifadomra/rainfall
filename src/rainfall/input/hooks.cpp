@@ -75,7 +75,7 @@ constexpr ActionLayout kWiiLayout = {
 };
 
 const ActionLayout& activeLayout() {
-    return rainfall::input::activeProfile() == RF_PROFILE_WII ? kWiiLayout : kGameCubeLayout;
+    return rainfall::input::activeProfile() == rainfall::input::Profile::Wii ? kWiiLayout : kGameCubeLayout;
 }
 }
 
@@ -144,8 +144,8 @@ void rainfall::input::hooksResetState(rainfall::InputLocalState* state) {
     state->keyboardEnabled    = kbEnabled;
 }
 
-RF_Profile rainfall::input::activeProfile(void) {
-    return rainfall_wpad_is_init() ? RF_PROFILE_WII : RF_PROFILE_GAMECUBE;
+rainfall::input::Profile rainfall::input::activeProfile(void) {
+    return rainfall_wpad_is_init() ? rainfall::input::Profile::Wii : rainfall::input::Profile::Gamecube;
 }
 
 void rainfall::input::hooksSetBindingSlots(rainfall::InputLocalState* state, int slotCount) {
@@ -301,25 +301,25 @@ static RF_InputBinding getBinding(const rainfall::InputLocalState* state, int ac
 
 static float getBindingValue(const rainfall::InputLocalState* state, RF_InputBinding binding) {
     switch (binding.type) {
-        case RF_SRC_KEYBOARD:
+        case rainfall::input::SourceType::Keyboard:
             if (!state->keyboardEnabled) return 0.0f;
             return rainfall::input::keyHeld(binding.code) ? 1.0f : 0.0f;
 
-        case RF_SRC_GAMEPAD_BUTTON:
+        case rainfall::input::SourceType::GamepadButton:
             if (state->gamepadDeviceIndex == RF_NO_GAMEPAD_DEVICE) return 0.0f;
             return rainfall::input::gamepadButtonHeld(state->gamepadDeviceIndex, binding.code) ? 1.0f : 0.0f;
 
-        case RF_SRC_GAMEPAD_AXIS_POS: {
+        case rainfall::input::SourceType::GamepadAxisPos: {
             if (state->gamepadDeviceIndex == RF_NO_GAMEPAD_DEVICE) return 0.0f;
             float v = rainfall::input::gamepadAxisValue(state->gamepadDeviceIndex, binding.code);
             return v > 0.0f ? v : 0.0f;
         }
-        case RF_SRC_GAMEPAD_AXIS_NEG: {
+        case rainfall::input::SourceType::GamepadAxisNeg: {
             if (state->gamepadDeviceIndex == RF_NO_GAMEPAD_DEVICE) return 0.0f;
             float v = rainfall::input::gamepadAxisValue(state->gamepadDeviceIndex, binding.code);
             return v < 0.0f ? -v : 0.0f;
         }
-        case RF_SRC_MOUSE_BUTTON:
+        case rainfall::input::SourceType::MouseButton:
             return rainfall::input::isMouseButtonDown(binding.code) ? 1.0f : 0.0f;
 
         default:
@@ -351,7 +351,7 @@ bool rainfall::input::isActionHeld(int action) {
 namespace rainfall::input {
 static u16 buildButtons(const InputLocalState* state) {
     u16 buttons = 0;
-    const bool wii = rainfall::input::activeProfile() == RF_PROFILE_WII;
+    const bool wii = rainfall::input::activeProfile() == Profile::Wii;
     const RF_ActionBinding* table = wii ? kRfWiiActionPadTable
                                         : (state->actionPadTable ? state->actionPadTable : kRfDefaultActionPadTable);
     const int count = wii ? kRfWiiActionPadTableCount
@@ -421,7 +421,7 @@ static void updateCStick(PADStatus* pad, InputLocalState* state) {
     bool gyroActive = false;
     {
         float gx = 0.0f, gy = 0.0f;
-        if (rainfall::input::activeProfile() != RF_PROFILE_WII && GyroAim_GetStickOverride(&gx, &gy)) {
+        if (rainfall::input::activeProfile() != Profile::Wii && GyroAim_GetStickOverride(&gx, &gy)) {
             cstickX += state->gyroMirror ? -gx : gx;
             cstickY += gy;
             dz = 0.0f;

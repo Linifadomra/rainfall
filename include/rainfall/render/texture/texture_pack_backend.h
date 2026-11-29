@@ -5,22 +5,24 @@
 
 #include "dolphin/types.h"
 
-enum RFPackTexFormat {
-    RF_PACKTEX_INVALID = 0,
-    RF_PACKTEX_RGBA8,
-    RF_PACKTEX_BC1,
-    RF_PACKTEX_BC1_SRGB,
-    RF_PACKTEX_BC2,
-    RF_PACKTEX_BC2_SRGB,
-    RF_PACKTEX_BC3,
-    RF_PACKTEX_BC3_SRGB,
-    RF_PACKTEX_BC7,
-    RF_PACKTEX_BC7_SRGB,
+namespace rainfall::texpack {
+enum class TexFormat {
+    Invalid = 0,
+    Rgba8,
+    Bc1,
+    Bc1Srgb,
+    Bc2,
+    Bc2Srgb,
+    Bc3,
+    Bc3Srgb,
+    Bc7,
+    Bc7Srgb,
 };
+} // namespace rainfall::texpack
 
 namespace rainfall {
 struct PackTexUpload {
-    RFPackTexFormat format;
+    texpack::TexFormat format;
     u32 levelCount;
     const u8* const* levelData;
     const u32* levelSize;
@@ -35,8 +37,8 @@ class IRFTexturePackBackend {
 public:
     virtual ~IRFTexturePackBackend() = default;
 
-    virtual bool supportsFormat(RFPackTexFormat format) = 0;
-    virtual bool canGenerateMips(RFPackTexFormat format) = 0;
+    virtual bool supportsFormat(rainfall::texpack::TexFormat format) = 0;
+    virtual bool canGenerateMips(rainfall::texpack::TexFormat format) = 0;
     virtual void* createTexture(const rainfall::PackTexUpload& upload) = 0;
     virtual void releaseTexture(void* texture) = 0;
 };

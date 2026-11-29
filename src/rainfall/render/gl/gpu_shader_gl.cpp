@@ -110,7 +110,7 @@ bool shaderGetOrCreate(u64 hash, const shader::Config* config,
         }
     }
     rainfall::shader::injectCustomFragment(fsSource, std::string(s_customFSSource.c_str()),
-                                                      RF_SHADER_LANG_GLSL);
+                                                      shader::Lang::Glsl);
 
     GLuint vs = rainfall::gl::compileShaderStage(GL_VERTEX_SHADER,   vsSource.c_str());
     GLuint fs = rainfall::gl::compileShaderStage(GL_FRAGMENT_SHADER, fsSource.c_str());

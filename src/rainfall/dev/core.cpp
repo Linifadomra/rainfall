@@ -1,3 +1,4 @@
+#include "rainfall/utility/enum_utils.h"
 #include "rainfall/dev/core.h"
 #include "rainfall/dev/stats.h"
 #include "rainfall/dev/capture.h"
@@ -37,8 +38,8 @@ static u32 s_logRingCapacity = 0;
 static u32 s_logRingHead = 0;
 static u32 s_logRingCount = 0;
 
-static bool s_categoryEnabled[RF_LOG_CAT_COUNT];
-static rainfall::dev::LogLevel s_minLogLevel = RF_LOG_DEBUG;
+static bool s_categoryEnabled[rainfall::toUnderlying(rainfall::dev::LogCategory::Count)];
+static rainfall::dev::LogLevel s_minLogLevel = rainfall::LogLevel::Debug;
 
 static const char* s_catNames[] = {
     "GX", "TEV", "TEXTURE", "PIPELINE", "DRAW",
@@ -59,7 +60,7 @@ void rainfall::dev::init(const rainfall::dev::Config* config) {
     s_logRingHead = 0;
     s_logRingCount = 0;
 
-    for (int i = 0; i < RF_LOG_CAT_COUNT; i++)
+    for (int i = 0; i < rainfall::toUnderlying(rainfall::dev::LogCategory::Count); i++)
         s_categoryEnabled[i] = true;
 
     s_frameNumber = 0;
@@ -142,7 +143,7 @@ void rainfall::dev::endFrame(void) {
     if ((s_frameNumber % 300) == 0) {
         const rainfall::dev::Stats* st = rainfall::dev::statsGet();
         if (st) {
-            RF_LOG(RF_LOG_CAT_PERF, RF_LOG_INFO, "F%u: %u draws, %u shaders, VB %.0f%%, UB %.0f%%",
+            RF_LOG(rainfall::dev::LogCategory::Perf, rainfall::LogLevel::Info, "F%u: %u draws, %u shaders, VB %.0f%%, UB %.0f%%",
                    s_frameNumber, st->drawCalls, st->shaderSwitches,
                    st->ringBufferUsagePercent, st->uniformBufferUsagePercent);
         }
@@ -153,11 +154,11 @@ u32 rainfall::dev::getFrameNumber(void) { return s_frameNumber; }
 u32 rainfall::dev::getDrawIndex(void)   { return s_drawIndex; }
 void rainfall::dev::incrementDrawIndex(void) { s_drawIndex++; }
 
-void rainfall::dev::logImpl(RFDevLogCategory cat, rainfall::dev::LogLevel level,
+void rainfall::dev::logImpl(rainfall::dev::LogCategory cat, rainfall::dev::LogLevel level,
                   const char* file, u32 line, const char* fmt, ...) {
     if (!s_initialized) return;
     if (level < s_minLogLevel) return;
-    if (cat < RF_LOG_CAT_COUNT && !s_categoryEnabled[cat]) return;
+    if (cat < rainfall::dev::LogCategory::Count && !s_categoryEnabled[rainfall::toUnderlying(cat)]) return;
 
     u32 idx = s_logRingHead % s_logRingCapacity;
     rainfall::dev::LogEntry* entry = &s_logRing[idx];
@@ -183,7 +184,7 @@ void rainfall::dev::logImpl(RFDevLogCategory cat, rainfall::dev::LogLevel level,
     s_logRingHead++;
     if (s_logRingCount < s_logRingCapacity) s_logRingCount++;
 
-    if (level >= RF_LOG_ERROR) {
+    if (level >= rainfall::LogLevel::Error) {
         static u32 s_lastPrintFrame = 0xFFFFFFFF;
         static u32 s_printCountThisFrame = 0;
         if (s_frameNumber != s_lastPrintFrame) {
@@ -191,7 +192,7 @@ void rainfall::dev::logImpl(RFDevLogCategory cat, rainfall::dev::LogLevel level,
             s_printCountThisFrame = 0;
         }
         if (s_printCountThisFrame < 10) {
-            const char* catName = (cat < RF_LOG_CAT_COUNT) ? s_catNames[cat] : "???";
+            const char* catName = (cat < rainfall::dev::LogCategory::Count) ? s_catNames[rainfall::toUnderlying(cat)] : "???";
             rainfall::logging::write(level, catName, "F%u D%u: %s",
                        s_frameNumber, s_drawIndex, entry->message);
             s_printCountThisFrame++;
@@ -209,7 +210,7 @@ void rainfall::dev::assertImpl(bool cond, const char* file, u32 line,
     vsnprintf(msg, sizeof(msg), fmt, args);
     va_end(args);
 
-    rainfall::dev::logImpl(RF_LOG_CAT_CRASH, RF_LOG_FATAL, file, line,
+    rainfall::dev::logImpl(rainfall::dev::LogCategory::Crash, rainfall::LogLevel::Fatal, file, line,
                  "ASSERT FAILED in %s: %s", func, msg);
 
     RF_FATAL("dev", "assertion failed: %s:%u (%s): %s", file, line, func, msg);
@@ -242,8 +243,8 @@ void rainfall::dev::flushLogToFile(const char* path) {
     for (u32 i = 0; i < s_logRingCount; i++) {
         u32 idx = (start + i) % s_logRingCapacity;
         const rainfall::dev::LogEntry* e = &s_logRing[idx];
-        const char* catName = (e->category < RF_LOG_CAT_COUNT) ? s_catNames[e->category] : "???";
-        const char* lvlName = (e->level <= RF_LOG_FATAL) ? s_levelNames[e->level] : "???";
+        const char* catName = (e->category < rainfall::dev::LogCategory::Count) ? s_catNames[rainfall::toUnderlying(e->category)] : "???";
+        const char* lvlName = (e->level <= rainfall::LogLevel::Fatal) ? s_levelNames[rainfall::toUnderlying(e->level)] : "???";
         fprintf(f, "[F%05u D%04u] [%-8s] [%-5s] %s:%u: %s\n",
                 e->frameNumber, e->drawCallIndex, catName, lvlName,
                 e->file, e->line, e->message);
@@ -252,12 +253,12 @@ void rainfall::dev::flushLogToFile(const char* path) {
     fclose(f);
 }
 
-void rainfall::dev::setCategoryEnabled(RFDevLogCategory cat, bool enabled) {
-    if (cat < RF_LOG_CAT_COUNT) s_categoryEnabled[cat] = enabled;
+void rainfall::dev::setCategoryEnabled(rainfall::dev::LogCategory cat, bool enabled) {
+    if (cat < rainfall::dev::LogCategory::Count) s_categoryEnabled[rainfall::toUnderlying(cat)] = enabled;
 }
 
-bool rainfall::dev::isCategoryEnabled(RFDevLogCategory cat) {
-    return (cat < RF_LOG_CAT_COUNT) ? s_categoryEnabled[cat] : false;
+bool rainfall::dev::isCategoryEnabled(rainfall::dev::LogCategory cat) {
+    return (cat < rainfall::dev::LogCategory::Count) ? s_categoryEnabled[rainfall::toUnderlying(cat)] : false;
 }
 
 void rainfall::dev::setMinLogLevel(rainfall::dev::LogLevel level) {

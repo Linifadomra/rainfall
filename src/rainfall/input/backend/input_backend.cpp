@@ -6,7 +6,7 @@
 #include "rainfall/input/backend/mouse/input_mouse.h"
 
 rainfall::InputState   s_input;
-rainfall::InputContext s_inputContext = { RF_INPUT_DEVICE_KEYBOARD_MOUSE };
+rainfall::InputContext s_inputContext = { rainfall::input::Device::KeyboardMouse };
 
 namespace {
 
@@ -27,8 +27,8 @@ bool            lastGpAxisFresh        = false;
 
 bool mouseModeEnabled = false;
 
-void setActiveDevice(RF_InputDevice device) {
-    if (device == RF_INPUT_DEVICE_KEYBOARD_MOUSE && !mouseModeEnabled)
+void setActiveDevice(rainfall::input::Device device) {
+    if (device == rainfall::input::Device::KeyboardMouse && !mouseModeEnabled)
         return;
     s_inputContext.activeDevice = device;
 }
@@ -47,7 +47,7 @@ bool rainfall::input::isMouseModeEnabled(void) {
 }
 
 bool rainfall::input::useMouse(void) {
-    return mouseModeEnabled && s_inputContext.activeDevice == RF_INPUT_DEVICE_KEYBOARD_MOUSE;
+    return mouseModeEnabled && s_inputContext.activeDevice == rainfall::input::Device::KeyboardMouse;
 }
 
 bool rainfall::input::useGyro(void) {
@@ -101,23 +101,23 @@ int rainfall::input::getGamepadDeviceCount(void) {
 
 bool rainfall::input::isBindingHeld(RF_InputBinding binding) {
     switch (binding.type) {
-        case RF_SRC_NONE:
+        case rainfall::input::SourceType::None:
             return false;
-        case RF_SRC_KEYBOARD:
+        case rainfall::input::SourceType::Keyboard:
             return rainfall::input::keyHeld(binding.code);
-        case RF_SRC_GAMEPAD_BUTTON:
+        case rainfall::input::SourceType::GamepadButton:
             for (int d = 0; d < RF_INPUT_MAX_GAMEPADS; d++)
                 if (rainfall::input::gamepadButtonHeld(d, binding.code)) return true;
             return false;
-        case RF_SRC_GAMEPAD_AXIS_POS:
+        case rainfall::input::SourceType::GamepadAxisPos:
             for (int d = 0; d < RF_INPUT_MAX_GAMEPADS; d++)
                 if (rainfall::input::gamepadAxisValue(d, binding.code) > 0.5f) return true;
             return false;
-        case RF_SRC_GAMEPAD_AXIS_NEG:
+        case rainfall::input::SourceType::GamepadAxisNeg:
             for (int d = 0; d < RF_INPUT_MAX_GAMEPADS; d++)
                 if (rainfall::input::gamepadAxisValue(d, binding.code) < -0.5f) return true;
             return false;
-        case RF_SRC_GYRO: {
+        case rainfall::input::SourceType::Gyro: {
             float x, y;
             if (GyroAim_GetStickOverride(&x, &y))
                 return (x * x + y * y) > 0.25f;
@@ -188,7 +188,7 @@ bool rainfall::input::pollLastGamepadInput(int* outDevice, RF_InputBinding* out)
 namespace rainfall::input {
 /* Called from input_backend_sdl.cpp */
 
-void backend_NoteActiveDevice(RF_InputDevice device) {
+void backend_NoteActiveDevice(Device device) {
     setActiveDevice(device);
 }
 
@@ -229,18 +229,18 @@ void backend_NoteGamepadAxis(int device, int axis, float value) {
 
     if (value > 0.5f) {
         lastGamepadInputDevice = device;
-        lastGamepadInput       = { RF_SRC_GAMEPAD_AXIS_POS, axis };
+        lastGamepadInput       = { SourceType::GamepadAxisPos, axis };
         lastGamepadInputFresh  = true;
     } else if (value < -0.5f) {
         lastGamepadInputDevice = device;
-        lastGamepadInput       = { RF_SRC_GAMEPAD_AXIS_NEG, axis };
+        lastGamepadInput       = { SourceType::GamepadAxisNeg, axis };
         lastGamepadInputFresh  = true;
     }
 }
 
 void backend_NoteGamepadBindingButton(int device, int button) {
     lastGamepadInputDevice = device;
-    lastGamepadInput       = { RF_SRC_GAMEPAD_BUTTON, button };
+    lastGamepadInput       = { SourceType::GamepadButton, button };
     lastGamepadInputFresh  = true;
     lastGpDevicePoll       = device;
     lastGpButtonPoll       = button;
@@ -258,7 +258,7 @@ void backend_NoteGyro(float x, float y, float z, u64 timestampNs) {
     s_input.gyroX = x;
     s_input.gyroY = y;
     s_input.gyroZ = z;
-    setActiveDevice(RF_INPUT_DEVICE_GYRO);
+    setActiveDevice(Device::Gyro);
 
     static u64 s_lastSensorNs = 0;
     float dt = s_lastSensorNs > 0 ? (float)(timestampNs - s_lastSensorNs) * 1e-9f : 1.0f / 60.0f;

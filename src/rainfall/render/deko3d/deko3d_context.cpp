@@ -43,7 +43,7 @@ static u32 g_cmdbufExtraMemCount = 0;
 static DkMemBlock g_codeMemBlock;
 static uint32_t g_codeMemOffset = 0;
 
-static DkMemBlock g_uniformMemBlocks[RF_DEKO3D_UNIFORM_STREAM_COUNT];
+static DkMemBlock g_uniformMemBlocks[rainfall::deko::UniformStream::Count];
 static DkMemBlock g_vertexMemBlock;
 static DkMemBlock g_indexMemBlock;
 static DkMemBlock g_descriptorMemBlock;
@@ -425,23 +425,23 @@ void deko3dContextInit(void) {
     g_indexMemBlock = createMemBlock(g_device, kIndexMemSize,
                                      DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached,
                                      "index ring");
-    g_uniformMemBlocks[RF_DEKO3D_UNIFORM_STREAM_DRAW] =
+    g_uniformMemBlocks[rainfall::deko::UniformStream::Draw] =
         createMemBlock(g_device, kDrawUniformMemSize,
                        DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached,
                        "draw uniforms");
-    g_uniformMemBlocks[RF_DEKO3D_UNIFORM_STREAM_STATE] =
+    g_uniformMemBlocks[rainfall::deko::UniformStream::State] =
         createMemBlock(g_device, kFrameUniformMemSize,
                        DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached,
                        "state uniforms");
-    g_uniformMemBlocks[RF_DEKO3D_UNIFORM_STREAM_BONE] =
+    g_uniformMemBlocks[rainfall::deko::UniformStream::Bone] =
         createMemBlock(g_device, kFrameUniformMemSize,
                        DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached,
                        "bone uniforms");
-    g_uniformMemBlocks[RF_DEKO3D_UNIFORM_STREAM_FRAG] =
+    g_uniformMemBlocks[rainfall::deko::UniformStream::Frag] =
         createMemBlock(g_device, kFrameUniformMemSize,
                        DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached,
                        "frag uniforms");
-    g_uniformMemBlocks[RF_DEKO3D_UNIFORM_STREAM_FRAG_PALETTE] =
+    g_uniformMemBlocks[rainfall::deko::UniformStream::FragPalette] =
         createMemBlock(g_device, kFrameUniformMemSize,
                        DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached,
                        "palette uniforms");
@@ -458,7 +458,7 @@ void deko3dContextInit(void) {
         deko3dContextShutdown();
         return;
     }
-    for (u32 i = 0; i < RF_DEKO3D_UNIFORM_STREAM_COUNT; i++) {
+    for (u32 i = 0; i < rainfall::deko::UniformStream::Count; i++) {
         if (!g_uniformMemBlocks[i]) {
             fprintf(stderr, "[deko3d] failed to allocate uniform stream %u\n", i);
             deko3dContextShutdown();
@@ -524,7 +524,7 @@ void deko3dContextShutdown(void) {
         destroyMemBlock(g_codeMemBlock);
         g_codeMemBlock = nullptr;
     }
-    for (u32 i = 0; i < RF_DEKO3D_UNIFORM_STREAM_COUNT; i++) {
+    for (u32 i = 0; i < rainfall::deko::UniformStream::Count; i++) {
         if (g_uniformMemBlocks[i]) {
             destroyMemBlock(g_uniformMemBlocks[i]);
             g_uniformMemBlocks[i] = nullptr;
@@ -598,8 +598,8 @@ uint32_t* deko3dGetCodeMemOffsetPtr(void) {
     return &g_codeMemOffset;
 }
 
-DkMemBlock deko3dGetUniformMemBlock(RFDeko3dUniformStream stream) {
-    if (stream >= RF_DEKO3D_UNIFORM_STREAM_COUNT) {
+DkMemBlock deko3dGetUniformMemBlock(rainfall::deko::UniformStream stream) {
+    if (stream >= rainfall::deko::UniformStream::Count) {
         return nullptr;
     }
     return g_uniformMemBlocks[stream];

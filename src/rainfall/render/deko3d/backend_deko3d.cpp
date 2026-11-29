@@ -2,7 +2,7 @@
 #include "backend_deko3d_internal.h"
 
 rainfall::backend::Deko3d::Deko3d() {
-    kind = RF_BACKEND_KIND_DEKO3D;
+    kind = rainfall::backend::Kind::Deko3d;
     name = "deko3d";
 }
 

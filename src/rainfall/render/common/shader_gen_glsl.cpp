@@ -17,7 +17,7 @@ static int resolveMaxDrawInstances(const Options& options) {
 
 static rainfall::shader::Target makeGLSLTarget(const Options& options) {
     rainfall::shader::Target target;
-    target.language = RF_SHADER_LANG_GLSL;
+    target.language = shader::Lang::Glsl;
     target.explicitBindings = options.explicitBindings;
     target.reversedDepth = options.reversedDepth;
     target.maxDrawInstances = rainfall::shadergen::resolveMaxDrawInstances(options);

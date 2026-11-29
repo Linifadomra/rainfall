@@ -21,7 +21,7 @@ rainfall::RendererSharedState  g_rfRenderState = {0};
 static std::atomic<u32> g_rfRendererResourceGeneration{0};
 std::atomic<int> s_pendingVSync = -1;
 std::atomic<float> s_pendingRenderScale = -1.0f;
-static std::atomic<int> s_windowMode{RF_WINDOW_MODE_WINDOWED};
+static std::atomic<rainfall::WindowMode> s_windowMode{rainfall::WindowMode::Windowed};
 static std::atomic<bool> s_mirrorMode{false};
 static std::atomic<bool> s_bloomBlur{false};
 static std::atomic<bool> s_pixelFmtEmulation{false};
@@ -78,22 +78,22 @@ static void fillBackendInitParams(const RendererConfig* cfg,
     out->renderThreadUserData = cfg->renderThreadUserData;
 }
 
-static const char* backendChoiceName(RFBackendChoice c) {
+static const char* backendChoiceName(Choice c) {
     switch (c) {
-        case RF_BACKEND_CHOICE_AUTO:    return "auto";
-        case RF_BACKEND_CHOICE_SDL3GPU: return "sdl3gpu";
-        case RF_BACKEND_CHOICE_OPENGL:  return "opengl";
-        case RF_BACKEND_CHOICE_DEKO3D:  return "deko3d";
+        case Choice::Auto:    return "auto";
+        case Choice::Sdl3gpu: return "sdl3gpu";
+        case Choice::Opengl:  return "opengl";
+        case Choice::Deko3d:  return "deko3d";
     }
     return "?";
 }
 
-IRFBackend* backendSelect(RFBackendChoice          choice,
+IRFBackend* backendSelect(Choice          choice,
                             const InitParams* params) {
     IRFBackend* backend = nullptr;
 
 #if HAS_SDL3_GPU
-    if (choice == RF_BACKEND_CHOICE_SDL3GPU || choice == RF_BACKEND_CHOICE_AUTO) {
+    if (choice == Choice::Sdl3gpu || choice == Choice::Auto) {
         backend = rainfall::backend::createSDL3();
         if (backend) {
             if (backend->init(params)) {
@@ -102,11 +102,11 @@ IRFBackend* backendSelect(RFBackendChoice          choice,
             }
             backend->shutdown();
             backend = nullptr;
-            if (choice == RF_BACKEND_CHOICE_SDL3GPU) {
+            if (choice == Choice::Sdl3gpu) {
                 RF_ERROR("render", "hardcoded backend 'sdl3gpu' failed to init");
                 return nullptr;
             }
-        } else if (choice == RF_BACKEND_CHOICE_SDL3GPU) {
+        } else if (choice == Choice::Sdl3gpu) {
             RF_ERROR("render", "backend 'sdl3gpu' is not built into this binary");
             return nullptr;
         }
@@ -114,7 +114,7 @@ IRFBackend* backendSelect(RFBackendChoice          choice,
 #endif
 
 #if HAS_OPENGL_BACKEND
-    if (choice == RF_BACKEND_CHOICE_OPENGL || choice == RF_BACKEND_CHOICE_AUTO) {
+    if (choice == Choice::Opengl || choice == Choice::Auto) {
         backend = rainfall::backend::createGL();
         if (backend) {
             if (backend->init(params)) {
@@ -123,11 +123,11 @@ IRFBackend* backendSelect(RFBackendChoice          choice,
             }
             backend->shutdown();
             backend = nullptr;
-            if (choice == RF_BACKEND_CHOICE_OPENGL) {
+            if (choice == Choice::Opengl) {
                 RF_ERROR("render", "hardcoded backend 'opengl' failed to init");
                 return nullptr;
             }
-        } else if (choice == RF_BACKEND_CHOICE_OPENGL) {
+        } else if (choice == Choice::Opengl) {
             RF_ERROR("render", "backend 'opengl' is not built into this binary");
             return nullptr;
         }
@@ -135,7 +135,7 @@ IRFBackend* backendSelect(RFBackendChoice          choice,
 #endif
 
 #if HAS_DEKO3D_BACKEND
-    if (choice == RF_BACKEND_CHOICE_DEKO3D || choice == RF_BACKEND_CHOICE_AUTO) {
+    if (choice == Choice::Deko3d || choice == Choice::Auto) {
         backend = rainfall::backend::createDeko3d();
         if (backend) {
             if (backend->init(params)) {
@@ -144,12 +144,12 @@ IRFBackend* backendSelect(RFBackendChoice          choice,
             }
             backend->shutdown();
             backend = nullptr;
-            if (choice == RF_BACKEND_CHOICE_DEKO3D) {
+            if (choice == Choice::Deko3d) {
                 fprintf(stderr,
                         "[rainfall] hardcoded backend 'deko3d' failed to init\n");
                 return nullptr;
             }
-        } else if (choice == RF_BACKEND_CHOICE_DEKO3D) {
+        } else if (choice == Choice::Deko3d) {
             fprintf(stderr,
                     "[rainfall] backend 'deko3d' is not built into this binary\n");
             return nullptr;
@@ -157,7 +157,7 @@ IRFBackend* backendSelect(RFBackendChoice          choice,
     }
 #endif
 
-    if (choice == RF_BACKEND_CHOICE_AUTO) {
+    if (choice == Choice::Auto) {
         RF_ERROR("render", "auto-detect failed: no backend could initialize");
     } else {
         RF_ERROR("render", "unknown backend choice: %s",
@@ -432,9 +432,9 @@ int rainfall::renderer::reversedDepthActive(void) {
     return (g_rfBackend != nullptr && g_rfBackend->reversedDepth) ? 1 : 0;
 }
 
-void rainfall::renderer::setWindowMode(int mode) {
-    if (mode < RF_WINDOW_MODE_WINDOWED || mode > RF_WINDOW_MODE_FULLSCREEN) {
-        mode = RF_WINDOW_MODE_WINDOWED;
+void rainfall::renderer::setWindowMode(rainfall::WindowMode mode) {
+    if (mode < rainfall::WindowMode::Windowed || mode > rainfall::WindowMode::Fullscreen) {
+        mode = rainfall::WindowMode::Windowed;
     }
     s_windowMode.store(mode, std::memory_order_relaxed);
     if (!g_rfRenderState.initialized) {
@@ -444,10 +444,10 @@ void rainfall::renderer::setWindowMode(int mode) {
     int h = g_rfRenderState.windowHeight;
     if (w <= 0) w = 1280;
     if (h <= 0) h = 720;
-    rainfall::renderer::getWindow().applyWindowMode(static_cast<RFWindowMode>(mode), w, h);
+    rainfall::renderer::getWindow().applyWindowMode(mode, w, h);
 }
 
-int rainfall::renderer::getWindowMode(void) {
+rainfall::WindowMode rainfall::renderer::getWindowMode(void) {
     return s_windowMode.load(std::memory_order_relaxed);
 }
 

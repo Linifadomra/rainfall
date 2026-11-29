@@ -44,7 +44,7 @@ void Device::GetStateVtxUniformsProjection(gpu::StateVtxUniforms* su) {
     memcpy(su->projection, m_submitState.projection, 64);
     if (rainfall::renderer::clipDepthRemapEnabled()) {
         const bool glClipDepth = (g_rfBackend != nullptr &&
-                                  g_rfBackend->kind == RF_BACKEND_KIND_OPENGL &&
+                                  g_rfBackend->kind == backend::Kind::Opengl &&
                                   !g_rfBackend->reversedDepth);
         if (glClipDepth) {
             for (int i = 0; i < 4; i++) {

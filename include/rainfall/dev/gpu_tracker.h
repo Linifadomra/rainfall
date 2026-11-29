@@ -5,20 +5,22 @@
 
 #include "dolphin/types.h"
 
-typedef enum RFGpuResType {
-    RF_GPU_RES_TEXTURE = 0,
-    RF_GPU_RES_BUFFER,
-    RF_GPU_RES_TRANSFER_BUFFER,
-    RF_GPU_RES_PIPELINE,
-    RF_GPU_RES_SHADER,
-    RF_GPU_RES_SAMPLER,
-    RF_GPU_RES_FENCE,
-    RF_GPU_RES_COUNT
-} RFGpuResType;
+namespace rainfall::gpu {
+enum class ResType {
+    Texture = 0,
+    Buffer,
+    TransferBuffer,
+    Pipeline,
+    Shader,
+    Sampler,
+    Fence,
+    Count,
+};
+} // namespace rainfall::gpu
 
 namespace rainfall::gpu {
 struct ResTypeEntry {
-    RFGpuResType type;
+    ResType type;
     size_t       count;
     size_t       bytes;
 };
@@ -28,7 +30,7 @@ namespace rainfall::gpu {
 struct ResSiteEntry {
     const char* file;
     int         line;
-    RFGpuResType type;
+    ResType type;
     size_t      count;
     size_t      bytes;
 };
@@ -38,7 +40,7 @@ namespace rainfall::gpu {
 struct ResSummary {
     void*       handle;
     size_t      bytes;
-    RFGpuResType type;
+    ResType type;
     const char* file;
     int         line;
     u32         serial;
@@ -49,9 +51,9 @@ struct ResSummary {
 
 namespace rainfall::dev {
 
-void gpuTrackerRecord(RFGpuResType type, void* handle, size_t bytes,
+void gpuTrackerRecord(rainfall::gpu::ResType type, void* handle, size_t bytes,
                          const char* file, int line);
-bool gpuTrackerRemove(RFGpuResType type, void* handle);
+bool gpuTrackerRemove(rainfall::gpu::ResType type, void* handle);
 
 size_t   gpuTrackerGetLiveCount(void);
 size_t   gpuTrackerGetLiveBytes(void);
@@ -59,7 +61,7 @@ u32      gpuTrackerGetTotalSerial(void);
 size_t   gpuTrackerCollectByType(rainfall::gpu::ResTypeEntry* out, size_t maxEntries);
 size_t   gpuTrackerCollectBySite(rainfall::gpu::ResSiteEntry* out, size_t maxEntries);
 size_t   gpuTrackerCollectLargest(rainfall::gpu::ResSummary* out, size_t maxEntries);
-const char* gpuTrackerTypeName(RFGpuResType type);
+const char* gpuTrackerTypeName(rainfall::gpu::ResType type);
 
 #define RF_GPU_TRACK(type, handle, bytes) \
     gpuTrackerRecord((type), (void*)(handle), (size_t)(bytes), __FILE__, __LINE__)
@@ -73,11 +75,11 @@ const char* gpuTrackerTypeName(RFGpuResType type);
 
 namespace rainfall::dev {
 
-static inline void gpuTrackerRecord(RFGpuResType type, void* handle, size_t bytes,
+static inline void gpuTrackerRecord(rainfall::gpu::ResType type, void* handle, size_t bytes,
                                        const char* file, int line) {
     (void)type; (void)handle; (void)bytes; (void)file; (void)line;
 }
-static inline bool gpuTrackerRemove(RFGpuResType type, void* handle) {
+static inline bool gpuTrackerRemove(rainfall::gpu::ResType type, void* handle) {
     (void)type; (void)handle;
     return false;
 }

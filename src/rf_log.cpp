@@ -9,26 +9,26 @@
 namespace {
 
 #if RAINFALL_DEV_MODE
-std::atomic<RFLogLevel> s_minLevel{RF_LOG_DEBUG};
+std::atomic<rainfall::LogLevel> s_minLevel{rainfall::LogLevel::Debug};
 #else
-std::atomic<RFLogLevel> s_minLevel{RF_LOG_WARN};
+std::atomic<rainfall::LogLevel> s_minLevel{rainfall::LogLevel::Warn};
 #endif
 
 std::mutex s_mutex;
 
-const char* levelPrefix(RFLogLevel level) {
+const char* levelPrefix(rainfall::LogLevel level) {
     switch (level) {
-        case RF_LOG_DEBUG: return "debug: ";
-        case RF_LOG_WARN:  return "warning: ";
-        case RF_LOG_ERROR: return "error: ";
-        case RF_LOG_FATAL: return "fatal: ";
+        case rainfall::LogLevel::Debug: return "debug: ";
+        case rainfall::LogLevel::Warn:  return "warning: ";
+        case rainfall::LogLevel::Error: return "error: ";
+        case rainfall::LogLevel::Fatal: return "fatal: ";
         default:           return "";
     }
 }
 
 }
 
-void rainfall::logging::write(RFLogLevel level, const char* tag, const char* fmt, ...) {
+void rainfall::logging::write(rainfall::LogLevel level, const char* tag, const char* fmt, ...) {
     if (level < s_minLevel) return;
 
     char stackBuf[1024];
@@ -51,7 +51,7 @@ void rainfall::logging::write(RFLogLevel level, const char* tag, const char* fmt
         }
     }
 
-    FILE* stream = (level >= RF_LOG_WARN) ? stderr : stdout;
+    FILE* stream = (level >= rainfall::LogLevel::Warn) ? stderr : stdout;
     {
         std::lock_guard<std::mutex> lock(s_mutex);
         fprintf(stream, "[rf.%s] %s%s\n", tag ? tag : "?", levelPrefix(level), msg);
@@ -61,10 +61,10 @@ void rainfall::logging::write(RFLogLevel level, const char* tag, const char* fmt
     if (msg != stackBuf) free(msg);
 }
 
-void rainfall::logging::setMinLevel(RFLogLevel level) {
+void rainfall::logging::setMinLevel(rainfall::LogLevel level) {
     s_minLevel.store(level, std::memory_order_relaxed);
 }
 
-RFLogLevel rainfall::logging::getMinLevel(void) {
+rainfall::LogLevel rainfall::logging::getMinLevel(void) {
     return s_minLevel.load(std::memory_order_relaxed);
 }

@@ -9,20 +9,22 @@
 extern "C" {
 #endif
 
-typedef enum {
-    RF_SAMPLER_BIAS_FLOAT_BITS = 0,
-    RF_SAMPLER_BIAS_QUANT_1_16 = 1,
-} RFSamplerBiasKeyMode;
+namespace rainfall::gpu {
+enum class SamplerBiasKeyMode {
+    FloatBits = 0,
+    Quant116 = 1,
+};
+} // namespace rainfall::gpu
 
 }
 
 namespace rainfall::gpu {
 static inline u64 samplerCachePackKey(u8 wrapS, u8 wrapT, u8 minFilter, u8 magFilter, f32 minLOD,
                                         f32 maxLOD, f32* inoutLodBias, u8 maxAniso,
-                                        RFSamplerBiasKeyMode biasMode) {
+                                        SamplerBiasKeyMode biasMode) {
     u32 biasKey = 0;
     if (inoutLodBias) {
-        if (biasMode == RF_SAMPLER_BIAS_QUANT_1_16) {
+        if (biasMode == SamplerBiasKeyMode::Quant116) {
             s32 biasQuant = (s32)lroundf(*inoutLodBias * 16.0f);
             *inoutLodBias = (f32)biasQuant / 16.0f;
             biasKey = (u32)biasQuant;

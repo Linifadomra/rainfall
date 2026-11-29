@@ -36,7 +36,7 @@ struct InputState {
 
 namespace rainfall {
 struct InputContext {
-    RF_InputDevice activeDevice;
+    input::Device activeDevice;
 };
 } // namespace rainfall
 

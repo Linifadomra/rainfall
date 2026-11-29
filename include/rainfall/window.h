@@ -4,18 +4,20 @@
 
 #include "dolphin/types.h"
 
-enum RFWindowMode {
-    RF_WINDOW_MODE_WINDOWED   = 0,
-    RF_WINDOW_MODE_BORDERLESS = 1,
-    RF_WINDOW_MODE_FULLSCREEN = 2,
+namespace rainfall {
+enum class WindowMode {
+    Windowed = 0,
+    Borderless = 1,
+    Fullscreen = 2,
 };
+} // namespace rainfall
 
-enum RFWindowFlag : u32 {
-    RF_WINDOW_FLAG_RESIZABLE  = 1u << 0,
-    RF_WINDOW_FLAG_OPENGL     = 1u << 1,
-    RF_WINDOW_FLAG_BORDERLESS = 1u << 2,
-    RF_WINDOW_FLAG_FULLSCREEN = 1u << 3,
-};
+namespace rainfall::window_flags {
+inline constexpr u32 Resizable = 1u << 0;
+inline constexpr u32 Opengl = 1u << 1;
+inline constexpr u32 Borderless = 1u << 2;
+inline constexpr u32 Fullscreen = 1u << 3;
+} // namespace rainfall::window_flags
 
 #ifdef __cplusplus
 
@@ -43,7 +45,7 @@ public:
     void centerOnScreen();
     void setFullscreen(bool enabled);
     void setBordered(bool bordered);
-    void applyWindowMode(RFWindowMode mode, int w, int h);
+    void applyWindowMode(rainfall::WindowMode mode, int w, int h);
 
     bool hasInputFocus() const;
     bool setRelativeMouseMode(bool enabled);

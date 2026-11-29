@@ -14,7 +14,7 @@ float threadedNsToMs(u64 ns) {
 static bool threadedHasFreeFrameLocked(const ThreadedSubmissionState* state) {
     if (!state) return false;
     for (u32 i = 0; i < RF_GPU_FRAME_QUEUE_DEPTH; i++) {
-        if (state->frameStates[i] == RF_GPU_FRAME_FREE) return true;
+        if (state->frameStates[i] == ThreadedFrameSlotState::Free) return true;
     }
     return false;
 }
@@ -22,7 +22,7 @@ static bool threadedHasFreeFrameLocked(const ThreadedSubmissionState* state) {
 void threadedSubmissionStateReset(ThreadedSubmissionState* state) {
     if (!state) return;
     for (u32 i = 0; i < RF_GPU_FRAME_QUEUE_DEPTH; i++) {
-        state->frameStates[i] = RF_GPU_FRAME_FREE;
+        state->frameStates[i] = ThreadedFrameSlotState::Free;
         state->frameSubmitQueue[i] = 0;
     }
     state->frameSubmitQueueHead = 0;
@@ -130,8 +130,8 @@ u32 threadedAcquireWriteFrameIndexBlocking(ThreadedSubmissionState* state) {
     rainfall::gpu::threadedPublishGameThreadStats(state, nowNs);
 
     for (u32 i = 0; i < RF_GPU_FRAME_QUEUE_DEPTH; i++) {
-        if (state->frameStates[i] == RF_GPU_FRAME_FREE) {
-            state->frameStates[i] = RF_GPU_FRAME_WRITING;
+        if (state->frameStates[i] == ThreadedFrameSlotState::Free) {
+            state->frameStates[i] = ThreadedFrameSlotState::Writing;
             return i;
         }
     }
@@ -145,8 +145,8 @@ bool threadedTryDequeueFrameIndexLocked(ThreadedSubmissionState* state, u32* out
         state->frameSubmitQueueHead =
             (state->frameSubmitQueueHead + 1) % RF_GPU_FRAME_QUEUE_DEPTH;
         state->frameSubmitQueueCount--;
-        if (state->frameStates[frameIndex] != RF_GPU_FRAME_QUEUED) continue;
-        state->frameStates[frameIndex] = RF_GPU_FRAME_READING;
+        if (state->frameStates[frameIndex] != ThreadedFrameSlotState::Queued) continue;
+        state->frameStates[frameIndex] = ThreadedFrameSlotState::Reading;
         *outIndex = frameIndex;
         return true;
     }
@@ -156,10 +156,10 @@ bool threadedTryDequeueFrameIndexLocked(ThreadedSubmissionState* state, u32* out
 void threadedEnqueueFrameLocked(ThreadedSubmissionState* state, u32 frameIndex) {
     if (!state || frameIndex >= RF_GPU_FRAME_QUEUE_DEPTH) return;
     if (state->frameSubmitQueueCount >= RF_GPU_FRAME_QUEUE_DEPTH) {
-        state->frameStates[frameIndex] = RF_GPU_FRAME_FREE;
+        state->frameStates[frameIndex] = ThreadedFrameSlotState::Free;
         return;
     }
-    state->frameStates[frameIndex] = RF_GPU_FRAME_QUEUED;
+    state->frameStates[frameIndex] = ThreadedFrameSlotState::Queued;
     const u32 queueIndex =
         (state->frameSubmitQueueHead + state->frameSubmitQueueCount) % RF_GPU_FRAME_QUEUE_DEPTH;
     state->frameSubmitQueue[queueIndex] = frameIndex;

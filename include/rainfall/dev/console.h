@@ -22,14 +22,16 @@ struct ConsoleCommand {
 };
 } // namespace rainfall
 
-typedef enum RFConsoleOutputType {
-    RF_CON_TEXT,
-    RF_CON_INFO,
-    RF_CON_WARN,
-    RF_CON_ERROR,
-    RF_CON_SUCCESS,
-    RF_CON_CMD
-} RFConsoleOutputType;
+namespace rainfall::dev {
+enum class ConsoleOutputType {
+    Text,
+    Info,
+    Warn,
+    Error,
+    Success,
+    Cmd,
+};
+} // namespace rainfall::dev
 
 #if RAINFALL_DEV_MODE
 
@@ -41,7 +43,7 @@ void consoleToggle(void);
 bool consoleIsOpen(void);
 
 void consoleRegisterCommand(const char* name, const char* help, rainfall::ConsoleCommandFn fn);
-void consolePrint(RFConsoleOutputType type, const char* fmt, ...);
+void consolePrint(rainfall::dev::ConsoleOutputType type, const char* fmt, ...);
 void consoleExec(const char* cmdLine);
 
 bool consoleWantsInput(void);
@@ -61,7 +63,7 @@ static inline void consoleShutdown(void) {}
 static inline void consoleToggle(void) {}
 static inline bool consoleIsOpen(void) { return false; }
 static inline void consoleRegisterCommand(const char* n, const char* h, rainfall::ConsoleCommandFn f) { (void)n; (void)h; (void)f; }
-static inline void consolePrint(RFConsoleOutputType t, const char* fmt, ...) { (void)t; (void)fmt; }
+static inline void consolePrint(rainfall::dev::ConsoleOutputType t, const char* fmt, ...) { (void)t; (void)fmt; }
 static inline void consoleExec(const char* c) { (void)c; }
 static inline bool consoleWantsInput(void) { return false; }
 

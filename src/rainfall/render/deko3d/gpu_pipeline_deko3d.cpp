@@ -187,7 +187,7 @@ static void waitForUniformStreams(void) {
 }
 
 static bool initUniformStream(deko::UniformRingBuffer* stream,
-                                      RFDeko3dUniformStream which) {
+                                      deko::UniformStream which) {
     if (!stream) {
         return false;
     }
@@ -818,30 +818,30 @@ static u32 textureCreateExplicitInternal(u16 width, u16 height, int numLevels,
 
 static DkBlendFactor gxToDkBlendFactor(u8 gxFactor, bool isSrcFactor) {
     switch (rainfall::gx::resolveBlendFactor(gxFactor, isSrcFactor ? 1 : 0)) {
-        case RF_GPU_BLEND_ZERO: return DkBlendFactor_Zero;
-        case RF_GPU_BLEND_ONE: return DkBlendFactor_One;
-        case RF_GPU_BLEND_SRC_COLOR: return DkBlendFactor_SrcColor;
-        case RF_GPU_BLEND_INV_SRC_COLOR: return DkBlendFactor_InvSrcColor;
-        case RF_GPU_BLEND_DST_COLOR: return DkBlendFactor_DstColor;
-        case RF_GPU_BLEND_INV_DST_COLOR: return DkBlendFactor_InvDstColor;
-        case RF_GPU_BLEND_SRC_ALPHA: return DkBlendFactor_SrcAlpha;
-        case RF_GPU_BLEND_INV_SRC_ALPHA: return DkBlendFactor_InvSrcAlpha;
-        case RF_GPU_BLEND_DST_ALPHA: return DkBlendFactor_DstAlpha;
-        case RF_GPU_BLEND_INV_DST_ALPHA: return DkBlendFactor_InvDstAlpha;
+        case rainfall::gpu::BlendFactor::Zero: return DkBlendFactor_Zero;
+        case rainfall::gpu::BlendFactor::One: return DkBlendFactor_One;
+        case rainfall::gpu::BlendFactor::SrcColor: return DkBlendFactor_SrcColor;
+        case rainfall::gpu::BlendFactor::InvSrcColor: return DkBlendFactor_InvSrcColor;
+        case rainfall::gpu::BlendFactor::DstColor: return DkBlendFactor_DstColor;
+        case rainfall::gpu::BlendFactor::InvDstColor: return DkBlendFactor_InvDstColor;
+        case rainfall::gpu::BlendFactor::SrcAlpha: return DkBlendFactor_SrcAlpha;
+        case rainfall::gpu::BlendFactor::InvSrcAlpha: return DkBlendFactor_InvSrcAlpha;
+        case rainfall::gpu::BlendFactor::DstAlpha: return DkBlendFactor_DstAlpha;
+        case rainfall::gpu::BlendFactor::InvDstAlpha: return DkBlendFactor_InvDstAlpha;
         default: return DkBlendFactor_One;
     }
 }
 
 static DkCompareOp gxToDkCompareOp(u8 gxFunc) {
     switch (rainfall::gx::resolveCompareOp(gxFunc)) {
-        case RF_GPU_COMPARE_NEVER: return DkCompareOp_Never;
-        case RF_GPU_COMPARE_LESS: return DkCompareOp_Less;
-        case RF_GPU_COMPARE_EQUAL: return DkCompareOp_Equal;
-        case RF_GPU_COMPARE_LEQUAL: return DkCompareOp_Lequal;
-        case RF_GPU_COMPARE_GREATER: return DkCompareOp_Greater;
-        case RF_GPU_COMPARE_NEQUAL: return DkCompareOp_NotEqual;
-        case RF_GPU_COMPARE_GEQUAL: return DkCompareOp_Gequal;
-        case RF_GPU_COMPARE_ALWAYS: return DkCompareOp_Always;
+        case rainfall::gpu::CompareOp::Never: return DkCompareOp_Never;
+        case rainfall::gpu::CompareOp::Less: return DkCompareOp_Less;
+        case rainfall::gpu::CompareOp::Equal: return DkCompareOp_Equal;
+        case rainfall::gpu::CompareOp::Lequal: return DkCompareOp_Lequal;
+        case rainfall::gpu::CompareOp::Greater: return DkCompareOp_Greater;
+        case rainfall::gpu::CompareOp::Nequal: return DkCompareOp_NotEqual;
+        case rainfall::gpu::CompareOp::Gequal: return DkCompareOp_Gequal;
+        case rainfall::gpu::CompareOp::Always: return DkCompareOp_Always;
         default: return DkCompareOp_Lequal;
     }
 }
@@ -857,9 +857,9 @@ static void gxToDkCullFace(u8 gxCull, DkFace& outFace, bool& outEnabled) {
 
 static DkWrapMode gxToDkWrap(u8 gxWrap) {
     switch (rainfall::gx::resolveWrap(gxWrap)) {
-        case RF_GPU_WRAP_CLAMP: return DkWrapMode_ClampToEdge;
-        case RF_GPU_WRAP_REPEAT: return DkWrapMode_Repeat;
-        case RF_GPU_WRAP_MIRROR: return DkWrapMode_MirroredRepeat;
+        case rainfall::gpu::WrapMode::Clamp: return DkWrapMode_ClampToEdge;
+        case rainfall::gpu::WrapMode::Repeat: return DkWrapMode_Repeat;
+        case rainfall::gpu::WrapMode::Mirror: return DkWrapMode_MirroredRepeat;
         default: return DkWrapMode_Repeat;
     }
 }
@@ -870,11 +870,11 @@ static DkFilter gxToDkFilter(u8 gxFilter) {
 
 static DkPrimitive gxPrimToDk(u8 primType) {
     switch (rainfall::gx::resolvePrim(primType)) {
-        case RF_GPU_PRIM_TRIANGLES: return DkPrimitive_Triangles;
-        case RF_GPU_PRIM_TRISTRIP: return DkPrimitive_TriangleStrip;
-        case RF_GPU_PRIM_LINES: return DkPrimitive_Lines;
-        case RF_GPU_PRIM_LINESTRIP: return DkPrimitive_LineStrip;
-        case RF_GPU_PRIM_POINTS: return DkPrimitive_Points;
+        case rainfall::gpu::PrimType::Triangles: return DkPrimitive_Triangles;
+        case rainfall::gpu::PrimType::Tristrip: return DkPrimitive_TriangleStrip;
+        case rainfall::gpu::PrimType::Lines: return DkPrimitive_Lines;
+        case rainfall::gpu::PrimType::Linestrip: return DkPrimitive_LineStrip;
+        case rainfall::gpu::PrimType::Points: return DkPrimitive_Points;
         default: return DkPrimitive_Triangles;
     }
 }
@@ -1035,7 +1035,7 @@ namespace rainfall::deko3d {
 static u32 samplerGetOrCreateInternal(u8 wrapS, u8 wrapT, u8 minFilter, u8 magFilter,
                                               f32 lodBias, u8 maxAniso, f32 minLOD, f32 maxLOD) {
     u64 key = rainfall::gpu::samplerCachePackKey(wrapS, wrapT, minFilter, magFilter, minLOD, maxLOD, &lodBias,
-                                    maxAniso, RF_SAMPLER_BIAS_QUANT_1_16);
+                                    maxAniso, gpu::SamplerBiasKeyMode::Quant116);
     const f32 clampedMin = (minLOD < 0.0f) ? 0.0f : (minLOD > 15.0f) ? 15.0f : minLOD;
     const f32 clampedMax = (maxLOD < 0.0f) ? 0.0f : (maxLOD > 15.0f) ? 15.0f : maxLOD;
     {
@@ -1352,12 +1352,12 @@ static rainfall::efb::TexHandle efbTableCreate(u16 w, u16 h, u8 isDepth, void* c
     return (rainfall::efb::TexHandle)createEFBTexture(w, h, isDepth);
 }
 
-static void efbTableDestroy(rainfall::efb::TexHandle handle, RFEfbDestroyMode mode, void* ctx) {
+static void efbTableDestroy(rainfall::efb::TexHandle handle, rainfall::efb::DestroyMode mode, void* ctx) {
     (void)ctx;
     u32 texIndex = (u32)handle;
     if (!texIndex)
         return;
-    if (mode == RF_EFB_DESTROY_NOW) {
+    if (mode == rainfall::efb::DestroyMode::Now) {
         rainfall::deko3d::textureDropPendingUpload(texIndex);
         std::lock_guard<std::mutex> lock(s_textureSlotsMutex);
         if (texIndex < s_textureSlots.size()) {
@@ -2446,16 +2446,16 @@ void backendBootstrapInit(void) {
     g_rfPipelineCache.init(pipelineCb);
     g_rfPipelineCache.clear();
 
-    rainfall::deko3d::initUniformStream(&s_drawUniformStream, RF_DEKO3D_UNIFORM_STREAM_DRAW);
-    rainfall::deko3d::initUniformStream(&s_stateUniformStream, RF_DEKO3D_UNIFORM_STREAM_STATE);
-    rainfall::deko3d::initUniformStream(&s_boneUniformStream, RF_DEKO3D_UNIFORM_STREAM_BONE);
-    rainfall::deko3d::initUniformStream(&s_fragUniformStream, RF_DEKO3D_UNIFORM_STREAM_FRAG);
-    rainfall::deko3d::initUniformStream(&s_fragPaletteUniformStream, RF_DEKO3D_UNIFORM_STREAM_FRAG_PALETTE);
+    rainfall::deko3d::initUniformStream(&s_drawUniformStream, deko::UniformStream::Draw);
+    rainfall::deko3d::initUniformStream(&s_stateUniformStream, deko::UniformStream::State);
+    rainfall::deko3d::initUniformStream(&s_boneUniformStream, deko::UniformStream::Bone);
+    rainfall::deko3d::initUniformStream(&s_fragUniformStream, deko::UniformStream::Frag);
+    rainfall::deko3d::initUniformStream(&s_fragPaletteUniformStream, deko::UniformStream::FragPalette);
     rainfall::deko3d::invalidateCachedDrawStateInternal();
     rainfall::deko3d::setupVertexLayout();
 
     rainfall::shader::BootstrapTarget bp;
-    bp.language = RF_SHADER_LANG_GLSL;
+    bp.language = shader::Lang::Glsl;
     bp.maxDrawInstances = RF_DEKO3D_MAX_DRAW_INSTANCES;
     bp.explicitBindings = true;
     bp.boneWithPrev = false;

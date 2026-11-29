@@ -17,13 +17,13 @@
 #define s_gpuFrameData (rainfall::gx::GetDevice().GPUFrameData())
 
 #define RF_SHADER_DIRTY                                                                            \
-    (RF_DIRTY_TEV | RF_DIRTY_TEXGEN | RF_DIRTY_LIGHTING | RF_DIRTY_ALPHA | RF_DIRTY_FOG |          \
-     RF_DIRTY_INDIRECT | RF_DIRTY_CULL | RF_DIRTY_TEXTURE | RF_DIRTY_ZTEX | RF_DIRTY_PIXELFMT)
-#define RF_TEXBIND_DIRTY (RF_DIRTY_TEV | RF_DIRTY_TEXTURE)
-#define RF_DRAW_VTX_DIRTY (RF_DIRTY_POSMTX)
-#define RF_STATE_VTX_DIRTY (RF_DIRTY_MATRIX | RF_DIRTY_LIGHTING)
-#define RF_FRAG_DIRTY (RF_DIRTY_TEV | RF_DIRTY_FOG | RF_DIRTY_LIGHTING | RF_DIRTY_INDIRECT | RF_DIRTY_TEXTURE)
-#define RF_RSTATE_DIRTY (RF_DIRTY_BLEND | RF_DIRTY_ZMODE | RF_DIRTY_CULL)
+    (rainfall::gx::dirty::Tev | rainfall::gx::dirty::Texgen | rainfall::gx::dirty::Lighting | rainfall::gx::dirty::Alpha | rainfall::gx::dirty::Fog |          \
+     rainfall::gx::dirty::Indirect | rainfall::gx::dirty::Cull | rainfall::gx::dirty::Texture | rainfall::gx::dirty::Ztex | rainfall::gx::dirty::Pixelfmt)
+#define RF_TEXBIND_DIRTY (rainfall::gx::dirty::Tev | rainfall::gx::dirty::Texture)
+#define RF_DRAW_VTX_DIRTY (rainfall::gx::dirty::Posmtx)
+#define RF_STATE_VTX_DIRTY (rainfall::gx::dirty::Matrix | rainfall::gx::dirty::Lighting)
+#define RF_FRAG_DIRTY (rainfall::gx::dirty::Tev | rainfall::gx::dirty::Fog | rainfall::gx::dirty::Lighting | rainfall::gx::dirty::Indirect | rainfall::gx::dirty::Texture)
+#define RF_RSTATE_DIRTY (rainfall::gx::dirty::Blend | rainfall::gx::dirty::Zmode | rainfall::gx::dirty::Cull)
 
 static f32 s_dlFogA = 0, s_dlFogB = 0.5f, s_dlFogC = 0;
 static bool s_dlFogCoefValid = false;
@@ -109,7 +109,7 @@ static void buildProjectionForMotion(float out[16]) {
     memcpy(out, g_gxState.projection, 64);
     if (rainfall::renderer::clipDepthRemapEnabled()) {
         const bool glClipDepth = (g_rfBackend != nullptr &&
-                                  g_rfBackend->kind == RF_BACKEND_KIND_OPENGL &&
+                                  g_rfBackend->kind == rainfall::backend::Kind::Opengl &&
                                   !g_rfBackend->reversedDepth);
         if (glClipDepth) {
             for (int i = 0; i < 4; i++) {
@@ -242,11 +242,11 @@ static void buildStateVtxUniforms(gpu::StateVtxUniforms* su, const shader::Confi
         device.GetStateVtxUniformsLighting(su);
         s_stateVtxInitialized = true;
     } else {
-        if (dirty & RF_DIRTY_MATRIX) {
+        if (dirty & gx::dirty::Matrix) {
             device.GetStateVtxUniformsProjection(su);
             device.GetStateVtxUniformsTexMtx(su);
         }
-        if (dirty & RF_DIRTY_LIGHTING) {
+        if (dirty & gx::dirty::Lighting) {
             device.GetStateVtxUniformsLighting(su);
         }
     }
@@ -384,7 +384,7 @@ void submitDrawWithVertexBuffer(u64 vertexBufferHandle, u32 ringOffset,
     s_forceTexBindingRebuild = false;
 
     if ((dirty & RF_FRAG_DIRTY) || !s_fragInitialized) {
-        rainfall::gx::GetDevice().GetFragUniforms(&s_fragUniforms, s_fragInitialized ? dirty : (u32)RF_DIRTY_ALL,
+        rainfall::gx::GetDevice().GetFragUniforms(&s_fragUniforms, s_fragInitialized ? dirty : (u32)gx::dirty::All,
                                                    s_dlFogCoefValid, s_dlFogA, s_dlFogB, s_dlFogC);
         s_fragInitialized = true;
         s_fragUniformDirty = true;
@@ -475,7 +475,7 @@ void submitDrawWithVertexBuffer(u64 vertexBufferHandle, u32 ringOffset,
         s_stateVtxDirty = true;
     }
 
-    if (dirty & RF_DIRTY_VIEWPORT) {
+    if (dirty & gx::dirty::Viewport) {
         rainfall::gx::GetDevice().GetViewportScissor(&s_viewport, &s_scissor);
     }
 

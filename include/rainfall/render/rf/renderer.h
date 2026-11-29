@@ -8,10 +8,6 @@
 #include "rainfall/render/backend.h"
 #include "rainfall/window.h"
 
-#define RF_WINDOW_MODE_WINDOWED   0
-#define RF_WINDOW_MODE_BORDERLESS 1
-#define RF_WINDOW_MODE_FULLSCREEN 2
-
 namespace rainfall {
 struct RendererConfig {
     int gameWidth;
@@ -19,12 +15,12 @@ struct RendererConfig {
     int windowWidth;
     int windowHeight;
     float renderScale;
-    int windowMode;
+    rainfall::WindowMode windowMode;
     const char* windowTitle;
     const char* gpuDriver;
     const char* shaderCacheDir;
 
-    RFBackendChoice backendChoice;
+    backend::Choice backendChoice;
 
     void (*getClearColor)(float* r, float* g, float* b, float* a);
     void (*onEvent)(void* event);
@@ -112,8 +108,8 @@ int clipDepthRemapEnabled(void);
 
 int reversedDepthActive(void);
 
-void setWindowMode(int mode);
-int getWindowMode(void);
+void setWindowMode(rainfall::WindowMode mode);
+rainfall::WindowMode getWindowMode(void);
 
 Window& getWindow(void);
 

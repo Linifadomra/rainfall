@@ -6,42 +6,44 @@
 extern "C" {
 #endif
 
-typedef enum RFGpuBlendFactor {
-    RF_GPU_BLEND_ZERO = 0,
-    RF_GPU_BLEND_ONE,
-    RF_GPU_BLEND_SRC_COLOR,
-    RF_GPU_BLEND_INV_SRC_COLOR,
-    RF_GPU_BLEND_DST_COLOR,
-    RF_GPU_BLEND_INV_DST_COLOR,
-    RF_GPU_BLEND_SRC_ALPHA,
-    RF_GPU_BLEND_INV_SRC_ALPHA,
-    RF_GPU_BLEND_DST_ALPHA,
-    RF_GPU_BLEND_INV_DST_ALPHA,
-} RFGpuBlendFactor;
+namespace rainfall::gpu {
+enum class BlendFactor {
+    Zero = 0,
+    One,
+    SrcColor,
+    InvSrcColor,
+    DstColor,
+    InvDstColor,
+    SrcAlpha,
+    InvSrcAlpha,
+    DstAlpha,
+    InvDstAlpha,
+};
+} // namespace rainfall::gpu
 
 }
 
 namespace rainfall::gx {
-static inline RFGpuBlendFactor resolveBlendFactor(u8 gxFactor, int isSrcFactor) {
+static inline gpu::BlendFactor resolveBlendFactor(u8 gxFactor, int isSrcFactor) {
     switch (gxFactor) {
     case 0:
-        return RF_GPU_BLEND_ZERO;
+        return gpu::BlendFactor::Zero;
     case 1:
-        return RF_GPU_BLEND_ONE;
+        return gpu::BlendFactor::One;
     case 2:
-        return isSrcFactor ? RF_GPU_BLEND_DST_COLOR : RF_GPU_BLEND_SRC_COLOR;
+        return isSrcFactor ? gpu::BlendFactor::DstColor : gpu::BlendFactor::SrcColor;
     case 3:
-        return isSrcFactor ? RF_GPU_BLEND_INV_DST_COLOR : RF_GPU_BLEND_INV_SRC_COLOR;
+        return isSrcFactor ? gpu::BlendFactor::InvDstColor : gpu::BlendFactor::InvSrcColor;
     case 4:
-        return RF_GPU_BLEND_SRC_ALPHA;
+        return gpu::BlendFactor::SrcAlpha;
     case 5:
-        return RF_GPU_BLEND_INV_SRC_ALPHA;
+        return gpu::BlendFactor::InvSrcAlpha;
     case 6:
-        return RF_GPU_BLEND_DST_ALPHA;
+        return gpu::BlendFactor::DstAlpha;
     case 7:
-        return RF_GPU_BLEND_INV_DST_ALPHA;
+        return gpu::BlendFactor::InvDstAlpha;
     default:
-        return RF_GPU_BLEND_ONE;
+        return gpu::BlendFactor::One;
     }
 }
 } // namespace rainfall::gx
@@ -49,40 +51,42 @@ static inline RFGpuBlendFactor resolveBlendFactor(u8 gxFactor, int isSrcFactor) 
 extern "C" {
 
 
-typedef enum RFGpuCompareOp {
-    RF_GPU_COMPARE_NEVER = 0,
-    RF_GPU_COMPARE_LESS,
-    RF_GPU_COMPARE_EQUAL,
-    RF_GPU_COMPARE_LEQUAL,
-    RF_GPU_COMPARE_GREATER,
-    RF_GPU_COMPARE_NEQUAL,
-    RF_GPU_COMPARE_GEQUAL,
-    RF_GPU_COMPARE_ALWAYS,
-} RFGpuCompareOp;
+namespace rainfall::gpu {
+enum class CompareOp {
+    Never = 0,
+    Less,
+    Equal,
+    Lequal,
+    Greater,
+    Nequal,
+    Gequal,
+    Always,
+};
+} // namespace rainfall::gpu
 
 }
 
 namespace rainfall::gx {
-static inline RFGpuCompareOp resolveCompareOp(u8 gxFunc) {
+static inline gpu::CompareOp resolveCompareOp(u8 gxFunc) {
     switch (gxFunc) {
     case 0:
-        return RF_GPU_COMPARE_NEVER;
+        return gpu::CompareOp::Never;
     case 1:
-        return RF_GPU_COMPARE_LESS;
+        return gpu::CompareOp::Less;
     case 2:
-        return RF_GPU_COMPARE_EQUAL;
+        return gpu::CompareOp::Equal;
     case 3:
-        return RF_GPU_COMPARE_LEQUAL;
+        return gpu::CompareOp::Lequal;
     case 4:
-        return RF_GPU_COMPARE_GREATER;
+        return gpu::CompareOp::Greater;
     case 5:
-        return RF_GPU_COMPARE_NEQUAL;
+        return gpu::CompareOp::Nequal;
     case 6:
-        return RF_GPU_COMPARE_GEQUAL;
+        return gpu::CompareOp::Gequal;
     case 7:
-        return RF_GPU_COMPARE_ALWAYS;
+        return gpu::CompareOp::Always;
     default:
-        return RF_GPU_COMPARE_LEQUAL;
+        return gpu::CompareOp::Lequal;
     }
 }
 } // namespace rainfall::gx
@@ -123,25 +127,27 @@ static inline CullState resolveCull(u8 gxCull) {
 extern "C" {
 
 
-typedef enum RFGpuWrapMode {
-    RF_GPU_WRAP_CLAMP = 0,
-    RF_GPU_WRAP_REPEAT = 1,
-    RF_GPU_WRAP_MIRROR = 2,
-} RFGpuWrapMode;
+namespace rainfall::gpu {
+enum class WrapMode {
+    Clamp = 0,
+    Repeat = 1,
+    Mirror = 2,
+};
+} // namespace rainfall::gpu
 
 }
 
 namespace rainfall::gx {
-static inline RFGpuWrapMode resolveWrap(u8 gxWrap) {
+static inline gpu::WrapMode resolveWrap(u8 gxWrap) {
     switch (gxWrap) {
     case 0:
-        return RF_GPU_WRAP_CLAMP;
+        return gpu::WrapMode::Clamp;
     case 1:
-        return RF_GPU_WRAP_REPEAT;
+        return gpu::WrapMode::Repeat;
     case 2:
-        return RF_GPU_WRAP_MIRROR;
+        return gpu::WrapMode::Mirror;
     default:
-        return RF_GPU_WRAP_REPEAT;
+        return gpu::WrapMode::Repeat;
     }
 }
 
@@ -153,31 +159,33 @@ static inline int filterIsNearest(u8 gxFilter) {
 extern "C" {
 
 
-typedef enum RFGpuPrimType {
-    RF_GPU_PRIM_TRIANGLES = 0,
-    RF_GPU_PRIM_TRISTRIP,
-    RF_GPU_PRIM_LINES,
-    RF_GPU_PRIM_LINESTRIP,
-    RF_GPU_PRIM_POINTS,
-} RFGpuPrimType;
+namespace rainfall::gpu {
+enum class PrimType {
+    Triangles = 0,
+    Tristrip,
+    Lines,
+    Linestrip,
+    Points,
+};
+} // namespace rainfall::gpu
 
 }
 
 namespace rainfall::gx {
-static inline RFGpuPrimType resolvePrim(u8 primType) {
+static inline gpu::PrimType resolvePrim(u8 primType) {
     switch (primType) {
     case 0:
-        return RF_GPU_PRIM_TRIANGLES;
+        return gpu::PrimType::Triangles;
     case 1:
-        return RF_GPU_PRIM_TRISTRIP;
+        return gpu::PrimType::Tristrip;
     case 2:
-        return RF_GPU_PRIM_LINES;
+        return gpu::PrimType::Lines;
     case 3:
-        return RF_GPU_PRIM_LINESTRIP;
+        return gpu::PrimType::Linestrip;
     case 4:
-        return RF_GPU_PRIM_POINTS;
+        return gpu::PrimType::Points;
     default:
-        return RF_GPU_PRIM_TRIANGLES;
+        return gpu::PrimType::Triangles;
     }
 }
 } // namespace rainfall::gx

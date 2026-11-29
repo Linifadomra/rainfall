@@ -171,7 +171,7 @@ struct DDSImage {
     u16 levelWidth[16];
     u16 levelHeight[16];
     u32 levelCount;
-    RFPackTexFormat gpuFormat;
+    rainfall::texpack::TexFormat gpuFormat;
     bool valid;
 };
 
@@ -205,20 +205,20 @@ thread_local u64 t_currentPaletteHash = 0;
 thread_local u32 t_currentTlutIdx = 0;
 thread_local u8  t_currentFormat  = 0xFF;
 
-u32 blockBytesFor(RFPackTexFormat fmt)
+u32 blockBytesFor(rainfall::texpack::TexFormat fmt)
 {
     switch (fmt) {
-    case RF_PACKTEX_BC1:
-    case RF_PACKTEX_BC1_SRGB:
+    case rainfall::texpack::TexFormat::Bc1:
+    case rainfall::texpack::TexFormat::Bc1Srgb:
         return 8;
-    case RF_PACKTEX_RGBA8:
+    case rainfall::texpack::TexFormat::Rgba8:
         return 0;
     default:
         return 16;
     }
 }
 
-u32 levelByteSize(RFPackTexFormat fmt, u32 w, u32 h)
+u32 levelByteSize(rainfall::texpack::TexFormat fmt, u32 w, u32 h)
 {
     const u32 bb = blockBytesFor(fmt);
     if (bb == 0) {
@@ -279,7 +279,7 @@ DDSImage parseDDS(u8* fileData, u32 fileSize)
         if (!bgra && !rgba) {
             return r;
         }
-        r.gpuFormat = RF_PACKTEX_RGBA8;
+        r.gpuFormat = rainfall::texpack::TexFormat::Rgba8;
 
         u32 total = 0;
         u32 mw = width, mh = height;
@@ -300,26 +300,26 @@ DDSImage parseDDS(u8* fileData, u32 fileSize)
             }
         }
     } else if (fourCC == 0x31545844u) {
-        r.gpuFormat = RF_PACKTEX_BC1;
+        r.gpuFormat = rainfall::texpack::TexFormat::Bc1;
     } else if (fourCC == 0x33545844u) {
-        r.gpuFormat = RF_PACKTEX_BC2;
+        r.gpuFormat = rainfall::texpack::TexFormat::Bc2;
     } else if (fourCC == 0x35545844u) {
-        r.gpuFormat = RF_PACKTEX_BC3;
+        r.gpuFormat = rainfall::texpack::TexFormat::Bc3;
     } else if (fourCC == 0x30315844u) {
         if (fileSize < 148) {
             return r;
         }
         dataOffset = 148;
         switch (readLE32(fileData + 128)) {
-        case 71: r.gpuFormat = RF_PACKTEX_BC1; break;
-        case 72: r.gpuFormat = RF_PACKTEX_BC1_SRGB; break;
-        case 74: r.gpuFormat = RF_PACKTEX_BC2; break;
-        case 75: r.gpuFormat = RF_PACKTEX_BC2_SRGB; break;
-        case 77: r.gpuFormat = RF_PACKTEX_BC3; break;
-        case 78: r.gpuFormat = RF_PACKTEX_BC3_SRGB; break;
-        case 98: r.gpuFormat = RF_PACKTEX_BC7; break;
-        case 99: r.gpuFormat = RF_PACKTEX_BC7_SRGB; break;
-        case 87: r.gpuFormat = RF_PACKTEX_RGBA8; break;
+        case 71: r.gpuFormat = rainfall::texpack::TexFormat::Bc1; break;
+        case 72: r.gpuFormat = rainfall::texpack::TexFormat::Bc1Srgb; break;
+        case 74: r.gpuFormat = rainfall::texpack::TexFormat::Bc2; break;
+        case 75: r.gpuFormat = rainfall::texpack::TexFormat::Bc2Srgb; break;
+        case 77: r.gpuFormat = rainfall::texpack::TexFormat::Bc3; break;
+        case 78: r.gpuFormat = rainfall::texpack::TexFormat::Bc3Srgb; break;
+        case 98: r.gpuFormat = rainfall::texpack::TexFormat::Bc7; break;
+        case 99: r.gpuFormat = rainfall::texpack::TexFormat::Bc7Srgb; break;
+        case 87: r.gpuFormat = rainfall::texpack::TexFormat::Rgba8; break;
         default: return r;
         }
     } else {
@@ -351,7 +351,7 @@ DDSImage parseDDS(u8* fileData, u32 fileSize)
     return r;
 }
 
-void* uploadLevels(RFPackTexFormat fmt, u32 levelCount,
+void* uploadLevels(rainfall::texpack::TexFormat fmt, u32 levelCount,
                    const u8* const* data, const u32* sizes,
                    const u16* widths, const u16* heights,
                    bool wantGeneratedMips, u32* outMipLevels)
@@ -727,7 +727,7 @@ void* loadImageFile(const char* path, u32* outMipLevels, u16* outW, u16* outH)
             const u32 size   = (u32)w * (u32)h * 4u;
             const u16 width  = (u16)w;
             const u16 height = (u16)h;
-            tex = uploadLevels(RF_PACKTEX_RGBA8, 1, &data, &size, &width,
+            tex = uploadLevels(rainfall::texpack::TexFormat::Rgba8, 1, &data, &size, &width,
                                &height, true, outMipLevels);
             if (tex) {
                 if (outW) *outW = width;
@@ -759,7 +759,7 @@ void* buildOverrideTexture(const PackEntry& entry, u32* outMipLevels, u16* outW,
     std::vector<u16, rainfall::HostAllocator<u16> > widths;
     std::vector<u16, rainfall::HostAllocator<u16> > heights;
 
-    RFPackTexFormat fmt = RF_PACKTEX_INVALID;
+    rainfall::texpack::TexFormat fmt = rainfall::texpack::TexFormat::Invalid;
     bool ok                  = true;
 
     auto appendFile = [&](const char* path) -> bool {
@@ -773,7 +773,7 @@ void* buildOverrideTexture(const PackEntry& entry, u32* outMipLevels, u16* outW,
         if (!dds.valid) {
             return false;
         }
-        if (fmt == RF_PACKTEX_INVALID) {
+        if (fmt == rainfall::texpack::TexFormat::Invalid) {
             fmt = dds.gpuFormat;
         } else if (fmt != dds.gpuFormat) {
             return false;

@@ -30,9 +30,9 @@ bool ensurePipeline(SDL_GPUDevice* device, SDL_GPUTextureFormat format) {
     s_format = format;
 
 #ifdef __APPLE__
-    const RFShaderLang blurLang = RF_SHADER_LANG_MSL;
+    const rainfall::shader::Lang blurLang = rainfall::shader::Lang::Msl;
 #else
-    const RFShaderLang blurLang = RF_SHADER_LANG_HLSL;
+    const rainfall::shader::Lang blurLang = rainfall::shader::Lang::Hlsl;
 #endif
     std::string vsSource = rainfall::shader::bloomBlurVertex(blurLang);
     std::string fsSource = rainfall::shader::bloomBlurFragment(blurLang);

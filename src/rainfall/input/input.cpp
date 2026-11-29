@@ -35,7 +35,7 @@ void tick() {
     }
 #endif
 
-    GyroAim_SetAiming(rainfall::input::activeProfile() == RF_PROFILE_WII);
+    GyroAim_SetAiming(rainfall::input::activeProfile() == Profile::Wii);
 
     pad::TickAll();
     pad::UpdateGamepadAssignments();

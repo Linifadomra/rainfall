@@ -2,7 +2,7 @@
 #include "backend_gl_internal.h"
 
 rainfall::backend::GL::GL() {
-    kind = RF_BACKEND_KIND_OPENGL;
+    kind = rainfall::backend::Kind::Opengl;
     name = "opengl";
 }
 

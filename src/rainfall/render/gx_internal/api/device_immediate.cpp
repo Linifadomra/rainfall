@@ -40,10 +40,10 @@ u8 Device::ImmCalcAttrsPerVertex() {
 
 static void submitPreTransformed(rainfall::gx::State& state, u32 offset, u32 count) {
     state.usePreTransformedPos = 1;
-    state::setDirty(&state, RF_DIRTY_TEV);
+    state::setDirty(&state, rainfall::gx::dirty::Tev);
     rainfall::draw::submitDraw(offset, count, 0);
     state.usePreTransformedPos = 0;
-    state::setDirty(&state, RF_DIRTY_TEV);
+    state::setDirty(&state, rainfall::gx::dirty::Tev);
 }
 
 void Device::ImmFlushWideLines(u32 srcCount, float widthPx) {

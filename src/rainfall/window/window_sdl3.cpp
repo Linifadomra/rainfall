@@ -8,10 +8,10 @@
 
 static SDL_WindowFlags mapWindowFlags(u32 flags) {
     SDL_WindowFlags sdlFlags = SDL_WINDOW_HIGH_PIXEL_DENSITY;
-    if (flags & RF_WINDOW_FLAG_RESIZABLE)  sdlFlags |= SDL_WINDOW_RESIZABLE;
-    if (flags & RF_WINDOW_FLAG_OPENGL)     sdlFlags |= SDL_WINDOW_OPENGL;
-    if (flags & RF_WINDOW_FLAG_BORDERLESS) sdlFlags |= SDL_WINDOW_BORDERLESS;
-    if (flags & RF_WINDOW_FLAG_FULLSCREEN) sdlFlags |= SDL_WINDOW_FULLSCREEN;
+    if (flags & rainfall::window_flags::Resizable)  sdlFlags |= SDL_WINDOW_RESIZABLE;
+    if (flags & rainfall::window_flags::Opengl)     sdlFlags |= SDL_WINDOW_OPENGL;
+    if (flags & rainfall::window_flags::Borderless) sdlFlags |= SDL_WINDOW_BORDERLESS;
+    if (flags & rainfall::window_flags::Fullscreen) sdlFlags |= SDL_WINDOW_FULLSCREEN;
     return sdlFlags;
 }
 
@@ -78,7 +78,7 @@ void rainfall::Window::setBordered(bool bordered) {
     if (m_window) SDL_SetWindowBordered(static_cast<SDL_Window*>(m_window), bordered);
 }
 
-void rainfall::Window::applyWindowMode(RFWindowMode mode, int w, int h) {
+void rainfall::Window::applyWindowMode(rainfall::WindowMode mode, int w, int h) {
     if (!m_window) return;
     SDL_Window* window = static_cast<SDL_Window*>(m_window);
 
@@ -95,7 +95,7 @@ void rainfall::Window::applyWindowMode(RFWindowMode mode, int w, int h) {
     SDL_GetWindowPosition(window, &curX, &curY);
 
     switch (mode) {
-        case RF_WINDOW_MODE_WINDOWED: {
+        case rainfall::WindowMode::Windowed: {
             int cw = w;
             int ch = h;
             SDL_Rect usable;
@@ -127,7 +127,7 @@ void rainfall::Window::applyWindowMode(RFWindowMode mode, int w, int h) {
             SDL_SyncWindow(window);
             break;
         }
-        case RF_WINDOW_MODE_BORDERLESS: {
+        case rainfall::WindowMode::Borderless: {
             SDL_Rect bounds;
             const bool haveBounds = SDL_GetDisplayBounds(display, &bounds);
             if (!isFullscreen && isBorderless && !isMinOrMax &&
@@ -145,7 +145,7 @@ void rainfall::Window::applyWindowMode(RFWindowMode mode, int w, int h) {
             SDL_SyncWindow(window);
             break;
         }
-        case RF_WINDOW_MODE_FULLSCREEN: {
+        case rainfall::WindowMode::Fullscreen: {
             if (isFullscreen && !isMinOrMax) break;
             int targetW = w;
             int targetH = h;

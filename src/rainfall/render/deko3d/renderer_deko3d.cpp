@@ -325,7 +325,7 @@ static void createDepthToIA8Pipeline(void) {
     destroyDepthToIA8Pipeline();
 
     rainfall::shader::DepthToIA8Target target;
-    target.language = RF_SHADER_LANG_GLSL;
+    target.language = rainfall::shader::Lang::Glsl;
     target.explicitBindings = true;
     target.flipDepth = false;
 
@@ -1085,7 +1085,7 @@ bool rainfall::backend::Deko3d::init(const rainfall::backend::InitParams* params
         return false;
     }
 
-    const u32 windowFlags = RF_WINDOW_FLAG_RESIZABLE;
+    const u32 windowFlags = rainfall::window_flags::Resizable;
     const char* title = params->windowTitle ? params->windowTitle : "Rainfall";
     if (!s_window.create(title, winW, winH, windowFlags)) {
         fprintf(stderr, "[deko3d] Window::create failed\n");

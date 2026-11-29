@@ -500,16 +500,16 @@ GLuint compileShaderStage(GLenum type, const char* src) {
 
 static GLenum gxToGLBlendFactor(u8 gxFactor, bool isSrcFactor) {
     switch (rainfall::gx::resolveBlendFactor(gxFactor, isSrcFactor ? 1 : 0)) {
-        case RF_GPU_BLEND_ZERO: return GL_ZERO;
-        case RF_GPU_BLEND_ONE: return GL_ONE;
-        case RF_GPU_BLEND_SRC_COLOR: return GL_SRC_COLOR;
-        case RF_GPU_BLEND_INV_SRC_COLOR: return GL_ONE_MINUS_SRC_COLOR;
-        case RF_GPU_BLEND_DST_COLOR: return GL_DST_COLOR;
-        case RF_GPU_BLEND_INV_DST_COLOR: return GL_ONE_MINUS_DST_COLOR;
-        case RF_GPU_BLEND_SRC_ALPHA: return GL_SRC_ALPHA;
-        case RF_GPU_BLEND_INV_SRC_ALPHA: return GL_ONE_MINUS_SRC_ALPHA;
-        case RF_GPU_BLEND_DST_ALPHA: return GL_DST_ALPHA;
-        case RF_GPU_BLEND_INV_DST_ALPHA: return GL_ONE_MINUS_DST_ALPHA;
+        case rainfall::gpu::BlendFactor::Zero: return GL_ZERO;
+        case rainfall::gpu::BlendFactor::One: return GL_ONE;
+        case rainfall::gpu::BlendFactor::SrcColor: return GL_SRC_COLOR;
+        case rainfall::gpu::BlendFactor::InvSrcColor: return GL_ONE_MINUS_SRC_COLOR;
+        case rainfall::gpu::BlendFactor::DstColor: return GL_DST_COLOR;
+        case rainfall::gpu::BlendFactor::InvDstColor: return GL_ONE_MINUS_DST_COLOR;
+        case rainfall::gpu::BlendFactor::SrcAlpha: return GL_SRC_ALPHA;
+        case rainfall::gpu::BlendFactor::InvSrcAlpha: return GL_ONE_MINUS_SRC_ALPHA;
+        case rainfall::gpu::BlendFactor::DstAlpha: return GL_DST_ALPHA;
+        case rainfall::gpu::BlendFactor::InvDstAlpha: return GL_ONE_MINUS_DST_ALPHA;
         default: return GL_ONE;
     }
 }
@@ -517,26 +517,26 @@ static GLenum gxToGLBlendFactor(u8 gxFactor, bool isSrcFactor) {
 static GLenum gxToGLCompareOp(u8 gxFunc) {
     if (rainfall::gl::reversedDepthActive()) {
         switch (rainfall::gx::resolveCompareOp(gxFunc)) {
-            case RF_GPU_COMPARE_NEVER: return GL_NEVER;
-            case RF_GPU_COMPARE_LESS: return GL_GREATER;
-            case RF_GPU_COMPARE_EQUAL: return GL_EQUAL;
-            case RF_GPU_COMPARE_LEQUAL: return GL_GEQUAL;
-            case RF_GPU_COMPARE_GREATER: return GL_LESS;
-            case RF_GPU_COMPARE_NEQUAL: return GL_NOTEQUAL;
-            case RF_GPU_COMPARE_GEQUAL: return GL_LEQUAL;
-            case RF_GPU_COMPARE_ALWAYS: return GL_ALWAYS;
+            case rainfall::gpu::CompareOp::Never: return GL_NEVER;
+            case rainfall::gpu::CompareOp::Less: return GL_GREATER;
+            case rainfall::gpu::CompareOp::Equal: return GL_EQUAL;
+            case rainfall::gpu::CompareOp::Lequal: return GL_GEQUAL;
+            case rainfall::gpu::CompareOp::Greater: return GL_LESS;
+            case rainfall::gpu::CompareOp::Nequal: return GL_NOTEQUAL;
+            case rainfall::gpu::CompareOp::Gequal: return GL_LEQUAL;
+            case rainfall::gpu::CompareOp::Always: return GL_ALWAYS;
             default: return GL_GEQUAL;
         }
     }
     switch (rainfall::gx::resolveCompareOp(gxFunc)) {
-        case RF_GPU_COMPARE_NEVER: return GL_NEVER;
-        case RF_GPU_COMPARE_LESS: return GL_LESS;
-        case RF_GPU_COMPARE_EQUAL: return GL_EQUAL;
-        case RF_GPU_COMPARE_LEQUAL: return GL_LEQUAL;
-        case RF_GPU_COMPARE_GREATER: return GL_GREATER;
-        case RF_GPU_COMPARE_NEQUAL: return GL_NOTEQUAL;
-        case RF_GPU_COMPARE_GEQUAL: return GL_GEQUAL;
-        case RF_GPU_COMPARE_ALWAYS: return GL_ALWAYS;
+        case rainfall::gpu::CompareOp::Never: return GL_NEVER;
+        case rainfall::gpu::CompareOp::Less: return GL_LESS;
+        case rainfall::gpu::CompareOp::Equal: return GL_EQUAL;
+        case rainfall::gpu::CompareOp::Lequal: return GL_LEQUAL;
+        case rainfall::gpu::CompareOp::Greater: return GL_GREATER;
+        case rainfall::gpu::CompareOp::Nequal: return GL_NOTEQUAL;
+        case rainfall::gpu::CompareOp::Gequal: return GL_GEQUAL;
+        case rainfall::gpu::CompareOp::Always: return GL_ALWAYS;
         default: return GL_LEQUAL;
     }
 }
@@ -549,9 +549,9 @@ static GLenum gxToGLCullFace(u8 gxCull, bool& outEnabled) {
 
 static GLenum gxToGLWrap(u8 gxWrap) {
     switch (rainfall::gx::resolveWrap(gxWrap)) {
-        case RF_GPU_WRAP_CLAMP: return GL_CLAMP_TO_EDGE;
-        case RF_GPU_WRAP_REPEAT: return GL_REPEAT;
-        case RF_GPU_WRAP_MIRROR: return GL_MIRRORED_REPEAT;
+        case rainfall::gpu::WrapMode::Clamp: return GL_CLAMP_TO_EDGE;
+        case rainfall::gpu::WrapMode::Repeat: return GL_REPEAT;
+        case rainfall::gpu::WrapMode::Mirror: return GL_MIRRORED_REPEAT;
         default: return GL_REPEAT;
     }
 }
@@ -562,11 +562,11 @@ static GLenum gxToGLFilter(u8 gxFilter) {
 
 static GLenum gxPrimToGL(u8 primType) {
     switch (rainfall::gx::resolvePrim(primType)) {
-        case RF_GPU_PRIM_TRIANGLES: return GL_TRIANGLES;
-        case RF_GPU_PRIM_TRISTRIP: return GL_TRIANGLE_STRIP;
-        case RF_GPU_PRIM_LINES: return GL_LINES;
-        case RF_GPU_PRIM_LINESTRIP: return GL_LINE_STRIP;
-        case RF_GPU_PRIM_POINTS: return GL_POINTS;
+        case rainfall::gpu::PrimType::Triangles: return GL_TRIANGLES;
+        case rainfall::gpu::PrimType::Tristrip: return GL_TRIANGLE_STRIP;
+        case rainfall::gpu::PrimType::Lines: return GL_LINES;
+        case rainfall::gpu::PrimType::Linestrip: return GL_LINE_STRIP;
+        case rainfall::gpu::PrimType::Points: return GL_POINTS;
         default: return GL_TRIANGLES;
     }
 }
@@ -957,7 +957,7 @@ static u64 samplerGetOrCreateInternal(u8 wrapS, u8 wrapT,
                                           f32 minLOD, f32 maxLOD,
                                           f32 lodBias, u8 maxAniso) {
     u64 key = rainfall::gpu::samplerCachePackKey(wrapS, wrapT, minFilter, magFilter, minLOD, maxLOD, &lodBias,
-                                    maxAniso, RF_SAMPLER_BIAS_FLOAT_BITS);
+                                    maxAniso, gpu::SamplerBiasKeyMode::FloatBits);
     {
         std::lock_guard<std::mutex> cacheLock(s_samplerCacheMutex);
         auto it = s_samplerCache.find(key);
@@ -1306,11 +1306,11 @@ static rainfall::efb::TexHandle efbTableCreate(u16 w, u16 h, u8 isDepth, void* c
     return (rainfall::efb::TexHandle)tex;
 }
 
-static void efbTableDestroy(rainfall::efb::TexHandle handle, RFEfbDestroyMode mode, void* ctx) {
+static void efbTableDestroy(rainfall::efb::TexHandle handle, rainfall::efb::DestroyMode mode, void* ctx) {
     (void)ctx;
     GLuint tex = (GLuint)handle;
     if (!tex) return;
-    if (mode == RF_EFB_DESTROY_NOW)
+    if (mode == rainfall::efb::DestroyMode::Now)
         glDeleteTextures(1, &tex);
     else
         efbDeferDestroy(tex);
@@ -1503,7 +1503,7 @@ void backendBootstrapInit(void) {
         s_uniformBufferOffsetAlign = (u32)uboAlign;
 
     rainfall::shader::BootstrapTarget target;
-    target.language = RF_SHADER_LANG_GLSL;
+    target.language = shader::Lang::Glsl;
     target.maxDrawInstances = RF_GL_MAX_DRAW_INSTANCES;
     target.explicitBindings = false;
     target.boneWithPrev = true;

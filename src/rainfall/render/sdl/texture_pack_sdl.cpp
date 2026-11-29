@@ -15,18 +15,18 @@ IRFTexturePackBackend* createBackendSDL3();
 
 namespace {
 
-SDL_GPUTextureFormat toSDLFormat(RFPackTexFormat fmt)
+SDL_GPUTextureFormat toSDLFormat(rainfall::texpack::TexFormat fmt)
 {
     switch (fmt) {
-    case RF_PACKTEX_RGBA8:     return SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
-    case RF_PACKTEX_BC1:       return SDL_GPU_TEXTUREFORMAT_BC1_RGBA_UNORM;
-    case RF_PACKTEX_BC1_SRGB:  return SDL_GPU_TEXTUREFORMAT_BC1_RGBA_UNORM_SRGB;
-    case RF_PACKTEX_BC2:       return SDL_GPU_TEXTUREFORMAT_BC2_RGBA_UNORM;
-    case RF_PACKTEX_BC2_SRGB:  return SDL_GPU_TEXTUREFORMAT_BC2_RGBA_UNORM_SRGB;
-    case RF_PACKTEX_BC3:       return SDL_GPU_TEXTUREFORMAT_BC3_RGBA_UNORM;
-    case RF_PACKTEX_BC3_SRGB:  return SDL_GPU_TEXTUREFORMAT_BC3_RGBA_UNORM_SRGB;
-    case RF_PACKTEX_BC7:       return SDL_GPU_TEXTUREFORMAT_BC7_RGBA_UNORM;
-    case RF_PACKTEX_BC7_SRGB:  return SDL_GPU_TEXTUREFORMAT_BC7_RGBA_UNORM_SRGB;
+    case rainfall::texpack::TexFormat::Rgba8:     return SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+    case rainfall::texpack::TexFormat::Bc1:       return SDL_GPU_TEXTUREFORMAT_BC1_RGBA_UNORM;
+    case rainfall::texpack::TexFormat::Bc1Srgb:  return SDL_GPU_TEXTUREFORMAT_BC1_RGBA_UNORM_SRGB;
+    case rainfall::texpack::TexFormat::Bc2:       return SDL_GPU_TEXTUREFORMAT_BC2_RGBA_UNORM;
+    case rainfall::texpack::TexFormat::Bc2Srgb:  return SDL_GPU_TEXTUREFORMAT_BC2_RGBA_UNORM_SRGB;
+    case rainfall::texpack::TexFormat::Bc3:       return SDL_GPU_TEXTUREFORMAT_BC3_RGBA_UNORM;
+    case rainfall::texpack::TexFormat::Bc3Srgb:  return SDL_GPU_TEXTUREFORMAT_BC3_RGBA_UNORM_SRGB;
+    case rainfall::texpack::TexFormat::Bc7:       return SDL_GPU_TEXTUREFORMAT_BC7_RGBA_UNORM;
+    case rainfall::texpack::TexFormat::Bc7Srgb:  return SDL_GPU_TEXTUREFORMAT_BC7_RGBA_UNORM_SRGB;
     default:                   return SDL_GPU_TEXTUREFORMAT_INVALID;
     }
 }
@@ -49,7 +49,7 @@ void releaseTransferCallback(void* userdata)
 
  class BackendSDL final : public IRFTexturePackBackend {
 public:
-    bool supportsFormat(RFPackTexFormat format) override
+    bool supportsFormat(rainfall::texpack::TexFormat format) override
     {
         const SDL_GPUTextureFormat fmt = toSDLFormat(format);
         if (fmt == SDL_GPU_TEXTUREFORMAT_INVALID) {
@@ -61,7 +61,7 @@ public:
                                                    SDL_GPU_TEXTUREUSAGE_SAMPLER);
     }
 
-    bool canGenerateMips(RFPackTexFormat format) override
+    bool canGenerateMips(rainfall::texpack::TexFormat format) override
     {
         const SDL_GPUTextureFormat fmt = toSDLFormat(format);
         if (fmt == SDL_GPU_TEXTUREFORMAT_INVALID) {

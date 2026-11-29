@@ -1183,7 +1183,7 @@ namespace rainfall {
 class AudioBackendPC final : public IRFAudioBackend {
 public:
     AudioBackendPC() {
-        kind = RF_AUDIO_BACKEND_KIND_SDL3;
+        kind = audio::BackendKind::Sdl3;
         name = "sdl3";
     }
 

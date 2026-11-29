@@ -5,14 +5,16 @@
 
 struct NWindow;
 
-enum RFDeko3dUniformStream {
-    RF_DEKO3D_UNIFORM_STREAM_DRAW = 0,
-    RF_DEKO3D_UNIFORM_STREAM_STATE,
-    RF_DEKO3D_UNIFORM_STREAM_BONE,
-    RF_DEKO3D_UNIFORM_STREAM_FRAG,
-    RF_DEKO3D_UNIFORM_STREAM_FRAG_PALETTE,
-    RF_DEKO3D_UNIFORM_STREAM_COUNT,
+namespace rainfall::deko {
+enum class UniformStream {
+    Draw = 0,
+    State,
+    Bone,
+    Frag,
+    FragPalette,
+    Count,
 };
+} // namespace rainfall::deko
 
 #define RF_DEKO3D_MAX_IMAGE_DESCRIPTORS 4096u
 #define RF_DEKO3D_MAX_SAMPLER_DESCRIPTORS 4096u
@@ -94,7 +96,7 @@ void deko3dResetCmdBuf(void);
 DkMemBlock deko3dGetCodeMemBlock(void);
 uint32_t* deko3dGetCodeMemOffsetPtr(void);
 
-DkMemBlock deko3dGetUniformMemBlock(RFDeko3dUniformStream stream);
+DkMemBlock deko3dGetUniformMemBlock(rainfall::deko::UniformStream stream);
 DkMemBlock deko3dGetVertexMemBlock(void);
 DkMemBlock deko3dGetIndexMemBlock(void);
 DkMemBlock deko3dGetDescriptorMemBlock(void);

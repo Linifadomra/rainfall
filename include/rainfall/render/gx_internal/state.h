@@ -16,26 +16,26 @@
 #define RF_MAX_PNMTX       20
 #define RF_MAX_LIGHTS        8
 
-typedef enum RFDirtyFlags {
-    RF_DIRTY_NONE       = 0,
-    RF_DIRTY_TEV        = 1 << 0,
-    RF_DIRTY_TEXTURE    = 1 << 1,
-    RF_DIRTY_BLEND      = 1 << 2,
-    RF_DIRTY_VERTEX     = 1 << 3,
-    RF_DIRTY_MATRIX     = 1 << 4,
-    RF_DIRTY_VIEWPORT   = 1 << 5,
-    RF_DIRTY_LIGHTING   = 1 << 6,
-    RF_DIRTY_FOG        = 1 << 7,
-    RF_DIRTY_ALPHA      = 1 << 8,
-    RF_DIRTY_ZMODE      = 1 << 9,
-    RF_DIRTY_CULL       = 1 << 10,
-    RF_DIRTY_TEXGEN     = 1 << 11,
-    RF_DIRTY_INDIRECT   = 1 << 12,
-    RF_DIRTY_POSMTX     = 1 << 13,
-    RF_DIRTY_ZTEX       = 1 << 14,
-    RF_DIRTY_PIXELFMT   = 1 << 15,
-    RF_DIRTY_ALL        = 0xFFFFFFFF
-} RFDirtyFlags;
+namespace rainfall::gx::dirty {
+inline constexpr u32 None = 0;
+inline constexpr u32 Tev = 1 << 0;
+inline constexpr u32 Texture = 1 << 1;
+inline constexpr u32 Blend = 1 << 2;
+inline constexpr u32 Vertex = 1 << 3;
+inline constexpr u32 Matrix = 1 << 4;
+inline constexpr u32 Viewport = 1 << 5;
+inline constexpr u32 Lighting = 1 << 6;
+inline constexpr u32 Fog = 1 << 7;
+inline constexpr u32 Alpha = 1 << 8;
+inline constexpr u32 Zmode = 1 << 9;
+inline constexpr u32 Cull = 1 << 10;
+inline constexpr u32 Texgen = 1 << 11;
+inline constexpr u32 Indirect = 1 << 12;
+inline constexpr u32 Posmtx = 1 << 13;
+inline constexpr u32 Ztex = 1 << 14;
+inline constexpr u32 Pixelfmt = 1 << 15;
+inline constexpr u32 All = 0xFFFFFFFF;
+} // namespace rainfall::gx::dirty
 
 namespace rainfall {
 struct TevColorPass {

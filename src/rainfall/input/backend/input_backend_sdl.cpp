@@ -12,7 +12,7 @@
 #include <utility>
 
 namespace rainfall::input {
-void backend_NoteActiveDevice(RF_InputDevice device);
+void backend_NoteActiveDevice(Device device);
 void backend_NoteKeyDown(int scancode);
 void backend_NoteKeyUp(int scancode);
 void backend_NoteGamepadConnected(int device, bool connected);
@@ -43,8 +43,8 @@ int findFreeSlot() {
     return -1;
 }
 
-RF_InputDevice gamepadDeviceFor(SDL_JoystickID which) {
-    return SDL_IsJoystickVirtual(which) ? RF_INPUT_DEVICE_TOUCH : RF_INPUT_DEVICE_GAMEPAD;
+rainfall::input::Device gamepadDeviceFor(SDL_JoystickID which) {
+    return SDL_IsJoystickVirtual(which) ? rainfall::input::Device::Touch : rainfall::input::Device::Gamepad;
 }
 
 void enableGamepadGyro(SDL_Gamepad* pad) {
@@ -124,7 +124,7 @@ u64 lastRefreshNs  = 0;
 constexpr u64 kRefreshIntervalNs = 1000000000ull;
 
 void mouseMotion(float x, float y, float dx, float dy) {
-    rainfall::input::backend_NoteActiveDevice(RF_INPUT_DEVICE_KEYBOARD_MOUSE);
+    rainfall::input::backend_NoteActiveDevice(rainfall::input::Device::KeyboardMouse);
     int vx, vy, vw, vh;
     rainfall::renderer::getViewport(&vx, &vy, &vw, &vh);
     mouseUpdateTransform(vx, vy, vw, vh);
@@ -143,30 +143,30 @@ void mouseMotion(float x, float y, float dx, float dy) {
 }
 
 void mouseButtonDown(int button) {
-    rainfall::input::backend_NoteActiveDevice(RF_INPUT_DEVICE_KEYBOARD_MOUSE);
+    rainfall::input::backend_NoteActiveDevice(rainfall::input::Device::KeyboardMouse);
     mouseButton b = mapButton(button);
     mouseSetButtons(mouseGetButtons() | b);
 }
 
 void mouseButtonUp(int button) {
-    rainfall::input::backend_NoteActiveDevice(RF_INPUT_DEVICE_KEYBOARD_MOUSE);
+    rainfall::input::backend_NoteActiveDevice(rainfall::input::Device::KeyboardMouse);
     mouseButton b = mapButton(button);
     mouseSetButtons(mouseGetButtons() & ~b);
 }
 
 void mouseWheel(float y) {
-    rainfall::input::backend_NoteActiveDevice(RF_INPUT_DEVICE_KEYBOARD_MOUSE);
+    rainfall::input::backend_NoteActiveDevice(rainfall::input::Device::KeyboardMouse);
     mouseSetScroll(y);
 }
 
 void keyDown(SDL_Keycode key) {
-    rainfall::input::backend_NoteActiveDevice(RF_INPUT_DEVICE_KEYBOARD_MOUSE);
+    rainfall::input::backend_NoteActiveDevice(rainfall::input::Device::KeyboardMouse);
     SDL_Scancode sc = SDL_GetScancodeFromKey(key, nullptr);
     rainfall::input::backend_NoteKeyDown((int)sc);
 }
 
 void keyUp(SDL_Keycode key) {
-    rainfall::input::backend_NoteActiveDevice(RF_INPUT_DEVICE_KEYBOARD_MOUSE);
+    rainfall::input::backend_NoteActiveDevice(rainfall::input::Device::KeyboardMouse);
     SDL_Scancode sc = SDL_GetScancodeFromKey(key, nullptr);
     rainfall::input::backend_NoteKeyUp((int)sc);
 }

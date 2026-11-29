@@ -889,7 +889,7 @@ namespace rainfall {
 class AudioBackendNX final : public IRFAudioBackend {
 public:
     AudioBackendNX() {
-        kind = RF_AUDIO_BACKEND_KIND_NX;
+        kind = audio::BackendKind::Nx;
         name = "nx";
     }
 

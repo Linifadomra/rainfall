@@ -314,7 +314,7 @@ void init(State* state) {
         state->textures[i].gpuTexture = nullptr;
     }
 
-    state->dirtyFlags = RF_DIRTY_ALL;
+    state->dirtyFlags = gx::dirty::All;
 }
 
 void setDirty(State* state, u32 flags) {

@@ -86,7 +86,7 @@ void hooksSetMainStickInvert(InputLocalState* state, bool invertX, bool invertY)
 void hooksSetCStickInvert(InputLocalState* state, bool invertX, bool invertY);
 
 void hooksSetBindingSlots(InputLocalState* state, int slotCount);
-RF_Profile activeProfile(void);
+Profile activeProfile(void);
 void hooksSetBindings(InputLocalState* state, RF_InputBinding* bindings, int actionCount);
 void hooksSetActionPadTable(InputLocalState* state, const RF_ActionBinding* table, int count);
 void hooksSetDeadzones(InputLocalState* state, float left, float right);

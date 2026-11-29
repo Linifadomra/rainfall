@@ -479,7 +479,7 @@ static void DL_ApplyXFWord(rainfall::gx::State* state, u32 addr, u32 val, u32* x
             memcpy(&fval, &val, sizeof(f32));
             state->texMtx[mtxSlot][row][col] = fval;
             state->texMtxValid[mtxSlot] = GX_TRUE;
-            *xfDirty |= RF_DIRTY_MATRIX;
+            *xfDirty |= rainfall::gx::dirty::Matrix;
         }
     }
 
@@ -494,7 +494,7 @@ static void DL_ApplyXFWord(rainfall::gx::State* state, u32 addr, u32 val, u32* x
             memcpy(&fval, &val, sizeof(f32));
             state->ptTexMtx[ptSlot][row][col] = fval;
             state->ptTexMtxValid[ptSlot] = GX_TRUE;
-            *xfDirty |= RF_DIRTY_MATRIX;
+            *xfDirty |= rainfall::gx::dirty::Matrix;
         }
     }
 
@@ -507,7 +507,7 @@ static void DL_ApplyXFWord(rainfall::gx::State* state, u32 addr, u32 val, u32* x
             f32 fval;
             memcpy(&fval, &val, sizeof(f32));
             state->pnMtx[mtxSlot].pos[row][col] = fval;
-            *xfDirty |= RF_DIRTY_POSMTX;
+            *xfDirty |= rainfall::gx::dirty::Posmtx;
         }
     }
 
@@ -521,7 +521,7 @@ static void DL_ApplyXFWord(rainfall::gx::State* state, u32 addr, u32 val, u32* x
             f32 fval;
             memcpy(&fval, &val, sizeof(f32));
             state->pnMtx[nrmSlot].nrm[row][col] = fval;
-            *xfDirty |= RF_DIRTY_POSMTX;
+            *xfDirty |= rainfall::gx::dirty::Posmtx;
         }
     }
 }
@@ -935,13 +935,13 @@ static void DL_ProcessCPCommand(rainfall::gx::State* state, u8 cpAddr, u32 cpVal
         state->texCoordGens[2].mtx = (GXTexMtx)(((cpVal >> 18) & 0x3F));
         state->texCoordGens[3].mtx = (GXTexMtx)(((cpVal >> 24) & 0x3F));
         state->currentPnMtx = rainfall::uniforms::clampPnMtxIndex((cpVal & 0x3F) / 3);
-        setDirty(state, RF_DIRTY_TEXGEN | RF_DIRTY_POSMTX);
+        setDirty(state, rainfall::gx::dirty::Texgen | rainfall::gx::dirty::Posmtx);
     } else if (cpAddr == 0x40) {
         state->texCoordGens[4].mtx = (GXTexMtx)((cpVal & 0x3F));
         state->texCoordGens[5].mtx = (GXTexMtx)(((cpVal >> 6) & 0x3F));
         state->texCoordGens[6].mtx = (GXTexMtx)(((cpVal >> 12) & 0x3F));
         state->texCoordGens[7].mtx = (GXTexMtx)(((cpVal >> 18) & 0x3F));
-        setDirty(state, RF_DIRTY_TEXGEN);
+        setDirty(state, rainfall::gx::dirty::Texgen);
     } else if (cpAddr >= 0xA0 && cpAddr <= 0xAB) {
     } else if (cpAddr >= 0xB0 && cpAddr <= 0xBB) {
         u32 idx = cpAddr - 0xB0;
@@ -1149,7 +1149,7 @@ static void dlReplayCachedDraw(const dl::CachedList* replayList, const dl::Cache
     const u8 savedPre = state->usePreTransformedPos;
     if (d.preTransformed) {
         state->usePreTransformedPos = 1;
-        setDirty(state, RF_DIRTY_TEV);
+        setDirty(state, gx::dirty::Tev);
     }
 
     if (d.indexCount > 0 && rainfall::gx::GetDevice().GPUFrameData()) {
@@ -1158,7 +1158,7 @@ static void dlReplayCachedDraw(const dl::CachedList* replayList, const dl::Cache
         if (!dst) {
             if (d.preTransformed) {
                 state->usePreTransformedPos = savedPre;
-                setDirty(state, RF_DIRTY_TEV);
+                setDirty(state, gx::dirty::Tev);
             }
             g_rfDLUniformMtx = -1;
             return;
@@ -1177,7 +1177,7 @@ static void dlReplayCachedDraw(const dl::CachedList* replayList, const dl::Cache
 
     if (d.preTransformed) {
         state->usePreTransformedPos = savedPre;
-        setDirty(state, RF_DIRTY_TEV);
+        setDirty(state, gx::dirty::Tev);
     }
     g_rfDLUniformMtx = -1;
 }
@@ -1909,7 +1909,7 @@ static void parseDisplayListInternal(const void* list, u32 nbytes, bool emitDraw
                     if (emitted >= 3) {
                         const u8 savedPre = state->usePreTransformedPos;
                         state->usePreTransformedPos = 1;
-                        setDirty(state, RF_DIRTY_TEV);
+                        setDirty(state, rainfall::gx::dirty::Tev);
 
                         const u32 outSize = emitted * RF_GPU_FIXED_VERTEX_STRIDE;
                         if (captureTarget) {
@@ -1929,7 +1929,7 @@ static void parseDisplayListInternal(const void* list, u32 nbytes, bool emitDraw
                         rainfall::draw::submitDraw(directRingOffset, emitted, 0);
 
                         state->usePreTransformedPos = savedPre;
-                        setDirty(state, RF_DIRTY_TEV);
+                        setDirty(state, rainfall::gx::dirty::Tev);
                     }
                 } else if (directCanBatch) {
                     u32* idst = (u32*)(rainfall::gx::GetDevice().GPUFrameData()->cpuIndexBuffer + s_dlBatchIndexOffset) +
@@ -2117,10 +2117,10 @@ static void parseDisplayListInternal(const void* list, u32 nbytes, bool emitDraw
 
                 if (addr == 0x1009) {
                     state->numChans = val & 0x3;
-                    xfDirty |= RF_DIRTY_LIGHTING;
+                    xfDirty |= rainfall::gx::dirty::Lighting;
                 } else if (addr == 0x103F) {
                     state->numTexGens = val & 0xF;
-                    xfDirty |= RF_DIRTY_TEXGEN;
+                    xfDirty |= rainfall::gx::dirty::Texgen;
                 } else if (addr >= 0x1040 && addr <= 0x1047) {
                     u32 idx = addr - 0x1040;
                     u32 projection = (val >> 1) & 0x1;
@@ -2158,14 +2158,14 @@ static void parseDisplayListInternal(const void* list, u32 nbytes, bool emitDraw
                         break;
                     }
                     state->texCoordGens[idx].src = gxSrc;
-                    xfDirty |= RF_DIRTY_TEXGEN;
+                    xfDirty |= rainfall::gx::dirty::Texgen;
                 } else if (addr >= 0x1050 && addr <= 0x1057) {
                     u32 idx = addr - 0x1050;
                     u32 ptIndex = val & 0x3F;
                     bool normalize = (val >> 8) & 1;
                     state->texCoordGens[idx].normalize = normalize ? GX_TRUE : GX_FALSE;
                     state->texCoordGens[idx].postMtx = (GXPTTexMtx)(GX_PTTEXMTX0 + ptIndex);
-                    xfDirty |= RF_DIRTY_TEXGEN;
+                    xfDirty |= rainfall::gx::dirty::Texgen;
                 } else if (addr == 0x100A || addr == 0x100B) {
                     u32 idx = addr - 0x100A;
                     GXColor c;
@@ -2175,7 +2175,7 @@ static void parseDisplayListInternal(const void* list, u32 nbytes, bool emitDraw
                     c.a = val & 0xFF;
                     state->chanAmbColor[idx * 2] = c;
                     state->chanAmbColor[idx * 2 + 1] = c;
-                    xfDirty |= RF_DIRTY_LIGHTING;
+                    xfDirty |= rainfall::gx::dirty::Lighting;
                 } else if (addr == 0x100C || addr == 0x100D) {
                     u32 idx = addr - 0x100C;
                     GXColor c;
@@ -2185,7 +2185,7 @@ static void parseDisplayListInternal(const void* list, u32 nbytes, bool emitDraw
                     c.a = val & 0xFF;
                     state->chanMatColor[idx * 2] = c;
                     state->chanMatColor[idx * 2 + 1] = c;
-                    xfDirty |= RF_DIRTY_LIGHTING;
+                    xfDirty |= rainfall::gx::dirty::Lighting;
                 } else if (addr >= 0x0600 && addr <= 0x067F) {
                     u32 lightIdx = (addr - 0x0600) / 16;
                     u32 field = (addr - 0x0600) % 16;
@@ -2242,7 +2242,7 @@ static void parseDisplayListInternal(const void* list, u32 nbytes, bool emitDraw
                             ls->dirZ = fval;
                             break;
                         }
-                        xfDirty |= RF_DIRTY_LIGHTING;
+                        xfDirty |= rainfall::gx::dirty::Lighting;
                     }
                 } else if (addr >= 0x100E && addr <= 0x1011) {
                     static const u32 xfToChanCtrl[] = {0, 2, 1, 3};
@@ -2267,20 +2267,20 @@ static void parseDisplayListInternal(const void* list, u32 nbytes, bool emitDraw
                     } else {
                         state->channelConfig[ch].attnFn = GX_AF_SPEC;
                     }
-                    xfDirty |= RF_DIRTY_LIGHTING;
+                    xfDirty |= rainfall::gx::dirty::Lighting;
                 } else if (addr == 0x1018) {
                     state->currentPnMtx = rainfall::uniforms::clampPnMtxIndex((val & 0x3F) / 3);
                     state->texCoordGens[0].mtx = (GXTexMtx)((val >> 6) & 0x3F);
                     state->texCoordGens[1].mtx = (GXTexMtx)((val >> 12) & 0x3F);
                     state->texCoordGens[2].mtx = (GXTexMtx)((val >> 18) & 0x3F);
                     state->texCoordGens[3].mtx = (GXTexMtx)((val >> 24) & 0x3F);
-                    xfDirty |= RF_DIRTY_TEXGEN;
+                    xfDirty |= rainfall::gx::dirty::Texgen;
                 } else if (addr == 0x1019) {
                     state->texCoordGens[4].mtx = (GXTexMtx)(val & 0x3F);
                     state->texCoordGens[5].mtx = (GXTexMtx)((val >> 6) & 0x3F);
                     state->texCoordGens[6].mtx = (GXTexMtx)((val >> 12) & 0x3F);
                     state->texCoordGens[7].mtx = (GXTexMtx)((val >> 18) & 0x3F);
-                    xfDirty |= RF_DIRTY_TEXGEN;
+                    xfDirty |= rainfall::gx::dirty::Texgen;
                 }
 
                 DL_ApplyXFWord(state, addr, val, &xfDirty);
@@ -2368,7 +2368,7 @@ static void parseDisplayListInternal(const void* list, u32 nbytes, bool emitDraw
                 } else {
                     state->blend.mode = GX_BM_NONE;
                 }
-                setDirty(state, RF_DIRTY_BLEND);
+                setDirty(state, rainfall::gx::dirty::Blend);
             } else if (bpReg == 0x20 || bpReg == 0x21) {
                 DL_ApplyScissorReg(state, bpReg, bpData);
             } else if (bpReg == 0x59) {
@@ -2387,11 +2387,11 @@ static void parseDisplayListInternal(const void* list, u32 nbytes, bool emitDraw
                 state->alphaCompare.comp0 = (GXCompare)((bpData >> 16) & 0x7);
                 state->alphaCompare.comp1 = (GXCompare)((bpData >> 19) & 0x7);
                 state->alphaCompare.op = (GXAlphaOp)((bpData >> 22) & 0x3);
-                setDirty(state, RF_DIRTY_ALPHA);
+                setDirty(state, rainfall::gx::dirty::Alpha);
             } else if (bpReg == 0x42) {
                 state->dstAlphaEnabled = ((bpData >> 8) & 0x1) ? GX_TRUE : GX_FALSE;
                 state->dstAlpha = bpData & 0xFF;
-                setDirty(state, RF_DIRTY_TEV | RF_DIRTY_BLEND);
+                setDirty(state, rainfall::gx::dirty::Tev | rainfall::gx::dirty::Blend);
             } else if (bpReg == 0x40) {
                 bool compareEnable = (bpData >> 0) & 0x1;
                 u8 func = (bpData >> 1) & 0x7;
@@ -2399,13 +2399,13 @@ static void parseDisplayListInternal(const void* list, u32 nbytes, bool emitDraw
                 state->zMode.enable = compareEnable ? GX_TRUE : GX_FALSE;
                 state->zMode.func = (GXCompare)func;
                 state->zMode.updateEnable = writeEnable ? GX_TRUE : GX_FALSE;
-                setDirty(state, RF_DIRTY_ZMODE);
+                setDirty(state, rainfall::gx::dirty::Zmode);
             } else if (bpReg == 0x43) {
                 state->zCompLoc = ((bpData >> 6) & 0x1) ? GX_TRUE : GX_FALSE;
-                setDirty(state, RF_DIRTY_ZTEX);
+                setDirty(state, rainfall::gx::dirty::Ztex);
             } else if (bpReg == 0xF4) {
                 state->zTexture.bias = bpData & 0xFFFFFF;
-                setDirty(state, RF_DIRTY_ZTEX);
+                setDirty(state, rainfall::gx::dirty::Ztex);
             } else if (bpReg == 0xF5) {
                 static const GXTexFmt zTexFmts[] = {
                     GX_TF_Z8, GX_TF_Z16, GX_TF_Z24X8, GX_TF_Z24X8,
@@ -2413,7 +2413,7 @@ static void parseDisplayListInternal(const void* list, u32 nbytes, bool emitDraw
                 u8 type = bpData & 0x3;
                 state->zTexture.fmt = zTexFmts[type];
                 state->zTexture.op = (GXZTexOp)((bpData >> 2) & 0x3);
-                setDirty(state, RF_DIRTY_ZTEX);
+                setDirty(state, rainfall::gx::dirty::Ztex);
             } else if ((bpReg >= 0x80 && bpReg <= 0x83) || (bpReg >= 0xA0 && bpReg <= 0xA3)) {
                 u32 texIdx = (bpReg >= 0xA0) ? (bpReg - 0xA0) + 4 : (bpReg - 0x80);
                 static const u8 hw2gxFilter[] = {0, 2, 4, 0, 1, 3, 5, 0};
@@ -2430,7 +2430,7 @@ static void parseDisplayListInternal(const void* list, u32 nbytes, bool emitDraw
                     state->textures[texIdx].minFilter = (GXTexFilter)min;
                     state->textures[texIdx].lodBias = lodBias;
                 }
-                setDirty(state, RF_DIRTY_TEXTURE);
+                setDirty(state, rainfall::gx::dirty::Texture);
             } else if ((bpReg >= 0x84 && bpReg <= 0x87) || (bpReg >= 0xA4 && bpReg <= 0xA7)) {
                 u32 texIdx = (bpReg >= 0xA4) ? (bpReg - 0xA4) + 4 : (bpReg - 0x84);
                 u8 minLodFixed = (u8)(bpData & 0xFF);
@@ -2439,14 +2439,14 @@ static void parseDisplayListInternal(const void* list, u32 nbytes, bool emitDraw
                     state->textures[texIdx].minLOD = (f32)minLodFixed / 16.0f;
                     state->textures[texIdx].maxLOD = (f32)maxLodFixed / 16.0f;
                 }
-                setDirty(state, RF_DIRTY_TEXTURE);
+                setDirty(state, rainfall::gx::dirty::Texture);
             } else if (bpReg >= 0x94 && bpReg <= 0x97) {
                 rainfall::gx::resolveDisplayListTexture(state, bpReg - 0x94, bpData << 5);
-                setDirty(state, RF_DIRTY_TEXTURE);
+                setDirty(state, rainfall::gx::dirty::Texture);
             } else if (bpReg >= 0xB4 && bpReg <= 0xB7) {
                 rainfall::gx::resolveDisplayListTexture(state, (bpReg - 0xB4) + 4,
                                             bpData << 5);
-                setDirty(state, RF_DIRTY_TEXTURE);
+                setDirty(state, rainfall::gx::dirty::Texture);
             } else if (bpReg >= 0x88 && bpReg <= 0x8B) {
                 u32 texIdx = bpReg - 0x88;
                 u16 width = (bpData & 0x3FF) + 1;
@@ -2459,7 +2459,7 @@ static void parseDisplayListInternal(const void* list, u32 nbytes, bool emitDraw
                     if (state->textures[texIdx].data)
                         state->textures[texIdx].valid = GX_TRUE;
                 }
-                setDirty(state, RF_DIRTY_TEXTURE);
+                setDirty(state, rainfall::gx::dirty::Texture);
             } else if (bpReg >= 0xA8 && bpReg <= 0xAB) {
                 u32 texIdx = (bpReg - 0xA8) + 4;
                 u16 width = (bpData & 0x3FF) + 1;
@@ -2472,7 +2472,7 @@ static void parseDisplayListInternal(const void* list, u32 nbytes, bool emitDraw
                     if (state->textures[texIdx].data)
                         state->textures[texIdx].valid = GX_TRUE;
                 }
-                setDirty(state, RF_DIRTY_TEXTURE);
+                setDirty(state, rainfall::gx::dirty::Texture);
             } else if (bpReg == 0x00) {
                 u8 numTexGens = bpData & 0xF;
                 u8 numChans = (bpData >> 4) & 0x7;
@@ -2502,8 +2502,8 @@ static void parseDisplayListInternal(const void* list, u32 nbytes, bool emitDraw
                 state->numTevStages = numTevStages;
                 state->cullMode = cullMode;
                 state->numIndStages = numIndStages;
-                setDirty(state, RF_DIRTY_TEV | RF_DIRTY_TEXGEN | RF_DIRTY_LIGHTING |
-                                        RF_DIRTY_CULL | RF_DIRTY_INDIRECT);
+                setDirty(state, rainfall::gx::dirty::Tev | rainfall::gx::dirty::Texgen | rainfall::gx::dirty::Lighting |
+                                        rainfall::gx::dirty::Cull | rainfall::gx::dirty::Indirect);
             } else if (bpReg >= 0x30 && bpReg <= 0x3F) {
                 const u32 coord = (bpReg - 0x30) >> 1;
                 rainfall::TexCoordScale& sc = state->texCoordScales[coord];
@@ -2513,7 +2513,7 @@ static void parseDisplayListInternal(const void* list, u32 nbytes, bool emitDraw
                 else
                     sc.scaleS = size;
                 sc.hwActive = 1;
-                setDirty(state, RF_DIRTY_INDIRECT | RF_DIRTY_TEXGEN);
+                setDirty(state, rainfall::gx::dirty::Indirect | rainfall::gx::dirty::Texgen);
             } else if (bpReg >= 0x28 && bpReg <= 0x2F) {
                 u32 trefIdx = bpReg - 0x28;
                 u32 evenStage = trefIdx * 2;
@@ -2553,7 +2553,7 @@ static void parseDisplayListInternal(const void* list, u32 nbytes, bool emitDraw
                         chanId = GX_COLOR_NULL;
                     state->tevStages[oddStage].channelId = chanId;
                 }
-                setDirty(state, RF_DIRTY_TEV);
+                setDirty(state, rainfall::gx::dirty::Tev);
             } else if (bpReg >= 0xC0 && bpReg <= 0xDF) {
                 bool isAlpha = (bpReg & 1);
                 u32 stage = (bpReg - 0xC0) / 2;
@@ -2606,7 +2606,7 @@ static void parseDisplayListInternal(const void* list, u32 nbytes, bool emitDraw
                         state->tevStages[stage].alphaOp.outReg = (GXTevRegID)dest;
                     }
                 }
-                setDirty(state, RF_DIRTY_TEV);
+                setDirty(state, rainfall::gx::dirty::Tev);
             } else if (bpReg >= 0xE0 && bpReg <= 0xE7) {
                 bool isHigh = (bpReg & 1);
                 u32 regIdx = (bpReg - 0xE0) / 2;
@@ -2639,7 +2639,7 @@ static void parseDisplayListInternal(const void* list, u32 nbytes, bool emitDraw
                         }
                     }
                 }
-                setDirty(state, RF_DIRTY_TEV);
+                setDirty(state, rainfall::gx::dirty::Tev);
             } else if (bpReg >= 0xE8 && bpReg <= 0xED) {
                 if (bpReg == 0xE8) {
                     const u16 hwCenter = (u16)(bpData & 0x3FF);
@@ -2650,7 +2650,7 @@ static void parseDisplayListInternal(const void* list, u32 nbytes, bool emitDraw
                     state->fog.rangeAdjTable[pairIdx * 2] = (u16)(bpData & 0xFFF);
                     state->fog.rangeAdjTable[pairIdx * 2 + 1] = (u16)((bpData >> 12) & 0xFFF);
                 }
-                setDirty(state, RF_DIRTY_FOG);
+                setDirty(state, rainfall::gx::dirty::Fog);
             } else if (bpReg >= 0xEE && bpReg <= 0xF2) {
                 static u32 fogHW_a = 0, fogHW_bm = 0, fogHW_bexp = 0;
                 switch (bpReg) {
@@ -2680,14 +2680,14 @@ static void parseDisplayListInternal(const void* list, u32 nbytes, bool emitDraw
                         rainfall::dl::setFogCoefs(A_f, 0.0f, C_f);
                     else
                         rainfall::dl::setFogCoefs(A_f * scaleA, B_mant * scaleB, C_f);
-                    setDirty(state, RF_DIRTY_FOG);
+                    setDirty(state, rainfall::gx::dirty::Fog);
                     break;
                 }
                 case 0xF2:
                     state->fog.color.r = ((bpData >> 16) & 0xFF) / 255.0f;
                     state->fog.color.g = ((bpData >> 8) & 0xFF) / 255.0f;
                     state->fog.color.b = (bpData & 0xFF) / 255.0f;
-                    setDirty(state, RF_DIRTY_FOG);
+                    setDirty(state, rainfall::gx::dirty::Fog);
                     break;
                 }
             } else if (bpReg >= 0xF6 && bpReg <= 0xFD) {
@@ -2718,7 +2718,7 @@ static void parseDisplayListInternal(const void* list, u32 nbytes, bool emitDraw
                         state->tevSwapTable[tableIdx].alpha = (GXTevColorChan)swapB;
                     }
                 }
-                setDirty(state, RF_DIRTY_TEV);
+                setDirty(state, rainfall::gx::dirty::Tev);
             } else if (bpReg >= 0x10 && bpReg <= 0x1F) {
                 u32 stageIdx = bpReg - 0x10;
                 if (stageIdx < GX_MAX_TEVSTAGE) {
@@ -2741,7 +2741,7 @@ static void parseDisplayListInternal(const void* list, u32 nbytes, bool emitDraw
                     state->tevStages[stageIdx].indTexUseOrigLOD = utcLod ? GX_TRUE : GX_FALSE;
                     state->tevStages[stageIdx].indTexAddPrev = addPrev ? GX_TRUE : GX_FALSE;
                 }
-                setDirty(state, RF_DIRTY_INDIRECT);
+                setDirty(state, rainfall::gx::dirty::Indirect);
             } else if (bpReg == 0x27) {
                 if (0 < GX_MAX_INDTEXSTAGE) {
                     state->indStages[0].texMapId = (GXTexMapID)(bpData & 0x7);
@@ -2759,7 +2759,7 @@ static void parseDisplayListInternal(const void* list, u32 nbytes, bool emitDraw
                     state->indStages[3].texMapId = (GXTexMapID)((bpData >> 18) & 0x7);
                     state->indStages[3].texCoordId = (GXTexCoordID)((bpData >> 21) & 0x7);
                 }
-                setDirty(state, RF_DIRTY_INDIRECT);
+                setDirty(state, rainfall::gx::dirty::Indirect);
             } else if (bpReg == 0x25 || bpReg == 0x26) {
                 u32 baseStage = (bpReg - 0x25) * 2;
                 if (baseStage < GX_MAX_INDTEXSTAGE) {
@@ -2770,7 +2770,7 @@ static void parseDisplayListInternal(const void* list, u32 nbytes, bool emitDraw
                     state->indStages[baseStage + 1].scaleS = (GXIndTexScale)((bpData >> 8) & 0xF);
                     state->indStages[baseStage + 1].scaleT = (GXIndTexScale)((bpData >> 12) & 0xF);
                 }
-                setDirty(state, RF_DIRTY_INDIRECT);
+                setDirty(state, rainfall::gx::dirty::Indirect);
             } else if (bpReg >= 0x06 && bpReg <= 0x0E) {
                 u32 mtxIdx = (bpReg - 0x06) / 3;
                 u32 colIdx = (bpReg - 0x06) % 3;
@@ -2790,7 +2790,7 @@ static void parseDisplayListInternal(const void* list, u32 nbytes, bool emitDraw
                     state->indTexMtx[mtxIdx].adjScaleRaw = raw;
                     state->indTexMtx[mtxIdx].scaleExp = (s8)((raw & 0x1F) - 17);
                 }
-                setDirty(state, RF_DIRTY_INDIRECT);
+                setDirty(state, rainfall::gx::dirty::Indirect);
             }
             break;
         }

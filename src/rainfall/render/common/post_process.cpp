@@ -27,7 +27,7 @@ static u32 s_activeCount = 0;
 
 static inline bool isSDL3Backend(void) {
 #if HAS_SDL3_GPU && RF_POST_PROCESSING
-    return g_rfBackend && g_rfBackend->kind == RF_BACKEND_KIND_SDL3GPU;
+    return g_rfBackend && g_rfBackend->kind == rainfall::backend::Kind::Sdl3gpu;
 #else
     return false;
 #endif
@@ -35,7 +35,7 @@ static inline bool isSDL3Backend(void) {
 
 static inline bool isGLBackend(void) {
 #if HAS_OPENGL_BACKEND && RF_POST_PROCESSING
-    return g_rfBackend && g_rfBackend->kind == RF_BACKEND_KIND_OPENGL;
+    return g_rfBackend && g_rfBackend->kind == rainfall::backend::Kind::Opengl;
 #else
     return false;
 #endif

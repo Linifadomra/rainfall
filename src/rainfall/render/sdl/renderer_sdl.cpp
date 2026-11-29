@@ -335,9 +335,9 @@ static void initDepthToIA8Shaders(void) {
 
     rainfall::shader::DepthToIA8Target target;
 #ifdef __APPLE__
-    target.language = RF_SHADER_LANG_MSL;
+    target.language = shader::Lang::Msl;
 #else
-    target.language = RF_SHADER_LANG_HLSL;
+    target.language = shader::Lang::Hlsl;
 #endif
     target.explicitBindings = false;
     target.flipDepth = true;
@@ -580,12 +580,14 @@ static SDL_GPUTexture* s_swapchainTexture = nullptr;
 #include "rainfall/render/sdl/metalfx.h"
 #endif
 
-enum RFUpscaleType {
-    RF_UPSCALE_NONE = 0,
-    RF_UPSCALE_METALFX,
+namespace rainfall {
+enum class UpscaleType {
+    None = 0,
+    Metalfx,
 };
+} // namespace rainfall
 
-static RFUpscaleType s_upscaleType = RF_UPSCALE_NONE;
+static rainfall::UpscaleType s_upscaleType = rainfall::UpscaleType::None;
 static bool s_upscaleEnabled = false;
 static bool s_upscaleTemporal = false;
 static SDL_GPUTexture* s_velocityTextureSlots[RF_GPU_FRAME_QUEUE_DEPTH] = {};
@@ -1365,7 +1367,7 @@ static bool presentOffscreen(bool mirror) {
         s_renderWidth < s_viewportWidth && s_renderHeight < s_viewportHeight) {
         rainfall::sdlgpu::clearSwapchainToBlack();
 #if defined(__APPLE__)
-        if (s_upscaleType == RF_UPSCALE_METALFX &&
+        if (s_upscaleType == UpscaleType::Metalfx &&
             RF_MetalFXUpscale(s_gpuDevice, s_cmdBuf,
                               blitSrc,
                               (Uint32)s_renderWidth, (Uint32)s_renderHeight,
@@ -2012,7 +2014,7 @@ static void renderThreadMain(void) {
                 s_frameQueue.frames[frameIndex].imguiDrawData = nullptr;
             }
 #endif
-            s_threadedState.frameStates[frameIndex] = RF_GPU_FRAME_FREE;
+            s_threadedState.frameStates[frameIndex] = gpu::ThreadedFrameSlotState::Free;
         }
         s_threadedState.frameCv.notify_all();
         rainfall::renderthread::noteFrameDone();
@@ -2120,11 +2122,11 @@ bool rendererInit(const backend::InitParams* params) {
             return false;
         }
 
-        u32 windowFlags = RF_WINDOW_FLAG_RESIZABLE;
-        if (params->windowMode == RF_WINDOW_MODE_BORDERLESS) {
-            windowFlags = RF_WINDOW_FLAG_BORDERLESS;
-        } else if (params->windowMode == RF_WINDOW_MODE_FULLSCREEN) {
-            windowFlags = RF_WINDOW_FLAG_FULLSCREEN;
+        u32 windowFlags = window_flags::Resizable;
+        if (params->windowMode == WindowMode::Borderless) {
+            windowFlags = window_flags::Borderless;
+        } else if (params->windowMode == WindowMode::Fullscreen) {
+            windowFlags = window_flags::Fullscreen;
         }
 
         const char* title = params->windowTitle ? params->windowTitle : "Rainfall";
@@ -2141,7 +2143,7 @@ bool rendererInit(const backend::InitParams* params) {
                 SDL_GetCurrentVideoDriver() ? SDL_GetCurrentVideoDriver() : "(null)");
 
 #if !defined(__ANDROID__) && !PLATFORM_IOS
-        s_window->applyWindowMode(static_cast<RFWindowMode>(params->windowMode),
+        s_window->applyWindowMode(static_cast<WindowMode>(params->windowMode),
                                   s_windowWidth, s_windowHeight);
 
         int actualW = 0;
@@ -2226,7 +2228,7 @@ bool rendererInit(const backend::InitParams* params) {
     RF_INFO("sdl", "GPU device ok driver=%s shaderFormats=0x%x", driver ? driver : "(null)",
             (unsigned)SDL_GetGPUShaderFormats(s_gpuDevice));
 
-    s_upscaleType = RF_UPSCALE_NONE;
+    s_upscaleType = UpscaleType::None;
     s_upscaleEnabled = false;
     s_upscaleTemporal = false;
 
@@ -2234,7 +2236,7 @@ bool rendererInit(const backend::InitParams* params) {
     {
         const char* fx = SDL_getenv("RF_METALFX");
         if (fx && fx[0] != '\0' && fx[0] != '0' && RF_MetalFXIsSupported(s_gpuDevice)) {
-            s_upscaleType = RF_UPSCALE_METALFX;
+            s_upscaleType = UpscaleType::Metalfx;
             s_upscaleEnabled = true;
             const bool spatial = (fx[0] == 's' || strcmp(fx, "2") == 0);
             s_upscaleTemporal = !spatial;
@@ -2542,7 +2544,7 @@ void rendererShutdown() {
 #if defined(__APPLE__)
     RF_MetalFXShutdown();
 #endif
-    s_upscaleType = RF_UPSCALE_NONE;
+    s_upscaleType = UpscaleType::None;
     s_upscaleEnabled = false;
     s_upscaleTemporal = false;
     setMotionVelocityMRT(0);

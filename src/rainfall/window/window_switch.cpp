@@ -199,7 +199,7 @@ void rainfall::Window::setFullscreen(bool) {
 void rainfall::Window::setBordered(bool) {
 }
 
-void rainfall::Window::applyWindowMode(RFWindowMode, int w, int h) {
+void rainfall::Window::applyWindowMode(rainfall::WindowMode, int w, int h) {
     setSize(w, h);
 }
 

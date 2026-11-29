@@ -25,7 +25,7 @@ IRFTexturePackBackend* createBackendSDL3();
 namespace rainfall::backend {
 class SDL final : public IRFBackend {
 public:
-    SDL() { kind = RF_BACKEND_KIND_SDL3GPU; name = "sdl3gpu"; reversedDepth = true; }
+    SDL() { kind = Kind::Sdl3gpu; name = "sdl3gpu"; reversedDepth = true; }
 
     bool init(const rainfall::backend::InitParams* params) override {
         if (!rainfall::sdlgpu::rendererInit(params))

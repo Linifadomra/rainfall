@@ -33,11 +33,11 @@ void Device::GXSetVtxDesc(GXAttr attr, GXAttrType type) {
         attr = GX_VA_NRM;
     }
     if (attr < GX_VA_MAX_ATTR) {
-        rainfall::gx::cmdWriteOpcode(RF_GPU_CMD_GX_SET_VTX_DESC);
+        rainfall::gx::cmdWriteOpcode(gpu::RenderCommandOpcode::GxSetVtxDesc);
         rainfall::gx::cmdWriteU8((u8)attr);
         rainfall::gx::cmdWriteU8((u8)type);
         m_submitState.vtxDesc[attr] = type;
-        state::setDirty(&m_submitState, RF_DIRTY_VERTEX);
+        state::setDirty(&m_submitState, gx::dirty::Vertex);
     }
 }
 
@@ -45,7 +45,7 @@ void Device::GXSetVtxDescv(const GXVtxDescList* attrPtr) {
     if (!attrPtr) return;
     u8 count = 0;
     for (const GXVtxDescList* it = attrPtr; it->attr != GX_VA_NULL; ++it) count++;
-    rainfall::gx::cmdWriteOpcode(RF_GPU_CMD_GX_SET_VTX_DESCV);
+    rainfall::gx::cmdWriteOpcode(gpu::RenderCommandOpcode::GxSetVtxDescv);
     rainfall::gx::cmdWriteU8(count);
     for (; attrPtr->attr != GX_VA_NULL; attrPtr++) {
         GXAttr attr = attrPtr->attr;
@@ -60,22 +60,22 @@ void Device::GXSetVtxDescv(const GXVtxDescList* attrPtr) {
             m_submitState.vtxDesc[attr] = type;
         }
     }
-    state::setDirty(&m_submitState, RF_DIRTY_VERTEX);
+    state::setDirty(&m_submitState, gx::dirty::Vertex);
 }
 
 void Device::GXClearVtxDesc(void) {
-    rainfall::gx::cmdWriteOpcode(RF_GPU_CMD_GX_CLEAR_VTX_DESC);
+    rainfall::gx::cmdWriteOpcode(gpu::RenderCommandOpcode::GxClearVtxDesc);
     m_hasNrms = 0;
     m_hasBiNrms = 0;
     m_nrmType = GX_NONE;
     for (int i = 0; i < GX_VA_MAX_ATTR; i++) m_submitState.vtxDesc[i] = GX_NONE;
-    state::setDirty(&m_submitState, RF_DIRTY_VERTEX);
+    state::setDirty(&m_submitState, gx::dirty::Vertex);
 }
 
 void Device::GXSetVtxAttrFmt(GXVtxFmt vtxfmt, GXAttr attr, GXCompCnt cnt, GXCompType type, u8 frac) {
     if (attr == GX_VA_NBT) attr = GX_VA_NRM;
     if (vtxfmt < GX_MAX_VTXFMT && attr < GX_VA_MAX_ATTR) {
-        rainfall::gx::cmdWriteOpcode(RF_GPU_CMD_GX_SET_VTX_ATTR_FMT);
+        rainfall::gx::cmdWriteOpcode(gpu::RenderCommandOpcode::GxSetVtxAttrFmt);
         rainfall::gx::cmdWriteU8((u8)vtxfmt);
         rainfall::gx::cmdWriteU8((u8)attr);
         rainfall::gx::cmdWriteU8((u8)cnt);
@@ -84,7 +84,7 @@ void Device::GXSetVtxAttrFmt(GXVtxFmt vtxfmt, GXAttr attr, GXCompCnt cnt, GXComp
         m_submitState.vtxFmts[vtxfmt].attrs[attr].cnt = cnt;
         m_submitState.vtxFmts[vtxfmt].attrs[attr].type = type;
         m_submitState.vtxFmts[vtxfmt].attrs[attr].frac = frac;
-        state::setDirty(&m_submitState, RF_DIRTY_VERTEX);
+        state::setDirty(&m_submitState, gx::dirty::Vertex);
     }
 }
 
@@ -92,7 +92,7 @@ void Device::GXSetVtxAttrFmtv(GXVtxFmt vtxfmt, const GXVtxAttrFmtList* list) {
     if (vtxfmt >= GX_MAX_VTXFMT || !list) return;
     u8 count = 0;
     for (const GXVtxAttrFmtList* it = list; it->attr != GX_VA_NULL; ++it) count++;
-    rainfall::gx::cmdWriteOpcode(RF_GPU_CMD_GX_SET_VTX_ATTR_FMTV);
+    rainfall::gx::cmdWriteOpcode(gpu::RenderCommandOpcode::GxSetVtxAttrFmtv);
     rainfall::gx::cmdWriteU8((u8)vtxfmt);
     rainfall::gx::cmdWriteU8(count);
     for (; list->attr != GX_VA_NULL; list++) {
@@ -107,13 +107,13 @@ void Device::GXSetVtxAttrFmtv(GXVtxFmt vtxfmt, const GXVtxAttrFmtList* list) {
             m_submitState.vtxFmts[vtxfmt].attrs[attr].frac = list->frac;
         }
     }
-    state::setDirty(&m_submitState, RF_DIRTY_VERTEX);
+    state::setDirty(&m_submitState, gx::dirty::Vertex);
 }
 
 void Device::GXSetArray(GXAttr attr, const void* data, u8 stride) {
     if (attr == GX_VA_NBT) attr = GX_VA_NRM;
     if (attr < GX_VA_MAX_ATTR) {
-        rainfall::gx::cmdWriteOpcode(RF_GPU_CMD_GX_SET_ARRAY);
+        rainfall::gx::cmdWriteOpcode(gpu::RenderCommandOpcode::GxSetArray);
         rainfall::gx::cmdWriteU8((u8)attr);
         rainfall::gx::cmdWriteData(&data, sizeof(data));
         rainfall::gx::cmdWriteU8(stride);
@@ -121,12 +121,12 @@ void Device::GXSetArray(GXAttr attr, const void* data, u8 stride) {
         m_submitState.vtxArrays[attr].stride = stride;
         m_submitState.vtxArrays[attr].nativeEndian = m_nativeEndianArrays ? 1 : 0;
         m_submitState.vtxArrays[attr].immutable = m_immutableArrays ? 1 : 0;
-        state::setDirty(&m_submitState, RF_DIRTY_VERTEX);
+        state::setDirty(&m_submitState, gx::dirty::Vertex);
     }
 }
 
 void Device::GXSetArrayNativeEndian_PC(GXBool native) {
-    rainfall::gx::cmdWriteOpcode(RF_GPU_CMD_GX_SET_ARRAY_NATIVE_ENDIAN);
+    rainfall::gx::cmdWriteOpcode(gpu::RenderCommandOpcode::GxSetArrayNativeEndian);
     rainfall::gx::cmdWriteU8((u8)native);
     m_nativeEndianArrays = native;
 }
@@ -145,7 +145,7 @@ void Device::GXInvalidateVtxCache(void) {
 
 void Device::GXSetTexCoordGen2(GXTexCoordID dst_coord, GXTexGenType func, GXTexGenSrc src_param, u32 mtx, GXBool normalize, u32 pt_texmtx) {
     if (dst_coord < GX_TEXCOORD0 || dst_coord > GX_TEXCOORD7) return;
-    rainfall::gx::cmdWriteOpcode(RF_GPU_CMD_GX_SET_TEX_COORD_GEN2);
+    rainfall::gx::cmdWriteOpcode(gpu::RenderCommandOpcode::GxSetTexCoordGen2);
     rainfall::gx::cmdWriteU8((u8)dst_coord);
     rainfall::gx::cmdWriteU8((u8)func);
     rainfall::gx::cmdWriteU8((u8)src_param);
@@ -158,16 +158,16 @@ void Device::GXSetTexCoordGen2(GXTexCoordID dst_coord, GXTexGenType func, GXTexG
     m_submitState.texCoordGens[idx].mtx = (GXTexMtx)mtx;
     m_submitState.texCoordGens[idx].normalize = normalize;
     m_submitState.texCoordGens[idx].postMtx = (GXPTTexMtx)pt_texmtx;
-    state::setDirty(&m_submitState, RF_DIRTY_TEXGEN);
+    state::setDirty(&m_submitState, gx::dirty::Texgen);
 }
 
 void Device::GXSetNumTexGens(u8 nTexGens) {
-    rainfall::gx::cmdWriteOpcode(RF_GPU_CMD_GX_SET_NUM_TEX_GENS);
+    rainfall::gx::cmdWriteOpcode(gpu::RenderCommandOpcode::GxSetNumTexGens);
     rainfall::gx::cmdWriteU8(nTexGens);
     m_submitState.numTexGens = nTexGens;
     for (int i = nTexGens; i < 8; i++)
         m_submitState.texCoordGens[i].type = GX_TG_MTX2x4;
-    state::setDirty(&m_submitState, RF_DIRTY_TEXGEN);
+    state::setDirty(&m_submitState, gx::dirty::Texgen);
 }
 
 void Device::GXSetLineWidth(u8 width, GXTexOffset texOffsets) {

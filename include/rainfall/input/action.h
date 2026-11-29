@@ -37,10 +37,10 @@ enum WiiAction {
     WII_ACTION_COUNT
 };
 
-int         RF_ProfileActionCount(RF_Profile profile);
-int         RF_ProfileBindingSlots(RF_Profile profile);
-const char* RF_ActionName(RF_Profile profile, int action);
-const char* RF_ActionKey(RF_Profile profile, int action);
+int         RF_ProfileActionCount(rainfall::input::Profile profile);
+int         RF_ProfileBindingSlots(rainfall::input::Profile profile);
+const char* RF_ActionName(rainfall::input::Profile profile, int action);
+const char* RF_ActionKey(rainfall::input::Profile profile, int action);
 
 #ifdef __cplusplus
 }

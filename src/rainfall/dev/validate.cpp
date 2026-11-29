@@ -156,13 +156,13 @@ rainfall::dev::ValidationResult rainfall::dev::validateDrawState(const rainfall:
     if (result.errorCount > 0) {
         rainfall::dev::statsRecordValidationError();
         for (u32 i = 0; i < result.errorCount; i++) {
-            RF_LOG(RF_LOG_CAT_VALIDATE, RF_LOG_ERROR, "Draw #%u: %s", drawIndex, result.errors[i]);
+            RF_LOG(rainfall::dev::LogCategory::Validate, rainfall::LogLevel::Error, "Draw #%u: %s", drawIndex, result.errors[i]);
         }
     }
     if (result.warningCount > 0) {
         rainfall::dev::statsRecordValidationWarning();
         for (u32 i = 0; i < result.warningCount; i++) {
-            RF_LOG(RF_LOG_CAT_VALIDATE, RF_LOG_WARN, "Draw #%u: %s", drawIndex, result.warnings[i]);
+            RF_LOG(rainfall::dev::LogCategory::Validate, rainfall::LogLevel::Warn, "Draw #%u: %s", drawIndex, result.warnings[i]);
         }
     }
 

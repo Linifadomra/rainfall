@@ -20,9 +20,9 @@ namespace rainfall::shadergen {
 static rainfall::shader::Target makeHLSLTarget() {
     rainfall::shader::Target target;
 #ifdef __APPLE__
-    target.language = RF_SHADER_LANG_MSL;
+    target.language = rainfall::shader::Lang::Msl;
 #else
-    target.language = RF_SHADER_LANG_HLSL;
+    target.language = rainfall::shader::Lang::Hlsl;
 #endif
     target.explicitBindings = false;
     target.reversedDepth = true;

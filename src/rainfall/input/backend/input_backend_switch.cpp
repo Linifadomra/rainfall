@@ -8,7 +8,7 @@
 #include <cstring>
 
 namespace rainfall::input {
-void backend_NoteActiveDevice(RF_InputDevice device);
+void backend_NoteActiveDevice(Device device);
 void backend_NoteGamepadConnected(int device, bool connected);
 void backend_NoteGamepadButton(int device, int button, bool down);
 void backend_NoteGamepadAxis(int device, int axis, float value);
@@ -199,7 +199,7 @@ void rainfall::input::processEvent(void* event) {
         const bool isDown = (down & m.hidMask) != 0;
         rainfall::input::backend_NoteGamepadButton(kSwitchDevice, m.sdlBtn, isDown);
         if (isDown) {
-            rainfall::input::backend_NoteActiveDevice(RF_INPUT_DEVICE_GAMEPAD);
+            rainfall::input::backend_NoteActiveDevice(rainfall::input::Device::Gamepad);
             if (!s_prevButtons[m.sdlBtn]) {
                 rainfall::input::backend_NoteGamepadBindingButton(kSwitchDevice, m.sdlBtn);
             }
@@ -226,7 +226,7 @@ void rainfall::input::processEvent(void* event) {
     for (int ga = 0; ga < 6; ++ga) {
         const float v = axes[ga];
         if (std::fabs(v) > 1e-3f) {
-            rainfall::input::backend_NoteActiveDevice(RF_INPUT_DEVICE_GAMEPAD);
+            rainfall::input::backend_NoteActiveDevice(rainfall::input::Device::Gamepad);
         }
         rainfall::input::backend_NoteGamepadAxis(kSwitchDevice, ga, v);
         if (std::fabs(v) > 0.6f && std::fabs(s_prevAxes[ga]) <= 0.6f) {

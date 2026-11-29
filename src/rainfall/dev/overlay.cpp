@@ -1,3 +1,4 @@
+#include "rainfall/utility/enum_utils.h"
 #include "rainfall/dev/overlay.h"
 #include "rainfall/dev/core.h"
 #include "rainfall/dev/stats.h"
@@ -32,11 +33,13 @@
 #endif
 #endif
 
-enum class RFDevOverlayBackend { None, SDLGPU, GL };
+namespace rainfall::dev {
+enum class OverlayBackend { None, SDLGPU, GL };
+} // namespace rainfall::dev
 
 static bool s_visible = false;
 static bool s_initialized = false;
-static RFDevOverlayBackend s_backend = RFDevOverlayBackend::None;
+static rainfall::dev::OverlayBackend s_backend = rainfall::dev::OverlayBackend::None;
 static SDL_GPUDevice* s_device = nullptr;
 static SDL_Window* s_window = nullptr;
 static SDL_GPUTextureFormat s_swapchainFormat = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
@@ -79,7 +82,7 @@ static float getFPS() {
 #ifdef RAINFALL_HAS_IMGUI
 namespace rainfall::dev {
 static void overlayUploadPendingTextures(ImDrawData* drawData) {
-    if (s_backend != RFDevOverlayBackend::SDLGPU) return;
+    if (s_backend != rainfall::dev::OverlayBackend::SDLGPU) return;
     if (!drawData || drawData->Textures == nullptr) return;
 
     bool needsUpload = false;
@@ -318,7 +321,7 @@ void rainfall::dev::overlayInit(SDL_GPUDevice* device, SDL_Window* window) {
     gpuInfo.MSAASamples = SDL_GPU_SAMPLECOUNT_1;
     ImGui_ImplSDLGPU3_Init(&gpuInfo);
 
-    s_backend = RFDevOverlayBackend::SDLGPU;
+    s_backend = rainfall::dev::OverlayBackend::SDLGPU;
     rainfall::dev::overlayInitFinish();
 #endif
 }
@@ -332,7 +335,7 @@ void rainfall::dev::overlayInitGL(SDL_Window* window) {
     ImGui_ImplSDL3_InitForOpenGL(window, nullptr);
     ImGui_ImplOpenGL3_Init("#version 330 core");
 
-    s_backend = RFDevOverlayBackend::GL;
+    s_backend = rainfall::dev::OverlayBackend::GL;
     rainfall::dev::overlayInitFinish();
 #endif
 }
@@ -341,7 +344,7 @@ void rainfall::dev::overlayShutdown(void) {
     if (!s_initialized) return;
 
 #ifdef RAINFALL_HAS_IMGUI
-    if (s_backend == RFDevOverlayBackend::GL) {
+    if (s_backend == rainfall::dev::OverlayBackend::GL) {
 #if HAS_OPENGL_BACKEND
         ImGui_ImplOpenGL3_Shutdown();
 #endif
@@ -352,7 +355,7 @@ void rainfall::dev::overlayShutdown(void) {
     ImGui::DestroyContext();
 #endif
 
-    s_backend = RFDevOverlayBackend::None;
+    s_backend = rainfall::dev::OverlayBackend::None;
     s_initialized = false;
 }
 
@@ -407,7 +410,7 @@ static void overlayNewFrameForBackend(void) {
     }
 
 #ifdef RAINFALL_HAS_IMGUI
-    if (s_backend == RFDevOverlayBackend::GL) {
+    if (s_backend == OverlayBackend::GL) {
 #if HAS_OPENGL_BACKEND
         ImGui_ImplOpenGL3_NewFrame();
 #endif
@@ -658,11 +661,11 @@ static void drawLogPanel(const rainfall::dev::Panel& panel) {
             "PERF", "VALID", "CRASH", "CAPT", "TWEAK"
         };
 
-        for (int i = 0; i < RF_LOG_CAT_COUNT; i++) {
-            bool enabled = rainfall::dev::isCategoryEnabled((RFDevLogCategory)i);
+        for (int i = 0; i < rainfall::toUnderlying(rainfall::dev::LogCategory::Count); i++) {
+            bool enabled = rainfall::dev::isCategoryEnabled((rainfall::dev::LogCategory)i);
             if (ImGui::Checkbox(catNames[i], &enabled))
-                rainfall::dev::setCategoryEnabled((RFDevLogCategory)i, enabled);
-            if (i < RF_LOG_CAT_COUNT - 1) ImGui::SameLine();
+                rainfall::dev::setCategoryEnabled((rainfall::dev::LogCategory)i, enabled);
+            if (i < rainfall::toUnderlying(rainfall::dev::LogCategory::Count) - 1) ImGui::SameLine();
         }
 
         ImGui::Separator();
@@ -681,9 +684,9 @@ static void drawLogPanel(const rainfall::dev::Panel& panel) {
                 const rainfall::dev::LogEntry* e = &ring[idx];
                 if (!rainfall::dev::isCategoryEnabled(e->category)) continue;
                 ImVec4 color(0.85f, 0.85f, 0.85f, 1.0f);
-                if (e->level == RF_LOG_ERROR) color = ImVec4(1,0.3f,0.3f,1);
-                else if (e->level == RF_LOG_WARN) color = ImVec4(1,1,0.3f,1);
-                else if (e->level == RF_LOG_DEBUG) color = ImVec4(0.5f,0.5f,0.5f,1);
+                if (e->level == rainfall::LogLevel::Error) color = ImVec4(1,0.3f,0.3f,1);
+                else if (e->level == rainfall::LogLevel::Warn) color = ImVec4(1,1,0.3f,1);
+                else if (e->level == rainfall::LogLevel::Debug) color = ImVec4(0.5f,0.5f,0.5f,1);
                 ImGui::TextColored(color, "[F%u D%u] %s", e->frameNumber, e->drawCallIndex, e->message);
             }
             if (ImGui::GetScrollY() >= ImGui::GetScrollMaxY())
@@ -838,13 +841,13 @@ static void drawGXStatePanel(const rainfall::dev::Panel& panel) {
         if (ImGui::CollapsingHeader("Dirty Flags")) {
             u32 d = g_gxState.dirtyFlags;
             ImGui::Text("Raw: 0x%04X", d);
-            if (d & RF_DIRTY_TEV)      ImGui::SameLine(); ImGui::TextColored(d & RF_DIRTY_TEV ? ImVec4(1,1,0,1) : ImVec4(0.3f,0.3f,0.3f,1), "TEV");
-            ImGui::SameLine(); ImGui::TextColored(d & RF_DIRTY_TEXTURE ? ImVec4(1,1,0,1) : ImVec4(0.3f,0.3f,0.3f,1), "TEX");
-            ImGui::SameLine(); ImGui::TextColored(d & RF_DIRTY_BLEND ? ImVec4(1,1,0,1) : ImVec4(0.3f,0.3f,0.3f,1), "BLEND");
-            ImGui::SameLine(); ImGui::TextColored(d & RF_DIRTY_VERTEX ? ImVec4(1,1,0,1) : ImVec4(0.3f,0.3f,0.3f,1), "VTX");
-            ImGui::SameLine(); ImGui::TextColored(d & RF_DIRTY_MATRIX ? ImVec4(1,1,0,1) : ImVec4(0.3f,0.3f,0.3f,1), "MTX");
-            ImGui::SameLine(); ImGui::TextColored(d & RF_DIRTY_VIEWPORT ? ImVec4(1,1,0,1) : ImVec4(0.3f,0.3f,0.3f,1), "VP");
-            ImGui::SameLine(); ImGui::TextColored(d & RF_DIRTY_LIGHTING ? ImVec4(1,1,0,1) : ImVec4(0.3f,0.3f,0.3f,1), "LIT");
+            if (d & rainfall::gx::dirty::Tev)      ImGui::SameLine(); ImGui::TextColored(d & rainfall::gx::dirty::Tev ? ImVec4(1,1,0,1) : ImVec4(0.3f,0.3f,0.3f,1), "TEV");
+            ImGui::SameLine(); ImGui::TextColored(d & rainfall::gx::dirty::Texture ? ImVec4(1,1,0,1) : ImVec4(0.3f,0.3f,0.3f,1), "TEX");
+            ImGui::SameLine(); ImGui::TextColored(d & rainfall::gx::dirty::Blend ? ImVec4(1,1,0,1) : ImVec4(0.3f,0.3f,0.3f,1), "BLEND");
+            ImGui::SameLine(); ImGui::TextColored(d & rainfall::gx::dirty::Vertex ? ImVec4(1,1,0,1) : ImVec4(0.3f,0.3f,0.3f,1), "VTX");
+            ImGui::SameLine(); ImGui::TextColored(d & rainfall::gx::dirty::Matrix ? ImVec4(1,1,0,1) : ImVec4(0.3f,0.3f,0.3f,1), "MTX");
+            ImGui::SameLine(); ImGui::TextColored(d & rainfall::gx::dirty::Viewport ? ImVec4(1,1,0,1) : ImVec4(0.3f,0.3f,0.3f,1), "VP");
+            ImGui::SameLine(); ImGui::TextColored(d & rainfall::gx::dirty::Lighting ? ImVec4(1,1,0,1) : ImVec4(0.3f,0.3f,0.3f,1), "LIT");
         }
     }
     ImGui::End();

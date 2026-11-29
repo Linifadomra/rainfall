@@ -31,7 +31,7 @@ std::string stTo3x4Src(std::string src, u8 tgSrc);
 const char* tevArgFmt(const char* fmt, ...);
 
 struct Target {
-    RFShaderLang language;
+    Lang language;
     bool explicitBindings;   // GLSL only
     bool reversedDepth;      // GLSL only
     int maxDrawInstances;    // becomes RF_MAX_DRAW_INSTANCES
@@ -46,10 +46,10 @@ std::string fragmentShader(const Config& config,
                                       int* outNumSamplers);
 
 void injectCustomFragment(std::string& fsSource, const std::string& customFS,
-                                     RFShaderLang language);
+                                     Lang language);
 
 struct DepthToIA8Target {
-    RFShaderLang language;
+    Lang language;
     bool explicitBindings;
     bool flipDepth;
 };
@@ -58,7 +58,7 @@ std::string depthToIA8Vertex(const DepthToIA8Target& target);
 std::string depthToIA8Fragment(const DepthToIA8Target& target);
 
 struct BootstrapTarget {
-    RFShaderLang language;
+    Lang language;
     int maxDrawInstances;
     bool explicitBindings;  // GLSL only (deko3d)
     bool boneWithPrev;
@@ -69,7 +69,7 @@ std::string bootstrapVertex(const BootstrapTarget& target);
 std::string bootstrapFragment(const BootstrapTarget& target);
 std::string postProcessVertex(bool flipV);
 
-std::string bloomBlurVertex(RFShaderLang language);
-std::string bloomBlurFragment(RFShaderLang language);
+std::string bloomBlurVertex(Lang language);
+std::string bloomBlurFragment(Lang language);
 
 } // namespace rainfall::shader

@@ -7,18 +7,20 @@
 #include <condition_variable>
 #include <mutex>
 
-enum RFGPUThreadedFrameSlotState {
-    RF_GPU_FRAME_FREE = 0,
-    RF_GPU_FRAME_WRITING,
-    RF_GPU_FRAME_QUEUED,
-    RF_GPU_FRAME_READING,
+namespace rainfall::gpu {
+enum class ThreadedFrameSlotState {
+    Free = 0,
+    Writing,
+    Queued,
+    Reading,
 };
+} // namespace rainfall::gpu
 
 namespace rainfall::gpu {
 struct ThreadedSubmissionState {
     std::mutex frameMutex;
     std::condition_variable frameCv;
-    RFGPUThreadedFrameSlotState frameStates[RF_GPU_FRAME_QUEUE_DEPTH];
+    ThreadedFrameSlotState frameStates[RF_GPU_FRAME_QUEUE_DEPTH];
     u32 frameSubmitQueue[RF_GPU_FRAME_QUEUE_DEPTH];
     u32 frameSubmitQueueHead;
     u32 frameSubmitQueueCount;

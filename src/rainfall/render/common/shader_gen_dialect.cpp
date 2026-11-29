@@ -266,27 +266,27 @@ const Token kShaderLangTokens[] = {
       "#define RF_PALETTE_BILINEAR_TEXLOD(uv, mip) t.sample(s, uv, level(mip))\n" },
 };
 
-void emitLangTokens(std::string& out, RFShaderLang language) {
+void emitLangTokens(std::string& out, Lang language) {
     for (const Token& token : kShaderLangTokens) {
-        if (language == RF_SHADER_LANG_HLSL) out += token.hlsl;
-        else if (language == RF_SHADER_LANG_MSL) out += token.msl;
+        if (language == Lang::Hlsl) out += token.hlsl;
+        else if (language == Lang::Msl) out += token.msl;
         else out += token.glsl;
     }
 }
 
 } // namespace
 
-std::string preamble(RFShaderLang language, bool explicitBindings,
+std::string preamble(Lang language, bool explicitBindings,
                                 int maxDrawInstances, bool reversedDepth) {
     std::string out;
-    if (language == RF_SHADER_LANG_MSL) {
+    if (language == Lang::Msl) {
         out += "#include <metal_stdlib>\nusing namespace metal;\n";
     }
     emitCommonTokens(out);
     out += "#define RF_MAX_DRAW_INSTANCES " + std::to_string(maxDrawInstances) + "\n";
     emitLangTokens(out, language);
 
-    if (language == RF_SHADER_LANG_HLSL) {
+    if (language == Lang::Hlsl) {
         out +=
             "#define RF_FRAG_Z (1.0 - input.position.z)\n"
             "#define RF_FS_DEPTH_EXPR(z) (1.0 - (z))\n"
@@ -298,7 +298,7 @@ std::string preamble(RFShaderLang language, bool explicitBindings,
             "#define RF_DUMMY_PALETTE_UNIFORMS\n"
             "#define RF_TEXTURE2D(name, bind, reg) Texture2D name : register(reg, space2);\n"
             "#define RF_UNIFORM(name, reg, space, bind) cbuffer name : register(reg, space) {\n";
-    } else if (language == RF_SHADER_LANG_MSL) {
+    } else if (language == Lang::Msl) {
         out +=
             "#define discard discard_fragment()\n"
             "#define RF_FRAG_Z (1.0 - input.position.z)\n"
@@ -336,10 +336,10 @@ std::string preamble(RFShaderLang language, bool explicitBindings,
     return out;
 }
 
-std::string depthToIA8Preamble(RFShaderLang language, bool explicitBindings,
+std::string depthToIA8Preamble(Lang language, bool explicitBindings,
                                           bool flipDepth) {
     std::string out;
-    if (language == RF_SHADER_LANG_HLSL) {
+    if (language == Lang::Hlsl) {
         out +=
             "Texture2D<float> depthTex : register(t0, space2);\n"
             "SamplerState depthSamp : register(s0, space2);\n"
@@ -369,7 +369,7 @@ std::string depthToIA8Preamble(RFShaderLang language, bool explicitBindings,
         return out;
     }
 
-    if (language == RF_SHADER_LANG_MSL) {
+    if (language == Lang::Msl) {
         out +=
             "#include <metal_stdlib>\n"
             "using namespace metal;\n"
@@ -439,11 +439,11 @@ std::string depthToIA8Preamble(RFShaderLang language, bool explicitBindings,
     return out;
 }
 
-std::string bootstrapPreamble(RFShaderLang language, bool fragment,
+std::string bootstrapPreamble(Lang language, bool fragment,
                                          int maxDrawInstances, bool explicitBindings,
                                          bool boneWithPrev, bool drawArray) {
     std::string out;
-    if (language == RF_SHADER_LANG_HLSL) {
+    if (language == Lang::Hlsl) {
         if (!fragment) {
             if (drawArray) {
                 out += "struct DrawXform {\n";
@@ -504,7 +504,7 @@ std::string bootstrapPreamble(RFShaderLang language, bool fragment,
         return out;
     }
 
-    if (language == RF_SHADER_LANG_MSL) {
+    if (language == Lang::Msl) {
         out += "#include <metal_stdlib>\nusing namespace metal;\n";
         if (!fragment) {
             if (drawArray) {
@@ -634,9 +634,9 @@ std::string bootstrapPreamble(RFShaderLang language, bool fragment,
     return out;
 }
 
-std::string bloomBlurPreamble(RFShaderLang language, bool fragment) {
+std::string bloomBlurPreamble(Lang language, bool fragment) {
     std::string out;
-    if (language == RF_SHADER_LANG_HLSL) {
+    if (language == Lang::Hlsl) {
         if (!fragment) {
             out += "struct VSOut { float4 pos : SV_Position; };\n"
                    "#define RF_BLUR_VS_MAIN VSOut VSMain(uint id : SV_VertexID) {\\\n"
@@ -661,7 +661,7 @@ std::string bloomBlurPreamble(RFShaderLang language, bool fragment) {
         return out;
     }
 
-    if (language == RF_SHADER_LANG_MSL) {
+    if (language == Lang::Msl) {
         out += "#include <metal_stdlib>\nusing namespace metal;\n";
         if (!fragment) {
             out += "struct VSOut { float4 pos [[position]]; };\n"

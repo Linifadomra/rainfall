@@ -328,12 +328,12 @@ static void report(const std::vector<SceneResult>& scenes, bool details) {
 
 struct Backend {
     const char* name;
-    RFBackendChoice choice;
+    rainfall::backend::Choice choice;
 };
 
 constexpr Backend kBackends[] = {
-    {"sdl3gpu", RF_BACKEND_CHOICE_SDL3GPU},
-    {"opengl", RF_BACKEND_CHOICE_OPENGL},
+    {"sdl3gpu", rainfall::backend::Choice::Sdl3gpu},
+    {"opengl", rainfall::backend::Choice::Opengl},
 };
 
 static const char* selfExePath(char* buf, uint32_t buflen) {
@@ -533,7 +533,7 @@ int main(int argc, char** argv) {
     config.windowWidth = GXT_WIDTH;
     config.windowHeight = GXT_HEIGHT;
     config.renderScale = 1.0f;
-    config.windowMode = RF_WINDOW_MODE_WINDOWED;
+    config.windowMode = rainfall::WindowMode::Windowed;
     config.windowTitle = "pluviometer";
     config.shaderCacheDir = cacheDir;
     config.backendChoice = backend->choice;
@@ -545,7 +545,7 @@ int main(int argc, char** argv) {
     };
 
     if (!std::getenv("GXT_VERBOSE")) {
-        rainfall::logging::setMinLevel(RF_LOG_ERROR);
+        rainfall::logging::setMinLevel(rainfall::LogLevel::Error);
     }
     rainfall::renderer::setClipDepthRemapEnabled(1);
     rainfall::renderer::setPixelFormatEmulation(true);

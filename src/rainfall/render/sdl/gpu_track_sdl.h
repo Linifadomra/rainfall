@@ -38,7 +38,7 @@ static inline SDL_GPUTexture* createTexture(SDL_GPUDevice* device,
             w = w > 1 ? w / 2 : 1;
             h = h > 1 ? h / 2 : 1;
         }
-        rainfall::dev::gpuTrackerRecord(RF_GPU_RES_TEXTURE, tex, bytes, file, line);
+        rainfall::dev::gpuTrackerRecord(gpu::ResType::Texture, tex, bytes, file, line);
     }
     return tex;
 }
@@ -48,7 +48,7 @@ static inline SDL_GPUBuffer* createBuffer(SDL_GPUDevice* device,
                                                     const char* file, int line) {
     SDL_GPUBuffer* buf = SDL_CreateGPUBuffer(device, ci);
     if (buf) {
-        rainfall::dev::gpuTrackerRecord(RF_GPU_RES_BUFFER, buf, ci->size, file, line);
+        rainfall::dev::gpuTrackerRecord(gpu::ResType::Buffer, buf, ci->size, file, line);
     }
     return buf;
 }
@@ -58,7 +58,7 @@ static inline SDL_GPUTransferBuffer* createTransferBuffer(SDL_GPUDevice* device,
                                                                     const char* file, int line) {
     SDL_GPUTransferBuffer* buf = SDL_CreateGPUTransferBuffer(device, ci);
     if (buf) {
-        rainfall::dev::gpuTrackerRecord(RF_GPU_RES_TRANSFER_BUFFER, buf, ci->size, file, line);
+        rainfall::dev::gpuTrackerRecord(gpu::ResType::TransferBuffer, buf, ci->size, file, line);
     }
     return buf;
 }
@@ -68,7 +68,7 @@ static inline SDL_GPUGraphicsPipeline* createGraphicsPipeline(SDL_GPUDevice* dev
                                                                         const char* file, int line) {
     SDL_GPUGraphicsPipeline* pipe = SDL_CreateGPUGraphicsPipeline(device, ci);
     if (pipe) {
-        rainfall::dev::gpuTrackerRecord(RF_GPU_RES_PIPELINE, pipe, 0, file, line);
+        rainfall::dev::gpuTrackerRecord(gpu::ResType::Pipeline, pipe, 0, file, line);
     }
     return pipe;
 }
@@ -78,7 +78,7 @@ static inline SDL_GPUShader* createShader(SDL_GPUDevice* device,
                                                     const char* file, int line) {
     SDL_GPUShader* shader = SDL_CreateGPUShader(device, ci);
     if (shader) {
-        rainfall::dev::gpuTrackerRecord(RF_GPU_RES_SHADER, shader, ci->code_size, file, line);
+        rainfall::dev::gpuTrackerRecord(gpu::ResType::Shader, shader, ci->code_size, file, line);
     }
     return shader;
 }
@@ -88,43 +88,43 @@ static inline SDL_GPUSampler* createSampler(SDL_GPUDevice* device,
                                                       const char* file, int line) {
     SDL_GPUSampler* sampler = SDL_CreateGPUSampler(device, ci);
     if (sampler) {
-        rainfall::dev::gpuTrackerRecord(RF_GPU_RES_SAMPLER, sampler, 0, file, line);
+        rainfall::dev::gpuTrackerRecord(gpu::ResType::Sampler, sampler, 0, file, line);
     }
     return sampler;
 }
 
 static inline void releaseTexture(SDL_GPUDevice* device, SDL_GPUTexture* tex) {
-    if (tex) rainfall::dev::gpuTrackerRemove(RF_GPU_RES_TEXTURE, tex);
+    if (tex) rainfall::dev::gpuTrackerRemove(gpu::ResType::Texture, tex);
     SDL_ReleaseGPUTexture(device, tex);
 }
 
 static inline void releaseBuffer(SDL_GPUDevice* device, SDL_GPUBuffer* buf) {
-    if (buf) rainfall::dev::gpuTrackerRemove(RF_GPU_RES_BUFFER, buf);
+    if (buf) rainfall::dev::gpuTrackerRemove(gpu::ResType::Buffer, buf);
     SDL_ReleaseGPUBuffer(device, buf);
 }
 
 static inline void releaseTransferBuffer(SDL_GPUDevice* device, SDL_GPUTransferBuffer* buf) {
-    if (buf) rainfall::dev::gpuTrackerRemove(RF_GPU_RES_TRANSFER_BUFFER, buf);
+    if (buf) rainfall::dev::gpuTrackerRemove(gpu::ResType::TransferBuffer, buf);
     SDL_ReleaseGPUTransferBuffer(device, buf);
 }
 
 static inline void releaseGraphicsPipeline(SDL_GPUDevice* device, SDL_GPUGraphicsPipeline* pipe) {
-    if (pipe) rainfall::dev::gpuTrackerRemove(RF_GPU_RES_PIPELINE, pipe);
+    if (pipe) rainfall::dev::gpuTrackerRemove(gpu::ResType::Pipeline, pipe);
     SDL_ReleaseGPUGraphicsPipeline(device, pipe);
 }
 
 static inline void releaseShader(SDL_GPUDevice* device, SDL_GPUShader* shader) {
-    if (shader) rainfall::dev::gpuTrackerRemove(RF_GPU_RES_SHADER, shader);
+    if (shader) rainfall::dev::gpuTrackerRemove(gpu::ResType::Shader, shader);
     SDL_ReleaseGPUShader(device, shader);
 }
 
 static inline void releaseSampler(SDL_GPUDevice* device, SDL_GPUSampler* sampler) {
-    if (sampler) rainfall::dev::gpuTrackerRemove(RF_GPU_RES_SAMPLER, sampler);
+    if (sampler) rainfall::dev::gpuTrackerRemove(gpu::ResType::Sampler, sampler);
     SDL_ReleaseGPUSampler(device, sampler);
 }
 
 static inline void releaseFence(SDL_GPUDevice* device, SDL_GPUFence* fence) {
-    if (fence) rainfall::dev::gpuTrackerRemove(RF_GPU_RES_FENCE, fence);
+    if (fence) rainfall::dev::gpuTrackerRemove(gpu::ResType::Fence, fence);
     SDL_ReleaseGPUFence(device, fence);
 }
 } // namespace rainfall::tracked

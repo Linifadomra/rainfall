@@ -359,7 +359,7 @@ void Device::RefreshTexCoordScaleRegs() {
         }
     }
     if (changed)
-        state::setDirty(&m_submitState, RF_DIRTY_INDIRECT | RF_DIRTY_TEXGEN);
+        state::setDirty(&m_submitState, gx::dirty::Indirect | gx::dirty::Texgen);
 }
 
 void Device::GXLoadTexObj(const GXTexObj* obj, GXTexMapID id) {
@@ -375,7 +375,7 @@ void Device::GXLoadTexObj(const GXTexObj* obj, GXTexMapID id) {
     }
     f32 lodBias = texObjGetLodBias(pcData);
 
-    rainfall::gx::cmdWriteOpcode(RF_GPU_CMD_GX_LOAD_TEX_OBJ);
+    rainfall::gx::cmdWriteOpcode(gpu::RenderCommandOpcode::GxLoadTexObj);
     rainfall::gx::cmdWriteU8((u8)id);
     rainfall::gx::cmdWriteData(&dataPtr, sizeof(dataPtr));
     rainfall::gx::cmdWriteU16(texW);
@@ -488,7 +488,7 @@ void Device::GXLoadTexObj(const GXTexObj* obj, GXTexMapID id) {
         }
     }
 
-    state::setDirty(&m_submitState, RF_DIRTY_TEXTURE);
+    state::setDirty(&m_submitState, gx::dirty::Texture);
 }
 
 void Device::GXLoadTexObjPreLoaded(GXTexObj* obj, GXTexRegion* region, GXTexMapID id) {
@@ -512,7 +512,7 @@ void Device::GXLoadTlut(const GXTlutObj* obj, u32 id) {
     u16 entries = pc->entries;
     if (!data || entries == 0) return;
     if (entries > 16384) entries = 16384;
-    rainfall::gx::cmdWriteOpcode(RF_GPU_CMD_GX_LOAD_TLUT);
+    rainfall::gx::cmdWriteOpcode(gpu::RenderCommandOpcode::GxLoadTlut);
     rainfall::gx::cmdWriteU32(id);
     rainfall::gx::cmdWriteU32((u32)fmt);
     rainfall::gx::cmdWriteU16(entries);
@@ -552,21 +552,21 @@ void Device::GXSetTexCoordScaleManually(GXTexCoordID coord, u8 enable, u16 ss, u
         m_submitState.texCoordScales[coord].scaleS = ss;
         m_submitState.texCoordScales[coord].scaleT = ts;
     }
-    state::setDirty(&m_submitState, RF_DIRTY_INDIRECT | RF_DIRTY_TEXGEN);
+    state::setDirty(&m_submitState, gx::dirty::Indirect | gx::dirty::Texgen);
 }
 
 void Device::GXSetTexCoordCylWrap(GXTexCoordID coord, u8 s_enable, u8 t_enable) {
     if (coord >= GX_MAX_TEXCOORD) return;
     m_submitState.texCoordScales[coord].cylWrapS = s_enable ? 1 : 0;
     m_submitState.texCoordScales[coord].cylWrapT = t_enable ? 1 : 0;
-    state::setDirty(&m_submitState, RF_DIRTY_INDIRECT | RF_DIRTY_TEXGEN);
+    state::setDirty(&m_submitState, gx::dirty::Indirect | gx::dirty::Texgen);
 }
 
 void Device::GXSetTexCoordBias(GXTexCoordID coord, u8 s_enable, u8 t_enable) {
     if (coord >= GX_MAX_TEXCOORD) return;
     m_submitState.texCoordScales[coord].biasS = s_enable ? 1 : 0;
     m_submitState.texCoordScales[coord].biasT = t_enable ? 1 : 0;
-    state::setDirty(&m_submitState, RF_DIRTY_INDIRECT | RF_DIRTY_TEXGEN);
+    state::setDirty(&m_submitState, gx::dirty::Indirect | gx::dirty::Texgen);
 }
 
 } // namespace rainfall::gx

@@ -453,25 +453,25 @@ static SDL_GPUVertexAttribute s_vertexAttributes[] = {
 
 static SDL_GPUBlendFactor gxToSDLBlendFactor(u8 gxFactor, bool isSrcFactor) {
     switch (rainfall::gx::resolveBlendFactor(gxFactor, isSrcFactor ? 1 : 0)) {
-    case RF_GPU_BLEND_ZERO:
+    case rainfall::gpu::BlendFactor::Zero:
         return SDL_GPU_BLENDFACTOR_ZERO;
-    case RF_GPU_BLEND_ONE:
+    case rainfall::gpu::BlendFactor::One:
         return SDL_GPU_BLENDFACTOR_ONE;
-    case RF_GPU_BLEND_SRC_COLOR:
+    case rainfall::gpu::BlendFactor::SrcColor:
         return SDL_GPU_BLENDFACTOR_SRC_COLOR;
-    case RF_GPU_BLEND_INV_SRC_COLOR:
+    case rainfall::gpu::BlendFactor::InvSrcColor:
         return SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_COLOR;
-    case RF_GPU_BLEND_DST_COLOR:
+    case rainfall::gpu::BlendFactor::DstColor:
         return SDL_GPU_BLENDFACTOR_DST_COLOR;
-    case RF_GPU_BLEND_INV_DST_COLOR:
+    case rainfall::gpu::BlendFactor::InvDstColor:
         return SDL_GPU_BLENDFACTOR_ONE_MINUS_DST_COLOR;
-    case RF_GPU_BLEND_SRC_ALPHA:
+    case rainfall::gpu::BlendFactor::SrcAlpha:
         return SDL_GPU_BLENDFACTOR_SRC_ALPHA;
-    case RF_GPU_BLEND_INV_SRC_ALPHA:
+    case rainfall::gpu::BlendFactor::InvSrcAlpha:
         return SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
-    case RF_GPU_BLEND_DST_ALPHA:
+    case rainfall::gpu::BlendFactor::DstAlpha:
         return SDL_GPU_BLENDFACTOR_DST_ALPHA;
-    case RF_GPU_BLEND_INV_DST_ALPHA:
+    case rainfall::gpu::BlendFactor::InvDstAlpha:
         return SDL_GPU_BLENDFACTOR_ONE_MINUS_DST_ALPHA;
     default:
         return SDL_GPU_BLENDFACTOR_ONE;
@@ -480,21 +480,21 @@ static SDL_GPUBlendFactor gxToSDLBlendFactor(u8 gxFactor, bool isSrcFactor) {
 
 static SDL_GPUCompareOp gxToSDLCompareOp(u8 gxFunc) {
     switch (rainfall::gx::resolveCompareOp(gxFunc)) {
-    case RF_GPU_COMPARE_NEVER:
+    case rainfall::gpu::CompareOp::Never:
         return SDL_GPU_COMPAREOP_NEVER;
-    case RF_GPU_COMPARE_LESS:
+    case rainfall::gpu::CompareOp::Less:
         return SDL_GPU_COMPAREOP_GREATER;
-    case RF_GPU_COMPARE_EQUAL:
+    case rainfall::gpu::CompareOp::Equal:
         return SDL_GPU_COMPAREOP_EQUAL;
-    case RF_GPU_COMPARE_LEQUAL:
+    case rainfall::gpu::CompareOp::Lequal:
         return SDL_GPU_COMPAREOP_GREATER_OR_EQUAL;
-    case RF_GPU_COMPARE_GREATER:
+    case rainfall::gpu::CompareOp::Greater:
         return SDL_GPU_COMPAREOP_LESS;
-    case RF_GPU_COMPARE_NEQUAL:
+    case rainfall::gpu::CompareOp::Nequal:
         return SDL_GPU_COMPAREOP_NOT_EQUAL;
-    case RF_GPU_COMPARE_GEQUAL:
+    case rainfall::gpu::CompareOp::Gequal:
         return SDL_GPU_COMPAREOP_LESS_OR_EQUAL;
-    case RF_GPU_COMPARE_ALWAYS:
+    case rainfall::gpu::CompareOp::Always:
         return SDL_GPU_COMPAREOP_ALWAYS;
     default:
         return SDL_GPU_COMPAREOP_GREATER_OR_EQUAL;
@@ -857,11 +857,11 @@ SDL_GPUDevice* getDevice(void) {
 
 static SDL_GPUSamplerAddressMode gxToSDLWrap(u8 gxWrap) {
     switch (rainfall::gx::resolveWrap(gxWrap)) {
-    case RF_GPU_WRAP_CLAMP:
+    case rainfall::gpu::WrapMode::Clamp:
         return SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
-    case RF_GPU_WRAP_REPEAT:
+    case rainfall::gpu::WrapMode::Repeat:
         return SDL_GPU_SAMPLERADDRESSMODE_REPEAT;
-    case RF_GPU_WRAP_MIRROR:
+    case rainfall::gpu::WrapMode::Mirror:
         return SDL_GPU_SAMPLERADDRESSMODE_MIRRORED_REPEAT;
     default:
         return SDL_GPU_SAMPLERADDRESSMODE_REPEAT;
@@ -877,7 +877,7 @@ SDL_GPUSampler* samplerGetOrCreate(u8 wrapS, u8 wrapT, u8 minFilter, u8 magFilte
                                          f32 lodBias, u8 maxAniso,
                                          f32 minLOD, f32 maxLOD) {
     u64 key = rainfall::gpu::samplerCachePackKey(wrapS, wrapT, minFilter, magFilter, minLOD, maxLOD, &lodBias,
-                                    maxAniso, RF_SAMPLER_BIAS_FLOAT_BITS);
+                                    maxAniso, SamplerBiasKeyMode::FloatBits);
 
     {
         std::lock_guard<std::mutex> cacheLock(s_samplerCacheMutex);
@@ -2737,9 +2737,9 @@ void pipelineInit(SDL_GPUDevice* device, SDL_GPUTextureFormat swapchainFormat,
 
     rainfall::shader::BootstrapTarget target;
 #ifdef __APPLE__
-    target.language = RF_SHADER_LANG_MSL;
+    target.language = shader::Lang::Msl;
 #else
-    target.language = RF_SHADER_LANG_HLSL;
+    target.language = shader::Lang::Hlsl;
 #endif
     target.maxDrawInstances = RF_SDL_MAX_DRAW_INSTANCES;
     target.explicitBindings = false;
@@ -3114,12 +3114,12 @@ static efb::TexHandle efbTableCreate(u16 w, u16 h, u8 isDepth, void* ctx) {
     return (efb::TexHandle)(uintptr_t)created;
 }
 
-static void efbTableDestroy(efb::TexHandle handle, RFEfbDestroyMode mode, void* ctx) {
+static void efbTableDestroy(efb::TexHandle handle, efb::DestroyMode mode, void* ctx) {
     SdlOpCtx* op = (SdlOpCtx*)ctx;
     SDL_GPUTexture* tex = (SDL_GPUTexture*)(uintptr_t)handle;
     if (!tex || !op)
         return;
-    if (mode == RF_EFB_DESTROY_NOW) {
+    if (mode == efb::DestroyMode::Now) {
         if (op->pendingUntrack)
             op->pendingUntrack->push_back(tex);
         if (op->toReleaseNow)
