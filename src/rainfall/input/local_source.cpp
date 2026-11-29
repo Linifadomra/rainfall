@@ -58,6 +58,12 @@ void LocalSource::SetVirtualNotches(bool enabled) {
 void LocalSource::SetVirtualNotchIntensity(float intensity) {
     rainfall::input::hooksSetVirtualNotchIntensity(&m_state, intensity);
 }
+void LocalSource::SetMainStickInvert(bool invertX, bool invertY) {
+    rfInputHooks_SetMainStickInvert(&m_state, invertX, invertY);
+}
+void LocalSource::SetCStickInvert(bool invertX, bool invertY) {
+    rfInputHooks_SetCStickInvert(&m_state, invertX, invertY);
+}
 void LocalSource::SetGyroMirror(bool mirror) {
     rainfall::input::hooksSetGyroMirror(&m_state, mirror);
 }

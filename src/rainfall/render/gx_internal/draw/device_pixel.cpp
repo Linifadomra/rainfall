@@ -13,6 +13,8 @@ void Device::GetRenderState(RFGPURenderState* out) {
     out->depthTest = m_submitState.zMode.enable ? 1 : 0;
     out->depthFunc = (u8)m_submitState.zMode.func;
     out->depthWrite = m_submitState.zMode.updateEnable ? 1 : 0;
+    if (m_forceNoDepthWrite)
+        out->depthWrite = 0;
 
     u8 cullMode = (u8)m_submitState.cullMode;
     if (rainfall::renderer::isMirrorModeEnabled()) {

@@ -21,6 +21,7 @@ bool rendererBeginFrame();
 void rendererEndFrame();
 bool rendererProcessEvents();
 void setGameAspectRatio(float aspect);
+bool supportsDepthAwareRefraction(void);
 bool requestScreenshot(RFScreenshotCallback callback, void* user);
 
 bool allocPersistentVertices(const void* data, u32 size,

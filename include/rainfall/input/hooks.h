@@ -59,6 +59,10 @@ typedef struct RFInputLocalState {
     bool virtualNotches;
     float virtualNotchIntensity = 1.0f;
     bool gyroMirror;
+    bool invertStickX;
+    bool invertStickY;
+    bool invertCStickX;
+    bool invertCStickY;
 
     int  gamepadDeviceIndex; /* RF_NO_GAMEPAD_DEVICE to ignore gamepad bindings */
     bool keyboardEnabled;
@@ -76,6 +80,8 @@ namespace rainfall::input {
 void hooksInitState(RFInputLocalState* state);
 
 void hooksResetState(RFInputLocalState* state);
+void hooksSetMainStickInvert(RFInputLocalState* state, bool invertX, bool invertY);
+void hooksSetCStickInvert(RFInputLocalState* state, bool invertX, bool invertY);
 
 void hooksSetBindingSlots(RFInputLocalState* state, int slotCount);
 RF_Profile activeProfile(void);

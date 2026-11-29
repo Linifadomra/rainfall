@@ -82,6 +82,9 @@ public:
     int efbIsColorCopy(const void* destPtr) override {
         return rainfall::gpu::efbIsColorCopyDest(destPtr);
     }
+    bool supportsDepthAwareRefraction() override {
+        return rainfall::sdlgpu::supportsDepthAwareRefraction();
+    }
     void efbCopyCleanup() override { rainfall::gpu::efbCopyCleanup(); }
     void efbFlushDeferredDestroy() override { rainfall::gpu::efbFlushDeferredDestroy(); }
 

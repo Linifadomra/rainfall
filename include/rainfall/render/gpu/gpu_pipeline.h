@@ -18,6 +18,7 @@ typedef struct RFGPUPipelineCallbacks {
     int (*getRenderWidth)(void);
     int (*getRenderHeight)(void);
     void (*efbContentLost)(const void* destPtr);
+    SDL_GPUTexture* (*getSceneDepthSnapshot)(void);
 } RFGPUPipelineCallbacks;
 
 typedef struct RFGPUPipelineConfig {
@@ -146,6 +147,7 @@ void efbNoteIsCtf(const void* destPtr, u8 isCtf);
 int  efbIsCtfDest(const void* destPtr);
 int  efbIsColorCopyDest(const void* destPtr);
 void efbInvalidateRange(uintptr_t start, uintptr_t end);
+int  drawRangeSamplesSceneDepth(const RFGPUFrameData* frame, u32 startCmd, u32 endCmd);
 void efbSetContentLostCallback(void (*cb)(const void* destPtr));
 } // namespace rainfall::gpu
 

@@ -25,6 +25,8 @@ public:
     void SetVirtualNotches(bool enabled);
     void SetVirtualNotchIntensity(float intensity);
     void SetGyroMirror(bool mirror);
+    void SetMainStickInvert(bool invertX, bool invertY);
+    void SetCStickInvert(bool invertX, bool invertY);
 
     void SetGamepadDevice(int deviceIndex); // RF_NO_GAMEPAD_DEVICE to disable
     void SetKeyboardEnabled(bool enabled);

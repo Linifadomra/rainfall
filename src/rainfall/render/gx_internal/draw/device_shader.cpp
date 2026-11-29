@@ -3,8 +3,27 @@
 #include "rainfall/render/gx_internal/texture.h"
 #include "rainfall/render/gpu/gpu.h"
 #include "rainfall/render/rf/renderer.h"
+#include "rainfall/render/rf/render.hpp"
+#include "rainfall/render/backend.h"
+#include <atomic>
 
 namespace rainfall::gx {
+
+static std::atomic<const void*> s_efbFallbackSource{nullptr};
+static std::atomic<const void*> s_efbFallbackDest{nullptr};
+
+void SetEfbCopyFallback(const void* source, const void* fallback) {
+    s_efbFallbackSource.store(source, std::memory_order_release);
+    s_efbFallbackDest.store(fallback, std::memory_order_release);
+}
+
+const void* GetEfbCopyFallbackSource() {
+    return s_efbFallbackSource.load(std::memory_order_acquire);
+}
+
+const void* GetEfbCopyFallback() {
+    return s_efbFallbackDest.load(std::memory_order_acquire);
+}
 
 void Device::GetShaderConfig(RFShaderConfig* config, int uniformMtx) {
     memset(config, 0, sizeof(RFShaderConfig));
@@ -98,6 +117,16 @@ void Device::GetShaderConfig(RFShaderConfig* config, int uniformMtx) {
             dst.indTexWrapS = (u8)src.indTexWrapS;
             dst.indTexWrapT = (u8)src.indTexWrapT;
             dst.indTexAddPrev = (u8)src.indTexAddPrev;
+            if (dst.indTexMtxId != GX_ITM_OFF && dst.indTexStage < config->numIndStages &&
+                dst.texMapId < 8 && dst.indTexWrapS == GX_ITW_OFF &&
+                dst.indTexWrapT == GX_ITW_OFF && rainfall::render::isDepthAwareRefractionEnabled() && g_rfBackend &&
+                g_rfBackend->supportsDepthAwareRefraction()) {
+                const RFTexObjState& tex = m_submitState.textures[dst.texMapId];
+                const void* fallbackSource = GetEfbCopyFallbackSource();
+                if (tex.valid && tex.data && !tex.useIndexedSampling && fallbackSource &&
+                    tex.data == fallbackSource && GetEfbCopyFallback())
+                    config->efbIndirectDepthMask |= (u8)(1u << dst.texMapId);
+            }
         }
     }
     for (int i = 0; i < config->numIndStages; i++) {

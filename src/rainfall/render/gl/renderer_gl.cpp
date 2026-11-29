@@ -167,6 +167,12 @@ static GLuint s_resolveDepthTex  = 0;
 
 static GLuint s_efbCopyFbo = 0;
 
+static GLuint s_sceneDepthSnapshotTex   = 0;
+static GLuint s_sceneDepthSnapshotFbo   = 0;
+static bool   s_sceneDepthSnapshotValid = false;
+static GLuint s_efbSavedColorRbo        = 0;
+static GLuint s_efbSavedColorFbo        = 0;
+
 static std::mutex            s_screenshotMutex;
 static RFScreenshotCallback  s_screenshotCallback = nullptr;
 static void*                 s_screenshotUser     = nullptr;
@@ -748,6 +754,36 @@ static void createOffscreenTargets(void) {
     }
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 
+    glGenTextures(1, &s_sceneDepthSnapshotTex);
+    glBindTexture(GL_TEXTURE_2D, s_sceneDepthSnapshotTex);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT32F,
+                 s_renderWidth, s_renderHeight, 0,
+                 GL_DEPTH_COMPONENT, GL_FLOAT, nullptr);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_NONE);
+    glBindTexture(GL_TEXTURE_2D, 0);
+
+    glGenFramebuffers(1, &s_sceneDepthSnapshotFbo);
+    glBindFramebuffer(GL_FRAMEBUFFER, s_sceneDepthSnapshotFbo);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT,
+                           GL_TEXTURE_2D, s_sceneDepthSnapshotTex, 0);
+    {
+        const GLenum drawBufs[] = { GL_NONE };
+        glDrawBuffers(1, drawBufs);
+        glReadBuffer(GL_NONE);
+    }
+    status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
+    if (status != GL_FRAMEBUFFER_COMPLETE) {
+        RF_ERROR("gl", "scene depth snapshot FBO incomplete: 0x%X", status);
+        glDeleteFramebuffers(1, &s_sceneDepthSnapshotFbo);
+        s_sceneDepthSnapshotFbo = 0;
+    }
+    s_sceneDepthSnapshotValid = false;
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+
 #if RF_POST_PROCESSING
     rainfall::postprocess::glInit();
 #endif
@@ -772,6 +808,12 @@ static void deleteOffscreenTargets(void) {
     if (s_offscreenDepthTex) { glDeleteTextures(1,     &s_offscreenDepthTex); s_offscreenDepthTex = 0; }
     if (s_offscreenFbo)      { glDeleteFramebuffers(1, &s_offscreenFbo);      s_offscreenFbo      = 0; }
     if (s_efbCopyFbo)        { glDeleteFramebuffers(1, &s_efbCopyFbo);        s_efbCopyFbo        = 0; }
+
+    s_sceneDepthSnapshotValid = false;
+    if (s_sceneDepthSnapshotFbo) { glDeleteFramebuffers(1, &s_sceneDepthSnapshotFbo); s_sceneDepthSnapshotFbo = 0; }
+    if (s_sceneDepthSnapshotTex) { glDeleteTextures(1,     &s_sceneDepthSnapshotTex); s_sceneDepthSnapshotTex = 0; }
+    if (s_efbSavedColorFbo)      { glDeleteFramebuffers(1, &s_efbSavedColorFbo);      s_efbSavedColorFbo      = 0; }
+    if (s_efbSavedColorRbo)      { glDeleteRenderbuffers(1, &s_efbSavedColorRbo);     s_efbSavedColorRbo      = 0; }
 #if RF_POST_PROCESSING
     rainfall::postprocess::glShutdown();
 #endif
@@ -2004,7 +2046,71 @@ static void clearOffscreenEFBRegion(u16 srcX, u16 srcY, u16 srcW, u16 srcH,
     rainfall::gl::invalidateCachedDrawState();
 }
 
+bool RFBackendGL::supportsDepthAwareRefraction() {
+    return s_sceneDepthSnapshotTex != 0 && s_sceneDepthSnapshotFbo != 0;
+}
+
 namespace rainfall::gl {
+static void snapshotSceneDepth(const RFGPUFrameData* frameData, u32 startCmd, u32 endCmd) {
+    if (!drawRangeSamplesSceneDepth(frameData, startCmd, endCmd))
+        return;
+
+    s_sceneDepthSnapshotValid = false;
+    if (!s_sceneDepthSnapshotFbo || !s_offscreenFbo)
+        return;
+
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, s_offscreenFbo);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, s_sceneDepthSnapshotFbo);
+    glDisable(GL_SCISSOR_TEST);
+    glDepthMask(GL_TRUE);
+    invalidateCachedDrawState();
+    glBlitFramebuffer(0, 0, s_renderWidth, s_renderHeight,
+                      0, 0, s_renderWidth, s_renderHeight,
+                      GL_DEPTH_BUFFER_BIT, GL_NEAREST);
+    glBindFramebuffer(GL_FRAMEBUFFER, s_offscreenFbo);
+
+    s_sceneDepthSnapshotValid = true;
+}
+
+unsigned int getSceneDepthSnapshot(void) {
+    return s_sceneDepthSnapshotValid ? s_sceneDepthSnapshotTex : 0;
+}
+
+static void ensureEfbSavedColorTarget(void) {
+    if (s_efbSavedColorFbo) return;
+    glGenRenderbuffers(1, &s_efbSavedColorRbo);
+    glBindRenderbuffer(GL_RENDERBUFFER, s_efbSavedColorRbo);
+    glRenderbufferStorage(GL_RENDERBUFFER, GL_RGBA8, s_renderWidth, s_renderHeight);
+    glBindRenderbuffer(GL_RENDERBUFFER, 0);
+
+    glGenFramebuffers(1, &s_efbSavedColorFbo);
+    glBindFramebuffer(GL_FRAMEBUFFER, s_efbSavedColorFbo);
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
+                              GL_RENDERBUFFER, s_efbSavedColorRbo);
+    {
+        const GLenum drawBufs[] = { GL_COLOR_ATTACHMENT0 };
+        glDrawBuffers(1, drawBufs);
+        glReadBuffer(GL_COLOR_ATTACHMENT0);
+    }
+    glBindFramebuffer(GL_FRAMEBUFFER, s_offscreenFbo);
+}
+
+static void efbColorSnapshot(bool save) {
+    if (!s_offscreenFbo) return;
+    if (save) ensureEfbSavedColorTarget();
+    if (!s_efbSavedColorFbo) return;
+
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, save ? s_offscreenFbo : s_efbSavedColorFbo);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, save ? s_efbSavedColorFbo : s_offscreenFbo);
+    glDisable(GL_SCISSOR_TEST);
+    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    invalidateCachedDrawState();
+    glBlitFramebuffer(0, 0, s_renderWidth, s_renderHeight,
+                      0, 0, s_renderWidth, s_renderHeight,
+                      GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    glBindFramebuffer(GL_FRAMEBUFFER, s_offscreenFbo);
+}
+
 static void flushDrawRangeToOffscreen(RFGPUFrameData* frameData,
                                           u32 startCmd,
                                           u32 endCmd,
@@ -2025,6 +2131,7 @@ static void flushDrawRangeToOffscreen(RFGPUFrameData* frameData,
         rainfall::gl::invalidateCachedDrawState();
     }
     rainfall::gl::applyPokeZ(clear);
+    rainfall::gl::snapshotSceneDepth(frameData, startCmd, endCmd);
     rainfall::gl::flushDrawCommandRangeInternal(s_vertexBuffer, s_vao, frameData, startCmd, endCmd,
                                       0, 0, s_renderWidth, s_renderHeight);
 }
@@ -2235,6 +2342,13 @@ static void processFrame(RFGPUFrameData* frameData) {
 
             if (curEfb != RF_EFB_SPLIT_NONE) {
                 const RFGPUEFBCopyCmd& efb = frameData->efbCopies[curEfb];
+                if (efb.kind != RF_EFB_COPY_KIND_TEXTURE) {
+                    efbColorSnapshot(efb.kind == RF_EFB_COPY_KIND_SAVE_COLOR);
+                    rainfall::gl::invalidateRasterStateAfterPass();
+                    efbIdx = curEfb + 1;
+                    cmdStart = cmdEnd;
+                    continue;
+                }
                 GLuint destTex = 0;
                 destTex = (GLuint)(uintptr_t)rainfall::gl::efbGetOrCreate(
                     efb.destPtr, efb.dstW, efb.dstH, efb.isDepth);

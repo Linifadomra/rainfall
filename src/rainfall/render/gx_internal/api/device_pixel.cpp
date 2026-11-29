@@ -3,6 +3,7 @@
 #include "rainfall/render/backend.h"
 #include "rainfall/render/gpu/gpu.h"
 #include "rainfall/render/gpu/rf_overflow_log.h"
+#include "rainfall/render/rf/render.hpp"
 #include "rainfall/render/rf/renderer.h"
 
 namespace rainfall::gx {
@@ -171,6 +172,26 @@ void Device::GXCopyTex(void* dest, GXBool clear) {
     cmd.clearG = m_copyClearParams.color.g;
     cmd.clearB = m_copyClearParams.color.b;
     cmd.clearA = m_copyClearParams.color.a;
+    cmd.kind = RF_EFB_COPY_KIND_TEXTURE;
+}
+
+void Device::EfbColorSnapshot(u8 kind) {
+    if (!m_gpuFrameData || !rainfall::render::supportsDepthAwareRefraction()) return;
+    if (m_gpuFrameData->efbCopyCount >= RF_GPU_MAX_EFB_COPIES) {
+        g_rfOverflowStats.efbCopyArrayFull++;
+        return;
+    }
+    RFGPUEFBCopyCmd& cmd = m_gpuFrameData->efbCopies[m_gpuFrameData->efbCopyCount++];
+    cmd = RFGPUEFBCopyCmd{};
+    cmd.afterCommandIndex = m_gpuFrameData->commandCount;
+    cmd.kind = kind;
+}
+
+void Device::SetForceNoDepthWrite(bool enable) {
+    const u8 value = enable ? 1 : 0;
+    if (m_forceNoDepthWrite == value) return;
+    m_forceNoDepthWrite = value;
+    state::setDirty(&m_submitState, RF_DIRTY_ZMODE);
 }
 
 void Device::GXClearBoundingBox(void) { RF_STUB(); }
