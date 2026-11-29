@@ -278,7 +278,7 @@ static bool RFMFXEnsureBlitPipeline(RFMetalFXState* state, MTLPixelFormat destFo
 
     id<MTLLibrary> lib = [state.device newLibraryWithSource:src options:nil error:&error];
     if (!lib) {
-        RF_ERROR("metalfx", "MetalFX blit library failed: %s",
+        rainfall::logging::error("metalfx", "MetalFX blit library failed: %s",
                  error ? [[error localizedDescription] UTF8String] : "unknown");
         return false;
     }
@@ -289,7 +289,7 @@ static bool RFMFXEnsureBlitPipeline(RFMetalFXState* state, MTLPixelFormat destFo
     pdesc.colorAttachments[0].pixelFormat = destFormat;
     state.blitPipeline = [state.device newRenderPipelineStateWithDescriptor:pdesc error:&error];
     if (!state.blitPipeline) {
-        RF_ERROR("metalfx", "MetalFX blit PSO failed: %s",
+        rainfall::logging::error("metalfx", "MetalFX blit PSO failed: %s",
                  error ? [[error localizedDescription] UTF8String] : "unknown");
         return false;
     }
@@ -349,7 +349,7 @@ static bool RFMFXEnsureMotionPipeline(RFMetalFXState* state) {
 
     id<MTLLibrary> lib = [state.device newLibraryWithSource:src options:nil error:&error];
     if (!lib) {
-        RF_ERROR("metalfx", "MetalFX motion library failed: %s",
+        rainfall::logging::error("metalfx", "MetalFX motion library failed: %s",
                  error ? [[error localizedDescription] UTF8String] : "unknown");
         return false;
     }
@@ -360,7 +360,7 @@ static bool RFMFXEnsureMotionPipeline(RFMetalFXState* state) {
     pdesc.colorAttachments[0].pixelFormat = MTLPixelFormatRG16Float;
     state.motionPipeline = [state.device newRenderPipelineStateWithDescriptor:pdesc error:&error];
     if (!state.motionPipeline) {
-        RF_ERROR("metalfx", "MetalFX motion PSO failed: %s",
+        rainfall::logging::error("metalfx", "MetalFX motion PSO failed: %s",
                  error ? [[error localizedDescription] UTF8String] : "unknown");
         return false;
     }
@@ -699,12 +699,12 @@ bool RF_MetalFXUpscale(
 
             if (!state.announced) {
                 state.announced = YES;
-                RF_INFO("metalfx", "MetalFX temporal active %ux%u -> %ux%u",
+                rainfall::logging::info("metalfx", "MetalFX temporal active %ux%u -> %ux%u",
                         colorW, colorH, dstW, dstH);
             }
             if (wroteMotion && !state.announcedMotion) {
                 state.announcedMotion = YES;
-                RF_INFO("metalfx", "MetalFX %s motion vectors enabled",
+                rainfall::logging::info("metalfx", "MetalFX %s motion vectors enabled",
                         useExternalMotion ? "per-draw" : "camera");
             }
             return true;
@@ -740,7 +740,7 @@ bool RF_MetalFXUpscale(
 
             if (!state.announced) {
                 state.announced = YES;
-                RF_INFO("metalfx", "MetalFX spatial active %ux%u -> %ux%u",
+                rainfall::logging::info("metalfx", "MetalFX spatial active %ux%u -> %ux%u",
                         colorW, colorH, dstW, dstH);
             }
             return true;
