@@ -1179,9 +1179,10 @@ void PC_MixAST(s16* output, int numSamples) {
     SDL_UnlockMutex(g_astDecodeLock);
 }
 
-class RFAudioBackendPC final : public IRFAudioBackend {
+namespace rainfall {
+class AudioBackendPC final : public IRFAudioBackend {
 public:
-    RFAudioBackendPC() {
+    AudioBackendPC() {
         kind = RF_AUDIO_BACKEND_KIND_SDL3;
         name = "sdl3";
     }
@@ -1234,8 +1235,9 @@ public:
         return PC_GetQueuedAudioFrames();
     }
 };
+} // namespace rainfall
 
-static RFAudioBackendPC s_audioBackend;
+static rainfall::AudioBackendPC s_audioBackend;
 
 IRFAudioBackend* rainfall::audio::backendCreateSDL3() {
     return &s_audioBackend;

@@ -1,12 +1,12 @@
 #include "backend_gl.h"
 #include "backend_gl_internal.h"
 
-RFBackendGL::RFBackendGL() {
+rainfall::backend::GL::GL() {
     kind = RF_BACKEND_KIND_OPENGL;
     name = "opengl";
 }
 
-static RFBackendGL s_glBackend;
+static rainfall::backend::GL s_glBackend;
 
 namespace rainfall::gl {
 bool reversedDepthActive(void) {
@@ -15,7 +15,7 @@ bool reversedDepthActive(void) {
 } // namespace rainfall::gl
 
 
-void RFBackendGL::resetPersistentVertices() {
+void rainfall::backend::GL::resetPersistentVertices() {
     rainfall::gl::resetPersistentVertices(nullptr);
 }
 
@@ -24,7 +24,7 @@ IRFTexturePackBackend* createBackendGL();
 } // namespace rainfall::texturepack
 
 
-IRFTexturePackBackend* RFBackendGL::texturePackBackend() {
+IRFTexturePackBackend* rainfall::backend::GL::texturePackBackend() {
     return rainfall::texturepack::createBackendGL();
 }
 

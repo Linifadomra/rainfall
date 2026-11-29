@@ -39,7 +39,7 @@ public:
         Discord_RunCallbacks();
     }
 
-    void setPresence(const RFDiscordPresence* presence)
+    void setPresence(const DiscordPresence* presence)
     {
         if (!mInitialized || !presence) {
             return;
@@ -104,7 +104,7 @@ void update(void)
     instance().update();
 }
 
-void setPresence(const RFDiscordPresence* presence)
+void setPresence(const DiscordPresence* presence)
 {
     instance().setPresence(presence);
 }

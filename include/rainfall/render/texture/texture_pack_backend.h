@@ -18,7 +18,8 @@ enum RFPackTexFormat {
     RF_PACKTEX_BC7_SRGB,
 };
 
-struct RFPackTexUpload {
+namespace rainfall {
+struct PackTexUpload {
     RFPackTexFormat format;
     u32 levelCount;
     const u8* const* levelData;
@@ -28,6 +29,7 @@ struct RFPackTexUpload {
     bool generateMips;
     u32 totalLevels;
 };
+} // namespace rainfall
 
 class IRFTexturePackBackend {
 public:
@@ -35,7 +37,7 @@ public:
 
     virtual bool supportsFormat(RFPackTexFormat format) = 0;
     virtual bool canGenerateMips(RFPackTexFormat format) = 0;
-    virtual void* createTexture(const RFPackTexUpload& upload) = 0;
+    virtual void* createTexture(const rainfall::PackTexUpload& upload) = 0;
     virtual void releaseTexture(void* texture) = 0;
 };
 

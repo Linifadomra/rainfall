@@ -20,20 +20,22 @@ static inline int copyBloomBlurRadius(int enabled, u8 isCtf, u16 dstW, u16 dstH,
 extern "C" {
 
 
-typedef struct RFEfbScaledSrcRect {
+namespace rainfall::efb {
+struct ScaledSrcRect {
     int x;
     int yTop;
     int yBottom;
     int w;
     int h;
-} RFEfbScaledSrcRect;
+};
+} // namespace rainfall::efb
 
 }
 
 namespace rainfall::efb {
 static inline void copyScaleSrcRect(u16 srcX, u16 srcY, u16 srcW, u16 srcH, int renderW,
                                          int renderH, int gameW, int gameH,
-                                         RFEfbScaledSrcRect* out) {
+                                         ScaledSrcRect* out) {
     if (!out)
         return;
     if (gameW <= 0)

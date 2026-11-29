@@ -5,7 +5,7 @@
 
 namespace rainfall::gx {
 
-void Device::GetRenderState(RFGPURenderState* out) {
+void Device::GetRenderState(gpu::RenderState* out) {
     out->blendMode = (u8)m_submitState.blend.mode;
     out->srcFactor = (u8)m_submitState.blend.srcFactor;
     out->dstFactor = (u8)m_submitState.blend.dstFactor;

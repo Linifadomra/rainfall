@@ -53,7 +53,7 @@ bool rainfall::dev::isGarbageMtx44(const f32 mtx[4][4]) {
     return false;
 }
 
-static void addError(RFDevValidationResult* r, const char* fmt, ...) {
+static void addError(rainfall::dev::ValidationResult* r, const char* fmt, ...) {
     if (r->errorCount >= RF_VALIDATE_MAX_MESSAGES) return;
     va_list args;
     va_start(args, fmt);
@@ -62,7 +62,7 @@ static void addError(RFDevValidationResult* r, const char* fmt, ...) {
     r->errorCount++;
 }
 
-static void addWarning(RFDevValidationResult* r, const char* fmt, ...) {
+static void addWarning(rainfall::dev::ValidationResult* r, const char* fmt, ...) {
     if (r->warningCount >= RF_VALIDATE_MAX_MESSAGES) return;
     va_list args;
     va_start(args, fmt);
@@ -71,8 +71,8 @@ static void addWarning(RFDevValidationResult* r, const char* fmt, ...) {
     r->warningCount++;
 }
 
-RFDevValidationResult rainfall::dev::validateDrawState(const RFGXState* state, u32 drawIndex) {
-    RFDevValidationResult result = {};
+rainfall::dev::ValidationResult rainfall::dev::validateDrawState(const rainfall::gx::State* state, u32 drawIndex) {
+    rainfall::dev::ValidationResult result = {};
 
     if (state->numTevStages == 0) {
         addWarning(&result, "numTevStages is 0 (will default to 1)");
@@ -82,7 +82,7 @@ RFDevValidationResult rainfall::dev::validateDrawState(const RFGXState* state, u
     }
 
     for (u8 i = 0; i < state->numTevStages && i < 16; i++) {
-        const RFTevStage* s = &state->tevStages[i];
+        const rainfall::TevStage* s = &state->tevStages[i];
 
         if ((u8)s->texMapId < 8) {
             if (!state->textures[(u8)s->texMapId].valid) {

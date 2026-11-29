@@ -4,42 +4,48 @@
 
 #include "dolphin/types.h"
 
-typedef struct RFJASeq RFJASeq;
+namespace rainfall::ja {
+struct Seq;
+} // namespace rainfall::ja
 
-typedef const unsigned char* (*RFJAWaveArchiveFn)(void* user, const char* name, size_t* outSize);
+namespace rainfall::ja {
+typedef const unsigned char* (*WaveArchiveFn)(void* user, const char* name, size_t* outSize);
+} // namespace rainfall::ja
 
-typedef struct RFJASeqConfig {
+namespace rainfall::ja {
+struct SeqConfig {
 	const unsigned char* seqData;
 	size_t seqSize;
 	const unsigned char* bankData;
 	size_t bankSize;
-	RFJAWaveArchiveFn waveArchive;
+	rainfall::ja::WaveArchiveFn waveArchive;
 	void* user;
 	int sampleRate;
 	int maxVoices;
 	size_t waveCacheBytes;
-} RFJASeqConfig;
+};
+} // namespace rainfall::ja
 
 namespace rainfall::jaseq {
 
-RFJASeq* create(const RFJASeqConfig* config);
-void destroy(RFJASeq* seq);
+ja::Seq* create(const ja::SeqConfig* config);
+void destroy(ja::Seq* seq);
 
-int start(RFJASeq* seq, unsigned int seqOffset, unsigned int seqLength, int bankNumber);
+int start(ja::Seq* seq, unsigned int seqOffset, unsigned int seqLength, int bankNumber);
 
-int prefetchBank(RFJASeq* seq, int bankNumber);
-void stop(RFJASeq* seq);
-int isPlaying(const RFJASeq* seq);
+int prefetchBank(ja::Seq* seq, int bankNumber);
+void stop(ja::Seq* seq);
+int isPlaying(const ja::Seq* seq);
 
-void setVolume(RFJASeq* seq, float volume);
-void setTempoScale(RFJASeq* seq, float scale);
-void writePort(RFJASeq* seq, int port, unsigned short value);
+void setVolume(ja::Seq* seq, float volume);
+void setTempoScale(ja::Seq* seq, float scale);
+void writePort(ja::Seq* seq, int port, unsigned short value);
 
-int render(RFJASeq* seq, s16* out, int numStereoFrames);
+int render(ja::Seq* seq, s16* out, int numStereoFrames);
 
-int activeVoices(const RFJASeq* seq);
-int notesPlayed(const RFJASeq* seq);
-int notesDropped(const RFJASeq* seq);
+int activeVoices(const ja::Seq* seq);
+int notesPlayed(const ja::Seq* seq);
+int notesDropped(const ja::Seq* seq);
 
 } // namespace rainfall::jaseq
 

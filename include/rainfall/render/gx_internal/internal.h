@@ -22,12 +22,12 @@ typedef struct _GXLightState {
     f32 k0, k1, k2;
 } GXLightState;
 
-static_assert(sizeof(GXLightState) == sizeof(RFLightState));
-static_assert(offsetof(GXLightState, color) == offsetof(RFLightState, color));
-static_assert(offsetof(GXLightState, posX) == offsetof(RFLightState, posX));
-static_assert(offsetof(GXLightState, dirX) == offsetof(RFLightState, dirX));
-static_assert(offsetof(GXLightState, a0) == offsetof(RFLightState, a0));
-static_assert(offsetof(GXLightState, k0) == offsetof(RFLightState, k0));
+static_assert(sizeof(GXLightState) == sizeof(rainfall::LightState));
+static_assert(offsetof(GXLightState, color) == offsetof(rainfall::LightState, color));
+static_assert(offsetof(GXLightState, posX) == offsetof(rainfall::LightState, posX));
+static_assert(offsetof(GXLightState, dirX) == offsetof(rainfall::LightState, dirX));
+static_assert(offsetof(GXLightState, a0) == offsetof(rainfall::LightState, a0));
+static_assert(offsetof(GXLightState, k0) == offsetof(rainfall::LightState, k0));
 
 typedef struct _GXPaletteEntry {
     bool valid;
@@ -47,13 +47,17 @@ GXTexRegionCallback GXSetTexRegionCallback(GXTexRegionCallback f);
 GXTlutRegionCallback GXSetTlutRegionCallback(GXTlutRegionCallback f);
 }
 
-typedef void (*RFDrawSubmitCallback)(u32 vertexOffset, u32 vertexCount, u8 primitiveType);
+namespace rainfall {
+typedef void (*DrawSubmitCallback)(u32 vertexOffset, u32 vertexCount, u8 primitiveType);
+} // namespace rainfall
 
-struct RFGPUFrameData;
+namespace rainfall::gpu {
+struct FrameData;
+} // namespace rainfall::gpu
 
-extern RFGXState          g_gxState;
-extern RFGXState          g_gxSubmitState;
-extern RFGPUFrameData*    s_gpuFrameData;
+extern rainfall::gx::State          g_gxState;
+extern rainfall::gx::State          g_gxSubmitState;
+extern rainfall::gpu::FrameData*    s_gpuFrameData;
 extern u32                g_rfGXFrameEpoch;
 extern GXBool             s_nativeEndianArrays;
 extern GXBool             s_immutableArrays;
@@ -77,20 +81,24 @@ void setFogCoefs(f32 a, f32 b, f32 c);
 } // namespace rainfall::dl
 
 
-typedef struct RFGXDisplayListTextureBinding {
+namespace rainfall::gx {
+struct DisplayListTextureBinding {
     const void* data;
     u32 tlutName;
-} RFGXDisplayListTextureBinding;
+};
+} // namespace rainfall::gx
 
-typedef int (*RFGXDisplayListTextureResolver)(
-    u32 encodedAddress, void* userData,
-    RFGXDisplayListTextureBinding* outBinding);
 namespace rainfall::gx {
-void setDisplayListTextureResolver(RFGXDisplayListTextureResolver resolver,
+typedef int (*DisplayListTextureResolver)(
+    u32 encodedAddress, void* userData,
+    rainfall::gx::DisplayListTextureBinding* outBinding);
+} // namespace rainfall::gx
+namespace rainfall::gx {
+void setDisplayListTextureResolver(DisplayListTextureResolver resolver,
                                        void* userData);
 u32 registerDisplayListTexture(const void* data);
 void replayDisplayListStateOnly(const void* list, u32 nbytes);
-void replayDisplayListStateOnlyEx(RFGXState* state, GXBool nativeEndian,
+void replayDisplayListStateOnlyEx(State* state, GXBool nativeEndian,
                                       const void* list, u32 nbytes);
 } // namespace rainfall::gx
 
@@ -103,11 +111,11 @@ GXLIB_API GXBool isItem3DDrawMode(void);
 
 
 namespace rainfall::draw {
-GXLIB_API void setDrawSubmitCallback(RFDrawSubmitCallback cb);
+GXLIB_API void setDrawSubmitCallback(DrawSubmitCallback cb);
 } // namespace rainfall::draw
 
 namespace rainfall::gpu {
-GXLIB_API void setGPUFrameData(RFGPUFrameData* frame);
+GXLIB_API void setGPUFrameData(FrameData* frame);
 } // namespace rainfall::gpu
 
 

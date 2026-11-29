@@ -155,7 +155,7 @@ void Device::GXCopyTex(void* dest, GXBool clear) {
     if (g_rfBackend) {
         g_rfBackend->efbGetOrCreate(dest, dstWd, dstHt, isDepth);
     }
-    RFGPUEFBCopyCmd& cmd = m_gpuFrameData->efbCopies[m_gpuFrameData->efbCopyCount++];
+    gpu::EFBCopyCmd& cmd = m_gpuFrameData->efbCopies[m_gpuFrameData->efbCopyCount++];
     cmd.afterCommandIndex = m_gpuFrameData->commandCount;
     cmd.srcX = m_efbCopyParams.srcLeft;
     cmd.srcY = m_efbCopyParams.srcTop;
@@ -181,8 +181,8 @@ void Device::EfbColorSnapshot(u8 kind) {
         g_rfOverflowStats.efbCopyArrayFull++;
         return;
     }
-    RFGPUEFBCopyCmd& cmd = m_gpuFrameData->efbCopies[m_gpuFrameData->efbCopyCount++];
-    cmd = RFGPUEFBCopyCmd{};
+    gpu::EFBCopyCmd& cmd = m_gpuFrameData->efbCopies[m_gpuFrameData->efbCopyCount++];
+    cmd = gpu::EFBCopyCmd{};
     cmd.afterCommandIndex = m_gpuFrameData->commandCount;
     cmd.kind = kind;
 }

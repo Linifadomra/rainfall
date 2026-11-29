@@ -10,13 +10,17 @@
 #define RF_CONSOLE_MAX_OUTPUT    512
 #define RF_CONSOLE_MAX_COMMANDS  128
 
-typedef void (*RFConsoleCommandFn)(int argc, const char** argv);
+namespace rainfall {
+typedef void (*ConsoleCommandFn)(int argc, const char** argv);
+} // namespace rainfall
 
-typedef struct RFConsoleCommand {
+namespace rainfall {
+struct ConsoleCommand {
     char name[64];
     char help[128];
-    RFConsoleCommandFn fn;
-} RFConsoleCommand;
+    rainfall::ConsoleCommandFn fn;
+};
+} // namespace rainfall
 
 typedef enum RFConsoleOutputType {
     RF_CON_TEXT,
@@ -36,7 +40,7 @@ void consoleShutdown(void);
 void consoleToggle(void);
 bool consoleIsOpen(void);
 
-void consoleRegisterCommand(const char* name, const char* help, RFConsoleCommandFn fn);
+void consoleRegisterCommand(const char* name, const char* help, rainfall::ConsoleCommandFn fn);
 void consolePrint(RFConsoleOutputType type, const char* fmt, ...);
 void consoleExec(const char* cmdLine);
 
@@ -56,7 +60,7 @@ static inline void consoleInit(void) {}
 static inline void consoleShutdown(void) {}
 static inline void consoleToggle(void) {}
 static inline bool consoleIsOpen(void) { return false; }
-static inline void consoleRegisterCommand(const char* n, const char* h, RFConsoleCommandFn f) { (void)n; (void)h; (void)f; }
+static inline void consoleRegisterCommand(const char* n, const char* h, rainfall::ConsoleCommandFn f) { (void)n; (void)h; (void)f; }
 static inline void consolePrint(RFConsoleOutputType t, const char* fmt, ...) { (void)t; (void)fmt; }
 static inline void consoleExec(const char* c) { (void)c; }
 static inline bool consoleWantsInput(void) { return false; }

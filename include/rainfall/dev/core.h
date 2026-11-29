@@ -20,9 +20,12 @@ typedef enum RFDevLogCategory {
     RF_LOG_CAT_COUNT
 } RFDevLogCategory;
 
-typedef RFLogLevel RFDevLogLevel;
+namespace rainfall::dev {
+typedef RFLogLevel LogLevel;
+} // namespace rainfall::dev
 
-typedef struct RFDevConfig {
+namespace rainfall::dev {
+struct Config {
     const char* dumpPath;
     u32 logRingSize;
     bool enableValidation;
@@ -32,26 +35,29 @@ typedef struct RFDevConfig {
     bool enableStats;
     bool dumpOnValidationError;
     void (*crashCallback)(const char* dumpPath);
-} RFDevConfig;
+};
+} // namespace rainfall::dev
 
 #define RF_DEV_LOG_MSG_SIZE    256
 #define RF_DEV_LOG_FILE_SIZE    64
 
-typedef struct RFDevLogEntry {
+namespace rainfall::dev {
+struct LogEntry {
     RFDevLogCategory category;
-    RFDevLogLevel level;
+    rainfall::dev::LogLevel level;
     u32 frameNumber;
     u32 drawCallIndex;
     char file[RF_DEV_LOG_FILE_SIZE];
     u32 line;
     char message[RF_DEV_LOG_MSG_SIZE];
-} RFDevLogEntry;
+};
+} // namespace rainfall::dev
 
 #if RAINFALL_DEV_MODE
 
 namespace rainfall::dev {
 
-void init(const RFDevConfig* config);
+void init(const rainfall::dev::Config* config);
 void shutdown(void);
 void beginFrame(void);
 void endFrame(void);
@@ -63,18 +69,18 @@ u32  getFrameNumber(void);
 u32  getDrawIndex(void);
 void incrementDrawIndex(void);
 
-void logImpl(RFDevLogCategory cat, RFDevLogLevel level,
+void logImpl(RFDevLogCategory cat, rainfall::dev::LogLevel level,
                   const char* file, u32 line, const char* fmt, ...);
 void assertImpl(bool cond, const char* file, u32 line,
                      const char* func, const char* fmt, ...);
 
-const RFDevConfig* getConfig(void);
-const RFDevLogEntry* getLogRing(u32* outCount, u32* outHead);
+const rainfall::dev::Config* getConfig(void);
+const rainfall::dev::LogEntry* getLogRing(u32* outCount, u32* outHead);
 void flushLogToFile(const char* path);
 
 void setCategoryEnabled(RFDevLogCategory cat, bool enabled);
 bool isCategoryEnabled(RFDevLogCategory cat);
-void setMinLogLevel(RFDevLogLevel level);
+void setMinLogLevel(rainfall::dev::LogLevel level);
 
 #define RF_ASSERT(cond, fmt, ...) \
     rainfall::dev::assertImpl(!!(cond), __FILE__, __LINE__, __func__, fmt, ##__VA_ARGS__)

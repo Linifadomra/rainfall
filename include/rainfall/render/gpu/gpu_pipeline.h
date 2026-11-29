@@ -11,7 +11,8 @@
 extern "C" {
 #endif
 
-typedef struct RFGPUPipelineCallbacks {
+namespace rainfall::gpu {
+struct PipelineCallbacks {
     void (*textureTrackValid)(SDL_GPUTexture* tex);
     void (*textureUntrackValid)(SDL_GPUTexture* tex);
     u32 (*textureGetCacheSize)(void);
@@ -19,12 +20,15 @@ typedef struct RFGPUPipelineCallbacks {
     int (*getRenderHeight)(void);
     void (*efbContentLost)(const void* destPtr);
     SDL_GPUTexture* (*getSceneDepthSnapshot)(void);
-} RFGPUPipelineCallbacks;
+};
+} // namespace rainfall::gpu
 
-typedef struct RFGPUPipelineConfig {
-    RFGPUPipelineCallbacks callbacks;
+namespace rainfall::gpu {
+struct PipelineConfig {
+    rainfall::gpu::PipelineCallbacks callbacks;
     const char* shaderCacheDir;
-} RFGPUPipelineConfig;
+};
+} // namespace rainfall::gpu
 
 }
 
@@ -32,7 +36,7 @@ namespace rainfall::gpu {
 void pipelineInit(SDL_GPUDevice* device,
                         SDL_GPUTextureFormat swapchainFormat,
                         SDL_GPUTextureFormat depthFormat,
-                        const RFGPUPipelineConfig* config);
+                        const PipelineConfig* config);
 void pipelineShutdown(void);
 void pipelineStopBuildThreads(void);
 
@@ -109,16 +113,16 @@ void textureDestroy(SDL_GPUTexture* tex);
 void textureDeferRelease(SDL_GPUTexture* tex);
 void textureFlushUploads(void);
 
-void prepareDrawCommands(RFGPUFrameData* frame, u32 startCmd, u32 endCmd);
-void prepareAllDrawCommands(RFGPUFrameData* frame);
+void prepareDrawCommands(FrameData* frame, u32 startCmd, u32 endCmd);
+void prepareAllDrawCommands(FrameData* frame);
 
 void flushDrawCommands(SDL_GPUCommandBuffer* cmdBuf, SDL_GPURenderPass* renderPass,
-                             SDL_GPUBuffer* vertexBuffer, RFGPUFrameData* frame);
+                             SDL_GPUBuffer* vertexBuffer, FrameData* frame);
 void flushDrawCommandRange(SDL_GPUCommandBuffer* cmdBuf, SDL_GPURenderPass* renderPass,
-                                 SDL_GPUBuffer* vertexBuffer, RFGPUFrameData* frame,
+                                 SDL_GPUBuffer* vertexBuffer, FrameData* frame,
                                  u32 startCmd, u32 endCmd);
 
-u64 hashPipelineKey(u64 shaderHash, u8 primType, const RFGPURenderState* state);
+u64 hashPipelineKey(u64 shaderHash, u8 primType, const RenderState* state);
 
 SDL_GPUTexture* efbGetOrCreateTexture(SDL_GPUDevice* device, const void* destPtr,
                                             u16 w, u16 h, u8 isDepth);
@@ -147,18 +151,20 @@ void efbNoteIsCtf(const void* destPtr, u8 isCtf);
 int  efbIsCtfDest(const void* destPtr);
 int  efbIsColorCopyDest(const void* destPtr);
 void efbInvalidateRange(uintptr_t start, uintptr_t end);
-int  drawRangeSamplesSceneDepth(const RFGPUFrameData* frame, u32 startCmd, u32 endCmd);
+int  drawRangeSamplesSceneDepth(const FrameData* frame, u32 startCmd, u32 endCmd);
 void efbSetContentLostCallback(void (*cb)(const void* destPtr));
 } // namespace rainfall::gpu
 
 #ifdef __cplusplus
-class RFGPUDeviceScopeLock {
+namespace rainfall::gpu {
+class DeviceScopeLock {
 public:
-    RFGPUDeviceScopeLock() { rainfall::gpu::deviceLock(); }
-    ~RFGPUDeviceScopeLock() { rainfall::gpu::deviceUnlock(); }
-    RFGPUDeviceScopeLock(const RFGPUDeviceScopeLock&) = delete;
-    RFGPUDeviceScopeLock& operator=(const RFGPUDeviceScopeLock&) = delete;
+    DeviceScopeLock() { rainfall::gpu::deviceLock(); }
+    ~DeviceScopeLock() { rainfall::gpu::deviceUnlock(); }
+    DeviceScopeLock(const rainfall::gpu::DeviceScopeLock&) = delete;
+    rainfall::gpu::DeviceScopeLock& operator=(const rainfall::gpu::DeviceScopeLock&) = delete;
 };
+} // namespace rainfall::gpu
 #endif
 
 #endif

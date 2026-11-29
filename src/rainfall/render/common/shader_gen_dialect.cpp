@@ -28,13 +28,13 @@ void emitCommonTokens(std::string& out) {
         "#define _timePad u_timeVec.yzw\n";
 }
 
-struct RFShaderToken {
+struct Token {
     const char* glsl;
     const char* hlsl;
     const char* msl;
 };
 
-const RFShaderToken kShaderLangTokens[] = {
+const Token kShaderLangTokens[] = {
     { "#define RF_MAT4 mat4\n",
       "#define RF_MAT4 row_major float4x4\n",
       "#define RF_MAT4 float4x4\n" },
@@ -267,7 +267,7 @@ const RFShaderToken kShaderLangTokens[] = {
 };
 
 void emitLangTokens(std::string& out, RFShaderLang language) {
-    for (const RFShaderToken& token : kShaderLangTokens) {
+    for (const Token& token : kShaderLangTokens) {
         if (language == RF_SHADER_LANG_HLSL) out += token.hlsl;
         else if (language == RF_SHADER_LANG_MSL) out += token.msl;
         else out += token.glsl;

@@ -7,8 +7,10 @@
 extern "C" {
 #endif
 
-typedef u64 RFEfbTexHandle;
-#define RF_EFB_TEX_NULL ((RFEfbTexHandle)0)
+namespace rainfall::efb {
+typedef u64 TexHandle;
+} // namespace rainfall::efb
+#define RF_EFB_TEX_NULL ((rainfall::efb::TexHandle)0)
 
 
 
@@ -17,10 +19,11 @@ typedef enum RFEfbDestroyMode {
     RF_EFB_DESTROY_NOW = 1,
 } RFEfbDestroyMode;
 
-typedef struct RFEfbDestSlot {
+namespace rainfall::efb {
+struct DestSlot {
     const void* destPtr;
-    RFEfbTexHandle texture;
-    RFEfbTexHandle prevTexture;
+    rainfall::efb::TexHandle texture;
+    rainfall::efb::TexHandle prevTexture;
     u16 width;
     u16 height;
     u16 logicalW;
@@ -29,48 +32,53 @@ typedef struct RFEfbDestSlot {
     u8 isCtf;
     u8 hasContent;
     u32 lastUsedFrame;
-} RFEfbDestSlot;
+};
+} // namespace rainfall::efb
 
-typedef struct RFEfbDestTableOps {
+namespace rainfall::efb {
+struct DestTableOps {
     void* ctx;
-    RFEfbTexHandle (*create)(u16 w, u16 h, u8 isDepth, void* ctx);
-    void (*destroy)(RFEfbTexHandle handle, RFEfbDestroyMode mode, void* ctx);
+    rainfall::efb::TexHandle (*create)(u16 w, u16 h, u8 isDepth, void* ctx);
+    void (*destroy)(rainfall::efb::TexHandle handle, RFEfbDestroyMode mode, void* ctx);
     void (*onContentLost)(const void* destPtr, void* ctx);
-} RFEfbDestTableOps;
+};
+} // namespace rainfall::efb
 
-typedef struct RFEfbDestTable {
-    RFEfbDestSlot entries[RF_GPU_MAX_EFB_COPIES];
+namespace rainfall::efb {
+struct DestTable {
+    rainfall::efb::DestSlot entries[RF_GPU_MAX_EFB_COPIES];
     int count;
     u32 currentFrame;
     u8 keepPrevOnResize;
     u8 preferColdEviction;
-    RFEfbDestTableOps ops;
-} RFEfbDestTable;
+    rainfall::efb::DestTableOps ops;
+};
+} // namespace rainfall::efb
 
 }
 
 namespace rainfall::efb {
-void destTableInit(RFEfbDestTable* table, const RFEfbDestTableOps* ops, u8 keepPrevOnResize,
+void destTableInit(DestTable* table, const DestTableOps* ops, u8 keepPrevOnResize,
                         u8 preferColdEviction);
 
-RFEfbTexHandle destTableGetOrCreate(RFEfbDestTable* table, const void* destPtr, u16 logicalW,
+TexHandle destTableGetOrCreate(DestTable* table, const void* destPtr, u16 logicalW,
                                          u16 logicalH, u16 uw, u16 uh, u8 isDepth);
 
-RFEfbTexHandle destTableLookup(RFEfbDestTable* table, const void* destPtr, u16 w, u16 h);
-RFEfbTexHandle destTableLookupEx(RFEfbDestTable* table, const void* destPtr, u16 w, u16 h,
+TexHandle destTableLookup(DestTable* table, const void* destPtr, u16 w, u16 h);
+TexHandle destTableLookupEx(DestTable* table, const void* destPtr, u16 w, u16 h,
                                       int* outIsColorCopy);
-int destTableQuery(const RFEfbDestTable* table, const void* destPtr, int* outIsColorCopy);
+int destTableQuery(const DestTable* table, const void* destPtr, int* outIsColorCopy);
 
-void destTableNoteIsCtf(RFEfbDestTable* table, const void* destPtr, u8 isCtf);
-int destTableIsCtfDest(const RFEfbDestTable* table, const void* destPtr);
-int destTableIsColorCopy(const RFEfbDestTable* table, const void* destPtr);
-int destTableIsKnownDest(const RFEfbDestTable* table, const void* destPtr);
+void destTableNoteIsCtf(DestTable* table, const void* destPtr, u8 isCtf);
+int destTableIsCtfDest(const DestTable* table, const void* destPtr);
+int destTableIsColorCopy(const DestTable* table, const void* destPtr);
+int destTableIsKnownDest(const DestTable* table, const void* destPtr);
 
-void destTableInvalidateRange(RFEfbDestTable* table, uintptr_t start, uintptr_t end);
-void destTableMarkContent(RFEfbDestTable* table, const void* destPtr, u8 isDepth);
-void destTableGetTextureSize(const RFEfbDestTable* table, const void* destPtr, u16* w,
+void destTableInvalidateRange(DestTable* table, uintptr_t start, uintptr_t end);
+void destTableMarkContent(DestTable* table, const void* destPtr, u8 isDepth);
+void destTableGetTextureSize(const DestTable* table, const void* destPtr, u16* w,
                                   u16* h);
 
-void destTableCleanup(RFEfbDestTable* table);
-void destTableAdvanceFrame(RFEfbDestTable* table);
+void destTableCleanup(DestTable* table);
+void destTableAdvanceFrame(DestTable* table);
 } // namespace rainfall::efb

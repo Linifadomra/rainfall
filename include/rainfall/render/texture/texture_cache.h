@@ -29,7 +29,8 @@ extern "C" {
 #define RF_MAX_PALETTE_ENTRIES 16384
 #define RF_MAX_PALETTES 32
 
-typedef struct RFTexture {
+namespace rainfall {
+struct Texture {
     void* gpuTexture;
     u16 width;
     u16 height;
@@ -50,16 +51,20 @@ typedef struct RFTexture {
     u32 tlutIdx;
     u64 paletteHash;
     u32 dataHash;
-} RFTexture;
+};
+} // namespace rainfall
 
-typedef struct RFPaletteEntry {
+namespace rainfall {
+struct PaletteEntry {
     bool valid;
     u32 format;
     u16 numEntries;
     u8 rgba[RF_MAX_PALETTE_ENTRIES][4];
-} RFPaletteEntry;
+};
+} // namespace rainfall
 
-typedef struct RFTextureCacheCallbacks {
+namespace rainfall::texturecache {
+struct Callbacks {
     SDL_GPUTexture* (*efbLookup)(const void* destPtr, u16 w, u16 h);
     int (*efbIsKnownDest)(const void* destPtr);
     void (*efbInvalidateRange)(uintptr_t start, uintptr_t end);
@@ -70,7 +75,8 @@ typedef struct RFTextureCacheCallbacks {
     void* (*textureOverride)(const void* imagePtr, u16 w, u16 h,
                              u8 format, u16* outW, u16* outH, u32* outMipLevels);
     int (*textureCreateDeferralExpected)(void);
-} RFTextureCacheCallbacks;
+};
+} // namespace rainfall::texturecache
 
 }
 
@@ -83,18 +89,29 @@ void flushDeferred(void);
 
 #ifdef __cplusplus
 
-using RFTextureMapAlloc = RFHostAllocator<std::pair<const uintptr_t, RFTexture> >;
-using RFTextureMap      = std::unordered_multimap<uintptr_t, RFTexture, std::hash<uintptr_t>, std::equal_to<uintptr_t>, RFTextureMapAlloc>;
-using RFVoidPtrSet      = std::unordered_set<void*, std::hash<void*>, std::equal_to<void*>, RFHostAllocator<void*> >;
-using RFUintPtrSet      = std::unordered_set<uintptr_t, std::hash<uintptr_t>, std::equal_to<uintptr_t>, RFHostAllocator<uintptr_t> >;
-using RFGPUTextureVec   = std::vector<SDL_GPUTexture*, RFHostAllocator<SDL_GPUTexture*> >;
+namespace rainfall {
+using TextureMapAlloc = rainfall::HostAllocator<std::pair<const uintptr_t, rainfall::Texture> >;
+} // namespace rainfall
+namespace rainfall {
+using TextureMap      = std::unordered_multimap<uintptr_t, rainfall::Texture, std::hash<uintptr_t>, std::equal_to<uintptr_t>, rainfall::TextureMapAlloc>;
+} // namespace rainfall
+namespace rainfall {
+using VoidPtrSet      = std::unordered_set<void*, std::hash<void*>, std::equal_to<void*>, rainfall::HostAllocator<void*> >;
+} // namespace rainfall
+namespace rainfall {
+using UintPtrSet      = std::unordered_set<uintptr_t, std::hash<uintptr_t>, std::equal_to<uintptr_t>, rainfall::HostAllocator<uintptr_t> >;
+} // namespace rainfall
+namespace rainfall::gpu {
+using TextureVec   = std::vector<SDL_GPUTexture*, rainfall::HostAllocator<SDL_GPUTexture*> >;
+} // namespace rainfall::gpu
 
-class RFTextureCache {
+namespace rainfall {
+class TextureCache {
 public:
-    RFTextureCache();
-    ~RFTextureCache();
+    TextureCache();
+    ~TextureCache();
 
-    void init(RFTextureCacheCallbacks callbacks, RFPaletteEntry* palettes);
+    void init(rainfall::texturecache::Callbacks callbacks, rainfall::PaletteEntry* palettes);
     void setOverride(void* (*fn)(const void*, u16, u16, u8, u16*, u16*, u32*));
 
     void* getOrDecode(const void* imagePtr, u16 width, u16 height,
@@ -136,15 +153,15 @@ public:
 
 private:
     mutable std::shared_mutex m_mutex;
-    RFTextureMap m_cache;
-    RFGPUTextureVec m_deferredDestroy;
-    RFVoidPtrSet m_deferredDestroySet;
-    RFVoidPtrSet m_validTextures;
-    RFUintPtrSet m_pendingErase;
+    rainfall::TextureMap m_cache;
+    rainfall::gpu::TextureVec m_deferredDestroy;
+    rainfall::VoidPtrSet m_deferredDestroySet;
+    rainfall::VoidPtrSet m_validTextures;
+    rainfall::UintPtrSet m_pendingErase;
     std::atomic<u32> m_generation;
 
-    RFTextureCacheCallbacks m_callbacks;
-    RFPaletteEntry* m_palettes;
+    rainfall::texturecache::Callbacks m_callbacks;
+    rainfall::PaletteEntry* m_palettes;
 
     void* getOrDecodeImpl(const void* imagePtr, u16 width, u16 height,
                           u8 format, u8 wrapS, u8 wrapT,
@@ -153,21 +170,22 @@ private:
                           u16 paletteEntries, u64 paletteHash, u32 tlutIdx,
                           u8 maxLOD, bool* outIsEFB, u32* outDataHash);
 
-    RFTexture decodeEntryOutsideLock(const void* imagePtr, u16 width, u16 height,
+    rainfall::Texture decodeEntryOutsideLock(const void* imagePtr, u16 width, u16 height,
                                       u8 format, u8 wrapS, u8 wrapT,
                                       u8 minFilter, u8 magFilter,
                                       const u8* paletteRGBA, u8 paletteFormat,
                                       u16 paletteEntries, u64 paletteHash, u32 tlutIdx,
                                       u8 maxLOD,
-                                      const RFTextureCacheCallbacks& callbacks) const;
+                                      const rainfall::texturecache::Callbacks& callbacks) const;
 
     void deferDestroyImpl(SDL_GPUTexture* tex);
-    void invalidateEntryLocked(RFTextureMap::iterator it);
+    void invalidateEntryLocked(rainfall::TextureMap::iterator it);
 
     static u32 gcnEncodedBytesPerBlock(u8 format);
 };
+} // namespace rainfall
 
-extern RFTextureCache g_rfTextureCache;
+extern rainfall::TextureCache g_rfTextureCache;
 
 #endif
 

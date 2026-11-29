@@ -16,14 +16,16 @@ extern "C" {
 #define RF_CACHE_LOG_FORMAT_VERSION 1
 #define RF_CACHE_BLOB_FORMAT_VERSION 1
 
-typedef void (*RFCacheLogRecordFn)(const void* record, void* user);
+namespace rainfall {
+typedef void (*CacheLogRecordFn)(const void* record, void* user);
+} // namespace rainfall
 
 }
 
 namespace rainfall::cache {
 u32 crc32(const void* data, size_t len);
 
-u32 logLoad(const char* path, u32 magic, u32 recordSize, RFCacheLogRecordFn onRecord,
+u32 logLoad(const char* path, u32 magic, u32 recordSize, CacheLogRecordFn onRecord,
                    void* user);
 
 bool logAppend(const char* path, u32 magic, u32 recordSize, const void* record);

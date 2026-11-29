@@ -3,14 +3,16 @@
 #ifndef RAINFALL_VIEWPORT_MATH_H
 #define RAINFALL_VIEWPORT_MATH_H
 
-struct RFLetterboxViewport {
+namespace rainfall {
+struct LetterboxViewport {
     int x, y, width, height;
 };
+} // namespace rainfall
 
 namespace rainfall::viewport {
-inline RFLetterboxViewport computeLetterboxViewport(int windowWidth, int windowHeight,
+inline LetterboxViewport computeLetterboxViewport(int windowWidth, int windowHeight,
                                                        float gameAspect) {
-    RFLetterboxViewport vp = {0, 0, windowWidth, windowHeight};
+    LetterboxViewport vp = {0, 0, windowWidth, windowHeight};
     if (windowWidth <= 0 || windowHeight <= 0) return vp;
 
     const float windowAspect = (float)windowWidth / (float)windowHeight;

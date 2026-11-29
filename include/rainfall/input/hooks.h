@@ -41,7 +41,8 @@ typedef struct RF_ActionBinding {
 
 #define RF_NO_GAMEPAD_DEVICE (-1)
 
-typedef struct RFInputLocalState {
+namespace rainfall {
+struct InputLocalState {
     RF_InputBinding* bindings;
     int              actionCount;
     int              slotCount;
@@ -73,33 +74,34 @@ typedef struct RFInputLocalState {
     u16    prevButtons;
     OSTime resetHoldStart;
     bool   resetFired;
-} RFInputLocalState;
+};
+} // namespace rainfall
 
 namespace rainfall::input {
 
-void hooksInitState(RFInputLocalState* state);
+void hooksInitState(InputLocalState* state);
 
-void hooksResetState(RFInputLocalState* state);
-void hooksSetMainStickInvert(RFInputLocalState* state, bool invertX, bool invertY);
-void hooksSetCStickInvert(RFInputLocalState* state, bool invertX, bool invertY);
+void hooksResetState(InputLocalState* state);
+void hooksSetMainStickInvert(InputLocalState* state, bool invertX, bool invertY);
+void hooksSetCStickInvert(InputLocalState* state, bool invertX, bool invertY);
 
-void hooksSetBindingSlots(RFInputLocalState* state, int slotCount);
+void hooksSetBindingSlots(InputLocalState* state, int slotCount);
 RF_Profile activeProfile(void);
-void hooksSetBindings(RFInputLocalState* state, RF_InputBinding* bindings, int actionCount);
-void hooksSetActionPadTable(RFInputLocalState* state, const RF_ActionBinding* table, int count);
-void hooksSetDeadzones(RFInputLocalState* state, float left, float right);
-void hooksSetMouseSensitivity(RFInputLocalState* state, float sensitivity);
-void hooksSetVirtualNotches(RFInputLocalState* state, bool enabled);
-void hooksSetVirtualNotchIntensity(RFInputLocalState* state, float intensity);
-void hooksSetGyroMirror(RFInputLocalState* state, bool mirror);
-void hooksSetResetCombo(RFInputLocalState* state, u16 padBitMask, OSTime holdTime);
+void hooksSetBindings(InputLocalState* state, RF_InputBinding* bindings, int actionCount);
+void hooksSetActionPadTable(InputLocalState* state, const RF_ActionBinding* table, int count);
+void hooksSetDeadzones(InputLocalState* state, float left, float right);
+void hooksSetMouseSensitivity(InputLocalState* state, float sensitivity);
+void hooksSetVirtualNotches(InputLocalState* state, bool enabled);
+void hooksSetVirtualNotchIntensity(InputLocalState* state, float intensity);
+void hooksSetGyroMirror(InputLocalState* state, bool mirror);
+void hooksSetResetCombo(InputLocalState* state, u16 padBitMask, OSTime holdTime);
 
-void hooksSetGamepadDevice(RFInputLocalState* state, int deviceIndex);
-void hooksSetKeyboardEnabled(RFInputLocalState* state, bool enabled);
+void hooksSetGamepadDevice(InputLocalState* state, int deviceIndex);
+void hooksSetKeyboardEnabled(InputLocalState* state, bool enabled);
 
-float hooksGetMouseSensitivity(const RFInputLocalState* state);
+float hooksGetMouseSensitivity(const InputLocalState* state);
 
-bool hooksIsActionHeld(const RFInputLocalState* state, int action);
+bool hooksIsActionHeld(const InputLocalState* state, int action);
 bool isActionHeld(int action);
 
 } // namespace rainfall::input
@@ -117,7 +119,8 @@ void registerGyroConfig(bool enabled, float maxAngleRad, bool invertX, bool inve
 
 } // namespace rainfall::input
 
-typedef struct RFInputSnapshot {
+namespace rainfall {
+struct InputSnapshot {
     u16   buttons;
     float stickX;
     float stickY;
@@ -126,16 +129,17 @@ typedef struct RFInputSnapshot {
     u8    triggerL;
     u8    triggerR;
     bool  turbo;
-} RFInputSnapshot;
+};
+} // namespace rainfall
 
 namespace rainfall::input {
 
-void hooksGetSnapshot(RFInputSnapshot* out);
+void hooksGetSnapshot(InputSnapshot* out);
 
-void hooksReadState(PADStatus* pad, RFInputLocalState* state);
-void hooksLockMouse(RFInputLocalState* state);
-void hooksUnlockMouse(RFInputLocalState* state);
-bool hooksIsLockMouse(const RFInputLocalState* state);
+void hooksReadState(PADStatus* pad, InputLocalState* state);
+void hooksLockMouse(InputLocalState* state);
+void hooksUnlockMouse(InputLocalState* state);
+bool hooksIsLockMouse(const InputLocalState* state);
 
 void  registerBindings(RF_InputBinding* bindings, int actionCount);
 void  registerDeadzones(float left, float right);

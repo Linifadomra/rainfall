@@ -221,7 +221,7 @@ static void gpuSlabRelease(GpuSlab& slab, u32 offset, u32 size) {
 
 /* First-fit carve honouring `alignment`; returns false when nothing fits. */
 static bool gpuSlabCarve(GpuSlab& slab, u32 slabIndex, u32 size, u32 alignment,
-                         RFDeko3dGpuMem* out) {
+                         rainfall::deko::GpuMem* out) {
     for (size_t i = 0; i < slab.freeList.size(); i++) {
         const u32 rangeOffset = slab.freeList[i].offset;
         const u32 rangeSize = slab.freeList[i].size;
@@ -270,7 +270,7 @@ DkMemBlock deko3dCreateMemBlock(u32 size, u32 flags, const char* label) {
 
 void deko3dDestroyMemBlock(DkMemBlock block) { destroyMemBlock(block); }
 
-static void gpuMemZeroIfImage(const RFDeko3dGpuMem* mem, u32 flags) {
+static void gpuMemZeroIfImage(const rainfall::deko::GpuMem* mem, u32 flags) {
     if (!(flags & DkMemBlockFlags_Image) || !mem || !mem->block) {
         return;
     }
@@ -281,11 +281,11 @@ static void gpuMemZeroIfImage(const RFDeko3dGpuMem* mem, u32 flags) {
     memset(static_cast<u8*>(base) + mem->offset, 0, mem->size);
 }
 
-bool deko3dGpuMemAlloc(RFDeko3dGpuMem* out, u32 size, u32 alignment, u32 flags) {
+bool deko3dGpuMemAlloc(rainfall::deko::GpuMem* out, u32 size, u32 alignment, u32 flags) {
     if (!out) {
         return false;
     }
-    *out = RFDeko3dGpuMem RF_DEKO3D_GPU_MEM_EMPTY;
+    *out = rainfall::deko::GpuMem RF_DEKO3D_GPU_MEM_EMPTY;
     if (!g_device || size == 0) {
         return false;
     }
@@ -349,7 +349,7 @@ bool deko3dGpuMemAlloc(RFDeko3dGpuMem* out, u32 size, u32 alignment, u32 flags) 
     return true;
 }
 
-void deko3dGpuMemFree(RFDeko3dGpuMem* mem) {
+void deko3dGpuMemFree(rainfall::deko::GpuMem* mem) {
     if (!mem || !mem->block) {
         return;
     }
@@ -372,7 +372,7 @@ void deko3dGpuMemFree(RFDeko3dGpuMem* mem) {
         }
     }
 
-    *mem = RFDeko3dGpuMem RF_DEKO3D_GPU_MEM_EMPTY;
+    *mem = rainfall::deko::GpuMem RF_DEKO3D_GPU_MEM_EMPTY;
 }
 
 void deko3dGpuMemFreeAll(void) {

@@ -11,7 +11,7 @@ float threadedNsToMs(u64 ns) {
     return (float)((double)ns / 1000000.0);
 }
 
-static bool threadedHasFreeFrameLocked(const RFGPUThreadedSubmissionState* state) {
+static bool threadedHasFreeFrameLocked(const ThreadedSubmissionState* state) {
     if (!state) return false;
     for (u32 i = 0; i < RF_GPU_FRAME_QUEUE_DEPTH; i++) {
         if (state->frameStates[i] == RF_GPU_FRAME_FREE) return true;
@@ -19,7 +19,7 @@ static bool threadedHasFreeFrameLocked(const RFGPUThreadedSubmissionState* state
     return false;
 }
 
-void threadedSubmissionStateReset(RFGPUThreadedSubmissionState* state) {
+void threadedSubmissionStateReset(ThreadedSubmissionState* state) {
     if (!state) return;
     for (u32 i = 0; i < RF_GPU_FRAME_QUEUE_DEPTH; i++) {
         state->frameStates[i] = RF_GPU_FRAME_FREE;
@@ -42,7 +42,7 @@ void threadedSubmissionStateReset(RFGPUThreadedSubmissionState* state) {
     state->renderFrameAccumCount = 0;
 }
 
-void threadedPublishGameThreadStats(RFGPUThreadedSubmissionState* state, u64 nowNs) {
+void threadedPublishGameThreadStats(ThreadedSubmissionState* state, u64 nowNs) {
     if (!state) return;
     if (state->gameThreadStatsWindowStartNs == 0) {
         state->gameThreadStatsWindowStartNs = nowNs;
@@ -55,7 +55,7 @@ void threadedPublishGameThreadStats(RFGPUThreadedSubmissionState* state, u64 now
     state->gameThreadStatsWindowStartNs = nowNs;
 }
 
-void threadedPublishRenderThreadStats(RFGPUThreadedSubmissionState* state, u64 nowNs) {
+void threadedPublishRenderThreadStats(ThreadedSubmissionState* state, u64 nowNs) {
     if (!state) return;
     if (state->renderThreadStatsWindowStartNs == 0) {
         state->renderThreadStatsWindowStartNs = nowNs;
@@ -72,7 +72,7 @@ void threadedPublishRenderThreadStats(RFGPUThreadedSubmissionState* state, u64 n
     state->renderThreadStatsWindowStartNs = nowNs;
 }
 
-u32 threadedAcquireWriteFrameIndexBlocking(RFGPUThreadedSubmissionState* state) {
+u32 threadedAcquireWriteFrameIndexBlocking(ThreadedSubmissionState* state) {
     if (!state) return 0xFFFFFFFFu;
 
     std::unique_lock<std::mutex> lock(state->frameMutex);
@@ -87,7 +87,7 @@ u32 threadedAcquireWriteFrameIndexBlocking(RFGPUThreadedSubmissionState* state) 
             lock.unlock();
             rainfall::window::pollEvent(
                 [](void* event, void* userdata) {
-                    auto* st = static_cast<RFGPUThreadedSubmissionState*>(userdata);
+                    auto* st = static_cast<ThreadedSubmissionState*>(userdata);
                     if (st && st->macosWaitPumpEvent) {
                         st->macosWaitPumpEvent(event);
                     }
@@ -138,7 +138,7 @@ u32 threadedAcquireWriteFrameIndexBlocking(RFGPUThreadedSubmissionState* state) 
     return 0xFFFFFFFFu;
 }
 
-bool threadedTryDequeueFrameIndexLocked(RFGPUThreadedSubmissionState* state, u32* outIndex) {
+bool threadedTryDequeueFrameIndexLocked(ThreadedSubmissionState* state, u32* outIndex) {
     if (!state || !outIndex) return false;
     while (state->frameSubmitQueueCount > 0) {
         const u32 frameIndex = state->frameSubmitQueue[state->frameSubmitQueueHead];
@@ -153,7 +153,7 @@ bool threadedTryDequeueFrameIndexLocked(RFGPUThreadedSubmissionState* state, u32
     return false;
 }
 
-void threadedEnqueueFrameLocked(RFGPUThreadedSubmissionState* state, u32 frameIndex) {
+void threadedEnqueueFrameLocked(ThreadedSubmissionState* state, u32 frameIndex) {
     if (!state || frameIndex >= RF_GPU_FRAME_QUEUE_DEPTH) return;
     if (state->frameSubmitQueueCount >= RF_GPU_FRAME_QUEUE_DEPTH) {
         state->frameStates[frameIndex] = RF_GPU_FRAME_FREE;

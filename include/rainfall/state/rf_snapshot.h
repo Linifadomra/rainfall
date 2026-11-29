@@ -17,19 +17,26 @@
 #define RF_SNAP_SHADOW_DIFF 2u
 #define RF_SNAP_SPARSE 4u
 
-typedef size_t (*RFSnapCompressFn)(const void* src, size_t srcBytes, void* dst, size_t dstCapacity);
-typedef int (*RFSnapDecompressFn)(const void* src, size_t srcBytes, void* dst, size_t dstBytes);
+namespace rainfall {
+typedef size_t (*SnapCompressFn)(const void* src, size_t srcBytes, void* dst, size_t dstCapacity);
+} // namespace rainfall
+namespace rainfall {
+typedef int (*SnapDecompressFn)(const void* src, size_t srcBytes, void* dst, size_t dstBytes);
+} // namespace rainfall
 
-typedef struct RFSnapConfig {
+namespace rainfall {
+struct SnapConfig {
     size_t ringBudgetBytes;
     size_t stagingBytes;
     int captureEveryNTicks;
     int useCompression;
-    RFSnapCompressFn compressFn;
-    RFSnapDecompressFn decompressFn;
-} RFSnapConfig;
+    rainfall::SnapCompressFn compressFn;
+    rainfall::SnapDecompressFn decompressFn;
+};
+} // namespace rainfall
 
-typedef struct RFSnapStats {
+namespace rainfall {
+struct SnapStats {
     uint32_t tickCount;
     uint32_t oldestTick;
     uint32_t newestTick;
@@ -48,12 +55,13 @@ typedef struct RFSnapStats {
     int baselineDone;
     double baselineProgress;
     uint32_t lastRestoreSkipped;
-} RFSnapStats;
+};
+} // namespace rainfall
 
 namespace rainfall::snapshot {
 
-void defaultConfig(RFSnapConfig* out);
-int init(const RFSnapConfig* cfg);
+void defaultConfig(SnapConfig* out);
+int init(const SnapConfig* cfg);
 void shutdown(void);
 int isReady(void);
 void setBudget(size_t ringBudgetBytes);
@@ -85,7 +93,7 @@ int loadSlot(int slot);
 int slotValid(int slot);
 void clearSlot(int slot);
 
-void getStats(RFSnapStats* out);
+void getStats(SnapStats* out);
 uint64_t hashRegions(void);
 uint64_t hashRegionsMasked(uint32_t includeFlags, int restorableOnly);
 uint64_t hashRegionIndex(int region);
@@ -120,30 +128,34 @@ static inline int inPhase(void) { return 0; }
 
 #ifdef __cplusplus
 
-struct RFSnapPhaseScope {
-    RFSnapPhaseScope() { rainfall::snapshot::phaseEnter(); }
-    ~RFSnapPhaseScope() { rainfall::snapshot::phaseLeave(); }
-    RFSnapPhaseScope(const RFSnapPhaseScope&) = delete;
-    RFSnapPhaseScope& operator=(const RFSnapPhaseScope&) = delete;
+namespace rainfall {
+struct SnapPhaseScope {
+    SnapPhaseScope() { rainfall::snapshot::phaseEnter(); }
+    ~SnapPhaseScope() { rainfall::snapshot::phaseLeave(); }
+    SnapPhaseScope(const rainfall::SnapPhaseScope&) = delete;
+    rainfall::SnapPhaseScope& operator=(const rainfall::SnapPhaseScope&) = delete;
 };
+} // namespace rainfall
 
 #define RF_SNAP_PHASE_CAT2(a, b) a##b
 #define RF_SNAP_PHASE_CAT(a, b) RF_SNAP_PHASE_CAT2(a, b)
-#define RF_SNAP_PHASE() RFSnapPhaseScope RF_SNAP_PHASE_CAT(rfSnapPhaseScope_, __LINE__)
+#define RF_SNAP_PHASE() rainfall::SnapPhaseScope RF_SNAP_PHASE_CAT(rfSnapPhaseScope_, __LINE__)
 
-struct RFSnapHostScope {
+namespace rainfall {
+struct SnapHostScope {
 #if defined(RAINFALL_HAS_STATE) && RAINFALL_HAS_STATE
     int saved;
-    RFSnapHostScope() : saved(rfSnapPhaseDepth) { rfSnapPhaseDepth = 0; }
-    ~RFSnapHostScope() { rfSnapPhaseDepth = saved; }
+    SnapHostScope() : saved(rfSnapPhaseDepth) { rfSnapPhaseDepth = 0; }
+    ~SnapHostScope() { rfSnapPhaseDepth = saved; }
 #else
-    RFSnapHostScope() {}
+    SnapHostScope() {}
 #endif
-    RFSnapHostScope(const RFSnapHostScope&) = delete;
-    RFSnapHostScope& operator=(const RFSnapHostScope&) = delete;
+    SnapHostScope(const rainfall::SnapHostScope&) = delete;
+    rainfall::SnapHostScope& operator=(const rainfall::SnapHostScope&) = delete;
 };
+} // namespace rainfall
 
-#define RF_SNAP_HOST() RFSnapHostScope RF_SNAP_PHASE_CAT(rfSnapHostScope_, __LINE__)
+#define RF_SNAP_HOST() rainfall::SnapHostScope RF_SNAP_PHASE_CAT(rfSnapHostScope_, __LINE__)
 
 #endif
 

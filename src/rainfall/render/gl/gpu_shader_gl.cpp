@@ -24,21 +24,23 @@ struct GPUCachedShaderEntry {
     u32    numSamplers;
 };
 }
-using RFHostString = std::basic_string<char, std::char_traits<char>, RFHostAllocator<char> >;
+namespace rainfall {
+using HostString = std::basic_string<char, std::char_traits<char>, rainfall::HostAllocator<char> >;
+} // namespace rainfall
 
-static RFShaderCacheEnvelope<GPUCachedShaderEntry> s_shaderCacheEnvelope;
+static rainfall::shader::CacheEnvelope<GPUCachedShaderEntry> s_shaderCacheEnvelope;
 static auto& s_shaderCache = s_shaderCacheEnvelope.cache();
-static RFHostString s_customVSSource;
-static RFHostString s_customFSSource;
+static rainfall::HostString s_customVSSource;
+static rainfall::HostString s_customFSSource;
 
-static const RFShaderGenOptions kGLShaderGenOptions = {
+static const rainfall::shadergen::Options kGLShaderGenOptions = {
     RF_GL_GLSL_VERSION,
     false,
     RF_SHADER_GEN_MAX_DRAW_INSTANCES,
     false,
 };
 
-static const RFShaderGenOptions kGLReversedDepthShaderGenOptions = {
+static const rainfall::shadergen::Options kGLReversedDepthShaderGenOptions = {
     RF_GL_GLSL_VERSION,
     false,
     RF_SHADER_GEN_MAX_DRAW_INSTANCES,
@@ -68,7 +70,7 @@ void shaderInit() {
 } // namespace rainfall::gl
 
 
-void RFBackendGL::shaderShutdown() {
+void rainfall::backend::GL::shaderShutdown() {
     s_shaderCacheEnvelope.clear([](GPUCachedShaderEntry& entry) {
         if (entry.vs) glDeleteShader(entry.vs);
         if (entry.fs) glDeleteShader(entry.fs);
@@ -79,7 +81,7 @@ namespace rainfall::gl {
 void shaderPrecompile() {
 }
 
-bool shaderGetOrCreate(u64 hash, const RFShaderConfig* config,
+bool shaderGetOrCreate(u64 hash, const shader::Config* config,
                                         GLuint* outVS, GLuint* outFS,
                                         u32* outNumSamplers) {
     const bool reversedDepth = rainfall::gl::reversedDepthActive();
@@ -95,7 +97,7 @@ bool shaderGetOrCreate(u64 hash, const RFShaderConfig* config,
     if (!config) return false;
 
     int numSamplersInt = 0;
-    const RFShaderGenOptions& genOptions =
+    const shadergen::Options& genOptions =
         reversedDepth ? kGLReversedDepthShaderGenOptions : kGLShaderGenOptions;
     std::string vsSource = rainfall::shadergen::vertexGLSL(*config, genOptions);
     std::string fsSource = rainfall::shadergen::fragmentGLSL(*config, genOptions, &numSamplersInt);
@@ -166,19 +168,19 @@ void shaderGetCacheStats(u32* hits, u32* misses) {
 
 #endif
 
-void RFBackendGL::shaderInit() { rainfall::gl::shaderInit(); }
-void RFBackendGL::shaderPrecompile() { rainfall::gl::shaderPrecompile(); }
+void rainfall::backend::GL::shaderInit() { rainfall::gl::shaderInit(); }
+void rainfall::backend::GL::shaderPrecompile() { rainfall::gl::shaderPrecompile(); }
 
-bool RFBackendGL::shaderGetOrCreate(u64 hash,
-                                    const RFShaderConfig* config,
-                                    RFGPUHandle* outVS, RFGPUHandle* outFS,
+bool rainfall::backend::GL::shaderGetOrCreate(u64 hash,
+                                    const rainfall::shader::Config* config,
+                                    rainfall::gpu::Handle* outVS, rainfall::gpu::Handle* outFS,
                                     u32* outNumSamplers) {
     if (!rainfall::gl::acquireContext()) return false;
     GLuint vs = 0, fs = 0;
     bool ok = rainfall::gl::shaderGetOrCreate(hash, config, &vs, &fs, outNumSamplers);
     rainfall::gl::releaseContext();
-    if (outVS) *outVS = (RFGPUHandle)vs;
-    if (outFS) *outFS = (RFGPUHandle)fs;
+    if (outVS) *outVS = (rainfall::gpu::Handle)vs;
+    if (outFS) *outFS = (rainfall::gpu::Handle)fs;
     return ok;
 }
 
@@ -187,15 +189,15 @@ void switchPipelineCacheGL(u64 newSourceHash);
 } // namespace rainfall::gpu
 
 
-void RFBackendGL::setCustomHLSLSource(const char* source) {
+void rainfall::backend::GL::setCustomHLSLSource(const char* source) {
     setCustomHLSLSources(nullptr, source);
 }
 
-void RFBackendGL::precompileCustomHLSL(const char* source) {
+void rainfall::backend::GL::precompileCustomHLSL(const char* source) {
     precompileCustomHLSLSources(nullptr, source);
 }
 
-void RFBackendGL::setCustomHLSLSources(const char* vsSource, const char* fsSource) {
+void rainfall::backend::GL::setCustomHLSLSources(const char* vsSource, const char* fsSource) {
     std::string newVSSource = vsSource ? vsSource : "";
     std::string newFSSource = fsSource ? fsSource : "";
     if (newVSSource == s_customVSSource.c_str() && newFSSource == s_customFSSource.c_str()) {
@@ -215,6 +217,6 @@ void RFBackendGL::setCustomHLSLSources(const char* vsSource, const char* fsSourc
     s_customFSSource.assign(newFSSource.c_str(), newFSSource.size());
 }
 
-void RFBackendGL::precompileCustomHLSLSources(const char* vsSource, const char* fsSource) {
+void rainfall::backend::GL::precompileCustomHLSLSources(const char* vsSource, const char* fsSource) {
     (void)vsSource; (void)fsSource;
 }

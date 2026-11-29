@@ -2,16 +2,36 @@
 
 #include "rainfall/render/gx_internal/internal.h"
 
-struct RFGPURenderState;
-struct RFShaderConfig;
-struct RFGPUFragUniforms;
-struct RFGPUDrawVtxUniforms;
-struct RFGPUBoneVtxUniforms;
-struct RFGPUStateVtxUniforms;
-struct RFGPUTexBinding;
-struct RFTexObjState;
-struct RFGPUViewport;
-struct RFGPUScissor;
+namespace rainfall::gpu {
+struct RenderState;
+} // namespace rainfall::gpu
+namespace rainfall::shader {
+struct Config;
+} // namespace rainfall::shader
+namespace rainfall::gpu {
+struct FragUniforms;
+} // namespace rainfall::gpu
+namespace rainfall::gpu {
+struct DrawVtxUniforms;
+} // namespace rainfall::gpu
+namespace rainfall::gpu {
+struct BoneVtxUniforms;
+} // namespace rainfall::gpu
+namespace rainfall::gpu {
+struct StateVtxUniforms;
+} // namespace rainfall::gpu
+namespace rainfall::gpu {
+struct TexBinding;
+} // namespace rainfall::gpu
+namespace rainfall {
+struct TexObjState;
+} // namespace rainfall
+namespace rainfall::gpu {
+struct Viewport;
+} // namespace rainfall::gpu
+namespace rainfall::gpu {
+struct Scissor;
+} // namespace rainfall::gpu
 
 namespace rainfall::gx {
 
@@ -19,17 +39,17 @@ class Device {
 public:
     ~Device();
 
-    void GetRenderState(RFGPURenderState* out);
-    void GetShaderConfig(RFShaderConfig* out, int uniformMtx);
-    void GetFragUniforms(RFGPUFragUniforms* out, u32 dirty, bool dlFogCoefValid, f32 dlFogA, f32 dlFogB, f32 dlFogC);
-    void GetDrawVtxUniforms(RFGPUDrawVtxUniforms* out, int uniformMtx);
-    void GetBoneVtxUniforms(RFGPUBoneVtxUniforms* out);
-    void GetStateVtxUniformsProjection(RFGPUStateVtxUniforms* out);
-    void GetStateVtxUniformsTexMtx(RFGPUStateVtxUniforms* out);
-    void GetStateVtxUniformsLighting(RFGPUStateVtxUniforms* out);
-    void GetTexBinding(RFGPUTexBinding* out, const RFTexObjState* src);
+    void GetRenderState(gpu::RenderState* out);
+    void GetShaderConfig(shader::Config* out, int uniformMtx);
+    void GetFragUniforms(gpu::FragUniforms* out, u32 dirty, bool dlFogCoefValid, f32 dlFogA, f32 dlFogB, f32 dlFogC);
+    void GetDrawVtxUniforms(gpu::DrawVtxUniforms* out, int uniformMtx);
+    void GetBoneVtxUniforms(gpu::BoneVtxUniforms* out);
+    void GetStateVtxUniformsProjection(gpu::StateVtxUniforms* out);
+    void GetStateVtxUniformsTexMtx(gpu::StateVtxUniforms* out);
+    void GetStateVtxUniformsLighting(gpu::StateVtxUniforms* out);
+    void GetTexBinding(gpu::TexBinding* out, const TexObjState* src);
     void RefreshTexCoordScaleRegs();
-    void GetViewportScissor(RFGPUViewport* viewport, RFGPUScissor* scissor);
+    void GetViewportScissor(gpu::Viewport* viewport, gpu::Scissor* scissor);
 
     void GXSetZMode(GXBool compare_enable, GXCompare func, GXBool update_enable);
     void GXSetZCompLoc(GXBool before_tex);
@@ -363,23 +383,23 @@ private:
     void ImmFlushWideLines(u32 srcCount, float widthPx);
     void ImmFlushWidePoints(u32 srcCount, float widthPx);
 
-    RFGXState m_state{};
-    RFGXState m_submitState{};
+    gx::State m_state{};
+    gx::State m_submitState{};
     GXBool m_nativeEndianArrays = GX_FALSE;
     GXBool m_immutableArrays = GX_FALSE;
     GXBool m_inBegin = GX_FALSE;
-    RFGPUFrameData* m_gpuFrameData = nullptr;
+    gpu::FrameData* m_gpuFrameData = nullptr;
     u32 m_frameEpoch = 0;
-    RFDrawSubmitCallback m_drawSubmitCb = nullptr;
+    DrawSubmitCallback m_drawSubmitCb = nullptr;
     GXBool m_item3DDrawMode = GX_FALSE;
 
 public:
-    RFGXState* State() { return &m_state; }
-    RFGXState* SubmitState() { return &m_submitState; }
-    RFGPUFrameData* GPUFrameData() { return m_gpuFrameData; }
-    void SetGPUFrameData(RFGPUFrameData* frame);
+    gx::State* State() { return &m_state; }
+    gx::State* SubmitState() { return &m_submitState; }
+    gpu::FrameData* GPUFrameData() { return m_gpuFrameData; }
+    void SetGPUFrameData(gpu::FrameData* frame);
     u32 FrameEpoch() { return m_frameEpoch; }
-    void SetDrawSubmitCallback(RFDrawSubmitCallback cb) { m_drawSubmitCb = cb; }
+    void SetDrawSubmitCallback(DrawSubmitCallback cb) { m_drawSubmitCb = cb; }
     bool IsItem3DDrawMode() { return m_item3DDrawMode != GX_FALSE; }
     void SetItem3DDrawMode(GXBool enabled) { m_item3DDrawMode = enabled; }
     void InitState();

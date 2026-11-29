@@ -25,8 +25,8 @@ const void* GetEfbCopyFallback() {
     return s_efbFallbackDest.load(std::memory_order_acquire);
 }
 
-void Device::GetShaderConfig(RFShaderConfig* config, int uniformMtx) {
-    memset(config, 0, sizeof(RFShaderConfig));
+void Device::GetShaderConfig(shader::Config* config, int uniformMtx) {
+    memset(config, 0, sizeof(shader::Config));
 
     config->numTevStages = m_submitState.numTevStages;
     if (config->numTevStages == 0)
@@ -36,7 +36,7 @@ void Device::GetShaderConfig(RFShaderConfig* config, int uniformMtx) {
 
     for (int i = 0; i < config->numTevStages; i++) {
         const auto& src = m_submitState.tevStages[i];
-        RFShaderTevStageConfig& dst = config->tevStages[i];
+        shader::TevStageConfig& dst = config->tevStages[i];
 
         dst.color.a = (u8)src.colorIn.a;
         dst.color.b = (u8)src.colorIn.b;
@@ -81,8 +81,8 @@ void Device::GetShaderConfig(RFShaderConfig* config, int uniformMtx) {
         const u8 tc = (u8)m_submitState.tevStages[i].texCoordId;
         if (tm >= 8 || tc >= 8)
             continue;
-        const RFTexCoordScale& sc = m_submitState.texCoordScales[tc];
-        const RFTexObjState& tex = m_submitState.textures[tm];
+        const TexCoordScale& sc = m_submitState.texCoordScales[tc];
+        const TexObjState& tex = m_submitState.textures[tm];
         if (sc.hwActive && tex.valid && (sc.scaleS != tex.width || sc.scaleT != tex.height))
             config->texCoordManualMask |= (u8)(1u << tc);
     }
@@ -109,7 +109,7 @@ void Device::GetShaderConfig(RFShaderConfig* config, int uniformMtx) {
     if (config->numIndStages > 0) {
         for (int i = 0; i < config->numTevStages; i++) {
             const auto& src = m_submitState.tevStages[i];
-            RFShaderTevStageConfig& dst = config->tevStages[i];
+            shader::TevStageConfig& dst = config->tevStages[i];
             dst.indTexStage = (u8)src.indTexStage;
             dst.indTexFormat = (u8)src.indTexFormat;
             dst.indTexBiasSel = (u8)src.indTexBiasSel;
@@ -121,7 +121,7 @@ void Device::GetShaderConfig(RFShaderConfig* config, int uniformMtx) {
                 dst.texMapId < 8 && dst.indTexWrapS == GX_ITW_OFF &&
                 dst.indTexWrapT == GX_ITW_OFF && rainfall::render::isDepthAwareRefractionEnabled() && g_rfBackend &&
                 g_rfBackend->supportsDepthAwareRefraction()) {
-                const RFTexObjState& tex = m_submitState.textures[dst.texMapId];
+                const TexObjState& tex = m_submitState.textures[dst.texMapId];
                 const void* fallbackSource = GetEfbCopyFallbackSource();
                 if (tex.valid && tex.data && !tex.useIndexedSampling && fallbackSource &&
                     tex.data == fallbackSource && GetEfbCopyFallback())

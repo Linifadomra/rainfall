@@ -13,26 +13,32 @@
 
 #define RF_INPUT_KEY_UNKNOWN 0
 
-struct RFGamepadState {
+namespace rainfall {
+struct GamepadState {
     bool  buttons[RF_INPUT_GAMEPAD_BUTTON_COUNT];
     float axes[RF_INPUT_GAMEPAD_AXIS_COUNT];
     bool  connected;
 };
+} // namespace rainfall
 
-struct RFInputState {
+namespace rainfall {
+struct InputState {
     bool  keys[RF_INPUT_KEY_COUNT];
     bool  mouseButtons[RF_INPUT_MOUSE_BUTTON_COUNT];
     float mouseX, mouseY;
     float mouseDeltaX, mouseDeltaY;
     float scrollY;
-    RFGamepadState gamepads[RF_INPUT_MAX_GAMEPADS];
+    rainfall::GamepadState gamepads[RF_INPUT_MAX_GAMEPADS];
     float gyroX, gyroY, gyroZ;       ///< radians/sec
     float accelX, accelY, accelZ;    ///< m/s^2
 };
+} // namespace rainfall
 
-struct RFInputContext {
+namespace rainfall {
+struct InputContext {
     RF_InputDevice activeDevice;
 };
+} // namespace rainfall
 
 namespace rainfall::input {
 
@@ -75,7 +81,7 @@ bool pollLastGamepadInput(int* outDevice, RF_InputBinding* out);
 
 } // namespace rainfall::input
 
-extern RFInputState   s_input;
-extern RFInputContext s_inputContext;
+extern rainfall::InputState   s_input;
+extern rainfall::InputContext s_inputContext;
 
 #endif /* RAINFALL_INPUT_BACKEND_H */

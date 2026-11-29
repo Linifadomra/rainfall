@@ -42,25 +42,27 @@ void deko3dDestroyMemBlock(DkMemBlock block);
  * resources long before it exhausts RAM, so all fine-grained GPU allocations
  * are suballocated out of large slabs instead.
  */
-struct RFDeko3dGpuMem {
+namespace rainfall::deko {
+struct GpuMem {
     DkMemBlock block;
     u32        offset;
     u32        size;
     s32        slab; /* >= 0: slab-suballocated. < 0: dedicated block. */
 };
+} // namespace rainfall::deko
 
 #define RF_DEKO3D_GPU_MEM_EMPTY {nullptr, 0u, 0u, -1}
 
-bool deko3dGpuMemAlloc(RFDeko3dGpuMem* out, u32 size, u32 alignment, u32 flags);
-void deko3dGpuMemFree(RFDeko3dGpuMem* mem);
+bool deko3dGpuMemAlloc(rainfall::deko::GpuMem* out, u32 size, u32 alignment, u32 flags);
+void deko3dGpuMemFree(rainfall::deko::GpuMem* mem);
 void deko3dGpuMemFreeAll(void);
 void deko3dGpuMemLogStats(const char* tag);
 
-static inline bool deko3dGpuMemValid(const RFDeko3dGpuMem* mem) {
+static inline bool deko3dGpuMemValid(const rainfall::deko::GpuMem* mem) {
     return mem && mem->block != nullptr;
 }
 
-static inline void* deko3dGpuMemCpuAddr(const RFDeko3dGpuMem* mem) {
+static inline void* deko3dGpuMemCpuAddr(const rainfall::deko::GpuMem* mem) {
     if (!mem || !mem->block) {
         return nullptr;
     }
@@ -68,14 +70,14 @@ static inline void* deko3dGpuMemCpuAddr(const RFDeko3dGpuMem* mem) {
     return base ? static_cast<u8*>(base) + mem->offset : nullptr;
 }
 
-static inline DkGpuAddr deko3dGpuMemGpuAddr(const RFDeko3dGpuMem* mem) {
+static inline DkGpuAddr deko3dGpuMemGpuAddr(const rainfall::deko::GpuMem* mem) {
     if (!mem || !mem->block) {
         return DK_GPU_ADDR_INVALID;
     }
     return dkMemBlockGetGpuAddr(mem->block) + mem->offset;
 }
 
-static inline void deko3dGpuMemFlush(const RFDeko3dGpuMem* mem, u32 relOffset, u32 size) {
+static inline void deko3dGpuMemFlush(const rainfall::deko::GpuMem* mem, u32 relOffset, u32 size) {
     if (!mem || !mem->block || !size) {
         return;
     }

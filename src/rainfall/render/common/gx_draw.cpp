@@ -6,7 +6,7 @@
 #include <cstring>
 #include "cpu_track.h"
 
-static RFDrawState s_drawState;
+static rainfall::DrawState s_drawState;
 static bool s_initialized = false;
 
 namespace rainfall::draw {
@@ -50,7 +50,7 @@ void shutdown(void) {
     s_initialized = false;
 }
 
-RFDrawState* getState(void) {
+DrawState* getState(void) {
     return &s_drawState;
 }
 
@@ -242,7 +242,7 @@ void finishVertex(void) {
     }
 }
 
-bool vertexBufferBuild(const RFDrawState* state, RFVertexBuffer* vb) {
+bool vertexBufferBuild(const DrawState* state, VertexBuffer* vb) {
     if (!state || !vb) return false;
     if (state->currentVertex == 0) return false;
 
@@ -338,7 +338,7 @@ bool vertexBufferBuild(const RFDrawState* state, RFVertexBuffer* vb) {
     return true;
 }
 
-void vertexBufferFree(RFVertexBuffer* vb) {
+void vertexBufferFree(VertexBuffer* vb) {
     if (!vb) return;
 
     if (vb->data) {
@@ -348,7 +348,7 @@ void vertexBufferFree(RFVertexBuffer* vb) {
     memset(vb, 0, sizeof(*vb));
 }
 
-void writeFixedVertex(u8* dst, const RFDrawState* state, u32 v) {
+void writeFixedVertex(u8* dst, const DrawState* state, u32 v) {
     float* fDst;
 
     fDst = (float*)(dst + 0);

@@ -4,7 +4,7 @@
 
 #include <cstring>
 
-static RFDevStats s_stats = {};
+static rainfall::dev::Stats s_stats = {};
 static bool s_initialized = false;
 
 void rainfall::dev::statsInit(void) {
@@ -61,6 +61,6 @@ void rainfall::dev::statsRecordTextureCacheMiss(void) { s_stats.textureCacheMiss
 void rainfall::dev::statsRecordValidationError(void)  { s_stats.validationErrors++; }
 void rainfall::dev::statsRecordValidationWarning(void){ s_stats.validationWarnings++; }
 
-const RFDevStats* rainfall::dev::statsGet(void) { return &s_stats; }
+const rainfall::dev::Stats* rainfall::dev::statsGet(void) { return &s_stats; }
 
 #endif

@@ -4,7 +4,7 @@
 
 namespace rainfall::gx {
 
-void Device::GetTexBinding(RFGPUTexBinding* dst, const RFTexObjState* src) {
+void Device::GetTexBinding(gpu::TexBinding* dst, const TexObjState* src) {
     if (!dst)
         return;
     memset(dst, 0, sizeof(*dst));

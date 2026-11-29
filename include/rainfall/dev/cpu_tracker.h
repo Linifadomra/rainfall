@@ -5,12 +5,14 @@
 
 #include "dolphin/types.h"
 
-typedef struct RFCpuAllocSiteEntry {
+namespace rainfall {
+struct CpuAllocSiteEntry {
     const char* file;
     int         line;
     size_t      count;
     size_t      bytes;
-} RFCpuAllocSiteEntry;
+};
+} // namespace rainfall
 
 #if RAINFALL_DEV_MODE
 
@@ -21,7 +23,7 @@ void cpuTrackerRemove(void* ptr);
 
 size_t cpuTrackerGetLiveCount(void);
 size_t cpuTrackerGetLiveBytes(void);
-size_t cpuTrackerCollectBySite(RFCpuAllocSiteEntry* out, size_t maxEntries);
+size_t cpuTrackerCollectBySite(rainfall::CpuAllocSiteEntry* out, size_t maxEntries);
 
 #define RF_CPU_TRACK(ptr, bytes) cpuTrackerRecord((void*)(ptr), (size_t)(bytes), __FILE__, __LINE__)
 #define RF_CPU_UNTRACK(ptr)      cpuTrackerRemove((void*)(ptr))

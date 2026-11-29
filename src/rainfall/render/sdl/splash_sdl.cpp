@@ -14,9 +14,11 @@ void shaderPrecompile(void);
 
 #if HAS_SDL3_GPU
 
-typedef struct RFSplashVertex {
+namespace rainfall {
+struct SplashVertex {
     f32 px, py, u, v, alpha;
-} RFSplashVertex;
+};
+} // namespace rainfall
 
 #define SPLASH_STRIDE    20
 #define SPLASH_MAX_DROPS 600
@@ -66,7 +68,7 @@ static void initDrops(Drop* d, u32 n, u32 seed) {
     #undef R
 }
 
-static u32 buildRainVerts(RFSplashVertex* out, const Drop* d, u32 n, f32 t) {
+static u32 buildRainVerts(rainfall::SplashVertex* out, const Drop* d, u32 n, f32 t) {
     u32 vi = 0;
     for (u32 i = 0; i < n; i++) {
         f32 x = d[i].x + d[i].vx * t;
@@ -88,8 +90,8 @@ static u32 buildRainVerts(RFSplashVertex* out, const Drop* d, u32 n, f32 t) {
     return vi;
 }
 
-RFSplashConfig rainfall::splash::defaultConfig(void) {
-    RFSplashConfig c;
+rainfall::SplashConfig rainfall::splash::defaultConfig(void) {
+    rainfall::SplashConfig c;
     memset(&c, 0, sizeof(c));
     c.durationSec = 3.0f;
     c.fadeInSec = 0.3f;
@@ -100,13 +102,13 @@ RFSplashConfig rainfall::splash::defaultConfig(void) {
     return c;
 }
 
-RFPerfResult rainfall::splash::run(SDL_GPUDevice* device, SDL_Window* window,
-                          const RFSplashConfig* config) {
-    RFPerfResult result;
+rainfall::PerfResult rainfall::splash::run(SDL_GPUDevice* device, SDL_Window* window,
+                          const rainfall::SplashConfig* config) {
+    rainfall::PerfResult result;
     memset(&result, 0, sizeof(result));
     if (!device || !window) return result;
 
-    RFSplashConfig cfg = config ? *config : rainfall::splash::defaultConfig();
+    rainfall::SplashConfig cfg = config ? *config : rainfall::splash::defaultConfig();
     if (cfg.skipSplash) return result;
     if (cfg.raindropCount > SPLASH_MAX_DROPS) cfg.raindropCount = SPLASH_MAX_DROPS;
     if (cfg.raindropCount == 0) cfg.raindropCount = 400;
@@ -235,7 +237,7 @@ RFPerfResult rainfall::splash::run(SDL_GPUDevice* device, SDL_Window* window,
 
         void* mapped = SDL_MapGPUTransferBuffer(device, tbuf, true);
         if (!mapped) break;
-        buildRainVerts((RFSplashVertex*)mapped, drops, cfg.raindropCount, totalTime);
+        buildRainVerts((rainfall::SplashVertex*)mapped, drops, cfg.raindropCount, totalTime);
         SDL_UnmapGPUTransferBuffer(device, tbuf);
 
         SDL_GPUCommandBuffer* cmd = SDL_AcquireGPUCommandBuffer(device);
@@ -313,17 +315,17 @@ done:
 
 #else
 
-RFSplashConfig rainfall::splash::defaultConfig(void) {
-    RFSplashConfig c;
+rainfall::SplashConfig rainfall::splash::defaultConfig(void) {
+    rainfall::SplashConfig c;
     memset(&c, 0, sizeof(c));
     c.skipSplash = 1;
     return c;
 }
 
-RFPerfResult rainfall::splash::run(SDL_GPUDevice* device, SDL_Window* window,
-                          const RFSplashConfig* config) {
+rainfall::PerfResult rainfall::splash::run(SDL_GPUDevice* device, SDL_Window* window,
+                          const rainfall::SplashConfig* config) {
     (void)device; (void)window; (void)config;
-    RFPerfResult r;
+    rainfall::PerfResult r;
     memset(&r, 0, sizeof(r));
     return r;
 }

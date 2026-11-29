@@ -11,16 +11,18 @@
 
 #include "shader_gen_common.h"
 
-struct RFShaderGenOptions {
+namespace rainfall::shadergen {
+struct Options {
     const char* glslVersionPrefix;
     bool explicitBindings;
     int maxDrawInstances;
     bool reversedDepth;
 };
+} // namespace rainfall::shadergen
 
 namespace rainfall::shadergen {
-std::string vertexGLSL(const RFShaderConfig& config, const RFShaderGenOptions& options);
-std::string fragmentGLSL(const RFShaderConfig& config, const RFShaderGenOptions& options, int* outNumSamplers);
+std::string vertexGLSL(const shader::Config& config, const Options& options);
+std::string fragmentGLSL(const shader::Config& config, const Options& options, int* outNumSamplers);
 } // namespace rainfall::shadergen
 
 

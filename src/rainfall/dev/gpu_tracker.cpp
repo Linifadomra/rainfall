@@ -22,7 +22,7 @@ struct GpuAllocEntry {
 
 std::mutex s_mutex;
 std::unordered_map<void*, GpuAllocEntry, std::hash<void*>, std::equal_to<void*>,
-                   RFHostAllocator<std::pair<void* const, GpuAllocEntry> > >
+                   rainfall::HostAllocator<std::pair<void* const, GpuAllocEntry> > >
     s_live;
 size_t s_liveBytes = 0;
 u32    s_serial = 0;
@@ -68,10 +68,10 @@ u32 rainfall::dev::gpuTrackerGetTotalSerial(void) {
     return s_serial;
 }
 
-size_t rainfall::dev::gpuTrackerCollectByType(RFGpuResTypeEntry* out, size_t maxEntries) {
+size_t rainfall::dev::gpuTrackerCollectByType(rainfall::gpu::ResTypeEntry* out, size_t maxEntries) {
     std::lock_guard<std::mutex> lock(s_mutex);
 
-    RFGpuResTypeEntry totals[RF_GPU_RES_COUNT] = {};
+    rainfall::gpu::ResTypeEntry totals[RF_GPU_RES_COUNT] = {};
     for (int i = 0; i < RF_GPU_RES_COUNT; ++i) {
         totals[i].type = (RFGpuResType)i;
     }
@@ -90,10 +90,10 @@ size_t rainfall::dev::gpuTrackerCollectByType(RFGpuResTypeEntry* out, size_t max
     return n;
 }
 
-size_t rainfall::dev::gpuTrackerCollectBySite(RFGpuResSiteEntry* out, size_t maxEntries) {
+size_t rainfall::dev::gpuTrackerCollectBySite(rainfall::gpu::ResSiteEntry* out, size_t maxEntries) {
     std::lock_guard<std::mutex> lock(s_mutex);
 
-    std::unordered_map<uint64_t, RFGpuResSiteEntry> bySite;
+    std::unordered_map<uint64_t, rainfall::gpu::ResSiteEntry> bySite;
     bySite.reserve(64);
 
     for (const auto& kv : s_live) {
@@ -102,7 +102,7 @@ size_t rainfall::dev::gpuTrackerCollectBySite(RFGpuResSiteEntry* out, size_t max
 
         auto it = bySite.find(key);
         if (it == bySite.end()) {
-            RFGpuResSiteEntry entry{};
+            rainfall::gpu::ResSiteEntry entry{};
             entry.file = e.file;
             entry.line = e.line;
             entry.type = e.type;
@@ -115,10 +115,10 @@ size_t rainfall::dev::gpuTrackerCollectBySite(RFGpuResSiteEntry* out, size_t max
         }
     }
 
-    std::vector<RFGpuResSiteEntry> sorted;
+    std::vector<rainfall::gpu::ResSiteEntry> sorted;
     sorted.reserve(bySite.size());
     for (auto& kv : bySite) sorted.push_back(kv.second);
-    std::sort(sorted.begin(), sorted.end(), [](const RFGpuResSiteEntry& a, const RFGpuResSiteEntry& b) {
+    std::sort(sorted.begin(), sorted.end(), [](const rainfall::gpu::ResSiteEntry& a, const rainfall::gpu::ResSiteEntry& b) {
         return a.bytes > b.bytes;
     });
 
@@ -127,7 +127,7 @@ size_t rainfall::dev::gpuTrackerCollectBySite(RFGpuResSiteEntry* out, size_t max
     return n;
 }
 
-size_t rainfall::dev::gpuTrackerCollectLargest(RFGpuResSummary* out, size_t maxEntries) {
+size_t rainfall::dev::gpuTrackerCollectLargest(rainfall::gpu::ResSummary* out, size_t maxEntries) {
     std::lock_guard<std::mutex> lock(s_mutex);
 
     std::vector<std::pair<void*, GpuAllocEntry>> sorted(s_live.begin(), s_live.end());
@@ -138,7 +138,7 @@ size_t rainfall::dev::gpuTrackerCollectLargest(RFGpuResSummary* out, size_t maxE
     size_t n = std::min(maxEntries, sorted.size());
     for (size_t i = 0; i < n; ++i) {
         const auto& kv = sorted[i];
-        out[i] = RFGpuResSummary{kv.first, kv.second.bytes, kv.second.type,
+        out[i] = rainfall::gpu::ResSummary{kv.first, kv.second.bytes, kv.second.type,
                                   kv.second.file, kv.second.line, kv.second.serial};
     }
     return n;

@@ -64,7 +64,9 @@ u64 rainfall::texpack::hashImage(const void* imagePtr, u16 width, u16 height, u8
 
 namespace fs = std::filesystem;
 
-typedef std::basic_string<char, std::char_traits<char>, RFHostAllocator<char> > RFPackString;
+namespace rainfall {
+typedef std::basic_string<char, std::char_traits<char>, rainfall::HostAllocator<char> > PackString;
+} // namespace rainfall
 
 namespace {
 
@@ -136,22 +138,22 @@ struct PackKeyHash {
 };
 
 struct PackEntry {
-    RFPackString filePath;
-    std::map<u32, RFPackString, std::less<u32>,
-             RFHostAllocator<std::pair<const u32, RFPackString> > > mipPaths;
+    rainfall::PackString filePath;
+    std::map<u32, rainfall::PackString, std::less<u32>,
+             rainfall::HostAllocator<std::pair<const u32, rainfall::PackString> > > mipPaths;
 };
 
 typedef std::unordered_map<PackKey, PackEntry, PackKeyHash, std::equal_to<PackKey>,
-                           RFHostAllocator<std::pair<const PackKey, PackEntry> > >
+                           rainfall::HostAllocator<std::pair<const PackKey, PackEntry> > >
     PackIndex;
 
 typedef std::unordered_map<u64, PackKey, std::hash<u64>, std::equal_to<u64>,
-                           RFHostAllocator<std::pair<const u64, PackKey> > >
+                           rainfall::HostAllocator<std::pair<const u64, PackKey> > >
     UniqueByTexHashMap;
 
 struct TexturePack {
-    RFPackString name;
-    RFPackString rootPath;
+    rainfall::PackString name;
+    rainfall::PackString rootPath;
     int priority;
     bool enabled;
     PackIndex index;
@@ -177,16 +179,16 @@ std::recursive_mutex s_mutex;
 
 IRFTexturePackBackend* s_backend = nullptr;
 
-std::vector<TexturePack, RFHostAllocator<TexturePack> > s_packs;
-std::vector<RFPackString, RFHostAllocator<RFPackString> > s_packOrder;
-std::vector<RFPackString, RFHostAllocator<RFPackString> > s_disabledPacks;
+std::vector<TexturePack, rainfall::HostAllocator<TexturePack> > s_packs;
+std::vector<rainfall::PackString, rainfall::HostAllocator<rainfall::PackString> > s_packOrder;
+std::vector<rainfall::PackString, rainfall::HostAllocator<rainfall::PackString> > s_disabledPacks;
 std::unordered_map<PackKey, GPUEntry, PackKeyHash, std::equal_to<PackKey>,
-                   RFHostAllocator<std::pair<const PackKey, GPUEntry> > >
+                   rainfall::HostAllocator<std::pair<const PackKey, GPUEntry> > >
     s_gpuCache;
-std::unordered_set<u64, std::hash<u64>, std::equal_to<u64>, RFHostAllocator<u64> > s_dumped;
+std::unordered_set<u64, std::hash<u64>, std::equal_to<u64>, rainfall::HostAllocator<u64> > s_dumped;
 
-RFPackString s_rootDir;
-RFPackString s_dumpDir;
+rainfall::PackString s_rootDir;
+rainfall::PackString s_dumpDir;
 
 bool s_initialized  = false;
 bool s_enabled      = true;
@@ -423,7 +425,7 @@ void* uploadLevels(RFPackTexFormat fmt, u32 levelCount,
     const bool canGenerate = wantGeneratedMips && levelCount == 1 && genLevels > 1 &&
                              backend->canGenerateMips(fmt);
 
-    RFPackTexUpload upload = {};
+    rainfall::PackTexUpload upload = {};
     upload.format      = fmt;
     upload.levelCount  = levelCount;
     upload.levelData   = data;
@@ -560,9 +562,9 @@ bool loadPackFromDir(TexturePack& pack, const fs::path& dirPath)
         u64 hash;
         u64 tlutHash;
         u32 mipIdx;
-        RFPackString path;
+        rainfall::PackString path;
     };
-    std::vector<PendingMip, RFHostAllocator<PendingMip> > pendingMips;
+    std::vector<PendingMip, rainfall::HostAllocator<PendingMip> > pendingMips;
 
     std::vector<fs::path> files;
     std::error_code ec;
@@ -653,13 +655,13 @@ void releaseGpuCacheLocked(void)
     s_gpuCache.clear();
 }
 
-int packOrder(const RFPackString& name)
+int packOrder(const rainfall::PackString& name)
 {
     const auto found = std::find(s_packOrder.begin(), s_packOrder.end(), name);
     return (int)(found - s_packOrder.begin());
 }
 
-bool packDisabled(const RFPackString& name)
+bool packDisabled(const rainfall::PackString& name)
 {
     return std::find(s_disabledPacks.begin(), s_disabledPacks.end(), name) != s_disabledPacks.end();
 }
@@ -751,11 +753,11 @@ void* buildOverrideTexture(const PackEntry& entry, u32* outMipLevels, u16* outW,
         return loadImageFile(entry.filePath.c_str(), outMipLevels, outW, outH);
     }
 
-    std::vector<void*, RFHostAllocator<void*> > blobs;
-    std::vector<const u8*, RFHostAllocator<const u8*> > data;
-    std::vector<u32, RFHostAllocator<u32> > sizes;
-    std::vector<u16, RFHostAllocator<u16> > widths;
-    std::vector<u16, RFHostAllocator<u16> > heights;
+    std::vector<void*, rainfall::HostAllocator<void*> > blobs;
+    std::vector<const u8*, rainfall::HostAllocator<const u8*> > data;
+    std::vector<u32, rainfall::HostAllocator<u32> > sizes;
+    std::vector<u16, rainfall::HostAllocator<u16> > widths;
+    std::vector<u16, rainfall::HostAllocator<u16> > heights;
 
     RFPackTexFormat fmt = RF_PACKTEX_INVALID;
     bool ok                  = true;
@@ -977,7 +979,7 @@ void rainfall::texpack::rescan(void)
         return;
     }
 
-    std::vector<TexturePack, RFHostAllocator<TexturePack> > found;
+    std::vector<TexturePack, rainfall::HostAllocator<TexturePack> > found;
     for (const auto& entry : fs::directory_iterator(root, ec)) {
         if (ec) {
             break;
@@ -1010,7 +1012,7 @@ void rainfall::texpack::init(const char* baseDir)
 {
     std::lock_guard<std::recursive_mutex> lock(s_mutex);
 
-    RFPackString base;
+    rainfall::PackString base;
     if (baseDir && baseDir[0]) {
         base = baseDir;
     } else if (const char* platformBase = rainfall::platform::getBasePath()) {
@@ -1136,7 +1138,7 @@ void setPackEnabled(const char* name, bool enabled)
         return;
     }
 
-    const RFPackString key(name);
+    const PackString key(name);
     const auto found = std::find(s_disabledPacks.begin(), s_disabledPacks.end(), key);
     const bool disabled = found != s_disabledPacks.end();
     if (disabled != enabled) {

@@ -19,15 +19,15 @@ void Device::GXSetProjection(const f32 mtx[4][4], GXProjectionType type) {
         }
         rainfall::gx::cmdWriteOpcode(RF_GPU_CMD_GX_SET_PROJECTION);
         rainfall::gx::cmdWriteU8((u8)type);
-        rainfall::gx::cmdWriteData(adjusted, sizeof(RFMtx44));
+        rainfall::gx::cmdWriteData(adjusted, sizeof(Mtx44));
         if (wide) {
-            memcpy(m_submitState.projection, adjusted, sizeof(RFMtx44));
+            memcpy(m_submitState.projection, adjusted, sizeof(Mtx44));
             if (mirror) {
                 m_submitState.projection[0][0] = -m_submitState.projection[0][0];
                 m_submitState.projection[0][3] = -m_submitState.projection[0][3];
             }
         } else {
-            memcpy(m_submitState.projection, mtx, sizeof(RFMtx44));
+            memcpy(m_submitState.projection, mtx, sizeof(Mtx44));
         }
         m_submitState.projType = type;
         state::setDirty(&m_submitState, RF_DIRTY_MATRIX);
@@ -35,8 +35,8 @@ void Device::GXSetProjection(const f32 mtx[4][4], GXProjectionType type) {
     }
     rainfall::gx::cmdWriteOpcode(RF_GPU_CMD_GX_SET_PROJECTION);
     rainfall::gx::cmdWriteU8((u8)type);
-    rainfall::gx::cmdWriteData(mtx, sizeof(RFMtx44));
-    memcpy(m_submitState.projection, mtx, sizeof(RFMtx44));
+    rainfall::gx::cmdWriteData(mtx, sizeof(Mtx44));
+    memcpy(m_submitState.projection, mtx, sizeof(Mtx44));
     m_submitState.projType = type;
     state::setDirty(&m_submitState, RF_DIRTY_MATRIX);
 }
@@ -85,13 +85,13 @@ void Device::GXLoadPosMtxImm(const f32 mtx[3][4], u32 id) {
         return;
     rainfall::gx::cmdWriteOpcode(RF_GPU_CMD_GX_LOAD_POS_MTX_IMM);
     rainfall::gx::cmdWriteU32(id);
-    rainfall::gx::cmdWriteData(mtx, sizeof(RFMtx34));
-    memcpy(m_submitState.pnMtx[idx].pos, mtx, sizeof(RFMtx34));
+    rainfall::gx::cmdWriteData(mtx, sizeof(Mtx34));
+    memcpy(m_submitState.pnMtx[idx].pos, mtx, sizeof(Mtx34));
     state::setDirty(&m_submitState, RF_DIRTY_POSMTX);
 }
 
 void Device::GXLoadPosMtxIndx(u16 mtx_indx, u32 id) {
-    const RFVtxArray& array = m_submitState.vtxArrays[GX_POS_MTX_ARRAY];
+    const VtxArray& array = m_submitState.vtxArrays[GX_POS_MTX_ARRAY];
     if (array.data == nullptr) return;
     const f32(*mtx)[4] = (const f32(*)[4])((const u8*)array.data + (size_t)mtx_indx * array.stride);
     GXLoadPosMtxImm(mtx, id);
@@ -103,7 +103,7 @@ void Device::GXLoadNrmMtxImm(const f32 mtx[3][4], u32 id) {
         return;
     rainfall::gx::cmdWriteOpcode(RF_GPU_CMD_GX_LOAD_NRM_MTX_IMM);
     rainfall::gx::cmdWriteU32(id);
-    rainfall::gx::cmdWriteData(mtx, sizeof(RFMtx34));
+    rainfall::gx::cmdWriteData(mtx, sizeof(Mtx34));
     for (u32 r = 0; r < 3; r++) {
         for (u32 c = 0; c < 3; c++)
             m_submitState.pnMtx[idx].nrm[r][c] = mtx[r][c];
@@ -128,7 +128,7 @@ void Device::GXLoadNrmMtxImm3x3(const f32 mtx[3][3], u32 id) {
 }
 
 void Device::GXLoadNrmMtxIndx3x3(u16 mtx_indx, u32 id) {
-    const RFVtxArray& array = m_submitState.vtxArrays[GX_NRM_MTX_ARRAY];
+    const VtxArray& array = m_submitState.vtxArrays[GX_NRM_MTX_ARRAY];
     if (array.data == nullptr) return;
     const f32(*mtx)[3] = (const f32(*)[3])((const u8*)array.data + (size_t)mtx_indx * array.stride);
     GXLoadNrmMtxImm3x3(mtx, id);
@@ -149,14 +149,14 @@ void Device::GXLoadTexMtxImm(const f32 mtx[][4], u32 id, GXTexMtxType type) {
     rainfall::gx::cmdWriteU32(id);
     rainfall::gx::cmdWriteU8((u8)type);
     if (type == GX_MTX3x4)
-        rainfall::gx::cmdWriteData(mtx, sizeof(RFMtx34));
+        rainfall::gx::cmdWriteData(mtx, sizeof(Mtx34));
     else
         rainfall::gx::cmdWriteData(mtx, sizeof(f32) * 8);
     if (id >= GX_TEXMTX0 && id <= GX_TEXMTX9) {
         u32 idx = (id - GX_TEXMTX0) / 3;
         if (idx < RF_MAX_TEXMTX) {
             if (type == GX_MTX3x4)
-                memcpy(m_submitState.texMtx[idx], mtx, sizeof(RFMtx34));
+                memcpy(m_submitState.texMtx[idx], mtx, sizeof(Mtx34));
             else {
                 memcpy(m_submitState.texMtx[idx], mtx, sizeof(f32) * 8);
                 m_submitState.texMtx[idx][2][0] = 0.0f;
@@ -170,7 +170,7 @@ void Device::GXLoadTexMtxImm(const f32 mtx[][4], u32 id, GXTexMtxType type) {
         u32 idx = (id - GX_PTTEXMTX0) / 3;
         if (idx < RF_MAX_PTTEXMTX) {
             if (type == GX_MTX3x4)
-                memcpy(m_submitState.ptTexMtx[idx], mtx, sizeof(RFMtx34));
+                memcpy(m_submitState.ptTexMtx[idx], mtx, sizeof(Mtx34));
             else {
                 memcpy(m_submitState.ptTexMtx[idx], mtx, sizeof(f32) * 8);
                 m_submitState.ptTexMtx[idx][2][0] = 0.0f;
@@ -185,7 +185,7 @@ void Device::GXLoadTexMtxImm(const f32 mtx[][4], u32 id, GXTexMtxType type) {
 }
 
 void Device::GXLoadTexMtxIndx(u16 mtx_indx, u32 id, GXTexMtxType type) {
-    const RFVtxArray& array = m_submitState.vtxArrays[GX_TEX_MTX_ARRAY];
+    const VtxArray& array = m_submitState.vtxArrays[GX_TEX_MTX_ARRAY];
     if (array.data == nullptr) return;
     const f32(*mtx)[4] = (const f32(*)[4])((const u8*)array.data + (size_t)mtx_indx * array.stride);
     GXLoadTexMtxImm(mtx, id, type);

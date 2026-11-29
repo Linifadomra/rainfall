@@ -35,8 +35,8 @@ public:
     void UnlockMouse();
     bool IsMouseLocked() const;
 
-    RFInputLocalState m_state;
-    RFRumbleState     m_rumble;
+    rainfall::InputLocalState m_state;
+    rainfall::RumbleState     m_rumble;
 };
 
 LocalSource* GetLocalSource(int channel);

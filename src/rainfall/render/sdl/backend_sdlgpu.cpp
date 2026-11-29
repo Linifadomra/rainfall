@@ -22,11 +22,12 @@ IRFTexturePackBackend* createBackendSDL3();
 } // namespace rainfall::texturepack
 
 
-class RFBackendSDL final : public IRFBackend {
+namespace rainfall::backend {
+class SDL final : public IRFBackend {
 public:
-    RFBackendSDL() { kind = RF_BACKEND_KIND_SDL3GPU; name = "sdl3gpu"; reversedDepth = true; }
+    SDL() { kind = RF_BACKEND_KIND_SDL3GPU; name = "sdl3gpu"; reversedDepth = true; }
 
-    bool init(const RFBackendInitParams* params) override {
+    bool init(const rainfall::backend::InitParams* params) override {
         if (!rainfall::sdlgpu::rendererInit(params))
             return false;
         lodBiasInShader = (strcmp(g_rfRenderState.backendName, "metal") == 0);
@@ -37,44 +38,44 @@ public:
     void endFrame() override { rainfall::sdlgpu::rendererEndFrame(); }
     bool processEvents() override { return rainfall::sdlgpu::rendererProcessEvents(); }
 
-    RFGPUHandle textureCreate(u16 w, u16 h, const u8* rgbaData, int numLevels) override {
-        return (RFGPUHandle)(uintptr_t)rainfall::gpu::textureCreate(w, h, rgbaData, numLevels);
+    rainfall::gpu::Handle textureCreate(u16 w, u16 h, const u8* rgbaData, int numLevels) override {
+        return (rainfall::gpu::Handle)(uintptr_t)rainfall::gpu::textureCreate(w, h, rgbaData, numLevels);
     }
-    void textureDestroy(RFGPUHandle tex) override {
+    void textureDestroy(rainfall::gpu::Handle tex) override {
         rainfall::gpu::textureDestroy((SDL_GPUTexture*)(uintptr_t)tex);
     }
     void textureFlushUploads() override { rainfall::gpu::textureFlushUploads(); }
 
-    RFGPUHandle samplerGetOrCreate(u8 wrapS, u8 wrapT, u8 minFilter, u8 magFilter,
+    rainfall::gpu::Handle samplerGetOrCreate(u8 wrapS, u8 wrapT, u8 minFilter, u8 magFilter,
                                    f32 lodBias, u8 maxAniso,
                                    f32 minLOD, f32 maxLOD) override {
-        return (RFGPUHandle)(uintptr_t)rainfall::gpu::samplerGetOrCreate(
+        return (rainfall::gpu::Handle)(uintptr_t)rainfall::gpu::samplerGetOrCreate(
             wrapS, wrapT, minFilter, magFilter, lodBias, maxAniso, minLOD, maxLOD);
     }
 
-    bool shaderGetOrCreate(u64 hash, const RFShaderConfig* config,
-                           RFGPUHandle* outVS, RFGPUHandle* outFS,
+    bool shaderGetOrCreate(u64 hash, const rainfall::shader::Config* config,
+                           rainfall::gpu::Handle* outVS, rainfall::gpu::Handle* outFS,
                            u32* outNumSamplers) override {
         SDL_GPUShader* vs = nullptr;
         SDL_GPUShader* fs = nullptr;
         bool ok = rainfall::gpu::shaderGetOrCreate(hash, config, &vs, &fs, outNumSamplers);
-        if (outVS) *outVS = (RFGPUHandle)(uintptr_t)vs;
-        if (outFS) *outFS = (RFGPUHandle)(uintptr_t)fs;
+        if (outVS) *outVS = (rainfall::gpu::Handle)(uintptr_t)vs;
+        if (outFS) *outFS = (rainfall::gpu::Handle)(uintptr_t)fs;
         return ok;
     }
     void shaderInit() override { rainfall::gpu::shaderInit(rainfall::gpu::getDevice()); }
     void shaderShutdown() override { rainfall::gpu::shaderShutdown(); }
     void shaderPrecompile() override { rainfall::gpu::shaderPrecompile(); }
 
-    RFGPUHandle efbGetOrCreate(const void* destPtr, u16 w, u16 h, u8 isDepth) override {
-        return (RFGPUHandle)(uintptr_t)rainfall::gpu::efbGetOrCreateTexture(
+    rainfall::gpu::Handle efbGetOrCreate(const void* destPtr, u16 w, u16 h, u8 isDepth) override {
+        return (rainfall::gpu::Handle)(uintptr_t)rainfall::gpu::efbGetOrCreateTexture(
             rainfall::gpu::getDevice(), destPtr, w, h, isDepth);
     }
-    RFGPUHandle efbLookup(const void* destPtr, u16 w, u16 h) override {
-        return (RFGPUHandle)(uintptr_t)rainfall::gpu::efbLookupTexture(destPtr, w, h);
+    rainfall::gpu::Handle efbLookup(const void* destPtr, u16 w, u16 h) override {
+        return (rainfall::gpu::Handle)(uintptr_t)rainfall::gpu::efbLookupTexture(destPtr, w, h);
     }
-    RFGPUHandle efbLookupEx(const void* destPtr, u16 w, u16 h, int* outIsColorCopy) override {
-        return (RFGPUHandle)(uintptr_t)rainfall::gpu::efbLookupTextureEx(destPtr, w, h, outIsColorCopy);
+    rainfall::gpu::Handle efbLookupEx(const void* destPtr, u16 w, u16 h, int* outIsColorCopy) override {
+        return (rainfall::gpu::Handle)(uintptr_t)rainfall::gpu::efbLookupTextureEx(destPtr, w, h, outIsColorCopy);
     }
     int efbIsKnownDest(const void* destPtr) override {
         return rainfall::gpu::efbIsKnownDest(destPtr);
@@ -95,12 +96,12 @@ public:
     void resetPersistentVertices() override {
         rainfall::sdlgpu::resetPersistentVertices(nullptr);
     }
-    void flushDrawCommands(RFGPUFrameData* frame) override { (void)frame; }
-    void flushDrawCommandRange(RFGPUFrameData* frame, u32 startCmd, u32 endCmd) override {
+    void flushDrawCommands(rainfall::gpu::FrameData* frame) override { (void)frame; }
+    void flushDrawCommandRange(rainfall::gpu::FrameData* frame, u32 startCmd, u32 endCmd) override {
         (void)frame; (void)startCmd; (void)endCmd;
     }
     u64 hashPipelineKey(u64 shaderHash, u8 primType,
-                        const RFGPURenderState* renderState) override {
+                        const rainfall::gpu::RenderState* renderState) override {
         return rainfall::gpu::hashPipelineKey(shaderHash, primType, renderState);
     }
 
@@ -111,7 +112,7 @@ public:
         rainfall::sdlgpu::setGameAspectRatio(aspect);
     }
 
-    bool requestScreenshot(RFScreenshotCallback callback, void* user) override {
+    bool requestScreenshot(rainfall::ScreenshotCallback callback, void* user) override {
         return rainfall::sdlgpu::requestScreenshot(callback, user);
     }
 
@@ -128,8 +129,8 @@ public:
         if (vertexBytes)   *vertexBytes   = g_rfRenderState.lastVertexBytes;
     }
 
-    RFGPUHandle getNativeDevice() override {
-        return (RFGPUHandle)(uintptr_t)rainfall::gpu::getDevice();
+    rainfall::gpu::Handle getNativeDevice() override {
+        return (rainfall::gpu::Handle)(uintptr_t)rainfall::gpu::getDevice();
     }
 
     IRFTexturePackBackend* texturePackBackend() override {
@@ -149,8 +150,9 @@ public:
         rainfall::gpu::shaderPrecompileCustomHLSLSDL(vsSource, fsSource);
     }
 };
+} // namespace rainfall::backend
 
-static RFBackendSDL s_sdlBackend;
+static rainfall::backend::SDL s_sdlBackend;
 
 namespace rainfall::backend {
 IRFBackend* createSDL3() {

@@ -4,7 +4,7 @@
 
 namespace rainfall::discord {
 
-using Presence = RFDiscordPresence;
+using Presence = rainfall::DiscordPresence;
 
 inline void Init(const char* applicationId)
 {

@@ -11,7 +11,8 @@
 #include "rainfall/render/gl/post_process_gl_internal.h"
 #endif
 
-struct RFPPEffectSlot {
+namespace rainfall::postprocess {
+struct EffectSlot {
     bool occupied    = false;
     bool enabled     = true;
     u32  uniformSize = 0;
@@ -19,8 +20,9 @@ struct RFPPEffectSlot {
     alignas(16) u8 uniformData[RF_PP_MAX_UNIFORM_SIZE] = {};
     char debugName[64] = {};
 };
+} // namespace rainfall::postprocess
 
-static RFPPEffectSlot s_slots[RF_PP_MAX_EFFECTS];
+static rainfall::postprocess::EffectSlot s_slots[RF_PP_MAX_EFFECTS];
 static u32 s_activeCount = 0;
 
 static inline bool isSDL3Backend(void) {
@@ -43,9 +45,9 @@ static inline bool isBackendSupported(void) {
     return isSDL3Backend() || isGLBackend();
 }
 
-static inline RFPPEffectSlot* slotFromID(RFPostProcessEffectID id) {
+static inline rainfall::postprocess::EffectSlot* slotFromID(rainfall::postprocess::EffectID id) {
     if (id == RF_PP_EFFECT_INVALID || id > RF_PP_MAX_EFFECTS) return nullptr;
-    RFPPEffectSlot* slot = &s_slots[id - 1];
+    rainfall::postprocess::EffectSlot* slot = &s_slots[id - 1];
     return slot->occupied ? slot : nullptr;
 }
 
@@ -69,8 +71,8 @@ void rainfall::postprocess::shutdown(void) {
 
 void rainfall::postprocess::beginFrame(void) {}
 
-RFPostProcessEffectID rainfall::postprocess::registerEffect(
-    const RFPostProcessEffectDesc* desc)
+rainfall::postprocess::EffectID rainfall::postprocess::registerEffect(
+    const rainfall::postprocess::EffectDesc* desc)
 {
     if (!desc || !desc->hlslSource) return RF_PP_EFFECT_INVALID;
     if (!isBackendSupported()) return RF_PP_EFFECT_INVALID;
@@ -90,7 +92,7 @@ RFPostProcessEffectID rainfall::postprocess::registerEffect(
         return RF_PP_EFFECT_INVALID;
     }
 
-    RFPPEffectSlot* slot = &s_slots[idx];
+    rainfall::postprocess::EffectSlot* slot = &s_slots[idx];
     slot->uniformSize = desc->uniformDataSize;
     slot->flags       = desc->flags;
     memset(slot->uniformData, 0, sizeof(slot->uniformData));
@@ -118,11 +120,11 @@ RFPostProcessEffectID rainfall::postprocess::registerEffect(
     slot->enabled  = true;
     s_activeCount++;
 
-    return (RFPostProcessEffectID)(idx + 1);
+    return (rainfall::postprocess::EffectID)(idx + 1);
 }
 
-void rainfall::postprocess::unregisterEffect(RFPostProcessEffectID id) {
-    RFPPEffectSlot* slot = slotFromID(id);
+void rainfall::postprocess::unregisterEffect(rainfall::postprocess::EffectID id) {
+    rainfall::postprocess::EffectSlot* slot = slotFromID(id);
     if (!slot) return;
 
     u32 slotIdx = (u32)(slot - s_slots);
@@ -142,20 +144,20 @@ void rainfall::postprocess::unregisterEffect(RFPostProcessEffectID id) {
     if (wasActive) recomputeActiveCount();
 }
 
-void rainfall::postprocess::setEnabled(RFPostProcessEffectID id, bool enabled) {
-    RFPPEffectSlot* slot = slotFromID(id);
+void rainfall::postprocess::setEnabled(rainfall::postprocess::EffectID id, bool enabled) {
+    rainfall::postprocess::EffectSlot* slot = slotFromID(id);
     if (!slot || slot->enabled == enabled) return;
     slot->enabled = enabled;
     recomputeActiveCount();
 }
 
-bool rainfall::postprocess::isEnabled(RFPostProcessEffectID id) {
-    const RFPPEffectSlot* slot = slotFromID(id);
+bool rainfall::postprocess::isEnabled(rainfall::postprocess::EffectID id) {
+    const rainfall::postprocess::EffectSlot* slot = slotFromID(id);
     return slot ? slot->enabled : false;
 }
 
-void* rainfall::postprocess::effectGetUniforms(RFPostProcessEffectID id) {
-    RFPPEffectSlot* slot = slotFromID(id);
+void* rainfall::postprocess::effectGetUniforms(rainfall::postprocess::EffectID id) {
+    rainfall::postprocess::EffectSlot* slot = slotFromID(id);
     if (!slot || slot->uniformSize == 0) return nullptr;
     return slot->uniformData;
 }

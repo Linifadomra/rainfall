@@ -25,20 +25,20 @@
 #define RF_DEV_MKDIR(p) mkdir((p), 0777)
 #endif
 
-static RFDevConfig s_config = {};
+static rainfall::dev::Config s_config = {};
 static bool s_initialized = false;
 static bool s_commonInitialized = false;
 
 static u32 s_frameNumber = 0;
 static u32 s_drawIndex = 0;
 
-static RFDevLogEntry* s_logRing = nullptr;
+static rainfall::dev::LogEntry* s_logRing = nullptr;
 static u32 s_logRingCapacity = 0;
 static u32 s_logRingHead = 0;
 static u32 s_logRingCount = 0;
 
 static bool s_categoryEnabled[RF_LOG_CAT_COUNT];
-static RFDevLogLevel s_minLogLevel = RF_LOG_DEBUG;
+static rainfall::dev::LogLevel s_minLogLevel = RF_LOG_DEBUG;
 
 static const char* s_catNames[] = {
     "GX", "TEV", "TEXTURE", "PIPELINE", "DRAW",
@@ -49,12 +49,12 @@ static const char* s_levelNames[] = {
     "DEBUG", "INFO", "WARN", "ERROR", "FATAL"
 };
 
-void rainfall::dev::init(const RFDevConfig* config) {
+void rainfall::dev::init(const rainfall::dev::Config* config) {
     if (s_initialized) return;
     if (config) s_config = *config;
 
     u32 ringSize = s_config.logRingSize > 0 ? s_config.logRingSize : 4096;
-    s_logRing = (RFDevLogEntry*)calloc(ringSize, sizeof(RFDevLogEntry));
+    s_logRing = (rainfall::dev::LogEntry*)calloc(ringSize, sizeof(rainfall::dev::LogEntry));
     s_logRingCapacity = ringSize;
     s_logRingHead = 0;
     s_logRingCount = 0;
@@ -97,7 +97,7 @@ bool rainfall::dev::commonInit(void) {
     if (devPref)
         rainfall::platform::freePath(devPref);
 
-    RFDevConfig devCfg = {};
+    rainfall::dev::Config devCfg = {};
     devCfg.dumpPath = devDumpPath;
     devCfg.enableValidation = false;
     devCfg.enableCapture = true;
@@ -140,7 +140,7 @@ void rainfall::dev::endFrame(void) {
     s_frameNumber++;
 
     if ((s_frameNumber % 300) == 0) {
-        const RFDevStats* st = rainfall::dev::statsGet();
+        const rainfall::dev::Stats* st = rainfall::dev::statsGet();
         if (st) {
             RF_LOG(RF_LOG_CAT_PERF, RF_LOG_INFO, "F%u: %u draws, %u shaders, VB %.0f%%, UB %.0f%%",
                    s_frameNumber, st->drawCalls, st->shaderSwitches,
@@ -153,14 +153,14 @@ u32 rainfall::dev::getFrameNumber(void) { return s_frameNumber; }
 u32 rainfall::dev::getDrawIndex(void)   { return s_drawIndex; }
 void rainfall::dev::incrementDrawIndex(void) { s_drawIndex++; }
 
-void rainfall::dev::logImpl(RFDevLogCategory cat, RFDevLogLevel level,
+void rainfall::dev::logImpl(RFDevLogCategory cat, rainfall::dev::LogLevel level,
                   const char* file, u32 line, const char* fmt, ...) {
     if (!s_initialized) return;
     if (level < s_minLogLevel) return;
     if (cat < RF_LOG_CAT_COUNT && !s_categoryEnabled[cat]) return;
 
     u32 idx = s_logRingHead % s_logRingCapacity;
-    RFDevLogEntry* entry = &s_logRing[idx];
+    rainfall::dev::LogEntry* entry = &s_logRing[idx];
 
     entry->category = cat;
     entry->level = level;
@@ -216,11 +216,11 @@ void rainfall::dev::assertImpl(bool cond, const char* file, u32 line,
     DEBUG_TRAP();
 }
 
-const RFDevConfig* rainfall::dev::getConfig(void) {
+const rainfall::dev::Config* rainfall::dev::getConfig(void) {
     return &s_config;
 }
 
-const RFDevLogEntry* rainfall::dev::getLogRing(u32* outCount, u32* outHead) {
+const rainfall::dev::LogEntry* rainfall::dev::getLogRing(u32* outCount, u32* outHead) {
     if (outCount) *outCount = s_logRingCount;
     if (outHead)  *outHead  = s_logRingHead;
     return s_logRing;
@@ -241,7 +241,7 @@ void rainfall::dev::flushLogToFile(const char* path) {
     u32 start = (s_logRingCount < s_logRingCapacity) ? 0 : (s_logRingHead % s_logRingCapacity);
     for (u32 i = 0; i < s_logRingCount; i++) {
         u32 idx = (start + i) % s_logRingCapacity;
-        const RFDevLogEntry* e = &s_logRing[idx];
+        const rainfall::dev::LogEntry* e = &s_logRing[idx];
         const char* catName = (e->category < RF_LOG_CAT_COUNT) ? s_catNames[e->category] : "???";
         const char* lvlName = (e->level <= RF_LOG_FATAL) ? s_levelNames[e->level] : "???";
         fprintf(f, "[F%05u D%04u] [%-8s] [%-5s] %s:%u: %s\n",
@@ -260,7 +260,7 @@ bool rainfall::dev::isCategoryEnabled(RFDevLogCategory cat) {
     return (cat < RF_LOG_CAT_COUNT) ? s_categoryEnabled[cat] : false;
 }
 
-void rainfall::dev::setMinLogLevel(RFDevLogLevel level) {
+void rainfall::dev::setMinLogLevel(rainfall::dev::LogLevel level) {
     s_minLogLevel = level;
 }
 

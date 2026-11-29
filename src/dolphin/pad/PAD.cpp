@@ -139,7 +139,7 @@ float pcRumbleGetStrength(void)
     return s_rumbleStrength;
 }
 
-void pcRumbleStart(RFRumbleState& state, int device)
+void pcRumbleStart(rainfall::RumbleState& state, int device)
 {
     if (!rainfall::input::gamepadIsConnected(device) || s_rumbleStrength <= 0.0f) {
         return;
@@ -151,7 +151,7 @@ void pcRumbleStart(RFRumbleState& state, int device)
     state.stopPending = false;
 }
 
-void pcRumbleStopSoft(RFRumbleState& state, int device)
+void pcRumbleStopSoft(rainfall::RumbleState& state, int device)
 {
     if (!state.on) {
         return;
@@ -168,7 +168,7 @@ void pcRumbleStopSoft(RFRumbleState& state, int device)
     }
 }
 
-void pcRumbleStopHard(RFRumbleState& state, int device)
+void pcRumbleStopHard(rainfall::RumbleState& state, int device)
 {
     if (rainfall::input::gamepadIsConnected(device)) {
         rainfall::input::gamepadStopRumble(device);
@@ -178,7 +178,7 @@ void pcRumbleStopHard(RFRumbleState& state, int device)
     state.startTime   = 0;
 }
 
-void pcRumbleTick(RFRumbleState& state, int device)
+void pcRumbleTick(rainfall::RumbleState& state, int device)
 {
     if (!state.on || !state.stopPending) {
         return;

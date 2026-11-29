@@ -30,7 +30,7 @@ namespace rainfall::deko3d {
 void efbNoteIsCtf(const void* destPtr, u8 isCtf);
 int  efbIsCtfDest(const void* destPtr);
 
-RFGPUHandle efbGetOrCreate(const void* destPtr, u16 w, u16 h, u8 isDepth);
+gpu::Handle efbGetOrCreate(const void* destPtr, u16 w, u16 h, u8 isDepth);
 void textureFlushUploads(void);
 void textureStagingReset(void);
 /* Release texture images retired by a completed frame. Must only be called
@@ -52,15 +52,15 @@ void backendBootstrapShutdown(void);
 void invalidateCachedDrawState(void);
 void invalidateRasterStateAfterPass(void);
 void invalidateFlushTextureCache(void);
-void prepareUniformStreamsForFrame(RFGPUFrameData* frame);
+void prepareUniformStreamsForFrame(gpu::FrameData* frame);
 void signalUniformStreamFences(DkCmdBuf cmdbuf);
 void backendSetupVertexAttribs(void);
 void setInstancingAllowed(bool isAllowed);
 void setGameBase(float w, float h);
-void prepareDrawCommandRange(RFGPUFrameData* frame, u32 startCmd, u32 endCmd);
+void prepareDrawCommandRange(gpu::FrameData* frame, u32 startCmd, u32 endCmd);
 DkGpuAddr resolveVertexBufferAddr(u64 vertexBufferHandle, u32* outSize);
 void flushDrawCommandRangeInternal(DkGpuAddr defaultVertexAddr, u32 defaultVertexSize,
-                                           struct RFGPUFrameData* frame,
+                                           struct gpu::FrameData* frame,
                                            u32 startCmd, u32 endCmd,
                                            int winVpX, int winVpY,
                                            int winVpW, int winVpH);

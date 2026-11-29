@@ -83,7 +83,7 @@ struct Slot {
 
 struct Engine {
     bool ready;
-    RFSnapConfig cfg;
+    rainfall::SnapConfig cfg;
     size_t pageSize;
 
     Region regions[RF_SNAP_MAX_REGIONS];
@@ -108,7 +108,7 @@ struct Engine {
 
     Slot slots[RF_SNAP_MAX_SLOTS];
 
-    RFSnapStats stats;
+    rainfall::SnapStats stats;
     double ratioAccum;
     uint32_t ratioCount;
 
@@ -495,7 +495,7 @@ void freeSlot(int slot) {
 }
 
 
-void rainfall::snapshot::defaultConfig(RFSnapConfig* out) {
+void rainfall::snapshot::defaultConfig(rainfall::SnapConfig* out) {
     if (!out) return;
     memset(out, 0, sizeof(*out));
     out->ringBudgetBytes = (size_t)256 << 20;
@@ -504,10 +504,10 @@ void rainfall::snapshot::defaultConfig(RFSnapConfig* out) {
     out->useCompression = 1;
 }
 
-int rainfall::snapshot::init(const RFSnapConfig* cfg) {
+int rainfall::snapshot::init(const rainfall::SnapConfig* cfg) {
     if (e.ready) return 1;
     PhaseGuard pg;
-    RFSnapConfig defaults;
+    rainfall::SnapConfig defaults;
     rainfall::snapshot::defaultConfig(&defaults);
     e.cfg = cfg ? *cfg : defaults;
     if (e.cfg.captureEveryNTicks < 1) e.cfg.captureEveryNTicks = 1;
@@ -1006,7 +1006,7 @@ void rainfall::snapshot::clearSlot(int slot) {
     freeSlot(slot);
 }
 
-void rainfall::snapshot::getStats(RFSnapStats* out) {
+void rainfall::snapshot::getStats(rainfall::SnapStats* out) {
     if (!out) return;
     memset(out, 0, sizeof(*out));
     if (!e.ready) return;

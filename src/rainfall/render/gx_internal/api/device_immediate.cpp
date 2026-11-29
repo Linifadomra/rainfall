@@ -24,7 +24,7 @@ u8* Device::ImmCurVtx() {
 }
 
 u8 Device::ImmCalcAttrsPerVertex() {
-    RFGXState* st = &m_submitState;
+    rainfall::gx::State* st = &m_submitState;
     u8 count = 0;
     if (st->vtxDesc[GX_VA_PNMTXIDX] != GX_NONE) count++;
     if (st->vtxDesc[GX_VA_POS] != GX_NONE) count++;
@@ -38,7 +38,7 @@ u8 Device::ImmCalcAttrsPerVertex() {
     return count;
 }
 
-static void submitPreTransformed(RFGXState& state, u32 offset, u32 count) {
+static void submitPreTransformed(rainfall::gx::State& state, u32 offset, u32 count) {
     state.usePreTransformedPos = 1;
     state::setDirty(&state, RF_DIRTY_TEV);
     rainfall::draw::submitDraw(offset, count, 0);
@@ -231,7 +231,7 @@ void Device::GXEnd(void) {
 
 namespace {
 
-f32 ImmPosFracScale(const RFGXState& state, u8 vtxFmt) {
+f32 ImmPosFracScale(const rainfall::gx::State& state, u8 vtxFmt) {
     if (vtxFmt >= GX_MAX_VTXFMT)
         return 1.0f;
     const u8 frac = state.vtxFmts[vtxFmt].attrs[GX_VA_POS].frac;
@@ -408,7 +408,7 @@ void Device::GXNormal1x16(u16 idx) {
     ImmAttrWritten();
 }
 
-static bool ImmColorOpaqueAlpha(const RFGXState& st, u8 vtxFmt, u8 ch) {
+static bool ImmColorOpaqueAlpha(const rainfall::gx::State& st, u8 vtxFmt, u8 ch) {
     if (vtxFmt >= GX_MAX_VTXFMT) return false;
     const auto& attr = st.vtxFmts[vtxFmt].attrs[GX_VA_CLR0 + ch];
     return attr.cnt == GX_CLR_RGB || attr.type == GX_RGBX8;

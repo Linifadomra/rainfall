@@ -12,7 +12,7 @@
 
 
 namespace rainfall::sdlgpu {
-bool rendererInit(const RFBackendInitParams* params);
+bool rendererInit(const rainfall::backend::InitParams* params);
 void rendererShutdown();
 
 void rendererQuiesce(void);
@@ -22,7 +22,7 @@ void rendererEndFrame();
 bool rendererProcessEvents();
 void setGameAspectRatio(float aspect);
 bool supportsDepthAwareRefraction(void);
-bool requestScreenshot(RFScreenshotCallback callback, void* user);
+bool requestScreenshot(rainfall::ScreenshotCallback callback, void* user);
 
 bool allocPersistentVertices(const void* data, u32 size,
                                     u64* outBufferHandle, u32* outOffset);

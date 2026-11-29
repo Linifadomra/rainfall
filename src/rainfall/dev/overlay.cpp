@@ -91,7 +91,7 @@ static void overlayUploadPendingTextures(ImDrawData* drawData) {
     }
     if (!needsUpload) return;
 
-    RFGPUDeviceScopeLock lock;
+    rainfall::gpu::DeviceScopeLock lock;
     for (ImTextureData* tex : *drawData->Textures) {
         if (tex->Status != ImTextureStatus_OK)
             ImGui_ImplSDLGPU3_UpdateTexture(tex);
@@ -100,37 +100,41 @@ static void overlayUploadPendingTextures(ImDrawData* drawData) {
 } // namespace rainfall::dev
 
 
-struct RFDevPanel;
+namespace rainfall::dev {
+struct Panel;
+} // namespace rainfall::dev
 
 static void applyTheme(void);
 
 static void drawMenuBar(void);
-static void drawStatsPanel(const RFDevPanel&);
-static void drawTweakerPanel(const RFDevPanel&);
-static void drawLogPanel(const RFDevPanel&);
-static void drawGXStatePanel(const RFDevPanel&);
-static void drawShaderPanel(const RFDevPanel&);
-static void drawTexturePackPanel(const RFDevPanel&);
-static void drawInputViewerPanel(const RFDevPanel&);
+static void drawStatsPanel(const rainfall::dev::Panel&);
+static void drawTweakerPanel(const rainfall::dev::Panel&);
+static void drawLogPanel(const rainfall::dev::Panel&);
+static void drawGXStatePanel(const rainfall::dev::Panel&);
+static void drawShaderPanel(const rainfall::dev::Panel&);
+static void drawTexturePackPanel(const rainfall::dev::Panel&);
+static void drawInputViewerPanel(const rainfall::dev::Panel&);
 static void drawPinnedInputViewer(void);
 static void drawFPSCounter(void);
 
-struct RFDevPanel {
+namespace rainfall::dev {
+struct Panel {
     const char* menuLabel;
     const char* windowTitle;
     bool*       visible;
     ImVec2      defaultPos;
     ImVec2      defaultSize;
-    void        (*draw)(const RFDevPanel&);
+    void        (*draw)(const rainfall::dev::Panel&);
 };
+} // namespace rainfall::dev
 
-static bool BeginPanel(const RFDevPanel& panel) {
+static bool BeginPanel(const rainfall::dev::Panel& panel) {
     ImGui::SetNextWindowPos(panel.defaultPos, ImGuiCond_FirstUseEver);
     ImGui::SetNextWindowSize(panel.defaultSize, ImGuiCond_FirstUseEver);
     return ImGui::Begin(panel.windowTitle, panel.visible);
 }
 
-static RFDevPanel s_panels[] = {
+static rainfall::dev::Panel s_panels[] = {
     { "Stats",      "Stats",              &s_showStats,   ImVec2(10, 30),   ImVec2(340, 480), drawStatsPanel },
     { "GX Tweaker", "GX Tweaker",         &s_showTweaker, ImVec2(340, 30),  ImVec2(320, 500), drawTweakerPanel },
     { "Dev Log",    "Dev Log",            &s_showLog,     ImVec2(10, 450),  ImVec2(650, 250), drawLogPanel },
@@ -439,7 +443,7 @@ void* rainfall::dev::overlayEndFrameUI(void) {
 
     if (s_visible) {
         drawMenuBar();
-        for (const RFDevPanel& panel : s_panels) {
+        for (const rainfall::dev::Panel& panel : s_panels) {
             if (*panel.visible) panel.draw(panel);
         }
     }
@@ -487,7 +491,7 @@ void rainfall::dev::overlayFreeDrawData(void* drawDataPtr) {
 static void drawMenuBar(void) {
     if (ImGui::BeginMainMenuBar()) {
         if (ImGui::BeginMenu("Rainfall")) {
-            for (const RFDevPanel& panel : s_panels) {
+            for (const rainfall::dev::Panel& panel : s_panels) {
                 ImGui::MenuItem(panel.menuLabel, nullptr, panel.visible);
             }
             ImGui::Separator();
@@ -517,7 +521,7 @@ static void drawMenuBar(void) {
             ImGui::TextUnformatted(resBuf);
         }
 
-        const RFDevStats* st = rainfall::dev::statsGet();
+        const rainfall::dev::Stats* st = rainfall::dev::statsGet();
         if (st) {
             char buf[128];
             snprintf(buf, sizeof(buf), "  |  F%u  D:%u  S:%u  VB:%.0f%%",
@@ -529,8 +533,8 @@ static void drawMenuBar(void) {
     }
 }
 
-static void drawStatsPanel(const RFDevPanel& panel) {
-    const RFDevStats* stats = rainfall::dev::statsGet();
+static void drawStatsPanel(const rainfall::dev::Panel& panel) {
+    const rainfall::dev::Stats* stats = rainfall::dev::statsGet();
     if (!stats) return;
 
     if (BeginPanel(panel)) {
@@ -593,8 +597,8 @@ static void drawStatsPanel(const RFDevPanel& panel) {
     ImGui::End();
 }
 
-static void drawTweakerPanel(const RFDevPanel& panel) {
-    RFDevGXOverrides* ov = rainfall::dev::tweakerGetOverrides();
+static void drawTweakerPanel(const rainfall::dev::Panel& panel) {
+    rainfall::dev::GXOverrides* ov = rainfall::dev::tweakerGetOverrides();
     if (!ov) return;
 
     if (BeginPanel(panel)) {
@@ -647,7 +651,7 @@ static void drawTweakerPanel(const RFDevPanel& panel) {
     ImGui::End();
 }
 
-static void drawLogPanel(const RFDevPanel& panel) {
+static void drawLogPanel(const rainfall::dev::Panel& panel) {
     if (BeginPanel(panel)) {
         static const char* catNames[] = {
             "GX", "TEV", "TEX", "PIPE", "DRAW",
@@ -664,7 +668,7 @@ static void drawLogPanel(const RFDevPanel& panel) {
         ImGui::Separator();
 
         u32 count = 0, head = 0;
-        const RFDevLogEntry* ring = rainfall::dev::getLogRing(&count, &head);
+        const rainfall::dev::LogEntry* ring = rainfall::dev::getLogRing(&count, &head);
         if (ring && count > 0) {
             u32 cap = 0;
             rainfall::dev::getLogRing(&cap, nullptr);
@@ -674,7 +678,7 @@ static void drawLogPanel(const RFDevPanel& panel) {
             ImGui::BeginChild("LogScroll", ImVec2(0, 0), false, ImGuiWindowFlags_HorizontalScrollbar);
             for (u32 i = start; i < head && i < start + showCount; i++) {
                 u32 idx = i % cap;
-                const RFDevLogEntry* e = &ring[idx];
+                const rainfall::dev::LogEntry* e = &ring[idx];
                 if (!rainfall::dev::isCategoryEnabled(e->category)) continue;
                 ImVec4 color(0.85f, 0.85f, 0.85f, 1.0f);
                 if (e->level == RF_LOG_ERROR) color = ImVec4(1,0.3f,0.3f,1);
@@ -700,8 +704,8 @@ static const char* gxTexFmtStr(u32 fmt) {
     }
 }
 
-static void drawGXStatePanel(const RFDevPanel& panel) {
-    const RFGXState& g_gxState = *rainfall::gx::GetDevice().SubmitState();
+static void drawGXStatePanel(const rainfall::dev::Panel& panel) {
+    const rainfall::gx::State& g_gxState = *rainfall::gx::GetDevice().SubmitState();
 
     if (BeginPanel(panel)) {
         if (ImGui::CollapsingHeader("TEV Pipeline", ImGuiTreeNodeFlags_DefaultOpen)) {
@@ -710,7 +714,7 @@ static void drawGXStatePanel(const RFDevPanel& panel) {
                 char label[32];
                 snprintf(label, sizeof(label), "Stage %d", i);
                 if (ImGui::TreeNode(label)) {
-                    const RFTevStage* s = &g_gxState.tevStages[i];
+                    const rainfall::TevStage* s = &g_gxState.tevStages[i];
                     ImGui::Text("TexMap: %d  TexCoord: %d  Channel: %d",
                                 (int)s->texMapId, (int)s->texCoordId, (int)s->channelId);
                     ImGui::Text("Color: in(%u,%u,%u,%u) op=%u bias=%u scale=%u out=%u",
@@ -730,7 +734,7 @@ static void drawGXStatePanel(const RFDevPanel& panel) {
             ImGui::Text("Active texGens: %u", g_gxState.numTexGens);
             for (int i = 0; i < 8; i++) {
                 if (!g_gxState.textures[i].valid) continue;
-                const RFTexObjState* t = &g_gxState.textures[i];
+                const rainfall::TexObjState* t = &g_gxState.textures[i];
                 ImGui::Text("[%d] %s %ux%u gpu=%s data=%p",
                             i, gxTexFmtStr(t->format), t->width, t->height,
                             t->gpuTexture ? "yes" : "NO", t->data);
@@ -760,7 +764,7 @@ static void drawGXStatePanel(const RFDevPanel& panel) {
         if (ImGui::CollapsingHeader("Lighting")) {
             ImGui::Text("Channels: %u", g_gxState.numChans);
             for (int i = 0; i < 4; i++) {
-                const RFChannelConfig* ch = &g_gxState.channelConfig[i];
+                const rainfall::ChannelConfig* ch = &g_gxState.channelConfig[i];
                 if (!ch->lightingEnabled && ch->lightMask == 0) continue;
                 ImGui::Text("Chan %d: lit=%s mask=0x%02X diff=%u attn=%u matSrc=%u ambSrc=%u",
                             i, ch->lightingEnabled ? "ON" : "OFF", ch->lightMask,
@@ -846,7 +850,7 @@ static void drawGXStatePanel(const RFDevPanel& panel) {
     ImGui::End();
 }
 
-static void drawTexturePackPanel(const RFDevPanel& panel) {
+static void drawTexturePackPanel(const rainfall::dev::Panel& panel) {
     if (BeginPanel(panel)) {
         bool enabled = rainfall::texpack::isEnabled() != 0;
         if (ImGui::Checkbox("Enable texture packs", &enabled))
@@ -875,7 +879,7 @@ static void drawTexturePackPanel(const RFDevPanel& panel) {
     ImGui::End();
 }
 
-static void drawShaderPanel(const RFDevPanel& panel) {
+static void drawShaderPanel(const rainfall::dev::Panel& panel) {
     if (BeginPanel(panel)) {
         int cacheSize = rainfall::dev::shaderGetCacheSize();
         u32 hits = 0, misses = 0;
@@ -913,7 +917,7 @@ static void drawShaderPanel(const RFDevPanel& panel) {
         if (s_selectedHash != 0) {
             ImGui::Text("Hash: 0x%016llX", (unsigned long long)s_selectedHash);
 
-            RFDevGXOverrides* ov = rainfall::dev::tweakerGetOverrides();
+            rainfall::dev::GXOverrides* ov = rainfall::dev::tweakerGetOverrides();
             if (ov) {
                 ImGui::SameLine();
                 if (ImGui::SmallButton("Filter this")) {
@@ -1062,7 +1066,7 @@ static void drawInputDpad(ImDrawList* dl, ImVec2 c, u16 buttons) {
 }
 
 static void drawInputControllerDiagram(bool recordPosition) {
-    RFInputSnapshot snap;
+    rainfall::InputSnapshot snap;
     rainfall::input::hooksGetSnapshot(&snap);
 
     ImDrawList* dl = ImGui::GetWindowDrawList();
@@ -1154,7 +1158,7 @@ static void drawInputDeviceList(void) {
     }
 }
 
-static void drawInputViewerPanel(const RFDevPanel& panel) {
+static void drawInputViewerPanel(const rainfall::dev::Panel& panel) {
     if (BeginPanel(panel)) {
         ImGui::Checkbox("Pin", &s_pinInputViewer);
         ImGui::Separator();

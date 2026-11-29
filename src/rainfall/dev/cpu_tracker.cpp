@@ -22,7 +22,7 @@ struct CpuAllocEntry {
 
 std::mutex s_mutex;
 std::unordered_map<void*, CpuAllocEntry, std::hash<void*>, std::equal_to<void*>,
-                   RFHostAllocator<std::pair<void* const, CpuAllocEntry> > >
+                   rainfall::HostAllocator<std::pair<void* const, CpuAllocEntry> > >
     s_live;
 size_t s_liveBytes = 0;
 
@@ -60,11 +60,11 @@ size_t rainfall::dev::cpuTrackerGetLiveBytes(void) {
     return s_liveBytes;
 }
 
-size_t rainfall::dev::cpuTrackerCollectBySite(RFCpuAllocSiteEntry* out, size_t maxEntries) {
+size_t rainfall::dev::cpuTrackerCollectBySite(rainfall::CpuAllocSiteEntry* out, size_t maxEntries) {
     s_enabled.store(true, std::memory_order_relaxed);
     std::lock_guard<std::mutex> lock(s_mutex);
 
-    std::unordered_map<uint64_t, RFCpuAllocSiteEntry> bySite;
+    std::unordered_map<uint64_t, rainfall::CpuAllocSiteEntry> bySite;
     bySite.reserve(64);
 
     for (const auto& kv : s_live) {
@@ -73,7 +73,7 @@ size_t rainfall::dev::cpuTrackerCollectBySite(RFCpuAllocSiteEntry* out, size_t m
 
         auto it = bySite.find(key);
         if (it == bySite.end()) {
-            RFCpuAllocSiteEntry entry{};
+            rainfall::CpuAllocSiteEntry entry{};
             entry.file = e.file;
             entry.line = e.line;
             entry.count = 1;
@@ -85,10 +85,10 @@ size_t rainfall::dev::cpuTrackerCollectBySite(RFCpuAllocSiteEntry* out, size_t m
         }
     }
 
-    std::vector<RFCpuAllocSiteEntry> sorted;
+    std::vector<rainfall::CpuAllocSiteEntry> sorted;
     sorted.reserve(bySite.size());
     for (auto& kv : bySite) sorted.push_back(kv.second);
-    std::sort(sorted.begin(), sorted.end(), [](const RFCpuAllocSiteEntry& a, const RFCpuAllocSiteEntry& b) {
+    std::sort(sorted.begin(), sorted.end(), [](const rainfall::CpuAllocSiteEntry& a, const rainfall::CpuAllocSiteEntry& b) {
         return a.bytes > b.bytes;
     });
 

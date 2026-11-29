@@ -43,7 +43,7 @@ void backendBootstrapShutdown(void);
 void backendSetupVertexAttribs(void);
 void flushDrawCommandRangeInternal(unsigned int vertexBuffer,
                                                     unsigned int vertexArray,
-                                                    RFGPUFrameData* frame,
+                                                    gpu::FrameData* frame,
                                                     u32 startCmd, u32 endCmd,
                                                     int winVpX, int winVpY,
                                                     int winVpW, int winVpH);
@@ -54,13 +54,13 @@ static bool                s_initialized    = false;
 #if RAINFALL_DEV_MODE
 static bool                s_devInitialized = false;
 #endif
-static RFBackendInitParams s_initParams     = {};
+static rainfall::backend::InitParams s_initParams     = {};
 static void (*s_onEvent)(void*)             = nullptr;
 static void (*s_getClearColor)(float*, float*, float*, float*) = nullptr;
 static void (*s_onGLPresentOverlay)(int, int) = nullptr;
 
-static RFWindow      s_ownedWindow;
-static RFWindow*     s_window = nullptr;
+static rainfall::Window      s_ownedWindow;
+static rainfall::Window*     s_window = nullptr;
 static bool          s_ownsWindow = false;
 static void*         s_glctx = nullptr;
 
@@ -71,8 +71,10 @@ static void* procAddressLoader(const char* name) {
 } // namespace rainfall::gl
 
 
-typedef void (GLAD_API_PTR* RFGLViewportIndexedfProc)(GLuint index, GLfloat x, GLfloat y, GLfloat w, GLfloat h);
-static RFGLViewportIndexedfProc s_viewportIndexedf = nullptr;
+namespace rainfall::gl {
+typedef void (GLAD_API_PTR* ViewportIndexedfProc)(GLuint index, GLfloat x, GLfloat y, GLfloat w, GLfloat h);
+} // namespace rainfall::gl
+static rainfall::gl::ViewportIndexedfProc s_viewportIndexedf = nullptr;
 
 namespace rainfall::gl {
 bool setViewportF(float x, float y, float w, float h) {
@@ -122,16 +124,16 @@ static bool hasExtension(const char* name) {
 }
 
 static bool enableClipControl(int major, int minor, bool isGles) {
-    typedef void (GLAD_API_PTR* RFGLClipControlProc)(GLenum origin, GLenum depth);
+    typedef void (GLAD_API_PTR* ClipControlProc)(GLenum origin, GLenum depth);
     static constexpr GLenum kGLZeroToOne = 0x935F;
 
-    RFGLClipControlProc clipControl = nullptr;
+    ClipControlProc clipControl = nullptr;
     if (isGles) {
         if (rainfall::gl::hasExtension("GL_EXT_clip_control")) {
-            clipControl = (RFGLClipControlProc)rainfall::gl::procAddressLoader("glClipControlEXT");
+            clipControl = (ClipControlProc)rainfall::gl::procAddressLoader("glClipControlEXT");
         }
     } else if (major > 4 || (major == 4 && minor >= 5) || rainfall::gl::hasExtension("GL_ARB_clip_control")) {
-        clipControl = (RFGLClipControlProc)rainfall::gl::procAddressLoader("glClipControl");
+        clipControl = (ClipControlProc)rainfall::gl::procAddressLoader("glClipControl");
     }
     if (!clipControl) return false;
 
@@ -174,10 +176,10 @@ static GLuint s_efbSavedColorRbo        = 0;
 static GLuint s_efbSavedColorFbo        = 0;
 
 static std::mutex            s_screenshotMutex;
-static RFScreenshotCallback  s_screenshotCallback = nullptr;
+static rainfall::ScreenshotCallback  s_screenshotCallback = nullptr;
 static void*                 s_screenshotUser     = nullptr;
 
-bool RFBackendGL::requestScreenshot(RFScreenshotCallback callback, void* user) {
+bool rainfall::backend::GL::requestScreenshot(rainfall::ScreenshotCallback callback, void* user) {
     if (!s_initialized || !callback) return false;
     std::lock_guard<std::mutex> lock(s_screenshotMutex);
     if (s_screenshotCallback) return false;
@@ -188,7 +190,7 @@ bool RFBackendGL::requestScreenshot(RFScreenshotCallback callback, void* user) {
 
 namespace rainfall::gl {
 static void serviceScreenshot(void) {
-    RFScreenshotCallback callback = nullptr;
+    ScreenshotCallback callback = nullptr;
     void* user = nullptr;
     {
         std::lock_guard<std::mutex> lock(s_screenshotMutex);
@@ -247,7 +249,8 @@ static void waitAndClearVertexBufferFence(GLsync* fence) {
 static constexpr u32 RF_GL_PERSISTENT_VERTEX_PAGE_SIZE = 16u * 1024u * 1024u;
 static constexpr u32 RF_GL_MAX_PERSISTENT_VERTEX_PAGES = 128u;
 
-struct RFGLPersistentVertexPage {
+namespace rainfall::gl {
+struct PersistentVertexPage {
     GLuint buffer = 0;
     GLuint vao = 0;
     u32 capacity = 0;
@@ -255,18 +258,21 @@ struct RFGLPersistentVertexPage {
     u32 uploadedOffset = 0;
     std::vector<u8> shadow;
 };
+} // namespace rainfall::gl
 
-struct RFGLRetiredVertexPage {
-    RFGLPersistentVertexPage page;
+namespace rainfall::gl {
+struct RetiredVertexPage {
+    rainfall::gl::PersistentVertexPage page;
     u32 generation = 0;
     u32 index = 0;
     u64 retiredFrame = 0;
 };
+} // namespace rainfall::gl
 
 static constexpr u64 RF_GL_RETIRED_VERTEX_PAGE_FRAMES = 4u;
 
-static RFGLPersistentVertexPage s_persistentVertexPages[RF_GL_MAX_PERSISTENT_VERTEX_PAGES];
-static std::vector<RFGLRetiredVertexPage> s_retiredVertexPages;
+static rainfall::gl::PersistentVertexPage s_persistentVertexPages[RF_GL_MAX_PERSISTENT_VERTEX_PAGES];
+static std::vector<rainfall::gl::RetiredVertexPage> s_retiredVertexPages;
 static std::mutex s_persistentVertexMutex;
 alignas(64) static std::atomic<u32> s_persistentVertexPageCount = 0;
 alignas(64) static std::atomic<u32> s_persistentVertexGeneration = 1;
@@ -287,12 +293,12 @@ static GLint  s_depthToIA8_uDepthTex = -1;
 static GLint  s_depthToIA8_uSrcRect  = -1;
 static GLint  s_depthToIA8_uDstSize  = -1;
 
-static RFGPUFrameTripleBuffer s_frameQueue = {};
+static rainfall::gpu::FrameTripleBuffer s_frameQueue = {};
 static bool                   s_pipelinesReady = false;
 
 static std::thread             s_renderThread = {};
 static std::recursive_mutex    s_glContextMutex;
-static RFGPUThreadedSubmissionState s_threadedState = {};
+static rainfall::gpu::ThreadedSubmissionState s_threadedState = {};
 static thread_local int        s_glContextLockDepth = 0;
 
 struct GFRenderThreadGuard {
@@ -321,7 +327,7 @@ static int s_flushVpX = 0, s_flushVpY = 0, s_flushVpW = 640, s_flushVpH = 480;
 static void recalculateViewport(int windowWidth, int windowHeight) {
     if (windowWidth <= 0 || windowHeight <= 0) return;
     const float gameAspect = s_gameAspectRatio.load(std::memory_order_relaxed);
-    RFLetterboxViewport vp = rainfall::viewport::computeLetterboxViewport(windowWidth, windowHeight, gameAspect);
+    rainfall::LetterboxViewport vp = rainfall::viewport::computeLetterboxViewport(windowWidth, windowHeight, gameAspect);
 
     s_viewportX      = vp.x;
     s_viewportY      = vp.y;
@@ -352,7 +358,7 @@ static void refreshWindowViewportFromWindow(void) {
     recalculateViewport(newW, newH);
 }
 
-static void snapshotFrameClearColor(RFGPUFrameData* frameData) {
+static void snapshotFrameClearColor(rainfall::gpu::FrameData* frameData) {
     if (!frameData) return;
 
     float clearR = 0.0f;
@@ -377,11 +383,11 @@ static u32 getPersistentVertexPageCapacity(u32 size) {
 } // namespace rainfall::gl
 
 
-bool RFBackendGL::allocPersistentVertices(const void* data, u32 size,
+bool rainfall::backend::GL::allocPersistentVertices(const void* data, u32 size,
                                             u64* outBufferHandle, u32* outOffset) {
     if (!data || size == 0 || !outBufferHandle || !outOffset) return false;
 
-    RFGLPersistentVertexPage* targetPage = nullptr;
+    rainfall::gl::PersistentVertexPage* targetPage = nullptr;
     u32 offset = 0;
     u32 pageIndex = 0;
     {
@@ -389,7 +395,7 @@ bool RFBackendGL::allocPersistentVertices(const void* data, u32 size,
 
         pageIndex = s_persistentVertexPageCount.load(std::memory_order_relaxed);
         if (pageIndex > 0) {
-            RFGLPersistentVertexPage& page = s_persistentVertexPages[pageIndex - 1];
+            rainfall::gl::PersistentVertexPage& page = s_persistentVertexPages[pageIndex - 1];
             if (page.writeOffset + size <= page.capacity)
                 pageIndex--;
         }
@@ -398,7 +404,7 @@ bool RFBackendGL::allocPersistentVertices(const void* data, u32 size,
             if (pageIndex >= RF_GL_MAX_PERSISTENT_VERTEX_PAGES) return false;
             const u32 capacity = rainfall::gl::getPersistentVertexPageCapacity(size);
             if (capacity < size) return false;
-            RFGLPersistentVertexPage& page = s_persistentVertexPages[pageIndex];
+            rainfall::gl::PersistentVertexPage& page = s_persistentVertexPages[pageIndex];
             page = {};
             try {
                 page.shadow.resize(capacity);
@@ -410,7 +416,7 @@ bool RFBackendGL::allocPersistentVertices(const void* data, u32 size,
             s_persistentVertexPageCount.store(pageIndex + 1, std::memory_order_release);
         }
 
-        RFGLPersistentVertexPage& page = s_persistentVertexPages[pageIndex];
+        rainfall::gl::PersistentVertexPage& page = s_persistentVertexPages[pageIndex];
         offset = page.writeOffset;
         page.writeOffset += size;
         targetPage = &page;
@@ -423,7 +429,7 @@ bool RFBackendGL::allocPersistentVertices(const void* data, u32 size,
 }
 
 namespace rainfall::gl {
-static void deleteVertexPageObjects(RFGLPersistentVertexPage& page) {
+static void deleteVertexPageObjects(PersistentVertexPage& page) {
     if (page.buffer) glDeleteBuffers(1, &page.buffer);
     if (page.vao) glDeleteVertexArrays(1, &page.vao);
     page = {};
@@ -440,7 +446,7 @@ static void deleteRetiredVertexPagesLocked(bool all) {
     }
 }
 
-static void uploadVertexPage(RFGLPersistentVertexPage& page) {
+static void uploadVertexPage(PersistentVertexPage& page) {
     if (page.uploadedOffset >= page.writeOffset) return;
 
     if (!page.buffer) {
@@ -465,7 +471,7 @@ static void uploadVertexPage(RFGLPersistentVertexPage& page) {
 static void flushPersistentVertexUploads(void) {
     std::lock_guard<std::mutex> lock(s_persistentVertexMutex);
 
-    for (RFGLRetiredVertexPage& retired : s_retiredVertexPages) {
+    for (RetiredVertexPage& retired : s_retiredVertexPages) {
         rainfall::gl::uploadVertexPage(retired.page);
     }
 
@@ -500,7 +506,7 @@ static void destroyPersistentVertexPages(void) {
 
     const u32 pageCount = s_persistentVertexPageCount.load(std::memory_order_relaxed);
     for (u32 i = 0; i < pageCount; i++) {
-        RFGLPersistentVertexPage& page = s_persistentVertexPages[i];
+        PersistentVertexPage& page = s_persistentVertexPages[i];
         if (page.buffer) {
             glDeleteBuffers(1, &page.buffer);
         }
@@ -518,9 +524,9 @@ void resetPersistentVertices(void*) {
     const u32 pageCount = s_persistentVertexPageCount.load(std::memory_order_relaxed);
     const u32 generation = s_persistentVertexGeneration.load(std::memory_order_relaxed);
     for (u32 i = 0; i < pageCount; i++) {
-        RFGLPersistentVertexPage& page = s_persistentVertexPages[i];
+        PersistentVertexPage& page = s_persistentVertexPages[i];
         if (page.capacity != 0) {
-            RFGLRetiredVertexPage retired;
+            RetiredVertexPage retired;
             retired.page = std::move(page);
             retired.generation = generation;
             retired.index = i;
@@ -536,7 +542,7 @@ void resetPersistentVertices(void*) {
     s_persistentVertexGeneration.store(generation + 1u, std::memory_order_release);
 }
 
-static const RFGLPersistentVertexPage* findVertexPage(u64 vertexBufferHandle) {
+static const PersistentVertexPage* findVertexPage(u64 vertexBufferHandle) {
     const u32 pageIndex = (u32)(vertexBufferHandle & 0xFFFFFFFFu) - 1u;
     const u32 generation = (u32)(vertexBufferHandle >> 32);
     if (generation == s_persistentVertexGeneration.load(std::memory_order_acquire)) {
@@ -544,7 +550,7 @@ static const RFGLPersistentVertexPage* findVertexPage(u64 vertexBufferHandle) {
         if (pageIndex < pageCount) return &s_persistentVertexPages[pageIndex];
     }
     std::lock_guard<std::mutex> lock(s_persistentVertexMutex);
-    for (const RFGLRetiredVertexPage& retired : s_retiredVertexPages) {
+    for (const RetiredVertexPage& retired : s_retiredVertexPages) {
         if (retired.generation == generation && retired.index == pageIndex) return &retired.page;
     }
     if (generation == s_persistentVertexGeneration.load(std::memory_order_relaxed) &&
@@ -556,13 +562,13 @@ static const RFGLPersistentVertexPage* findVertexPage(u64 vertexBufferHandle) {
 
 unsigned int resolveVertexArrayHandle(u64 vertexBufferHandle) {
     if (vertexBufferHandle == 0) return s_vao;
-    const RFGLPersistentVertexPage* page = rainfall::gl::findVertexPage(vertexBufferHandle);
+    const PersistentVertexPage* page = rainfall::gl::findVertexPage(vertexBufferHandle);
     return page ? page->vao : 0;
 }
 
 unsigned int resolveVertexBufferHandle(u64 vertexBufferHandle) {
     if (vertexBufferHandle == 0) return s_vertexBuffer;
-    const RFGLPersistentVertexPage* page = rainfall::gl::findVertexPage(vertexBufferHandle);
+    const PersistentVertexPage* page = rainfall::gl::findVertexPage(vertexBufferHandle);
     return page ? page->buffer : 0;
 }
 
@@ -646,7 +652,7 @@ static GLuint linkSimple(GLuint vs, GLuint fs) {
 }
 
 static void createDepthToIA8Pipeline(void) {
-    rainfall::shader::RFShaderGenDepthToIA8Target target;
+    rainfall::shader::DepthToIA8Target target;
     target.language = RF_SHADER_LANG_GLSL;
     target.explicitBindings = false;
     target.flipDepth = rainfall::gl::reversedDepthActive();
@@ -820,7 +826,7 @@ static void deleteOffscreenTargets(void) {
     rainfall::efb::bloomBlurGLShutdown();
 }
 
-static void uploadFrameVertices(const RFGPUFrameData* frame) {
+static void uploadFrameVertices(const rainfall::gpu::FrameData* frame) {
     if (!frame || (frame->cpuWriteOffset == 0 && frame->indexWriteOffset == 0) || !s_vertexBuffers[0]) return;
     u32 uploadSize = frame->cpuWriteOffset;
     if (uploadSize > RF_GPU_RING_BUFFER_SIZE) uploadSize = RF_GPU_RING_BUFFER_SIZE;
@@ -850,58 +856,64 @@ static void uploadFrameVertices(const RFGPUFrameData* frame) {
     }
 }
 
-struct RFGLTexCopyState {
+namespace rainfall::gl {
+struct TexCopyState {
     u16 srcLeft, srcTop, srcWd, srcHt;
     u16 dstWd, dstHt;
     GXTexFmt dstFmt;
 };
+} // namespace rainfall::gl
 
-static RFGLTexCopyState s_cmdTexCopyState = {};
+static rainfall::gl::TexCopyState s_cmdTexCopyState = {};
 static GXPaletteEntry* s_sharedPalettes = g_palettes;
 
-struct RFGLReplayState {
-    RFGXState gxState;
+namespace rainfall::gl {
+struct ReplayState {
+    rainfall::gx::State gxState;
     GXPaletteEntry palettes[GX_MAX_PALETTES];
     GXBool nativeEndianArrays;
 };
+} // namespace rainfall::gl
 
-static RFGLReplayState s_renderReplayState = {};
+static rainfall::gl::ReplayState s_renderReplayState = {};
 
-struct RFGLCmdReader {
+namespace rainfall::gl {
+struct CmdReader {
     const u8* data;
     u32 size;
     u32 offset;
 };
+} // namespace rainfall::gl
 
 namespace rainfall::gl {
-static inline void cmdReadBytes(RFGLCmdReader* reader, void* out, u32 size) {
+static inline void cmdReadBytes(CmdReader* reader, void* out, u32 size) {
     memcpy(out, reader->data + reader->offset, size);
     reader->offset += size;
 }
 
-static inline u8 cmdReadU8(RFGLCmdReader* reader) {
+static inline u8 cmdReadU8(CmdReader* reader) {
     return reader->data[reader->offset++];
 }
 
-static inline u16 cmdReadU16(RFGLCmdReader* reader) {
+static inline u16 cmdReadU16(CmdReader* reader) {
     u16 value;
     rainfall::gl::cmdReadBytes(reader, &value, sizeof(value));
     return value;
 }
 
-static inline u32 cmdReadU32(RFGLCmdReader* reader) {
+static inline u32 cmdReadU32(CmdReader* reader) {
     u32 value;
     rainfall::gl::cmdReadBytes(reader, &value, sizeof(value));
     return value;
 }
 
-static inline s8 cmdReadS8(RFGLCmdReader* reader) {
+static inline s8 cmdReadS8(CmdReader* reader) {
     s8 value;
     rainfall::gl::cmdReadBytes(reader, &value, sizeof(value));
     return value;
 }
 
-static inline f32 cmdReadF32(RFGLCmdReader* reader) {
+static inline f32 cmdReadF32(CmdReader* reader) {
     f32 value;
     rainfall::gl::cmdReadBytes(reader, &value, sizeof(value));
     return value;
@@ -920,10 +932,10 @@ static void replayDisplayListToReplayState(const void* list, u32 nbytes) {
 #define s_nativeEndianArrays s_renderReplayState.nativeEndianArrays
 
 namespace rainfall::gl {
-static void decodeRenderCommands(const RFGPUFrameData* frame) {
+static void decodeRenderCommands(const rainfall::gpu::FrameData* frame) {
     if (!frame || !frame->renderCommandBuffer) return;
 
-    RFGLCmdReader reader = {
+    rainfall::gl::CmdReader reader = {
         frame->renderCommandBuffer,
         frame->renderCommandWriteOffset,
         0
@@ -1100,7 +1112,7 @@ static void decodeRenderCommands(const RFGPUFrameData* frame) {
 
             case RF_GPU_CMD_GX_SET_PROJECTION:
                 g_gxState.projType = (GXProjectionType)rainfall::gl::cmdReadU8(&reader);
-                rainfall::gl::cmdReadBytes(&reader, g_gxState.projection, sizeof(RFMtx44));
+                rainfall::gl::cmdReadBytes(&reader, g_gxState.projection, sizeof(rainfall::Mtx44));
                 setDirty(&g_gxState, RF_DIRTY_MATRIX);
                 break;
 
@@ -1108,10 +1120,10 @@ static void decodeRenderCommands(const RFGPUFrameData* frame) {
                 u32 id = rainfall::gl::cmdReadU32(&reader);
                 u32 idx = id / 3;
                 if (idx < RF_MAX_PNMTX) {
-                    rainfall::gl::cmdReadBytes(&reader, g_gxState.pnMtx[idx].pos, sizeof(RFMtx34));
+                    rainfall::gl::cmdReadBytes(&reader, g_gxState.pnMtx[idx].pos, sizeof(rainfall::Mtx34));
                     setDirty(&g_gxState, RF_DIRTY_POSMTX);
                 } else {
-                    reader.offset += sizeof(RFMtx34);
+                    reader.offset += sizeof(rainfall::Mtx34);
                 }
                 break;
             }
@@ -1121,14 +1133,14 @@ static void decodeRenderCommands(const RFGPUFrameData* frame) {
                 u32 idx = id / 3;
                 if (idx < RF_MAX_PNMTX) {
                     f32 tmp[3][4];
-                    rainfall::gl::cmdReadBytes(&reader, tmp, sizeof(RFMtx34));
+                    rainfall::gl::cmdReadBytes(&reader, tmp, sizeof(rainfall::Mtx34));
                     for (u32 r = 0; r < 3; r++) {
                         for (u32 c = 0; c < 3; c++) g_gxState.pnMtx[idx].nrm[r][c] = tmp[r][c];
                         g_gxState.pnMtx[idx].nrm[r][3] = 0.0f;
                     }
                     setDirty(&g_gxState, RF_DIRTY_POSMTX);
                 } else {
-                    reader.offset += sizeof(RFMtx34);
+                    reader.offset += sizeof(rainfall::Mtx34);
                 }
                 break;
             }
@@ -1291,7 +1303,7 @@ static void decodeRenderCommands(const RFGPUFrameData* frame) {
                 u32 idx = 0;
                 u32 id = (u32)light;
                 while (id > 1) { id >>= 1; idx++; }
-                RFLightState lightState = {};
+                rainfall::LightState lightState = {};
                 lightState.posX = rainfall::gl::cmdReadF32(&reader);
                 lightState.posY = rainfall::gl::cmdReadF32(&reader);
                 lightState.posZ = rainfall::gl::cmdReadF32(&reader);
@@ -1574,7 +1586,7 @@ static void decodeRenderCommands(const RFGPUFrameData* frame) {
             case RF_GPU_CMD_GX_SET_TEV_DIRECT: {
                 GXTevStageID stage = (GXTevStageID)rainfall::gl::cmdReadU8(&reader);
                 if (stage < GX_MAX_TEVSTAGE) {
-                    RFTevStage* tev = &g_gxState.tevStages[stage];
+                    rainfall::TevStage* tev = &g_gxState.tevStages[stage];
                     tev->indTexStage = GX_INDTEXSTAGE0;
                     tev->indTexFormat = GX_ITF_8;
                     tev->indTexBiasSel = GX_ITB_NONE;
@@ -1592,7 +1604,7 @@ static void decodeRenderCommands(const RFGPUFrameData* frame) {
             case RF_GPU_CMD_GX_SET_TEV_INDIRECT: {
                 GXTevStageID stage = (GXTevStageID)rainfall::gl::cmdReadU8(&reader);
                 if (stage < GX_MAX_TEVSTAGE) {
-                    RFTevStage* tev = &g_gxState.tevStages[stage];
+                    rainfall::TevStage* tev = &g_gxState.tevStages[stage];
                     tev->indTexStage = (GXIndTexStageID)rainfall::gl::cmdReadU8(&reader);
                     tev->indTexFormat = (GXIndTexFormat)rainfall::gl::cmdReadU8(&reader);
                     tev->indTexBiasSel = (GXIndTexBiasSel)rainfall::gl::cmdReadU8(&reader);
@@ -1733,7 +1745,7 @@ static void decodeRenderCommands(const RFGPUFrameData* frame) {
 #undef g_palettes
 #undef g_gxState
 
-static void executeColorCopyBlit(const RFGPUEFBCopyCmd& efb, GLuint destTexture) {
+static void executeColorCopyBlit(const rainfall::gpu::EFBCopyCmd& efb, GLuint destTexture) {
     if (!destTexture) return;
 
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, s_efbCopyFbo);
@@ -1749,7 +1761,7 @@ static void executeColorCopyBlit(const RFGPUEFBCopyCmd& efb, GLuint destTexture)
 
     int gameW = s_initParams.gameWidth  > 0 ? s_initParams.gameWidth  : 640;
     int gameH = s_initParams.gameHeight > 0 ? s_initParams.gameHeight : 480;
-    RFEfbScaledSrcRect src = {};
+    rainfall::efb::ScaledSrcRect src = {};
     rainfall::efb::copyScaleSrcRect(efb.srcX, efb.srcY, efb.srcW, efb.srcH, s_renderWidth, s_renderHeight,
                           gameW, gameH, &src);
     if (src.w <= 0 || src.h <= 0) {
@@ -1778,12 +1790,12 @@ static void executeColorCopyBlit(const RFGPUEFBCopyCmd& efb, GLuint destTexture)
     rainfall::gl::invalidateCachedDrawState();
 }
 
-static void executeDepthCopyIA8(const RFGPUEFBCopyCmd& efb, GLuint destTex) {
+static void executeDepthCopyIA8(const rainfall::gpu::EFBCopyCmd& efb, GLuint destTex) {
     if (!destTex || !s_depthToIA8Program) return;
 
     int gameW = s_initParams.gameWidth  > 0 ? s_initParams.gameWidth  : 640;
     int gameH = s_initParams.gameHeight > 0 ? s_initParams.gameHeight : 480;
-    RFEfbScaledSrcRect src = {};
+    rainfall::efb::ScaledSrcRect src = {};
     rainfall::efb::copyScaleSrcRect(efb.srcX, efb.srcY, efb.srcW, efb.srcH, s_renderWidth, s_renderHeight,
                           gameW, gameH, &src);
     if (src.w <= 0 || src.h <= 0) return;
@@ -1822,7 +1834,7 @@ static void executeDepthCopyIA8(const RFGPUEFBCopyCmd& efb, GLuint destTex) {
     rainfall::gl::invalidateCachedDrawState();
 }
 
-static void readBackDepthToCPU(const RFGPUFrameData* frameData) {
+static void readBackDepthToCPU(const rainfall::gpu::FrameData* frameData) {
     if (!s_cpuDepthBuffer) return;
 
     u32 sparseCount = frameData->peekZRequestCount;
@@ -2046,12 +2058,12 @@ static void clearOffscreenEFBRegion(u16 srcX, u16 srcY, u16 srcW, u16 srcH,
     rainfall::gl::invalidateCachedDrawState();
 }
 
-bool RFBackendGL::supportsDepthAwareRefraction() {
+bool rainfall::backend::GL::supportsDepthAwareRefraction() {
     return s_sceneDepthSnapshotTex != 0 && s_sceneDepthSnapshotFbo != 0;
 }
 
 namespace rainfall::gl {
-static void snapshotSceneDepth(const RFGPUFrameData* frameData, u32 startCmd, u32 endCmd) {
+static void snapshotSceneDepth(const gpu::FrameData* frameData, u32 startCmd, u32 endCmd) {
     if (!drawRangeSamplesSceneDepth(frameData, startCmd, endCmd))
         return;
 
@@ -2111,7 +2123,7 @@ static void efbColorSnapshot(bool save) {
     glBindFramebuffer(GL_FRAMEBUFFER, s_offscreenFbo);
 }
 
-static void flushDrawRangeToOffscreen(RFGPUFrameData* frameData,
+static void flushDrawRangeToOffscreen(gpu::FrameData* frameData,
                                           u32 startCmd,
                                           u32 endCmd,
                                           bool clear,
@@ -2250,17 +2262,17 @@ static void applyRenderScale(float scale) {
     g_rfBackend->setWindowViewport(0, 0, s_renderWidth, s_renderHeight);
 }
 
-static void primeFrameEFBTextures(const RFGPUFrameData* frameData) {
+static void primeFrameEFBTextures(const gpu::FrameData* frameData) {
     if (!frameData) return;
     for (u32 i = 0; i < frameData->efbCopyCount; i++) {
-        const RFGPUEFBCopyCmd& efb = frameData->efbCopies[i];
+        const gpu::EFBCopyCmd& efb = frameData->efbCopies[i];
         if (!efb.destPtr) continue;
         rainfall::gl::efbGetOrCreate(efb.destPtr, efb.dstW, efb.dstH, efb.isDepth);
         rainfall::gl::efbNoteIsCtf(efb.destPtr, efb.isCtf);
     }
 }
 
-static void processFrame(RFGPUFrameData* frameData) {
+static void processFrame(gpu::FrameData* frameData) {
     if (!frameData) return;
 
 #if RAINFALL_DEV_MODE
@@ -2341,7 +2353,7 @@ static void processFrame(RFGPUFrameData* frameData) {
             }
 
             if (curEfb != RF_EFB_SPLIT_NONE) {
-                const RFGPUEFBCopyCmd& efb = frameData->efbCopies[curEfb];
+                const gpu::EFBCopyCmd& efb = frameData->efbCopies[curEfb];
                 if (efb.kind != RF_EFB_COPY_KIND_TEXTURE) {
                     efbColorSnapshot(efb.kind == RF_EFB_COPY_KIND_SAVE_COLOR);
                     rainfall::gl::invalidateRasterStateAfterPass();
@@ -2463,7 +2475,7 @@ static void renderThreadMain(void) {
         }
 
         u64 frameStartNs = rainfall::platform::getTicksNS();
-        RFGPUFrameData* processedFrame = &s_frameQueue.frames[frameIndex];
+        gpu::FrameData* processedFrame = &s_frameQueue.frames[frameIndex];
 
 #if RAINFALL_DEV_MODE
         rainfall::dev::overlayBeginFrame();
@@ -2517,7 +2529,7 @@ static void releaseWindow() {
 } // namespace rainfall::gl
 
 
-bool RFBackendGL::init(const RFBackendInitParams* params) {
+bool rainfall::backend::GL::init(const rainfall::backend::InitParams* params) {
     if (s_initialized) return true;
     if (!params) return false;
     s_initParams    = *params;
@@ -2597,7 +2609,7 @@ bool RFBackendGL::init(const RFBackendInitParams* params) {
 
         const char* title = params->windowTitle ? params->windowTitle : "Rainfall";
         if (!s_window->create(title, s_windowWidth, s_windowHeight, windowFlags)) {
-            RF_ERROR("gl", "RFWindow::create failed");
+            RF_ERROR("gl", "Window::create failed");
             rainfall::gl::releaseWindow();
             return false;
         }
@@ -2661,7 +2673,7 @@ bool RFBackendGL::init(const RFBackendInitParams* params) {
 
     s_viewportIndexedf = nullptr;
     if (!glIsGles && (glMajor > 4 || (glMajor == 4 && glMinor >= 1) || rainfall::gl::hasExtension("GL_ARB_viewport_array"))) {
-        s_viewportIndexedf = (RFGLViewportIndexedfProc)rainfall::gl::procAddressLoader("glViewportIndexedf");
+        s_viewportIndexedf = (rainfall::gl::ViewportIndexedfProc)rainfall::gl::procAddressLoader("glViewportIndexedf");
     }
     RF_INFO("gl", "GL version: %s", glVersionStr ? glVersionStr : "(unknown)");
     RF_INFO("gl", "GL renderer: %s", glGetString(GL_RENDERER));
@@ -2756,7 +2768,7 @@ bool RFBackendGL::init(const RFBackendInitParams* params) {
         shutdown();
         return false;
     }
-    RFGPUFrameData* initialFrame = &s_frameQueue.frames[s_threadedState.currentWriteFrame];
+    rainfall::gpu::FrameData* initialFrame = &s_frameQueue.frames[s_threadedState.currentWriteFrame];
     reset(initialFrame);
     snapshotFrameClearColor(initialFrame);
     g_rfRenderState.frameData = initialFrame;
@@ -2770,7 +2782,7 @@ bool RFBackendGL::init(const RFBackendInitParams* params) {
     return true;
 }
 
-void RFBackendGL::shutdown() {
+void rainfall::backend::GL::shutdown() {
     if (!s_initialized) return;
 
     {
@@ -2848,7 +2860,7 @@ void RFBackendGL::shutdown() {
     reversedDepth    = false;
 }
 
-bool RFBackendGL::beginFrame() {
+bool rainfall::backend::GL::beginFrame() {
     if (!s_initialized) return false;
 #if RAINFALL_DEV_MODE
     rainfall::dev::statsBeginFrame();
@@ -2856,12 +2868,12 @@ bool RFBackendGL::beginFrame() {
     return s_threadedState.currentWriteFrame != 0xFFFFFFFFu;
 }
 
-void RFBackendGL::endFrame() {
+void rainfall::backend::GL::endFrame() {
     if (!s_initialized) return;
 
     if (s_threadedState.currentWriteFrame == 0xFFFFFFFFu) return;
     const u32 submittedFrame = s_threadedState.currentWriteFrame;
-    RFGPUFrameData* submitFrame = &s_frameQueue.frames[submittedFrame];
+    rainfall::gpu::FrameData* submitFrame = &s_frameQueue.frames[submittedFrame];
     snapshotFrameClearColor(submitFrame);
     s_lastPreMergeCount = submitFrame->commandCount;
     s_lastVertexBytes = submitFrame->cpuWriteOffset;
@@ -2886,7 +2898,7 @@ void RFBackendGL::endFrame() {
         return;
     }
     s_threadedState.currentWriteFrame = nextFrame;
-    RFGPUFrameData* frameData = &s_frameQueue.frames[nextFrame];
+    rainfall::gpu::FrameData* frameData = &s_frameQueue.frames[nextFrame];
     reset(frameData);
     g_rfRenderState.frameData = frameData;
     rainfall::gpu::setGPUFrameData(frameData);
@@ -2905,44 +2917,44 @@ static void onWindowEvent(void* event, void* userdata) {
 } // namespace rainfall::gl
 
 
-bool RFBackendGL::processEvents() {
+bool rainfall::backend::GL::processEvents() {
     if (!s_initialized) return false;
     if (!s_ownsWindow) return true;
     return rainfall::window::pollEvent(rainfall::gl::onWindowEvent, nullptr);
 }
 
-void RFBackendGL::setGameAspectRatio(float aspect) {
+void rainfall::backend::GL::setGameAspectRatio(float aspect) {
     if (aspect > 0.1f) {
         s_gameAspectRatio.store(aspect, std::memory_order_relaxed);
         g_rfRenderState.gameAspectRatio = aspect;
     }
 }
 
-bool RFBackendGL::depthIsSampleable() {
+bool rainfall::backend::GL::depthIsSampleable() {
     return g_rfRenderState.depthIsSampleable;
 }
-bool RFBackendGL::hasStencil() {
+bool rainfall::backend::GL::hasStencil() {
     return g_rfRenderState.hasStencil;
 }
-float* RFBackendGL::getCPUDepthBuffer() {
+float* rainfall::backend::GL::getCPUDepthBuffer() {
     return g_rfRenderState.cpuDepthBuffer;
 }
-u32 RFBackendGL::getDepthBufferWidth() {
+u32 rainfall::backend::GL::getDepthBufferWidth() {
     return g_rfRenderState.peekZWidth;
 }
-u32 RFBackendGL::getDepthBufferHeight() {
+u32 rainfall::backend::GL::getDepthBufferHeight() {
     return g_rfRenderState.peekZHeight;
 }
-void RFBackendGL::getStats(u32* drawCount, u32* preMergeCount, u32* vertexBytes) {
+void rainfall::backend::GL::getStats(u32* drawCount, u32* preMergeCount, u32* vertexBytes) {
     if (drawCount)     *drawCount     = g_rfRenderState.lastDrawCount;
     if (preMergeCount) *preMergeCount = g_rfRenderState.lastPreMergeCount;
     if (vertexBytes)   *vertexBytes   = g_rfRenderState.lastVertexBytes;
 }
 
-RFGPUHandle RFBackendGL::getNativeDevice() {
+rainfall::gpu::Handle rainfall::backend::GL::getNativeDevice() {
     return RF_GPU_HANDLE_NULL;
 }
 
-void RFBackendGL::setWindowViewport(int x, int y, int w, int h) {
+void rainfall::backend::GL::setWindowViewport(int x, int y, int w, int h) {
     s_flushVpX = x; s_flushVpY = y; s_flushVpW = w; s_flushVpH = h;
 }

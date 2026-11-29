@@ -4,18 +4,20 @@
 
 #include "dolphin/types.h"
 
-struct RFRumbleState {
+namespace rainfall {
+struct RumbleState {
     uint64_t startTime   = 0;
     bool     on          = false;
     bool     stopPending = false;
 };
+} // namespace rainfall
 
 void pcRumbleSetStrength(float strength);
 float pcRumbleGetStrength(void);
 void pcRumblePreview(float strength);
-void pcRumbleStart(RFRumbleState& state, int device);
-void pcRumbleStopSoft(RFRumbleState& state, int device);
-void pcRumbleStopHard(RFRumbleState& state, int device);
-void pcRumbleTick(RFRumbleState& state, int device);
+void pcRumbleStart(rainfall::RumbleState& state, int device);
+void pcRumbleStopSoft(rainfall::RumbleState& state, int device);
+void pcRumbleStopHard(rainfall::RumbleState& state, int device);
+void pcRumbleTick(rainfall::RumbleState& state, int device);
 
 #endif /* RAINFALL_INPUT_RUMBLE_H */

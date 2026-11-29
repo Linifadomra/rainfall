@@ -12,7 +12,8 @@
 #define RF_WINDOW_MODE_BORDERLESS 1
 #define RF_WINDOW_MODE_FULLSCREEN 2
 
-typedef struct RFRendererConfig {
+namespace rainfall {
+struct RendererConfig {
     int gameWidth;
     int gameHeight;
     int windowWidth;
@@ -38,17 +39,18 @@ typedef struct RFRendererConfig {
 
     void (*onDeko3dPresentOverlay)(void* colorTargetView, int fbWidth, int fbHeight);
 
-    RFWindow* hostWindow;
+    rainfall::Window* hostWindow;
 
     bool mirrorMode;
 
     void (*onRenderThreadStart)(void* userData);
     void* renderThreadUserData;
-} RFRendererConfig;
+};
+} // namespace rainfall
 
 namespace rainfall::renderer {
 
-bool init(const RFRendererConfig* config);
+bool init(const RendererConfig* config);
 void shutdown(void);
 bool beginFrame(void);
 void endFrame(void);
@@ -78,7 +80,7 @@ void* getVertexBuffer(void);
 int   getDepthFormat(void);
 int   getColorFormat(void);
 
-bool requestScreenshot(RFScreenshotCallback callback, void* user);
+bool requestScreenshot(ScreenshotCallback callback, void* user);
 
 int getRenderWidth(void);
 int getRenderHeight(void);
@@ -97,7 +99,7 @@ float* getCPUDepthBuffer(void);
 u32 getDepthBufferWidth(void);
 u32 getDepthBufferHeight(void);
 
-RFGPUFrameData* getFrameData(void);
+gpu::FrameData* getFrameData(void);
 
 void getStats(u32* drawCount, u32* preMergeCount, u32* vertexBytes);
 void getDebugStats(float* renderFrameMs, float* gameThreadWaitMs,
@@ -113,7 +115,7 @@ int reversedDepthActive(void);
 void setWindowMode(int mode);
 int getWindowMode(void);
 
-RFWindow& getWindow(void);
+Window& getWindow(void);
 
 } // namespace rainfall::renderer
 

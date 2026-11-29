@@ -61,35 +61,42 @@
 #define RF_GPU_ATTR_TEX6      10
 #define RF_GPU_ATTR_TEX7      11
 
-typedef struct RFGPULightData {
+namespace rainfall::gpu {
+struct LightData {
     float pos[4];
     float dir[4];
     float color[4];
     float cosAtt[4];
     float distAtt[4];
-} RFGPULightData;
+};
+} // namespace rainfall::gpu
 
-typedef struct RFGPUVertUniforms {
+namespace rainfall::gpu {
+struct VertUniforms {
     float projection[16];
     float modelView[16];
     float texMtx[10][16];
     float ptTexMtx[10][16];
-    RFGPULightData lights[8];
+    rainfall::gpu::LightData lights[8];
     float matColor[2][4];
     float ambColor[2][4];
     u32 lightMask[4];
     float normalMatrix[16];
-} RFGPUVertUniforms;
+};
+} // namespace rainfall::gpu
 
-typedef struct RFGPUDrawVtxUniforms {
+namespace rainfall::gpu {
+struct DrawVtxUniforms {
     float modelView[16];
 #if RF_GPU_MOTION_VECTORS
     float prevModelView[16];
 #endif
     float normalMtx[3][4];
-} RFGPUDrawVtxUniforms;
+};
+} // namespace rainfall::gpu
 
-typedef struct RFGPUBoneVtxUniforms {
+namespace rainfall::gpu {
+struct BoneVtxUniforms {
     float boneMtx[RF_GPU_MAX_BONE_MATRICES][16];
 #if RF_GPU_MOTION_VECTORS
     float prevBoneMtx[RF_GPU_MAX_BONE_MATRICES][16];
@@ -98,13 +105,15 @@ typedef struct RFGPUBoneVtxUniforms {
     u32   hasBones;
     u32   _pad[3];
     float boneNrmMtx[RF_GPU_MAX_BONE_MATRICES][3][4];
-} RFGPUBoneVtxUniforms;
+};
+} // namespace rainfall::gpu
 
-typedef struct RFGPUStateVtxUniforms {
+namespace rainfall::gpu {
+struct StateVtxUniforms {
     float projection[16];
     float texMtx[10][16];
     float ptTexMtx[10][16];
-    RFGPULightData lights[8];
+    rainfall::gpu::LightData lights[8];
     float matColor[2][4];
     float ambColor[2][4];
     u32 lightMask[4];
@@ -112,9 +121,11 @@ typedef struct RFGPUStateVtxUniforms {
     float resolutionX;
     float resolutionY;
     float _timePad;
-} RFGPUStateVtxUniforms;
+};
+} // namespace rainfall::gpu
 
-typedef struct RFGPUFragUniforms {
+namespace rainfall::gpu {
+struct FragUniforms {
     float tevReg[4][4];
     float kColor[4][4];
     float matColor[2][4];
@@ -129,13 +140,17 @@ typedef struct RFGPUFragUniforms {
     float _timePad[3];
     float texCoordScale[8][4];
     float fogRangeK[3][4];
-} RFGPUFragUniforms;
+};
+} // namespace rainfall::gpu
 
-typedef struct RFGPUFragPaletteUniforms {
+namespace rainfall::gpu {
+struct FragPaletteUniforms {
     float palette[256][4];
-} RFGPUFragPaletteUniforms;
+};
+} // namespace rainfall::gpu
 
-typedef struct RFGPURenderState {
+namespace rainfall::gpu {
+struct RenderState {
     u8 blendMode;
     u8 srcFactor;
     u8 dstFactor;
@@ -148,11 +163,13 @@ typedef struct RFGPURenderState {
     u8 alphaWrite;
     u8 dstAlphaEnabled;
     u8 depthClip;
-} RFGPURenderState;
+};
+} // namespace rainfall::gpu
 
 #define RF_GPU_PALETTE_SNAPSHOT_NONE 0xFFFFu
 
-typedef struct RFGPUTexBinding {
+namespace rainfall::gpu {
+struct TexBinding {
     void* texture;
     void* sampler;
     const void* sourceData;
@@ -173,32 +190,40 @@ typedef struct RFGPUTexBinding {
     f32 minLOD;
     f32 maxLODFloat;
     f32 lodBias;
-} RFGPUTexBinding;
+};
+} // namespace rainfall::gpu
 
-typedef struct RFGPUPaletteSnapshotHeader {
+namespace rainfall::gpu {
+struct PaletteSnapshotHeader {
     u64 contentHash;
     u32 rgbaOffset;
     u16 numEntries;
     u8  format;
     u8  _pad;
-} RFGPUPaletteSnapshotHeader;
+};
+} // namespace rainfall::gpu
 
-typedef struct RFGPUViewport {
+namespace rainfall::gpu {
+struct Viewport {
     float x, y, w, h;
     float minDepth, maxDepth;
-} RFGPUViewport;
+};
+} // namespace rainfall::gpu
 
-typedef struct RFGPUScissor {
+namespace rainfall::gpu {
+struct Scissor {
     s32 x, y, w, h;
-} RFGPUScissor;
+};
+} // namespace rainfall::gpu
 
 #define RF_DRAW_FLAG_CLONED_FROM_PREV  0x01u
 #define RF_DRAW_FLAG_HASH_FINALIZED    0x02u
 #define RF_DRAW_FLAG_SCENE_DEPTH       0x04u
 #define RF_GPU_TEXBINDINGS_OFFSET_NONE  0xFFFFFFFFu
-#define RF_GPU_TEXBINDINGS_SLOT_STRIDE  ((u32)(8u * sizeof(RFGPUTexBinding)))
+#define RF_GPU_TEXBINDINGS_SLOT_STRIDE  ((u32)(8u * sizeof(rainfall::gpu::TexBinding)))
 
-typedef struct RFGPUDrawCommand {
+namespace rainfall::gpu {
+struct DrawCommand {
     u32 vertexOffset;
     u32 vertexCount;
     u32 indexOffset;
@@ -219,12 +244,14 @@ typedef struct RFGPUDrawCommand {
     u64 pipelineKey;
     u64 texBindingsHash;
     void* resolvedPipeline;
-    RFGPURenderState renderState;
-    RFGPUViewport viewport;
-    RFGPUScissor scissor;
-} RFGPUDrawCommand;
+    rainfall::gpu::RenderState renderState;
+    rainfall::gpu::Viewport viewport;
+    rainfall::gpu::Scissor scissor;
+};
+} // namespace rainfall::gpu
 
-typedef struct RFGPUEFBCopyCmd {
+namespace rainfall::gpu {
+struct EFBCopyCmd {
     u32 afterCommandIndex;
     u16 srcX, srcY, srcW, srcH;
     u16 dstW, dstH;
@@ -235,7 +262,8 @@ typedef struct RFGPUEFBCopyCmd {
     u8 isCtf;
     u8 clearR, clearG, clearB, clearA;
     u8 kind;
-} RFGPUEFBCopyCmd;
+};
+} // namespace rainfall::gpu
 
 #define RF_EFB_COPY_KIND_TEXTURE      0
 #define RF_EFB_COPY_KIND_SAVE_COLOR   1
@@ -305,7 +333,8 @@ typedef enum RFGPURenderCommandOpcode {
     RF_GPU_CMD_GX_CALL_DISPLAY_LIST,
 } RFGPURenderCommandOpcode;
 
-typedef struct RFGPUFrameData {
+namespace rainfall::gpu {
+struct FrameData {
     u8* cpuBuffer;
     u32 cpuBufferCapacity;
     u32 cpuWriteOffset;
@@ -318,13 +347,13 @@ typedef struct RFGPUFrameData {
     u32 uniformBufferCapacity;
     u32 uniformWriteOffset;
 
-    RFGPUDrawCommand* commands;
+    rainfall::gpu::DrawCommand* commands;
     u32 commandCapacity;
     u32 commandCount;
     u32 preMergeCommandCount;
     u32 postMergeCommandCount;
 
-    RFGPUEFBCopyCmd efbCopies[RF_GPU_MAX_EFB_COPIES];
+    rainfall::gpu::EFBCopyCmd efbCopies[RF_GPU_MAX_EFB_COPIES];
     u32 efbCopyCount;
 
     u8* renderCommandBuffer;
@@ -341,7 +370,7 @@ typedef struct RFGPUFrameData {
     u8* paletteArena;
     u32 paletteArenaCapacity;
     u32 paletteArenaWriteOffset;
-    RFGPUPaletteSnapshotHeader* paletteSnapshots;
+    rainfall::gpu::PaletteSnapshotHeader* paletteSnapshots;
     u32 paletteSnapshotCount;
     u32 paletteSnapshotCapacity;
 
@@ -362,14 +391,17 @@ typedef struct RFGPUFrameData {
     s16 peekZRequestY[RF_GPU_PEEKZ_MAX];
     void* imguiDrawData;
     u8 mirrorMode;
-} RFGPUFrameData;
+};
+} // namespace rainfall::gpu
 
-typedef struct RFGPUFrameTripleBuffer {
-    RFGPUFrameData frames[RF_GPU_FRAME_QUEUE_DEPTH];
+namespace rainfall::gpu {
+struct FrameTripleBuffer {
+    rainfall::gpu::FrameData frames[RF_GPU_FRAME_QUEUE_DEPTH];
     u32 cpuWriteIndex;
     u32 submitIndex;
     u32 gpuReadIndex;
-} RFGPUFrameTripleBuffer;
+};
+} // namespace rainfall::gpu
 
 namespace rainfall::gpu {
 
@@ -383,20 +415,20 @@ void motionXformBeginFrame(void);
 void setMotionVelocityMRT(int enabled);
 int  motionVelocityMRTEnabled(void);
 
-u64 hashTexBindings(const RFGPUTexBinding* texBindings, u8 numTexBindings);
+u64 hashTexBindings(const TexBinding* texBindings, u8 numTexBindings);
 
 } // namespace rainfall::gpu
 
 namespace rainfall::frame {
 
-void init(RFGPUFrameData* frame, u32 ringSize, u32 uniformSize, u32 maxCommands);
-void shutdown(RFGPUFrameData* frame);
-void reset(RFGPUFrameData* frame);
-void setClearColor(RFGPUFrameData* frame, float r, float g, float b, float a);
-u8* allocRenderCommandBytes(RFGPUFrameData* frame, u32 size);
-void growRenderCommand(RFGPUFrameData* frame, u32 needed);
+void init(gpu::FrameData* frame, u32 ringSize, u32 uniformSize, u32 maxCommands);
+void shutdown(gpu::FrameData* frame);
+void reset(gpu::FrameData* frame);
+void setClearColor(gpu::FrameData* frame, float r, float g, float b, float a);
+u8* allocRenderCommandBytes(gpu::FrameData* frame, u32 size);
+void growRenderCommand(gpu::FrameData* frame, u32 needed);
 
-static inline void pushByte(RFGPUFrameData* frame, u8 value) {
+static inline void pushByte(gpu::FrameData* frame, u8 value) {
     if (!frame || !frame->renderCommandBuffer) return;
     if (frame->renderCommandWriteOffset + 1 > frame->renderCommandBufferCapacity) {
         growRenderCommand(frame, frame->renderCommandWriteOffset + 1);
@@ -408,7 +440,7 @@ static inline void pushByte(RFGPUFrameData* frame, u8 value) {
     frame->renderCommandBuffer[frame->renderCommandWriteOffset++] = value;
 }
 
-static inline void pushBytes(RFGPUFrameData* frame, const void* data, u32 size) {
+static inline void pushBytes(gpu::FrameData* frame, const void* data, u32 size) {
     if (!frame || !frame->renderCommandBuffer || !data || size == 0) return;
     if (frame->renderCommandWriteOffset + size > frame->renderCommandBufferCapacity) {
         growRenderCommand(frame, frame->renderCommandWriteOffset + size);
@@ -421,46 +453,46 @@ static inline void pushBytes(RFGPUFrameData* frame, const void* data, u32 size) 
     frame->renderCommandWriteOffset += size;
 }
 
-u8*  allocVertices(RFGPUFrameData* frame, u32 numVerts, u32* outOffset);
-void trimVertices(RFGPUFrameData* frame, u32 reservedVerts, u32 actualVerts);
-u32* allocIndices(RFGPUFrameData* frame, u32 numIndices, u32* outByteOffset);
-void trimIndices(RFGPUFrameData* frame, u32 reservedIndices, u32 actualIndices);
-void setLastDrawIndexed(RFGPUFrameData* frame, u32 indexByteOffset, u32 indexCount);
-void addDrawCommand(RFGPUFrameData* frame,
+u8*  allocVertices(gpu::FrameData* frame, u32 numVerts, u32* outOffset);
+void trimVertices(gpu::FrameData* frame, u32 reservedVerts, u32 actualVerts);
+u32* allocIndices(gpu::FrameData* frame, u32 numIndices, u32* outByteOffset);
+void trimIndices(gpu::FrameData* frame, u32 reservedIndices, u32 actualIndices);
+void setLastDrawIndexed(gpu::FrameData* frame, u32 indexByteOffset, u32 indexCount);
+void addDrawCommand(gpu::FrameData* frame,
                                u64 vertexBufferHandle,
                                u32 vertexOffset, u32 vertexCount, u8 primitiveType,
                                u64 shaderHash,
-                               const RFShaderConfig* shaderConfig,
-                               const RFGPUDrawVtxUniforms* drawVtxUniforms,
-                               const RFGPUBoneVtxUniforms* boneVtxUniforms,
+                               const shader::Config* shaderConfig,
+                               const gpu::DrawVtxUniforms* drawVtxUniforms,
+                               const gpu::BoneVtxUniforms* boneVtxUniforms,
                                int boneVtxDirty,
-                               const RFGPUStateVtxUniforms* stateVtxUniforms,
+                               const gpu::StateVtxUniforms* stateVtxUniforms,
                                int stateVtxDirty,
-                               const RFGPUFragUniforms* fragUniforms,
+                               const gpu::FragUniforms* fragUniforms,
                                int fragDirty,
-                               const RFGPUFragPaletteUniforms* fragPaletteUniforms,
-                               const RFGPURenderState* renderState,
-                               const RFGPUTexBinding* texBindings, u8 numTexBindings,
-                               const RFGPUViewport* viewport, const RFGPUScissor* scissor,
+                               const gpu::FragPaletteUniforms* fragPaletteUniforms,
+                               const gpu::RenderState* renderState,
+                               const gpu::TexBinding* texBindings, u8 numTexBindings,
+                               const gpu::Viewport* viewport, const gpu::Scissor* scissor,
                                u8 orthographicProjection,
                                u64 cachedPipelineKey);
 
-void addDrawCommandClone(RFGPUFrameData* frame,
+void addDrawCommandClone(gpu::FrameData* frame,
                                     u64 vertexBufferHandle,
                                     u32 vertexOffset, u32 vertexCount,
                                     u8 primitiveType);
 
-u16 snapshotPalette(RFGPUFrameData* frame, const u8* rgba, u16 numEntries, u8 format);
-const u8* getPaletteSnapshot(const RFGPUFrameData* frame, u16 idx,
+u16 snapshotPalette(gpu::FrameData* frame, const u8* rgba, u16 numEntries, u8 format);
+const u8* getPaletteSnapshot(const gpu::FrameData* frame, u16 idx,
                                        u8* outFormat, u16* outEntries, u64* outHash);
 
-void finalizeCommands(RFGPUFrameData* frame);
+void finalizeCommands(gpu::FrameData* frame);
 
-RFGPUFrameData* getData(RFGPUFrameData* frame);
-u32 mergeCommands(RFGPUFrameData* frame);
-void tripleBufferInit(RFGPUFrameTripleBuffer* tripleBuffer,
+gpu::FrameData* getData(gpu::FrameData* frame);
+u32 mergeCommands(gpu::FrameData* frame);
+void tripleBufferInit(gpu::FrameTripleBuffer* tripleBuffer,
                                  u32 ringSize, u32 uniformSize, u32 maxCommands);
-void tripleBufferShutdown(RFGPUFrameTripleBuffer* tripleBuffer);
+void tripleBufferShutdown(gpu::FrameTripleBuffer* tripleBuffer);
 
 } // namespace rainfall::frame
 

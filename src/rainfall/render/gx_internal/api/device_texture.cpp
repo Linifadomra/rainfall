@@ -352,7 +352,7 @@ void Device::GXInitTexObjMaxAniso(GXTexObj* obj, GXAnisotropy max_aniso) {
 void Device::RefreshTexCoordScaleRegs() {
     bool changed = false;
     for (int i = 0; i < GX_MAX_TEXCOORD; i++) {
-        RFTexCoordScale& sc = m_submitState.texCoordScales[i];
+        TexCoordScale& sc = m_submitState.texCoordScales[i];
         if (!sc.enable && sc.hwActive) {
             sc.hwActive = 0;
             changed = true;
@@ -413,7 +413,7 @@ void Device::GXLoadTexObj(const GXTexObj* obj, GXTexMapID id) {
         void* efbTex = nullptr;
         int isColorCopy = 0;
         if (g_rfBackend) {
-            RFGPUHandle h = g_rfBackend->efbLookupEx(
+            gpu::Handle h = g_rfBackend->efbLookupEx(
                 dataPtr, pcData->width, pcData->height, &isColorCopy);
             if (h != RF_GPU_HANDLE_NULL)
                 efbTex = (void*)(uintptr_t)h;
@@ -451,7 +451,7 @@ void Device::GXLoadTexObj(const GXTexObj* obj, GXTexMapID id) {
             } else {
                 void* gpuTex = mutablePcData->cachedGpuTexture;
                 if (gpuTex) {
-                    u32 curHash = RFTextureCache::computeDataHash(dataPtr, texW, texH, pcData->format);
+                    u32 curHash = TextureCache::computeDataHash(dataPtr, texW, texH, pcData->format);
                     if (curHash == 0 || curHash != mutablePcData->cachedDataHash ||
                         mutablePcData->cachedGeneration != g_rfTextureCache.getGeneration() ||
                         !g_rfTextureCache.isValid(gpuTex)) {

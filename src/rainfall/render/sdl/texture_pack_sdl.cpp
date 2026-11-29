@@ -47,7 +47,7 @@ void releaseTransferCallback(void* userdata)
     }
 }
 
-class RFTexturePackBackendSDL final : public IRFTexturePackBackend {
+ class BackendSDL final : public IRFTexturePackBackend {
 public:
     bool supportsFormat(RFPackTexFormat format) override
     {
@@ -55,7 +55,7 @@ public:
         if (fmt == SDL_GPU_TEXTUREFORMAT_INVALID) {
             return false;
         }
-        RFGPUDeviceScopeLock lock;
+        rainfall::gpu::DeviceScopeLock lock;
         SDL_GPUDevice* dev = rainfall::gpu::getDevice();
         return dev && SDL_GPUTextureSupportsFormat(dev, fmt, SDL_GPU_TEXTURETYPE_2D,
                                                    SDL_GPU_TEXTUREUSAGE_SAMPLER);
@@ -67,16 +67,16 @@ public:
         if (fmt == SDL_GPU_TEXTUREFORMAT_INVALID) {
             return false;
         }
-        RFGPUDeviceScopeLock lock;
+        rainfall::gpu::DeviceScopeLock lock;
         SDL_GPUDevice* dev = rainfall::gpu::getDevice();
         return dev && SDL_GPUTextureSupportsFormat(dev, fmt, SDL_GPU_TEXTURETYPE_2D,
                                                    SDL_GPU_TEXTUREUSAGE_SAMPLER |
                                                        SDL_GPU_TEXTUREUSAGE_COLOR_TARGET);
     }
 
-    void* createTexture(const RFPackTexUpload& upload) override
+    void* createTexture(const rainfall::PackTexUpload& upload) override
     {
-        RFGPUDeviceScopeLock lock;
+        rainfall::gpu::DeviceScopeLock lock;
         SDL_GPUDevice* dev = rainfall::gpu::getDevice();
         if (!dev) {
             return nullptr;
@@ -105,7 +105,7 @@ public:
             return nullptr;
         }
 
-        std::vector<SDL_GPUTransferBuffer*, RFHostAllocator<SDL_GPUTransferBuffer*> > xfers;
+        std::vector<SDL_GPUTransferBuffer*, rainfall::HostAllocator<SDL_GPUTransferBuffer*> > xfers;
         SDL_GPUCopyPass* cp = SDL_BeginGPUCopyPass(cmd);
         for (u32 i = 0; i < upload.levelCount; i++) {
             SDL_GPUTransferBufferCreateInfo tbci = {};
@@ -154,9 +154,9 @@ public:
             rainfall::deferred::deferRelease(releaseTextureCallback, texture);
         }
     }
-};
+}; 
 
-RFTexturePackBackendSDL s_backend;
+BackendSDL s_backend;
 
 }
 

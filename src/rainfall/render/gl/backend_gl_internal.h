@@ -15,7 +15,7 @@ namespace rainfall::gl {
 void efbNoteIsCtf(const void* destPtr, u8 isCtf);
 int  efbIsCtfDest(const void* destPtr);
 
-RFGPUHandle efbGetOrCreate(const void* destPtr, u16 w, u16 h, u8 isDepth);
+gpu::Handle efbGetOrCreate(const void* destPtr, u16 w, u16 h, u8 isDepth);
 void efbComputeCap(u8 isDepth, u16 w, u16 h, u16* outW, u16* outH);
 void textureFlushUploads();
 
@@ -34,16 +34,16 @@ void flushDeferredTextureCreates(void);
 void invalidateCachedDrawState(void);
 void invalidateRasterStateAfterPass(void);
 void invalidateFlushTextureCache(void);
-void prepareUniformStreamsForFrame(RFGPUFrameData* frame);
+void prepareUniformStreamsForFrame(gpu::FrameData* frame);
 unsigned int resolveVertexArrayHandle(u64 vertexBufferHandle);
 unsigned int resolveVertexBufferHandle(u64 vertexBufferHandle);
 void setInstancingAllowed(bool isAllowed);
-void prepareDrawCommandRange(RFGPUFrameData* frame, u32 startCmd, u32 endCmd);
-int drawRangeSamplesSceneDepth(const RFGPUFrameData* frame, u32 startCmd, u32 endCmd);
+void prepareDrawCommandRange(gpu::FrameData* frame, u32 startCmd, u32 endCmd);
+int drawRangeSamplesSceneDepth(const gpu::FrameData* frame, u32 startCmd, u32 endCmd);
 unsigned int getSceneDepthSnapshot(void);
 void flushDrawCommandRangeInternal(unsigned int vertexBuffer,
                                         unsigned int vertexArray,
-                                        struct RFGPUFrameData* frame,
+                                        struct gpu::FrameData* frame,
                                         u32 startCmd, u32 endCmd,
                                         int winVpX, int winVpY,
                                         int winVpW, int winVpH);

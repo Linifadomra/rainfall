@@ -15,31 +15,31 @@ static SDL_WindowFlags mapWindowFlags(u32 flags) {
     return sdlFlags;
 }
 
-RFWindow::~RFWindow() {
+rainfall::Window::~Window() {
     destroy();
 }
 
-bool RFWindow::create(const char* title, int width, int height, u32 flags) {
+bool rainfall::Window::create(const char* title, int width, int height, u32 flags) {
     assert(!m_window && "Window is already initialized");
     m_window = SDL_CreateWindow(title, width, height, mapWindowFlags(flags));
     return m_window != nullptr;
 }
 
-void RFWindow::destroy() {
+void rainfall::Window::destroy() {
     if (!m_window) return;
     SDL_DestroyWindow(static_cast<SDL_Window*>(m_window));
     m_window = nullptr;
 }
 
-bool RFWindow::isValid() const {
+bool rainfall::Window::isValid() const {
     return m_window != nullptr;
 }
 
-void* RFWindow::getNativeHandle() const {
+void* rainfall::Window::getNativeHandle() const {
     return m_window;
 }
 
-void RFWindow::getSize(int* w, int* h) const {
+void rainfall::Window::getSize(int* w, int* h) const {
     if (!m_window) {
         if (w) *w = 0;
         if (h) *h = 0;
@@ -48,7 +48,7 @@ void RFWindow::getSize(int* w, int* h) const {
     SDL_GetWindowSize(static_cast<SDL_Window*>(m_window), w, h);
 }
 
-void RFWindow::getSizeInPixels(int* w, int* h) const {
+void rainfall::Window::getSizeInPixels(int* w, int* h) const {
     if (!m_window) {
         if (w) *w = 0;
         if (h) *h = 0;
@@ -57,28 +57,28 @@ void RFWindow::getSizeInPixels(int* w, int* h) const {
     SDL_GetWindowSizeInPixels(static_cast<SDL_Window*>(m_window), w, h);
 }
 
-void RFWindow::setSize(int w, int h) {
+void rainfall::Window::setSize(int w, int h) {
     if (m_window) SDL_SetWindowSize(static_cast<SDL_Window*>(m_window), w, h);
 }
 
-void RFWindow::setPosition(int x, int y) {
+void rainfall::Window::setPosition(int x, int y) {
     if (m_window) SDL_SetWindowPosition(static_cast<SDL_Window*>(m_window), x, y);
 }
 
-void RFWindow::centerOnScreen() {
+void rainfall::Window::centerOnScreen() {
     if (m_window) SDL_SetWindowPosition(static_cast<SDL_Window*>(m_window),
                                         SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
 }
 
-void RFWindow::setFullscreen(bool enabled) {
+void rainfall::Window::setFullscreen(bool enabled) {
     if (m_window) SDL_SetWindowFullscreen(static_cast<SDL_Window*>(m_window), enabled);
 }
 
-void RFWindow::setBordered(bool bordered) {
+void rainfall::Window::setBordered(bool bordered) {
     if (m_window) SDL_SetWindowBordered(static_cast<SDL_Window*>(m_window), bordered);
 }
 
-void RFWindow::applyWindowMode(RFWindowMode mode, int w, int h) {
+void rainfall::Window::applyWindowMode(RFWindowMode mode, int w, int h) {
     if (!m_window) return;
     SDL_Window* window = static_cast<SDL_Window*>(m_window);
 
@@ -167,50 +167,50 @@ void RFWindow::applyWindowMode(RFWindowMode mode, int w, int h) {
     }
 }
 
-bool RFWindow::hasInputFocus() const {
+bool rainfall::Window::hasInputFocus() const {
     if (!m_window) return false;
     return (SDL_GetWindowFlags(static_cast<SDL_Window*>(m_window)) & SDL_WINDOW_INPUT_FOCUS) != 0;
 }
 
-bool RFWindow::setRelativeMouseMode(bool enabled) {
+bool rainfall::Window::setRelativeMouseMode(bool enabled) {
     if (!m_window) return false;
     return SDL_SetWindowRelativeMouseMode(static_cast<SDL_Window*>(m_window), enabled);
 }
 
-bool RFWindow::getRelativeMouseMode() const {
+bool rainfall::Window::getRelativeMouseMode() const {
     if (!m_window) return false;
     return SDL_GetWindowRelativeMouseMode(static_cast<SDL_Window*>(m_window));
 }
 
-void* RFWindow::createGLContext() {
+void* rainfall::Window::createGLContext() {
     if (!m_window) return nullptr;
     return SDL_GL_CreateContext(static_cast<SDL_Window*>(m_window));
 }
 
-bool RFWindow::makeGLCurrent(void* ctx) {
+bool rainfall::Window::makeGLCurrent(void* ctx) {
     if (!m_window) return false;
     return SDL_GL_MakeCurrent(static_cast<SDL_Window*>(m_window),
                              static_cast<SDL_GLContext>(ctx));
 }
 
-void RFWindow::releaseGLCurrent() {
+void rainfall::Window::releaseGLCurrent() {
     SDL_GL_MakeCurrent(static_cast<SDL_Window*>(m_window), nullptr);
 }
 
-void RFWindow::destroyGLContext(void* ctx) {
+void rainfall::Window::destroyGLContext(void* ctx) {
     if (ctx) SDL_GL_DestroyContext(static_cast<SDL_GLContext>(ctx));
 }
 
-bool RFWindow::setGLSwapInterval(void* ctx, int interval) {
+bool rainfall::Window::setGLSwapInterval(void* ctx, int interval) {
     (void)ctx;
     return SDL_GL_SetSwapInterval(interval);
 }
 
-void RFWindow::swapGLBuffers() {
+void rainfall::Window::swapGLBuffers() {
     if (m_window) SDL_GL_SwapWindow(static_cast<SDL_Window*>(m_window));
 }
 
-void* RFWindow::getGLProcAddress(const char* name) {
+void* rainfall::Window::getGLProcAddress(const char* name) {
     return reinterpret_cast<void*>(SDL_GL_GetProcAddress(name));
 }
 

@@ -9,18 +9,20 @@
 #define RF_VALIDATE_MAX_MESSAGES 32
 #define RF_VALIDATE_MSG_SIZE     256
 
-typedef struct RFDevValidationResult {
+namespace rainfall::dev {
+struct ValidationResult {
     u32 errorCount;
     u32 warningCount;
     char errors[RF_VALIDATE_MAX_MESSAGES][RF_VALIDATE_MSG_SIZE];
     char warnings[RF_VALIDATE_MAX_MESSAGES][RF_VALIDATE_MSG_SIZE];
-} RFDevValidationResult;
+};
+} // namespace rainfall::dev
 
 #if RAINFALL_DEV_MODE
 
 namespace rainfall::dev {
 
-RFDevValidationResult validateDrawState(const RFGXState* state, u32 drawIndex);
+rainfall::dev::ValidationResult validateDrawState(const rainfall::gx::State* state, u32 drawIndex);
 
 bool isGarbageU32(u32 val);
 bool isGarbageF32(f32 val);

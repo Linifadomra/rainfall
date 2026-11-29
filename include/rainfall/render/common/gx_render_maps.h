@@ -90,16 +90,18 @@ static inline RFGpuCompareOp resolveCompareOp(u8 gxFunc) {
 extern "C" {
 
 
-typedef struct RFGxCullState {
+namespace rainfall::gx {
+struct CullState {
     int enabled;
     int cullFront;
-} RFGxCullState;
+};
+} // namespace rainfall::gx
 
 }
 
 namespace rainfall::gx {
-static inline RFGxCullState resolveCull(u8 gxCull) {
-    RFGxCullState s;
+static inline CullState resolveCull(u8 gxCull) {
+    CullState s;
     switch (gxCull) {
     case 1:
         s.enabled = 1;

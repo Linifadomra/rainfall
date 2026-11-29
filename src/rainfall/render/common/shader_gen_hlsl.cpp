@@ -17,8 +17,8 @@
 #endif
 
 namespace rainfall::shadergen {
-static rainfall::shader::RFShaderGenTarget makeHLSLTarget() {
-    rainfall::shader::RFShaderGenTarget target;
+static rainfall::shader::Target makeHLSLTarget() {
+    rainfall::shader::Target target;
 #ifdef __APPLE__
     target.language = RF_SHADER_LANG_MSL;
 #else
@@ -31,11 +31,11 @@ static rainfall::shader::RFShaderGenTarget makeHLSLTarget() {
     return target;
 }
 
-std::string vertexHLSL(const RFShaderConfig& config) {
+std::string vertexHLSL(const rainfall::shader::Config& config) {
     return rainfall::shader::vertexShader(config, rainfall::shadergen::makeHLSLTarget());
 }
 
-std::string fragmentHLSL(const RFShaderConfig& config, int* outNumSamplers) {
+std::string fragmentHLSL(const rainfall::shader::Config& config, int* outNumSamplers) {
     return rainfall::shader::fragmentShader(config, rainfall::shadergen::makeHLSLTarget(), outNumSamplers);
 }
 } // namespace rainfall::shadergen

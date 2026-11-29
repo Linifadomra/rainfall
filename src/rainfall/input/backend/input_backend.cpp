@@ -5,8 +5,8 @@
 #include "rainfall/input/backend/input_backend.h"
 #include "rainfall/input/backend/mouse/input_mouse.h"
 
-RFInputState   s_input;
-RFInputContext s_inputContext = { RF_INPUT_DEVICE_KEYBOARD_MOUSE };
+rainfall::InputState   s_input;
+rainfall::InputContext s_inputContext = { RF_INPUT_DEVICE_KEYBOARD_MOUSE };
 
 namespace {
 
@@ -61,14 +61,14 @@ void rainfall::input::setRelativeMouseMode(bool enabled) {
         return;
     }
 
-    RFWindow& window = rainfall::renderer::getWindow();
+    rainfall::Window& window = rainfall::renderer::getWindow();
     if (window && window.setRelativeMouseMode(enabled)) {
         s_currentRelativeMode = enabled;
     }
 }
 
 bool rainfall::input::isWindowFocused(void) {
-    RFWindow& window = rainfall::renderer::getWindow();
+    rainfall::Window& window = rainfall::renderer::getWindow();
     return window && window.hasInputFocus();
 }
 
@@ -212,7 +212,7 @@ void backend_NoteGamepadConnected(int device, bool connected) {
     if (device < 0 || device >= RF_INPUT_MAX_GAMEPADS) return;
     s_input.gamepads[device].connected = connected;
     if (!connected) {
-        s_input.gamepads[device] = RFGamepadState{};
+        s_input.gamepads[device] = GamepadState{};
     }
 }
 

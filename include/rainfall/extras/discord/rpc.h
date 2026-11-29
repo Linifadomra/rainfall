@@ -5,7 +5,8 @@
 #include <cstdint>
 #include <rainfall/rf_export.h>
 
-typedef struct RFDiscordPresence {
+namespace rainfall {
+struct DiscordPresence {
     const char* state;
     const char* details;
     int64_t     startTimestamp;
@@ -17,13 +18,14 @@ typedef struct RFDiscordPresence {
     const char* partyId;
     int         partySize;
     int         partyMax;
-} RFDiscordPresence;
+};
+} // namespace rainfall
 
 namespace rainfall::discord {
 RF_EXPORT void init(const char* applicationId);
 RF_EXPORT void shutdown(void);
 RF_EXPORT void update(void);
-RF_EXPORT void setPresence(const RFDiscordPresence* presence);
+RF_EXPORT void setPresence(const DiscordPresence* presence);
 RF_EXPORT void clearPresence(void);
 RF_EXPORT int  isAvailable(void);
 } // namespace rainfall::discord

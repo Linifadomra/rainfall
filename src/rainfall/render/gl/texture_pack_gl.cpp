@@ -108,7 +108,7 @@ void releaseTextureCallback(void* userdata)
     rainfall::gl::releaseContext();
 }
 
-class RFTexturePackBackendGL final : public IRFTexturePackBackend {
+ class BackendGL final : public IRFTexturePackBackend {
 public:
     bool supportsFormat(RFPackTexFormat format) override
     {
@@ -120,7 +120,7 @@ public:
         return format == RF_PACKTEX_RGBA8;
     }
 
-    void* createTexture(const RFPackTexUpload& upload) override
+    void* createTexture(const rainfall::PackTexUpload& upload) override
     {
         const GLenum internalFormat = toGLInternalFormat(upload.format);
         if (internalFormat == 0) {
@@ -168,9 +168,9 @@ public:
             rainfall::deferred::deferRelease(releaseTextureCallback, texture);
         }
     }
-};
+}; 
 
-RFTexturePackBackendGL s_backend;
+BackendGL s_backend;
 
 }
 

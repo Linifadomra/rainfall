@@ -6,7 +6,7 @@
 #define RF_EFB_SPLIT_NONE 0xFFFFFFFFu
 
 namespace rainfall::efb {
-static inline u32 splitFindNext(const RFGPUEFBCopyCmd* copies, u32 copyCount,
+static inline u32 splitFindNext(const gpu::EFBCopyCmd* copies, u32 copyCount,
                                      u32 commandCount, u32 cmdStart, u32 efbIdx,
                                      u32* outCurEfb) {
     u32 cmdEnd = commandCount;

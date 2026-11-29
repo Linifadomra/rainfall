@@ -198,7 +198,7 @@ void Device::GXLoadLightObjImm(const GXLightObj* lt_obj, GXLightID light) {
     rainfall::gx::cmdWriteData(&color, sizeof(color));
     rainfall::gx::cmdWriteF32(LT_A0(lt_obj)); rainfall::gx::cmdWriteF32(LT_A1(lt_obj)); rainfall::gx::cmdWriteF32(LT_A2(lt_obj));
     rainfall::gx::cmdWriteF32(LT_K0(lt_obj)); rainfall::gx::cmdWriteF32(LT_K1(lt_obj)); rainfall::gx::cmdWriteF32(LT_K2(lt_obj));
-    RFLightState* ls = &m_submitState.lights[idx];
+    rainfall::LightState* ls = &m_submitState.lights[idx];
     ls->posX = LT_POSX(lt_obj);
     ls->posY = LT_POSY(lt_obj);
     ls->posZ = LT_POSZ(lt_obj);

@@ -131,14 +131,14 @@ void GXParam4f32(f32 x, f32 y, f32 z, f32 w) { dlWriteF32(x); dlWriteF32(y); dlW
 }
 
 namespace rainfall::draw {
-void setDrawSubmitCallback(RFDrawSubmitCallback cb) {
+void setDrawSubmitCallback(DrawSubmitCallback cb) {
     rainfall::gx::GetDevice().SetDrawSubmitCallback(cb);
 }
 } // namespace rainfall::draw
 
 
 namespace rainfall::gpu {
-void setGPUFrameData(RFGPUFrameData* frame) {
+void setGPUFrameData(FrameData* frame) {
     rainfall::gx::GetDevice().SetGPUFrameData(frame);
 }
 } // namespace rainfall::gpu

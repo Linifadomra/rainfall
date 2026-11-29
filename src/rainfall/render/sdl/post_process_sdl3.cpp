@@ -18,12 +18,14 @@ u32       getActiveCount(void);
 } // namespace rainfall::postprocess
 
 
-struct RFPPSDLSlot {
+namespace rainfall::postprocess {
+struct SDLSlot {
     SDL_GPUShader*           vs       = nullptr;
     SDL_GPUShader*           fs       = nullptr;
     SDL_GPUGraphicsPipeline* pipeline = nullptr;
     u32                      flags    = 0;
 };
+} // namespace rainfall::postprocess
 
 static SDL_GPUDevice*       s_ppDevice    = nullptr;
 static SDL_GPUTextureFormat s_ppColorFmt  = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
@@ -34,7 +36,7 @@ static SDL_GPUSampler*      s_ppSampler   = nullptr;
 static SDL_GPUSampler*      s_ppDepthSampler = nullptr;
 static SDL_GPUTexture*      s_ppDepthTex  = nullptr;
 static bool                 s_ppDepthSampleable = false;
-static RFPPSDLSlot          s_sdlSlots[RF_PP_MAX_EFFECTS];
+static rainfall::postprocess::SDLSlot          s_sdlSlots[RF_PP_MAX_EFFECTS];
 
 
 namespace rainfall::postprocess {
@@ -91,7 +93,7 @@ void sdl3SetDepthTexture(SDL_GPUTexture* depthTex, bool isSampleable) {
 bool sdl3RegisterEffect(u32 idx, const char* hlslSource, u32 uniformDataSize, u32 flags) {
     if (!s_ppDevice || idx >= RF_PP_MAX_EFFECTS || !hlslSource) return false;
 
-    RFPPSDLSlot& slot = s_sdlSlots[idx];
+    SDLSlot& slot = s_sdlSlots[idx];
     slot.flags = flags;
 
     u32 numUniformBuffers = (uniformDataSize > 0) ? 1 : 0;
@@ -135,7 +137,7 @@ bool sdl3RegisterEffect(u32 idx, const char* hlslSource, u32 uniformDataSize, u3
 
 void sdl3UnregisterEffect(u32 idx) {
     if (idx >= RF_PP_MAX_EFFECTS || !s_ppDevice) return;
-    RFPPSDLSlot& slot = s_sdlSlots[idx];
+    SDLSlot& slot = s_sdlSlots[idx];
     if (slot.pipeline) { SDL_ReleaseGPUGraphicsPipeline(s_ppDevice, slot.pipeline); slot.pipeline = nullptr; }
     if (slot.vs)       { SDL_ReleaseGPUShader(s_ppDevice, slot.vs); slot.vs = nullptr; }
     if (slot.fs)       { SDL_ReleaseGPUShader(s_ppDevice, slot.fs); slot.fs = nullptr; }
@@ -177,7 +179,7 @@ bool sdl3Execute(SDL_GPUCommandBuffer* cmdBuf,
 
     for (u32 i = 0; i < RF_PP_MAX_EFFECTS; i++) {
         if (!rainfall::postprocess::slotIsActive(i)) continue;
-        RFPPSDLSlot& slot = s_sdlSlots[i];
+        SDLSlot& slot = s_sdlSlots[i];
         if (!slot.pipeline) continue;
 
         bool needsDepth = (slot.flags & RF_PP_FLAG_NEEDS_DEPTH) && s_ppDepthTex && s_ppDepthSampleable;

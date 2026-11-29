@@ -11,7 +11,8 @@
 extern "C" {
 #endif
 
-typedef struct RFOverflowStats {
+namespace rainfall {
+struct OverflowStats {
     u64 drawCommandArrayFull;
     u64 vertexRingExhausted;
     u64 vertexRingGrowFail;
@@ -23,9 +24,10 @@ typedef struct RFOverflowStats {
     u64 textureDecodeOrCreateFail;
     u64 gpuTextureCreateFail;
     u64 gpuTransferMapFail;
-} RFOverflowStats;
+};
+} // namespace rainfall
 
-extern RFOverflowStats g_rfOverflowStats;
+extern rainfall::OverflowStats g_rfOverflowStats;
 
 #ifdef __cplusplus
 }

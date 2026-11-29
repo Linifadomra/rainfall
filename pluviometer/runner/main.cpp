@@ -527,7 +527,7 @@ int main(int argc, char** argv) {
                  envOr("SDL_VIDEO_DRIVER"), envOr("SDL_GPU_DRIVER"), envOr("DISPLAY"),
                  envOr("XDG_RUNTIME_DIR"), envOr("VK_ICD_FILENAMES"), envOr("VK_DRIVER_FILES"));
 
-    RFRendererConfig config = {};
+    rainfall::RendererConfig config = {};
     config.gameWidth = GXT_WIDTH;
     config.gameHeight = GXT_HEIGHT;
     config.windowWidth = GXT_WIDTH;

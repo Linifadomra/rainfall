@@ -885,9 +885,10 @@ void PC_PauseAST(bool paused) {
     (void)paused;
 }
 
-class RFAudioBackendNX final : public IRFAudioBackend {
+namespace rainfall {
+class AudioBackendNX final : public IRFAudioBackend {
 public:
-    RFAudioBackendNX() {
+    AudioBackendNX() {
         kind = RF_AUDIO_BACKEND_KIND_NX;
         name = "nx";
     }
@@ -907,8 +908,9 @@ public:
 
     int getQueuedAudioFrames() override { return 0; }
 };
+} // namespace rainfall
 
-static RFAudioBackendNX s_audioBackend;
+static rainfall::AudioBackendNX s_audioBackend;
 
 IRFAudioBackend* rainfall::audio::backendCreateNX() {
     return &s_audioBackend;

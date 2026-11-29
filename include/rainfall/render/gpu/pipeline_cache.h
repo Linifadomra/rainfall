@@ -11,38 +11,49 @@
 #include "rainfall/render/rf_host_alloc.h"
 #endif
 
-struct RFGPURenderState;
-struct RFShaderConfig;
+namespace rainfall::gpu {
+struct RenderState;
+} // namespace rainfall::gpu
+namespace rainfall::shader {
+struct Config;
+} // namespace rainfall::shader
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-typedef struct RFPipelineCacheCallbacks {
+namespace rainfall {
+struct PipelineCacheCallbacks {
     void* (*createPipelineWithState)(u64 shaderHash, u8 primType,
-                                      const struct RFGPURenderState* state,
-                                      const struct RFShaderConfig* shaderConfig);
+                                      const struct rainfall::gpu::RenderState* state,
+                                      const struct rainfall::shader::Config* shaderConfig);
     void (*destroyPipeline)(void* pipeline);
-} RFPipelineCacheCallbacks;
+};
+} // namespace rainfall
 
 #ifdef __cplusplus
 }
 
-using RFPipelineMap = std::unordered_map<u64, void*, std::hash<u64>, std::equal_to<u64>,
-                                         RFHostAllocator<std::pair<const u64, void*> > >;
-using RFPipelineMultiCache =
-    std::unordered_map<u64, RFPipelineMap, std::hash<u64>, std::equal_to<u64>,
-                       RFHostAllocator<std::pair<const u64, RFPipelineMap> > >;
+namespace rainfall {
+using PipelineMap = std::unordered_map<u64, void*, std::hash<u64>, std::equal_to<u64>,
+                                         rainfall::HostAllocator<std::pair<const u64, void*> > >;
+} // namespace rainfall
+namespace rainfall {
+using PipelineMultiCache =
+    std::unordered_map<u64, rainfall::PipelineMap, std::hash<u64>, std::equal_to<u64>,
+                       rainfall::HostAllocator<std::pair<const u64, rainfall::PipelineMap> > >;
+} // namespace rainfall
 
-class RFPipelineCache {
+namespace rainfall {
+class PipelineCache {
 public:
-    void init(RFPipelineCacheCallbacks callbacks);
+    void init(rainfall::PipelineCacheCallbacks callbacks);
     void shutdown();
 
-    static u64 hashKey(u64 shaderHash, u8 primType, const RFGPURenderState* state);
+    static u64 hashKey(u64 shaderHash, u8 primType, const rainfall::gpu::RenderState* state);
 
-    void* getOrCreate(u64 shaderHash, u8 primType, const RFGPURenderState* state,
-                      const RFShaderConfig* shaderConfig);
+    void* getOrCreate(u64 shaderHash, u8 primType, const rainfall::gpu::RenderState* state,
+                      const rainfall::shader::Config* shaderConfig);
 
     bool find(u64 key, void** outPipeline) const;
     void insert(u64 key, void* pipeline);
@@ -51,13 +62,14 @@ public:
     void clear();
 
 private:
-    RFPipelineCacheCallbacks m_callbacks{};
-    RFPipelineMap m_cache;
-    RFPipelineMultiCache m_multiCaches;
+    rainfall::PipelineCacheCallbacks m_callbacks{};
+    rainfall::PipelineMap m_cache;
+    rainfall::PipelineMultiCache m_multiCaches;
     u64 m_currentSourceHash = 0;
 };
+} // namespace rainfall
 
-extern RFPipelineCache g_rfPipelineCache;
+extern rainfall::PipelineCache g_rfPipelineCache;
 
 #endif
 

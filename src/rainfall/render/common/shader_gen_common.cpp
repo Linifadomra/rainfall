@@ -112,8 +112,8 @@ const char* konstAlpha(u8 kaSel) {
     }
 }
 
-const char* tevColorArg(u8 arg, int stageIdx, const RFShaderConfig& config,
-                        const RFShaderTevStageConfig& stage) {
+const char* tevColorArg(u8 arg, int stageIdx, const Config& config,
+                        const TevStageConfig& stage) {
     const auto& texSwap = config.swapTable[stage.texSwapSel & 3];
     const auto& rasSwap = config.swapTable[stage.rasSwapSel & 3];
 
@@ -156,8 +156,8 @@ const char* tevColorArg(u8 arg, int stageIdx, const RFShaderConfig& config,
     }
 }
 
-const char* tevAlphaArg(u8 arg, int stageIdx, const RFShaderConfig& config,
-                        const RFShaderTevStageConfig& stage) {
+const char* tevAlphaArg(u8 arg, int stageIdx, const Config& config,
+                        const TevStageConfig& stage) {
     const auto& texSwap = config.swapTable[stage.texSwapSel & 3];
     const auto& rasSwap = config.swapTable[stage.rasSwapSel & 3];
 
@@ -221,8 +221,8 @@ static void writeTevRegular(std::ostringstream& fs, const char* d, const char* a
        << ")" << scaleR << ")";
 }
 
-std::string vertexShader(const RFShaderConfig& config,
-                                    const RFShaderGenTarget& target) {
+std::string vertexShader(const Config& config,
+                                    const Target& target) {
     std::ostringstream vs;
     vs << preamble(target.language, target.explicitBindings,
                               target.maxDrawInstances, target.reversedDepth);
@@ -665,13 +665,13 @@ std::string vertexShader(const RFShaderConfig& config,
     return vs.str();
 }
 
-static bool targetSupportsSceneDepth(const RFShaderGenTarget& target) {
+static bool targetSupportsSceneDepth(const Target& target) {
     if (target.language == RF_SHADER_LANG_GLSL)
         return !target.explicitBindings;
     return true;
 }
 
-static bool stageSamplesBgCopy(const RFShaderConfig& config, const RFShaderTevStageConfig& stage,
+static bool stageSamplesBgCopy(const Config& config, const TevStageConfig& stage,
                                int numSamplers) {
     if (stage.indTexMtxId == GX_ITM_OFF || stage.texMapId >= 8 || (int)stage.texMapId >= numSamplers)
         return false;
@@ -698,7 +698,7 @@ static void writeSceneDepthSamplers(std::ostringstream& fs, RFShaderLang languag
     }
 }
 
-static void writeSceneDepthMacros(std::ostringstream& fs, const RFShaderGenTarget& target) {
+static void writeSceneDepthMacros(std::ostringstream& fs, const Target& target) {
     if (target.language == RF_SHADER_LANG_MSL) {
         fs << "#define RF_SCENE_DEPTH_PARAM texture2d<float> rfSceneDepth,\n";
         fs << "#define RF_SCENE_DEPTH_ARG rfSceneDepth,\n";
@@ -716,7 +716,7 @@ static void writeSceneDepthMacros(std::ostringstream& fs, const RFShaderGenTarge
         fs << "#define RF_SCENE_DEPTH_FRAG_POS RF_FS_IN(position)\n";
 }
 
-static void writeSceneDepthLoad(std::ostringstream& fs, const RFShaderGenTarget& target) {
+static void writeSceneDepthLoad(std::ostringstream& fs, const Target& target) {
     if (target.language == RF_SHADER_LANG_MSL) {
         fs << "    int2 size = int2(rfSceneDepth.get_width(), rfSceneDepth.get_height());\n";
         fs << "    return rfSceneDepth.read(uint2(clamp(int2(px), int2(0, 0), size - 1))).r;\n";
@@ -731,7 +731,7 @@ static void writeSceneDepthLoad(std::ostringstream& fs, const RFShaderGenTarget&
     }
 }
 
-static void writeSceneDepthHelpers(std::ostringstream& fs, const RFShaderGenTarget& target) {
+static void writeSceneDepthHelpers(std::ostringstream& fs, const Target& target) {
     writeSceneDepthMacros(fs, target);
     fs << "float rfSceneDepthAt(RF_SCENE_DEPTH_PARAM float2 px) {\n";
     writeSceneDepthLoad(fs, target);
@@ -759,8 +759,8 @@ static void writeSceneDepthHelpers(std::ostringstream& fs, const RFShaderGenTarg
     fs << "}\n\n";
 }
 
-std::string fragmentShader(const RFShaderConfig& config,
-                                      const RFShaderGenTarget& target,
+std::string fragmentShader(const Config& config,
+                                      const Target& target,
                                       int* outNumSamplers) {
     std::ostringstream fs;
     fs << preamble(target.language, target.explicitBindings,
@@ -1244,7 +1244,7 @@ std::string fragmentShader(const RFShaderConfig& config,
     }
 
     if (config.numTevStages > 0) {
-        const RFShaderTevStageConfig& lastStage = config.tevStages[config.numTevStages - 1];
+        const TevStageConfig& lastStage = config.tevStages[config.numTevStages - 1];
         const char* regName[] = {"prev", "tevReg0", "tevReg1", "tevReg2"};
         if (lastStage.color.outReg != GX_TEVPREV && lastStage.color.outReg < 4)
             fs << "    prev.rgb = " << regName[lastStage.color.outReg] << ".rgb;\n";
@@ -1396,7 +1396,7 @@ void injectCustomFragment(std::string& fsSource, const std::string& customFS,
     }
 }
 
-std::string depthToIA8Vertex(const RFShaderGenDepthToIA8Target& target) {
+std::string depthToIA8Vertex(const DepthToIA8Target& target) {
     std::ostringstream vs;
     vs << depthToIA8Preamble(target.language, target.explicitBindings, target.flipDepth);
     vs << "RF_IA8_VS_PREAMBLE\n";
@@ -1408,7 +1408,7 @@ std::string depthToIA8Vertex(const RFShaderGenDepthToIA8Target& target) {
     return vs.str();
 }
 
-std::string depthToIA8Fragment(const RFShaderGenDepthToIA8Target& target) {
+std::string depthToIA8Fragment(const DepthToIA8Target& target) {
     std::ostringstream fs;
     fs << depthToIA8Preamble(target.language, target.explicitBindings, target.flipDepth);
     fs << "RF_IA8_FS_SIGNATURE\n";
@@ -1422,7 +1422,7 @@ std::string depthToIA8Fragment(const RFShaderGenDepthToIA8Target& target) {
     return fs.str();
 }
 
-std::string bootstrapVertex(const RFShaderGenBootstrapTarget& target) {
+std::string bootstrapVertex(const BootstrapTarget& target) {
     std::ostringstream vs;
     vs << bootstrapPreamble(target.language, false, target.maxDrawInstances,
                                        target.explicitBindings, target.boneWithPrev, target.drawArray);
@@ -1439,7 +1439,7 @@ std::string bootstrapVertex(const RFShaderGenBootstrapTarget& target) {
     return vs.str();
 }
 
-std::string bootstrapFragment(const RFShaderGenBootstrapTarget& target) {
+std::string bootstrapFragment(const BootstrapTarget& target) {
     std::ostringstream fs;
     fs << bootstrapPreamble(target.language, true, target.maxDrawInstances,
                                        target.explicitBindings, target.boneWithPrev, target.drawArray);

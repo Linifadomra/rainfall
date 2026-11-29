@@ -94,11 +94,11 @@ int s_windowHeight = RF_SWITCH_DEFAULT_HEIGHT;
 void rainfall::window::configureGLAttributes(void) {
 }
 
-RFWindow::~RFWindow() {
+rainfall::Window::~Window() {
     destroy();
 }
 
-bool RFWindow::create(const char* title, int width, int height, u32 flags) {
+bool rainfall::Window::create(const char* title, int width, int height, u32 flags) {
     assert(!m_window && "Window is already initialized");
     (void)title;
     (void)flags;
@@ -142,19 +142,19 @@ bool RFWindow::create(const char* title, int width, int height, u32 flags) {
     return true;
 }
 
-void RFWindow::destroy() {
+void rainfall::Window::destroy() {
     m_window = nullptr;
 }
 
-bool RFWindow::isValid() const {
+bool rainfall::Window::isValid() const {
     return m_window != nullptr;
 }
 
-void* RFWindow::getNativeHandle() const {
+void* rainfall::Window::getNativeHandle() const {
     return m_window;
 }
 
-void RFWindow::getSize(int* w, int* h) const {
+void rainfall::Window::getSize(int* w, int* h) const {
     if (!m_window) {
         if (w) {
             *w = 0;
@@ -172,11 +172,11 @@ void RFWindow::getSize(int* w, int* h) const {
     }
 }
 
-void RFWindow::getSizeInPixels(int* w, int* h) const {
+void rainfall::Window::getSizeInPixels(int* w, int* h) const {
     getSize(w, h);
 }
 
-void RFWindow::setSize(int w, int h) {
+void rainfall::Window::setSize(int w, int h) {
     if (!m_window) {
         return;
     }
@@ -187,56 +187,56 @@ void RFWindow::setSize(int w, int h) {
     }
 }
 
-void RFWindow::setPosition(int, int) {
+void rainfall::Window::setPosition(int, int) {
 }
 
-void RFWindow::centerOnScreen() {
+void rainfall::Window::centerOnScreen() {
 }
 
-void RFWindow::setFullscreen(bool) {
+void rainfall::Window::setFullscreen(bool) {
 }
 
-void RFWindow::setBordered(bool) {
+void rainfall::Window::setBordered(bool) {
 }
 
-void RFWindow::applyWindowMode(RFWindowMode, int w, int h) {
+void rainfall::Window::applyWindowMode(RFWindowMode, int w, int h) {
     setSize(w, h);
 }
 
-bool RFWindow::hasInputFocus() const {
+bool rainfall::Window::hasInputFocus() const {
     return g_rfSwitchHasFocus.load(std::memory_order_acquire);
 }
 
-bool RFWindow::setRelativeMouseMode(bool) {
+bool rainfall::Window::setRelativeMouseMode(bool) {
     return false;
 }
 
-bool RFWindow::getRelativeMouseMode() const {
+bool rainfall::Window::getRelativeMouseMode() const {
     return false;
 }
 
-void* RFWindow::createGLContext() {
+void* rainfall::Window::createGLContext() {
     return nullptr;
 }
 
-bool RFWindow::makeGLCurrent(void*) {
+bool rainfall::Window::makeGLCurrent(void*) {
     return false;
 }
 
-void RFWindow::releaseGLCurrent() {
+void rainfall::Window::releaseGLCurrent() {
 }
 
-void RFWindow::destroyGLContext(void*) {
+void rainfall::Window::destroyGLContext(void*) {
 }
 
-bool RFWindow::setGLSwapInterval(void*, int) {
+bool rainfall::Window::setGLSwapInterval(void*, int) {
     return false;
 }
 
-void RFWindow::swapGLBuffers() {
+void rainfall::Window::swapGLBuffers() {
 }
 
-void* RFWindow::getGLProcAddress(const char*) {
+void* rainfall::Window::getGLProcAddress(const char*) {
     return nullptr;
 }
 

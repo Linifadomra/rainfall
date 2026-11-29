@@ -7,7 +7,8 @@
 
 #define RF_DEV_STATS_HISTORY_SIZE 120
 
-typedef struct RFDevStats {
+namespace rainfall::dev {
+struct Stats {
     u32 drawCalls;
     u32 gpuCommands;
     u32 gpuCommandsMerged;
@@ -39,7 +40,8 @@ typedef struct RFDevStats {
     f32 drawCallHistory[RF_DEV_STATS_HISTORY_SIZE];
     f32 vertexBytesHistory[RF_DEV_STATS_HISTORY_SIZE];
     f32 shaderSwitchHistory[RF_DEV_STATS_HISTORY_SIZE];
-} RFDevStats;
+};
+} // namespace rainfall::dev
 
 #if RAINFALL_DEV_MODE
 
@@ -61,7 +63,7 @@ void statsRecordTextureCacheMiss(void);
 void statsRecordValidationError(void);
 void statsRecordValidationWarning(void);
 
-const RFDevStats* statsGet(void);
+const rainfall::dev::Stats* statsGet(void);
 
 } // namespace rainfall::dev
 

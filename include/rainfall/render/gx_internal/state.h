@@ -37,34 +37,41 @@ typedef enum RFDirtyFlags {
     RF_DIRTY_ALL        = 0xFFFFFFFF
 } RFDirtyFlags;
 
-typedef struct RFTevColorPass {
+namespace rainfall {
+struct TevColorPass {
     GXTevColorArg a;
     GXTevColorArg b;
     GXTevColorArg c;
     GXTevColorArg d;
-} RFTevColorPass;
+};
+} // namespace rainfall
 
-typedef struct RFTevAlphaPass {
+namespace rainfall {
+struct TevAlphaPass {
     GXTevAlphaArg a;
     GXTevAlphaArg b;
     GXTevAlphaArg c;
     GXTevAlphaArg d;
-} RFTevAlphaPass;
+};
+} // namespace rainfall
 
-typedef struct RFTevOpConfig {
+namespace rainfall {
+struct TevOpConfig {
     GXTevOp op;
     GXTevBias bias;
     GXTevScale scale;
     GXTevRegID outReg;
     GXBool clamp;
-} RFTevOpConfig;
+};
+} // namespace rainfall
 
-typedef struct RFTevStage {
-    RFTevColorPass colorIn;
-    RFTevOpConfig colorOp;
+namespace rainfall {
+struct TevStage {
+    rainfall::TevColorPass colorIn;
+    rainfall::TevOpConfig colorOp;
 
-    RFTevAlphaPass alphaIn;
-    RFTevOpConfig alphaOp;
+    rainfall::TevAlphaPass alphaIn;
+    rainfall::TevOpConfig alphaOp;
 
     GXTevKColorSel kcSel;
     GXTevKAlphaSel kaSel;
@@ -85,24 +92,30 @@ typedef struct RFTevStage {
     GXIndTexWrap indTexWrapT;
     GXBool indTexUseOrigLOD;
     GXBool indTexAddPrev;
-} RFTevStage;
+};
+} // namespace rainfall
 
-typedef struct RFTevSwap {
+namespace rainfall {
+struct TevSwap {
     GXTevColorChan red;
     GXTevColorChan green;
     GXTevColorChan blue;
     GXTevColorChan alpha;
-} RFTevSwap;
+};
+} // namespace rainfall
 
-typedef struct RFTexCoordGen {
+namespace rainfall {
+struct TexCoordGen {
     GXTexGenType type;
     GXTexGenSrc src;
     GXTexMtx mtx;
     GXPTTexMtx postMtx;
     GXBool normalize;
-} RFTexCoordGen;
+};
+} // namespace rainfall
 
-typedef struct RFTexCoordScale {
+namespace rainfall {
+struct TexCoordScale {
     GXBool enable;
     u8 hwActive;
     u16 scaleS;
@@ -111,57 +124,73 @@ typedef struct RFTexCoordScale {
     u8 biasT;
     u8 cylWrapS;
     u8 cylWrapT;
-} RFTexCoordScale;
+};
+} // namespace rainfall
 
-typedef struct RFIndStage {
+namespace rainfall {
+struct IndStage {
     GXTexCoordID texCoordId;
     GXTexMapID texMapId;
     GXIndTexScale scaleS;
     GXIndTexScale scaleT;
-} RFIndStage;
+};
+} // namespace rainfall
 
-typedef struct RFIndTexMtxInfo {
+namespace rainfall {
+struct IndTexMtxInfo {
     f32 mtx[2][3];
     s8 scaleExp;
     u8 adjScaleRaw;
-} RFIndTexMtxInfo;
+};
+} // namespace rainfall
 
-typedef struct RFChannelConfig {
+namespace rainfall {
+struct ChannelConfig {
     GXColorSrc matSrc;
     GXColorSrc ambSrc;
     GXDiffuseFn diffFn;
     GXAttnFn attnFn;
     GXBool lightingEnabled;
     u32 lightMask;
-} RFChannelConfig;
+};
+} // namespace rainfall
 
-typedef struct RFLightState {
+namespace rainfall {
+struct LightState {
     GXColorF32 color;
     f32 posX, posY, posZ;
     f32 dirX, dirY, dirZ;
     f32 a0, a1, a2;
     f32 k0, k1, k2;
-} RFLightState;
+};
+} // namespace rainfall
 
-typedef struct RFVtxAttrFmt {
+namespace rainfall {
+struct VtxAttrFmt {
     GXCompCnt cnt;
     GXCompType type;
     u8 frac;
-} RFVtxAttrFmt;
+};
+} // namespace rainfall
 
-typedef struct RFVtxFmtConfig {
-    RFVtxAttrFmt attrs[GX_VA_MAX_ATTR];
-} RFVtxFmtConfig;
+namespace rainfall {
+struct VtxFmtConfig {
+    rainfall::VtxAttrFmt attrs[GX_VA_MAX_ATTR];
+};
+} // namespace rainfall
 
-typedef struct RFVtxArray {
+namespace rainfall {
+struct VtxArray {
     const void* data;
     u32 size;
     u8 stride;
     u8 nativeEndian;
     u8 immutable;
-} RFVtxArray;
+};
+} // namespace rainfall
 
-typedef struct RFFogState {
+namespace rainfall {
+struct FogState {
     GXFogType type;
     f32 startZ;
     f32 endZ;
@@ -171,42 +200,54 @@ typedef struct RFFogState {
     GXBool rangeAdjEnable;
     u16 rangeAdjCenter;
     u16 rangeAdjTable[10];
-} RFFogState;
+};
+} // namespace rainfall
 
-typedef struct RFAlphaCompareState {
+namespace rainfall {
+struct AlphaCompareState {
     GXCompare comp0;
     u8 ref0;
     GXAlphaOp op;
     GXCompare comp1;
     u8 ref1;
-} RFAlphaCompareState;
+};
+} // namespace rainfall
 
-typedef struct RFBlendState {
+namespace rainfall {
+struct BlendState {
     GXBlendMode mode;
     GXBlendFactor srcFactor;
     GXBlendFactor dstFactor;
     GXLogicOp logicOp;
-} RFBlendState;
+};
+} // namespace rainfall
 
-typedef struct RFZModeState {
+namespace rainfall {
+struct ZModeState {
     GXBool enable;
     GXCompare func;
     GXBool updateEnable;
-} RFZModeState;
+};
+} // namespace rainfall
 
-typedef struct RFZTextureState {
+namespace rainfall {
+struct ZTextureState {
     GXZTexOp op;
     GXTexFmt fmt;
     u32 bias;
-} RFZTextureState;
+};
+} // namespace rainfall
 
-typedef struct RFPixelState {
+namespace rainfall {
+struct PixelState {
     u8 fmt;
     u8 zFmt;
     GXBool dither;
-} RFPixelState;
+};
+} // namespace rainfall
 
-typedef struct RFTexObjState {
+namespace rainfall {
+struct TexObjState {
     GXBool valid;
     const void* data;
     u16 width;
@@ -227,44 +268,48 @@ typedef struct RFTexObjState {
     u8 indexedLinear;
     u8 efbLumaMode;
     void* gpuTexture;
-} RFTexObjState;
+};
+} // namespace rainfall
 
-typedef struct RFPnMtx {
-    RFMtx34 pos;
-    RFMtx34 nrm;
-} RFPnMtx;
+namespace rainfall {
+struct PnMtx {
+    rainfall::Mtx34 pos;
+    rainfall::Mtx34 nrm;
+};
+} // namespace rainfall
 
-typedef struct RFGXState {
+namespace rainfall::gx {
+struct State {
     GXAttrType vtxDesc[GX_VA_MAX_ATTR];
-    RFVtxFmtConfig vtxFmts[GX_MAX_VTXFMT];
-    RFVtxArray vtxArrays[GX_VA_MAX_ATTR];
+    rainfall::VtxFmtConfig vtxFmts[GX_MAX_VTXFMT];
+    rainfall::VtxArray vtxArrays[GX_VA_MAX_ATTR];
 
-    RFTevStage tevStages[GX_MAX_TEVSTAGE];
+    rainfall::TevStage tevStages[GX_MAX_TEVSTAGE];
     u8 numTevStages;
 
     GXColorS10 tevRegs[GX_MAX_TEVREG];
     GXColor tevKColors[GX_MAX_KCOLOR];
-    RFTevSwap tevSwapTable[GX_MAX_TEVSWAP];
+    rainfall::TevSwap tevSwapTable[GX_MAX_TEVSWAP];
 
-    RFTexObjState textures[GX_MAX_TEXMAP];
-    RFTexCoordGen texCoordGens[GX_MAX_TEXCOORD];
-    RFTexCoordScale texCoordScales[GX_MAX_TEXCOORD];
+    rainfall::TexObjState textures[GX_MAX_TEXMAP];
+    rainfall::TexCoordGen texCoordGens[GX_MAX_TEXCOORD];
+    rainfall::TexCoordScale texCoordScales[GX_MAX_TEXCOORD];
     u8 numTexGens;
 
-    RFMtx34 texMtx[RF_MAX_TEXMTX];
+    rainfall::Mtx34 texMtx[RF_MAX_TEXMTX];
     GXBool texMtxValid[RF_MAX_TEXMTX];
 
-    RFMtx34 ptTexMtx[RF_MAX_PTTEXMTX];
+    rainfall::Mtx34 ptTexMtx[RF_MAX_PTTEXMTX];
     GXBool ptTexMtxValid[RF_MAX_PTTEXMTX];
 
-    RFIndStage indStages[GX_MAX_INDTEXSTAGE];
-    RFIndTexMtxInfo indTexMtx[3];
+    rainfall::IndStage indStages[GX_MAX_INDTEXSTAGE];
+    rainfall::IndTexMtxInfo indTexMtx[3];
     u8 numIndStages;
 
-    RFPnMtx pnMtx[RF_MAX_PNMTX];
+    rainfall::PnMtx pnMtx[RF_MAX_PNMTX];
     u32 currentPnMtx;
 
-    RFMtx44 projection;
+    rainfall::Mtx44 projection;
     GXProjectionType projType;
 
     f32 vpLeft, vpTop, vpWidth, vpHeight;
@@ -280,10 +325,10 @@ typedef struct RFGXState {
     u8 pointTexOffsetEnable;
     u8 usePreTransformedPos;
 
-    RFBlendState blend;
-    RFAlphaCompareState alphaCompare;
-    RFZModeState zMode;
-    RFZTextureState zTexture;
+    rainfall::BlendState blend;
+    rainfall::AlphaCompareState alphaCompare;
+    rainfall::ZModeState zMode;
+    rainfall::ZTextureState zTexture;
     GXBool zCompLoc;
     GXCullMode cullMode;
     GXClipMode clipMode;
@@ -294,23 +339,24 @@ typedef struct RFGXState {
     GXBool dstAlphaEnabled;
     u8 dstAlpha;
 
-    RFChannelConfig channelConfig[4];
+    rainfall::ChannelConfig channelConfig[4];
     u8 numChans;
 
     GXColor chanMatColor[4];
     GXColor chanAmbColor[4];
 
-    RFLightState lights[RF_MAX_LIGHTS];
+    rainfall::LightState lights[RF_MAX_LIGHTS];
 
-    RFFogState fog;
+    rainfall::FogState fog;
 
     GXColor clearColor;
     u32 clearZ;
 
-    RFPixelState pixel;
+    rainfall::PixelState pixel;
 
     u32 dirtyFlags;
-} RFGXState;
+};
+} // namespace rainfall::gx
 
 #endif
 
@@ -321,7 +367,7 @@ GXColorF32 colorS10ToF32(const GXColorS10* color);
 
 namespace state {
 
-inline bool dstAlphaOverrideActive(const RFGXState* state) {
+inline bool dstAlphaOverrideActive(const rainfall::gx::State* state) {
     if (!state->dstAlphaEnabled) return false;
     if (state->blend.mode != GX_BM_BLEND) return true;
     const bool srcUsesAlpha = state->blend.srcFactor == GX_BL_SRCALPHA || state->blend.srcFactor == GX_BL_INVSRCALPHA;
@@ -329,10 +375,10 @@ inline bool dstAlphaOverrideActive(const RFGXState* state) {
     return !(srcUsesAlpha || dstUsesAlpha);
 }
 
-void init(RFGXState* state);
-void setDirty(RFGXState* state, u32 flags);
-u32  isDirty(const RFGXState* state, u32 flags);
-void clearDirty(RFGXState* state, u32 flags);
+void init(rainfall::gx::State* state);
+void setDirty(rainfall::gx::State* state, u32 flags);
+u32  isDirty(const rainfall::gx::State* state, u32 flags);
+void clearDirty(rainfall::gx::State* state, u32 flags);
 
 }
 

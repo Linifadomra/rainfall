@@ -12,9 +12,9 @@ typedef struct CapturedDraw {
     u32 vertexOffset;
     u32 vertCount;
     u64 shaderHash;
-    RFShaderConfig shaderConfig;
-    RFGPURenderState renderState;
-    RFGPUViewport viewport;
+    rainfall::shader::Config shaderConfig;
+    rainfall::gpu::RenderState renderState;
+    rainfall::gpu::Viewport viewport;
     struct {
         bool valid;
         u16 width, height;
@@ -63,13 +63,13 @@ void rainfall::dev::captureEndFrame(void) {
     RF_LOG(RF_LOG_CAT_CAPTURE, RF_LOG_INFO, "Frame %u captured: %u draws", rainfall::dev::getFrameNumber(), s_captureCount);
 }
 
-void rainfall::dev::captureRecordDraw(const RFGXState* state,
-                             const RFShaderConfig* shaderConfig,
+void rainfall::dev::captureRecordDraw(const rainfall::gx::State* state,
+                             const rainfall::shader::Config* shaderConfig,
                              u64 shaderHash,
                              u8 primitive, u32 vertexOffset, u32 vertCount,
-                             const RFGPURenderState* renderState,
-                             const RFGPUTexBinding* texBindings, u8 numTexBindings,
-                             const RFGPUViewport* viewport) {
+                             const rainfall::gpu::RenderState* renderState,
+                             const rainfall::gpu::TexBinding* texBindings, u8 numTexBindings,
+                             const rainfall::gpu::Viewport* viewport) {
     if (!s_capturing || !s_captures) return;
     if (s_captureCount >= s_captureCapacity) return;
 

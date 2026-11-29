@@ -15,8 +15,8 @@ static inline void transposeMat4(float dst[16], const float src[16]) {
     }
 }
 
-static inline void packDrawVtxUniformsColumnMajor(RFGPUDrawVtxUniforms* dst,
-                                                    const RFGPUDrawVtxUniforms* src) {
+static inline void packDrawVtxUniformsColumnMajor(rainfall::gpu::DrawVtxUniforms* dst,
+                                                    const rainfall::gpu::DrawVtxUniforms* src) {
     rainfall::uniforms::transposeMat4(dst->modelView, src->modelView);
 #if RF_GPU_MOTION_VECTORS
     rainfall::uniforms::transposeMat4(dst->prevModelView, src->prevModelView);
@@ -24,19 +24,19 @@ static inline void packDrawVtxUniformsColumnMajor(RFGPUDrawVtxUniforms* dst,
     memcpy(dst->normalMtx, src->normalMtx, sizeof(dst->normalMtx));
 }
 
-static inline void packStateVtxUniformsColumnMajor(RFGPUStateVtxUniforms* dst,
-                                                     const RFGPUStateVtxUniforms* src) {
+static inline void packStateVtxUniformsColumnMajor(rainfall::gpu::StateVtxUniforms* dst,
+                                                     const rainfall::gpu::StateVtxUniforms* src) {
     rainfall::uniforms::transposeMat4(dst->projection, src->projection);
     for (int i = 0; i < 10; i++) {
         rainfall::uniforms::transposeMat4(dst->texMtx[i], src->texMtx[i]);
         rainfall::uniforms::transposeMat4(dst->ptTexMtx[i], src->ptTexMtx[i]);
     }
     memcpy(dst->lights, src->lights,
-           sizeof(RFGPUStateVtxUniforms) - offsetof(RFGPUStateVtxUniforms, lights));
+           sizeof(rainfall::gpu::StateVtxUniforms) - offsetof(rainfall::gpu::StateVtxUniforms, lights));
 }
 
-static inline void packBoneVtxUniformsColumnMajor(RFGPUBoneVtxUniforms* dst,
-                                                    const RFGPUBoneVtxUniforms* src) {
+static inline void packBoneVtxUniformsColumnMajor(rainfall::gpu::BoneVtxUniforms* dst,
+                                                    const rainfall::gpu::BoneVtxUniforms* src) {
     for (int i = 0; i < RF_GPU_MAX_BONE_MATRICES; i++) {
         rainfall::uniforms::transposeMat4(dst->boneMtx[i], src->boneMtx[i]);
 #if RF_GPU_MOTION_VECTORS

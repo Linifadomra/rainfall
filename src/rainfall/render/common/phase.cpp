@@ -5,13 +5,13 @@
 
 namespace {
 
-struct RFPhaseStat {
+ struct PhaseStat {
     unsigned count;
     double totalMillis;
     double worstMillis;
-};
+}; 
 
-RFPhaseStat s_stats[RF_PHASE_STAT_COUNT] = {};
+PhaseStat s_stats[RF_PHASE_STAT_COUNT] = {};
 
 const char* const s_statNames[RF_PHASE_STAT_COUNT] = {
     "shader-compile",

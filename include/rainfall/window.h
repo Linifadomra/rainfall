@@ -19,13 +19,14 @@ enum RFWindowFlag : u32 {
 
 #ifdef __cplusplus
 
-class RFWindow {
+namespace rainfall {
+class Window {
 public:
-    RFWindow() = default;
-    ~RFWindow();
+    Window() = default;
+    ~Window();
 
-    RFWindow(const RFWindow&) = delete;
-    RFWindow& operator=(const RFWindow&) = delete;
+    Window(const rainfall::Window&) = delete;
+    rainfall::Window& operator=(const rainfall::Window&) = delete;
 
     bool create(const char* title, int width, int height, u32 flags);
     void destroy();
@@ -59,12 +60,13 @@ public:
 private:
     void* m_window = nullptr;
 };
+} // namespace rainfall
 
 #endif
 
 namespace rainfall::window {
 
-void setActive(RFWindow* window);
+void setActive(rainfall::Window* window);
 
 void configureGLAttributes(void);
 

@@ -10,7 +10,8 @@
 #define RF_DRAW_MAX_TEXCOORDS  8
 #define RF_DRAW_MAX_COLORS     2
 
-typedef struct RFDrawState {
+namespace rainfall {
+struct DrawState {
     GXPrimitive primitive;
     u16 vertexCount;
     GXVtxFmt vertexFormat;
@@ -37,9 +38,11 @@ typedef struct RFDrawState {
     u8 curColorChannel;
 
     u32 capacity;
-} RFDrawState;
+};
+} // namespace rainfall
 
-typedef struct RFVertexBuffer {
+namespace rainfall {
+struct VertexBuffer {
     u8* data;
     u32 dataSize;
 
@@ -55,13 +58,14 @@ typedef struct RFVertexBuffer {
         bool normalized;
     } layout[16];
     u32 layoutCount;
-} RFVertexBuffer;
+};
+} // namespace rainfall
 
 namespace rainfall::draw {
 
 void init(void);
 void shutdown(void);
-RFDrawState* getState(void);
+DrawState* getState(void);
 
 void begin(GXPrimitive prim, GXVtxFmt vtxfmt, u16 nverts);
 void end(void);
@@ -84,10 +88,10 @@ void texCoord1f32(f32 s);
 
 void finishVertex(void);
 
-bool vertexBufferBuild(const RFDrawState* state, RFVertexBuffer* vb);
-void vertexBufferFree(RFVertexBuffer* vb);
+bool vertexBufferBuild(const DrawState* state, VertexBuffer* vb);
+void vertexBufferFree(VertexBuffer* vb);
 
-void writeFixedVertex(u8* dst, const RFDrawState* state, u32 v);
+void writeFixedVertex(u8* dst, const DrawState* state, u32 v);
 
 u32 convertQuadsToTriangles(const u8* srcData, u32 vertexSize, u32 quadCount, u8* dstData);
 u32 convertFanToTriangles(const u8* srcData, u32 vertexSize, u32 srcVertCount, u8* dstData);

@@ -23,7 +23,8 @@ u32       getActiveCount(void);
 } // namespace rainfall::postprocess
 
 
-struct RFPPGLSlot {
+namespace rainfall::postprocess {
+struct GLSlot {
     GLuint      program = 0;
     u32         flags = 0;
     u32         uniformDataSize = 0;
@@ -33,8 +34,9 @@ struct RFPPGLSlot {
     GLint       flattenedUniformLoc = -1;
     u32         flattenedVec4Count = 0;
 };
+} // namespace rainfall::postprocess
 
-static RFPPGLSlot s_glSlots[RF_PP_MAX_EFFECTS];
+static rainfall::postprocess::GLSlot s_glSlots[RF_PP_MAX_EFFECTS];
 static GLuint     s_ppVao         = 0;
 static GLuint     s_ppUbo         = 0;
 static GLuint     s_ppFbo         = 0;
@@ -97,7 +99,7 @@ static GLuint compileStageGL(GLenum type, const char* src) {
 }
 
 static bool compileSlotProgramImpl(u32 idx) {
-    RFPPGLSlot& slot = s_glSlots[idx];
+    rainfall::postprocess::GLSlot& slot = s_glSlots[idx];
     if (!ensureShaderCross()) return false;
 
     std::string ppVSSource = rainfall::shader::postProcessVertex(false);
@@ -276,7 +278,7 @@ static bool compileSlotProgramImpl(u32 idx) {
 }
 
 static bool compileSlotProgram(u32 idx) {
-    RFPPGLSlot& slot = s_glSlots[idx];
+    rainfall::postprocess::GLSlot& slot = s_glSlots[idx];
     if (slot.program != 0) return true;
     if (slot.compileFailed) return false;
     if (!slot.registered || slot.hlslSource.empty()) return false;
@@ -337,7 +339,7 @@ void glShutdown(void) {
 bool glRegisterEffect(u32 idx, const char* hlslSource, u32 uniformDataSize, u32 flags) {
     if (idx >= RF_PP_MAX_EFFECTS || !hlslSource) return false;
 
-    RFPPGLSlot& slot = s_glSlots[idx];
+    GLSlot& slot = s_glSlots[idx];
     slot.flags = flags;
     slot.uniformDataSize = uniformDataSize;
     slot.hlslSource = hlslSource;
@@ -353,7 +355,7 @@ bool glRegisterEffect(u32 idx, const char* hlslSource, u32 uniformDataSize, u32 
 
 void glUnregisterEffect(u32 idx) {
     if (idx >= RF_PP_MAX_EFFECTS) return;
-    RFPPGLSlot& slot = s_glSlots[idx];
+    GLSlot& slot = s_glSlots[idx];
     if (slot.program) {
         glDeleteProgram(slot.program);
         slot.program = 0;
@@ -423,7 +425,7 @@ bool glExecute(GLuint resolveColorTex,
 
     for (u32 i = 0; i < RF_PP_MAX_EFFECTS; i++) {
         if (!rainfall::postprocess::slotIsActive(i)) continue;
-        RFPPGLSlot& slot = s_glSlots[i];
+        GLSlot& slot = s_glSlots[i];
         if (!slot.registered) continue;
         if (slot.program == 0) {
             if (slot.compileFailed) continue;

@@ -5,7 +5,7 @@
 
 namespace rainfall::gx {
 u32 getGXStateSize(void) {
-    return (u32)sizeof(RFGXState);
+    return (u32)sizeof(State);
 }
 } // namespace rainfall::gx
 
@@ -14,8 +14,8 @@ namespace rainfall::gx {
 
 namespace state {
 
-void init(RFGXState* state) {
-    memset(state, 0, sizeof(RFGXState));
+void init(State* state) {
+    memset(state, 0, sizeof(State));
 
     for (int i = 0; i < GX_VA_MAX_ATTR; i++) {
         state->vtxDesc[i] = GX_NONE;
@@ -32,7 +32,7 @@ void init(RFGXState* state) {
     state->numTevStages = 1;
 
     for (int i = 0; i < GX_MAX_TEVSTAGE; i++) {
-        RFTevStage* stage = &state->tevStages[i];
+        TevStage* stage = &state->tevStages[i];
 
         stage->colorIn.a = GX_CC_ZERO;
         stage->colorIn.b = GX_CC_ZERO;
@@ -159,7 +159,7 @@ void init(RFGXState* state) {
     }
 
     for (int i = 0; i < 3; i++) {
-        memset(&state->indTexMtx[i], 0, sizeof(RFIndTexMtxInfo));
+        memset(&state->indTexMtx[i], 0, sizeof(IndTexMtxInfo));
         state->indTexMtx[i].mtx[0][0] = 0.5f;
         state->indTexMtx[i].mtx[1][1] = 0.5f;
         state->indTexMtx[i].scaleExp = 0;
@@ -317,15 +317,15 @@ void init(RFGXState* state) {
     state->dirtyFlags = RF_DIRTY_ALL;
 }
 
-void setDirty(RFGXState* state, u32 flags) {
+void setDirty(State* state, u32 flags) {
     state->dirtyFlags |= flags;
 }
 
-u32 isDirty(const RFGXState* state, u32 flags) {
+u32 isDirty(const State* state, u32 flags) {
     return state->dirtyFlags & flags;
 }
 
-void clearDirty(RFGXState* state, u32 flags) {
+void clearDirty(State* state, u32 flags) {
     state->dirtyFlags &= ~flags;
 }
 
@@ -369,72 +369,72 @@ static_assert(RF_MAX_LIGHTS == 8);
 static_assert(sizeof(GXColor) == 4);
 static_assert(sizeof(GXColorS10) == 8);
 static_assert(sizeof(GXColorF32) == 16);
-static_assert(sizeof(RFMtx34) == 48);
-static_assert(sizeof(RFMtx44) == 64);
-static_assert(sizeof(RFTevColorPass) == 16);
-static_assert(sizeof(RFTevAlphaPass) == 16);
-static_assert(sizeof(RFTevOpConfig) == 20);
-static_assert(sizeof(RFTevStage) == 132);
-static_assert(sizeof(RFTevSwap) == 16);
-static_assert(sizeof(RFTexCoordGen) == 20);
-static_assert(sizeof(RFIndStage) == 16);
-static_assert(sizeof(RFIndTexMtxInfo) == 28);
-static_assert(sizeof(RFChannelConfig) == 24);
-static_assert(sizeof(RFLightState) == 64);
-static_assert(sizeof(RFVtxAttrFmt) == 12);
-static_assert(sizeof(RFVtxFmtConfig) == 312);
-static_assert(sizeof(RFFogState) == 60);
-static_assert(sizeof(RFAlphaCompareState) == 20);
-static_assert(sizeof(RFBlendState) == 16);
-static_assert(sizeof(RFZModeState) == 12);
-static_assert(sizeof(RFZTextureState) == 12);
-static_assert(sizeof(RFPnMtx) == 96);
+static_assert(sizeof(rainfall::Mtx34) == 48);
+static_assert(sizeof(rainfall::Mtx44) == 64);
+static_assert(sizeof(rainfall::TevColorPass) == 16);
+static_assert(sizeof(rainfall::TevAlphaPass) == 16);
+static_assert(sizeof(rainfall::TevOpConfig) == 20);
+static_assert(sizeof(rainfall::TevStage) == 132);
+static_assert(sizeof(rainfall::TevSwap) == 16);
+static_assert(sizeof(rainfall::TexCoordGen) == 20);
+static_assert(sizeof(rainfall::IndStage) == 16);
+static_assert(sizeof(rainfall::IndTexMtxInfo) == 28);
+static_assert(sizeof(rainfall::ChannelConfig) == 24);
+static_assert(sizeof(rainfall::LightState) == 64);
+static_assert(sizeof(rainfall::VtxAttrFmt) == 12);
+static_assert(sizeof(rainfall::VtxFmtConfig) == 312);
+static_assert(sizeof(rainfall::FogState) == 60);
+static_assert(sizeof(rainfall::AlphaCompareState) == 20);
+static_assert(sizeof(rainfall::BlendState) == 16);
+static_assert(sizeof(rainfall::ZModeState) == 12);
+static_assert(sizeof(rainfall::ZTextureState) == 12);
+static_assert(sizeof(rainfall::PnMtx) == 96);
 
-static_assert(offsetof(RFLightState, color) == 0);
-static_assert(offsetof(RFLightState, posX) == 16);
-static_assert(offsetof(RFLightState, a0) == 40);
-static_assert(offsetof(RFLightState, k0) == 52);
+static_assert(offsetof(rainfall::LightState, color) == 0);
+static_assert(offsetof(rainfall::LightState, posX) == 16);
+static_assert(offsetof(rainfall::LightState, a0) == 40);
+static_assert(offsetof(rainfall::LightState, k0) == 52);
 
 #if UINTPTR_MAX == 0xFFFFFFFFu
-static_assert(sizeof(RFVtxArray) == 12);
-static_assert(sizeof(RFTexObjState) == 60);
-static_assert(offsetof(RFTexObjState, data) == 4);
-static_assert(offsetof(RFTexObjState, gpuTexture) == 56);
-static_assert(sizeof(RFGXState) == 10324);
-static_assert(offsetof(RFGXState, vtxDesc) == 0);
-static_assert(offsetof(RFGXState, vtxFmts) == 104);
-static_assert(offsetof(RFGXState, vtxArrays) == 2600);
-static_assert(offsetof(RFGXState, tevStages) == 2912);
-static_assert(offsetof(RFGXState, textures) == 5140);
-static_assert(offsetof(RFGXState, texMtx) == 5864);
-static_assert(offsetof(RFGXState, ptTexMtx) == 6356);
-static_assert(offsetof(RFGXState, indStages) == 7336);
-static_assert(offsetof(RFGXState, pnMtx) == 7488);
-static_assert(offsetof(RFGXState, projection) == 9412);
-static_assert(offsetof(RFGXState, channelConfig) == 9604);
-static_assert(offsetof(RFGXState, lights) == 9736);
-static_assert(offsetof(RFGXState, fog) == 10248);
-static_assert(offsetof(RFGXState, pixel) == 10316);
-static_assert(offsetof(RFGXState, dirtyFlags) == 10320);
+static_assert(sizeof(rainfall::VtxArray) == 12);
+static_assert(sizeof(rainfall::TexObjState) == 60);
+static_assert(offsetof(rainfall::TexObjState, data) == 4);
+static_assert(offsetof(rainfall::TexObjState, gpuTexture) == 56);
+static_assert(sizeof(rainfall::gx::State) == 10324);
+static_assert(offsetof(rainfall::gx::State, vtxDesc) == 0);
+static_assert(offsetof(rainfall::gx::State, vtxFmts) == 104);
+static_assert(offsetof(rainfall::gx::State, vtxArrays) == 2600);
+static_assert(offsetof(rainfall::gx::State, tevStages) == 2912);
+static_assert(offsetof(rainfall::gx::State, textures) == 5140);
+static_assert(offsetof(rainfall::gx::State, texMtx) == 5864);
+static_assert(offsetof(rainfall::gx::State, ptTexMtx) == 6356);
+static_assert(offsetof(rainfall::gx::State, indStages) == 7336);
+static_assert(offsetof(rainfall::gx::State, pnMtx) == 7488);
+static_assert(offsetof(rainfall::gx::State, projection) == 9412);
+static_assert(offsetof(rainfall::gx::State, channelConfig) == 9604);
+static_assert(offsetof(rainfall::gx::State, lights) == 9736);
+static_assert(offsetof(rainfall::gx::State, fog) == 10248);
+static_assert(offsetof(rainfall::gx::State, pixel) == 10316);
+static_assert(offsetof(rainfall::gx::State, dirtyFlags) == 10320);
 #else
-static_assert(sizeof(RFVtxArray) == 16);
-static_assert(sizeof(RFTexObjState) == 72);
-static_assert(offsetof(RFTexObjState, data) == 8);
-static_assert(offsetof(RFTexObjState, gpuTexture) == 64);
-static_assert(sizeof(RFGXState) == 10528);
-static_assert(offsetof(RFGXState, vtxDesc) == 0);
-static_assert(offsetof(RFGXState, vtxFmts) == 104);
-static_assert(offsetof(RFGXState, vtxArrays) == 2600);
-static_assert(offsetof(RFGXState, tevStages) == 3016);
-static_assert(offsetof(RFGXState, textures) == 5248);
-static_assert(offsetof(RFGXState, texMtx) == 6068);
-static_assert(offsetof(RFGXState, ptTexMtx) == 6560);
-static_assert(offsetof(RFGXState, indStages) == 7540);
-static_assert(offsetof(RFGXState, pnMtx) == 7692);
-static_assert(offsetof(RFGXState, projection) == 9616);
-static_assert(offsetof(RFGXState, channelConfig) == 9808);
-static_assert(offsetof(RFGXState, lights) == 9940);
-static_assert(offsetof(RFGXState, fog) == 10452);
-static_assert(offsetof(RFGXState, pixel) == 10520);
-static_assert(offsetof(RFGXState, dirtyFlags) == 10524);
+static_assert(sizeof(rainfall::VtxArray) == 16);
+static_assert(sizeof(rainfall::TexObjState) == 72);
+static_assert(offsetof(rainfall::TexObjState, data) == 8);
+static_assert(offsetof(rainfall::TexObjState, gpuTexture) == 64);
+static_assert(sizeof(rainfall::gx::State) == 10528);
+static_assert(offsetof(rainfall::gx::State, vtxDesc) == 0);
+static_assert(offsetof(rainfall::gx::State, vtxFmts) == 104);
+static_assert(offsetof(rainfall::gx::State, vtxArrays) == 2600);
+static_assert(offsetof(rainfall::gx::State, tevStages) == 3016);
+static_assert(offsetof(rainfall::gx::State, textures) == 5248);
+static_assert(offsetof(rainfall::gx::State, texMtx) == 6068);
+static_assert(offsetof(rainfall::gx::State, ptTexMtx) == 6560);
+static_assert(offsetof(rainfall::gx::State, indStages) == 7540);
+static_assert(offsetof(rainfall::gx::State, pnMtx) == 7692);
+static_assert(offsetof(rainfall::gx::State, projection) == 9616);
+static_assert(offsetof(rainfall::gx::State, channelConfig) == 9808);
+static_assert(offsetof(rainfall::gx::State, lights) == 9940);
+static_assert(offsetof(rainfall::gx::State, fog) == 10452);
+static_assert(offsetof(rainfall::gx::State, pixel) == 10520);
+static_assert(offsetof(rainfall::gx::State, dirtyFlags) == 10524);
 #endif

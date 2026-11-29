@@ -11,12 +11,12 @@
 #include <string>
 
 namespace rainfall::shadergen {
-static int resolveMaxDrawInstances(const RFShaderGenOptions& options) {
+static int resolveMaxDrawInstances(const Options& options) {
     return options.maxDrawInstances > 0 ? options.maxDrawInstances : RF_SHADER_GEN_MAX_DRAW_INSTANCES;
 }
 
-static rainfall::shader::RFShaderGenTarget makeGLSLTarget(const RFShaderGenOptions& options) {
-    rainfall::shader::RFShaderGenTarget target;
+static rainfall::shader::Target makeGLSLTarget(const Options& options) {
+    rainfall::shader::Target target;
     target.language = RF_SHADER_LANG_GLSL;
     target.explicitBindings = options.explicitBindings;
     target.reversedDepth = options.reversedDepth;
@@ -27,7 +27,7 @@ static rainfall::shader::RFShaderGenTarget makeGLSLTarget(const RFShaderGenOptio
 
 /* ── Vertex shader generator ─────────────────────────────────────────── */
 
-std::string vertexGLSL(const RFShaderConfig& config, const RFShaderGenOptions& options) {
+std::string vertexGLSL(const shader::Config& config, const Options& options) {
     std::string source = options.glslVersionPrefix;
     source += "\n";
     source += rainfall::shader::vertexShader(config, rainfall::shadergen::makeGLSLTarget(options));
@@ -35,7 +35,7 @@ std::string vertexGLSL(const RFShaderConfig& config, const RFShaderGenOptions& o
 }
 
 /* ── Fragment shader generator ───────────────────────────────────────── */
-std::string fragmentGLSL(const RFShaderConfig& config, const RFShaderGenOptions& options, int* outNumSamplers) {
+std::string fragmentGLSL(const shader::Config& config, const Options& options, int* outNumSamplers) {
     std::string source = options.glslVersionPrefix;
     source += "\n";
     source += rainfall::shader::fragmentShader(config, rainfall::shadergen::makeGLSLTarget(options),

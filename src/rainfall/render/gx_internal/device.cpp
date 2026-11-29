@@ -7,7 +7,7 @@ Device& GetDevice() {
     return device;
 }
 
-void Device::SetGPUFrameData(RFGPUFrameData* frame) {
+void Device::SetGPUFrameData(gpu::FrameData* frame) {
     m_gpuFrameData = frame;
     m_frameEpoch++;
 }

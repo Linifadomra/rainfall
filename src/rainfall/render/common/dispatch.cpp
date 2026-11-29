@@ -15,7 +15,7 @@
 
 IRFBackend*            g_rfBackend     = nullptr;
 extern "C" {
-RFRendererSharedState  g_rfRenderState = {0};
+rainfall::RendererSharedState  g_rfRenderState = {0};
 }
 
 static std::atomic<u32> g_rfRendererResourceGeneration{0};
@@ -28,7 +28,7 @@ static std::atomic<bool> s_pixelFmtEmulation{false};
 static std::atomic<bool> s_frameRecording{false};
 static std::mutex s_depthCacheMutex;
 
-static RFWindow* g_rfActiveWindow = nullptr;
+static rainfall::Window* g_rfActiveWindow = nullptr;
 
 namespace rainfall::renderer {
 void resetDepthCache(void) {
@@ -45,18 +45,18 @@ void resetDepthCache(void) {
 } // namespace rainfall::renderer
 
 
-void rainfall::window::setActive(RFWindow* window) {
+void rainfall::window::setActive(rainfall::Window* window) {
     g_rfActiveWindow = window;
 }
 
-RFWindow& rainfall::renderer::getWindow(void) {
-    static RFWindow s_fallback;
+rainfall::Window& rainfall::renderer::getWindow(void) {
+    static rainfall::Window s_fallback;
     return g_rfActiveWindow ? *g_rfActiveWindow : s_fallback;
 }
 
 namespace rainfall::backend {
-static void fillBackendInitParams(const RFRendererConfig* cfg,
-                                    RFBackendInitParams*     out) {
+static void fillBackendInitParams(const RendererConfig* cfg,
+                                    InitParams*     out) {
     memset(out, 0, sizeof(*out));
     out->gameWidth     = cfg->gameWidth     ? cfg->gameWidth     : 640;
     out->gameHeight    = cfg->gameHeight    ? cfg->gameHeight    : 480;
@@ -89,7 +89,7 @@ static const char* backendChoiceName(RFBackendChoice c) {
 }
 
 IRFBackend* backendSelect(RFBackendChoice          choice,
-                            const RFBackendInitParams* params) {
+                            const InitParams* params) {
     IRFBackend* backend = nullptr;
 
 #if HAS_SDL3_GPU
@@ -195,7 +195,7 @@ void rainfall::renderer::setMirrorMode(bool enabled) {
 
 bool rainfall::renderer::isMirrorModeEnabled(void) {
     if (s_frameRecording.load(std::memory_order_acquire)) {
-        RFGPUFrameData* frameData = rainfall::renderer::getFrameData();
+        rainfall::gpu::FrameData* frameData = rainfall::renderer::getFrameData();
         if (frameData) return frameData->mirrorMode != 0;
     }
     return s_mirrorMode.load(std::memory_order_acquire);
@@ -240,7 +240,7 @@ u32 copyPublishedDepthSamples(u32 capacity, u32* px,
 } // namespace rainfall::renderer
 
 
-bool rainfall::renderer::init(const RFRendererConfig* config) {
+bool rainfall::renderer::init(const rainfall::RendererConfig* config) {
     if (!config) return false;
     if (g_rfBackend) {
         RF_WARN("render", "rfRendererInit called twice");
@@ -257,7 +257,7 @@ bool rainfall::renderer::init(const RFRendererConfig* config) {
     g_rfRenderState.renderHeight     = (int)(g_rfRenderState.gameHeight * (config->renderScale > 0.0f ? config->renderScale : 1.0f));
     g_rfRenderState.gameAspectRatio  = (float)g_rfRenderState.gameWidth / (float)g_rfRenderState.gameHeight;
 
-    RFBackendInitParams params;
+    rainfall::backend::InitParams params;
     rainfall::backend::fillBackendInitParams(config, &params);
 
     g_rfBackend = rainfall::backend::backendSelect(config->backendChoice, &params);
@@ -300,7 +300,7 @@ bool rainfall::renderer::beginFrame(void) {
     rainfall::widescreen::update();
     if (!g_rfBackend->beginFrame()) return false;
 
-    RFGPUFrameData* frameData = rainfall::renderer::getFrameData();
+    rainfall::gpu::FrameData* frameData = rainfall::renderer::getFrameData();
     if (!frameData) return false;
     frameData->mirrorMode = s_mirrorMode.load(std::memory_order_acquire) ? 1 : 0;
     s_frameRecording.store(true, std::memory_order_release);
@@ -319,7 +319,7 @@ bool rainfall::renderer::processEvents(void) {
     return g_rfBackend->processEvents();
 }
 
-bool rainfall::renderer::requestScreenshot(RFScreenshotCallback callback, void* user) {
+bool rainfall::renderer::requestScreenshot(rainfall::ScreenshotCallback callback, void* user) {
     return g_rfBackend && callback && g_rfBackend->requestScreenshot(callback, user);
 }
 
@@ -353,7 +353,7 @@ float rainfall::renderer::readDepth(u16 x, u16 y, bool* hit) {
     int bestDistSq = 999999;
     int bestIdx = -1;
 
-    RFGPUFrameData* frameData = rainfall::renderer::getFrameData();
+    rainfall::gpu::FrameData* frameData = rainfall::renderer::getFrameData();
     u32 slot = frameData ? frameData->peekZRequestCount : RF_GPU_PEEKZ_MAX;
 
     {
@@ -456,7 +456,7 @@ bool rainfall::renderer::setRenderScale(float scale) {
     return true;
 }
 
-RFGPUFrameData* rainfall::renderer::getFrameData(void) {
+rainfall::gpu::FrameData* rainfall::renderer::getFrameData(void) {
     return g_rfRenderState.frameData;
 }
 
@@ -474,11 +474,13 @@ void bumpResourceGeneration(void) {
 } // namespace rainfall::renderer
 
 
-struct RFDeferredReleaseEntry {
+namespace rainfall {
+struct DeferredReleaseEntry {
     void (*callback)(void*);
     void* userdata;
 };
-static std::vector<RFDeferredReleaseEntry, RFHostAllocator<RFDeferredReleaseEntry> > s_deferredReleases;
+} // namespace rainfall
+static std::vector<rainfall::DeferredReleaseEntry, rainfall::HostAllocator<rainfall::DeferredReleaseEntry> > s_deferredReleases;
 static std::mutex s_deferredReleasesMutex;
 static std::atomic<size_t> s_deferredReleasesCount{0};
 
@@ -502,7 +504,7 @@ void flushDeferredReleases(void) {
         return;
     }
 
-    static std::vector<RFDeferredReleaseEntry, RFHostAllocator<RFDeferredReleaseEntry> > s_localReleases;
+    static std::vector<DeferredReleaseEntry, HostAllocator<DeferredReleaseEntry> > s_localReleases;
     s_localReleases.clear();
 
     {

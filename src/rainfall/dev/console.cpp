@@ -35,7 +35,7 @@ static ConsoleLine s_output[RF_CONSOLE_MAX_OUTPUT] = {};
 static int s_outputCount = 0;
 static int s_outputHead = 0;
 
-static RFConsoleCommand s_commands[RF_CONSOLE_MAX_COMMANDS] = {};
+static rainfall::ConsoleCommand s_commands[RF_CONSOLE_MAX_COMMANDS] = {};
 static int s_commandCount = 0;
 
 static bool s_scrollToBottom = true;
@@ -67,7 +67,7 @@ static void cmdClear(int argc, const char** argv) {
 
 static void cmdStats(int argc, const char** argv) {
     (void)argc; (void)argv;
-    const RFDevStats* st = rainfall::dev::statsGet();
+    const rainfall::dev::Stats* st = rainfall::dev::statsGet();
     if (!st) { rainfall::dev::consolePrint(RF_CON_ERROR, "Stats not available"); return; }
     rainfall::dev::consolePrint(RF_CON_INFO, "=== Frame Stats ===");
     rainfall::dev::consolePrint(RF_CON_TEXT, "  Frame: %u", st->frameNumber);
@@ -92,15 +92,15 @@ static void cmdValidate(int argc, const char** argv) {
         rainfall::dev::consolePrint(RF_CON_INFO, "Usage: validate <on|off>");
         return;
     }
-    const RFDevConfig* cfg = rainfall::dev::getConfig();
+    const rainfall::dev::Config* cfg = rainfall::dev::getConfig();
     if (!cfg) return;
     bool enable = (strcmp(argv[1], "on") == 0 || strcmp(argv[1], "1") == 0 || strcmp(argv[1], "true") == 0);
-    ((RFDevConfig*)cfg)->enableValidation = enable;
+    ((rainfall::dev::Config*)cfg)->enableValidation = enable;
     rainfall::dev::consolePrint(RF_CON_SUCCESS, "Validation %s", enable ? "enabled" : "disabled");
 }
 
 static void cmdWireframe(int argc, const char** argv) {
-    RFDevGXOverrides* ov = rainfall::dev::tweakerGetOverrides();
+    rainfall::dev::GXOverrides* ov = rainfall::dev::tweakerGetOverrides();
     if (!ov) return;
     if (argc < 2) {
         rainfall::dev::consolePrint(RF_CON_INFO, "wireframe is %s", ov->forceWireframe ? "ON" : "OFF");
@@ -111,7 +111,7 @@ static void cmdWireframe(int argc, const char** argv) {
 }
 
 static void cmdNoTextures(int argc, const char** argv) {
-    RFDevGXOverrides* ov = rainfall::dev::tweakerGetOverrides();
+    rainfall::dev::GXOverrides* ov = rainfall::dev::tweakerGetOverrides();
     if (!ov) return;
     if (argc < 2) {
         rainfall::dev::consolePrint(RF_CON_INFO, "notex is %s", ov->forceNoTextures ? "ON" : "OFF");
@@ -122,7 +122,7 @@ static void cmdNoTextures(int argc, const char** argv) {
 }
 
 static void cmdNoBlend(int argc, const char** argv) {
-    RFDevGXOverrides* ov = rainfall::dev::tweakerGetOverrides();
+    rainfall::dev::GXOverrides* ov = rainfall::dev::tweakerGetOverrides();
     if (!ov) return;
     if (argc < 2) {
         rainfall::dev::consolePrint(RF_CON_INFO, "noblend is %s", ov->forceNoBlend ? "ON" : "OFF");
@@ -133,7 +133,7 @@ static void cmdNoBlend(int argc, const char** argv) {
 }
 
 static void cmdNoCull(int argc, const char** argv) {
-    RFDevGXOverrides* ov = rainfall::dev::tweakerGetOverrides();
+    rainfall::dev::GXOverrides* ov = rainfall::dev::tweakerGetOverrides();
     if (!ov) return;
     if (argc < 2) {
         rainfall::dev::consolePrint(RF_CON_INFO, "nocull is %s", ov->forceNoCull ? "ON" : "OFF");
@@ -144,7 +144,7 @@ static void cmdNoCull(int argc, const char** argv) {
 }
 
 static void cmdNoDepth(int argc, const char** argv) {
-    RFDevGXOverrides* ov = rainfall::dev::tweakerGetOverrides();
+    rainfall::dev::GXOverrides* ov = rainfall::dev::tweakerGetOverrides();
     if (!ov) return;
     if (argc < 2) {
         rainfall::dev::consolePrint(RF_CON_INFO, "nodepth: test=%s write=%s",
@@ -159,7 +159,7 @@ static void cmdNoDepth(int argc, const char** argv) {
 }
 
 static void cmdNoFog(int argc, const char** argv) {
-    RFDevGXOverrides* ov = rainfall::dev::tweakerGetOverrides();
+    rainfall::dev::GXOverrides* ov = rainfall::dev::tweakerGetOverrides();
     if (!ov) return;
     if (argc < 2) {
         rainfall::dev::consolePrint(RF_CON_INFO, "nofog is %s", ov->forceNoFog ? "ON" : "OFF");
@@ -170,7 +170,7 @@ static void cmdNoFog(int argc, const char** argv) {
 }
 
 static void cmdNoLighting(int argc, const char** argv) {
-    RFDevGXOverrides* ov = rainfall::dev::tweakerGetOverrides();
+    rainfall::dev::GXOverrides* ov = rainfall::dev::tweakerGetOverrides();
     if (!ov) return;
     if (argc < 2) {
         rainfall::dev::consolePrint(RF_CON_INFO, "nolight is %s", ov->forceNoLighting ? "ON" : "OFF");
@@ -181,7 +181,7 @@ static void cmdNoLighting(int argc, const char** argv) {
 }
 
 static void cmdFreeze(int argc, const char** argv) {
-    RFDevGXOverrides* ov = rainfall::dev::tweakerGetOverrides();
+    rainfall::dev::GXOverrides* ov = rainfall::dev::tweakerGetOverrides();
     if (!ov) return;
     if (argc < 2) {
         ov->freezeFrame = !ov->freezeFrame;
@@ -198,7 +198,7 @@ static void cmdTweakReset(int argc, const char** argv) {
 }
 
 static void cmdIsolateTev(int argc, const char** argv) {
-    RFDevGXOverrides* ov = rainfall::dev::tweakerGetOverrides();
+    rainfall::dev::GXOverrides* ov = rainfall::dev::tweakerGetOverrides();
     if (!ov) return;
     if (argc < 2) {
         rainfall::dev::consolePrint(RF_CON_INFO, "isolate_tev = %d (-1 = off)", ov->isolateTevStage);
@@ -211,7 +211,7 @@ static void cmdIsolateTev(int argc, const char** argv) {
 }
 
 static void cmdFilterShader(int argc, const char** argv) {
-    RFDevGXOverrides* ov = rainfall::dev::tweakerGetOverrides();
+    rainfall::dev::GXOverrides* ov = rainfall::dev::tweakerGetOverrides();
     if (!ov) return;
     if (argc < 2) {
         rainfall::dev::consolePrint(RF_CON_INFO, "filter_shader = 0x%016llX (%s)",
@@ -288,9 +288,9 @@ void rainfall::dev::consoleToggle(void) {
 
 bool rainfall::dev::consoleIsOpen(void) { return s_open; }
 
-void rainfall::dev::consoleRegisterCommand(const char* name, const char* help, RFConsoleCommandFn fn) {
+void rainfall::dev::consoleRegisterCommand(const char* name, const char* help, rainfall::ConsoleCommandFn fn) {
     if (s_commandCount >= RF_CONSOLE_MAX_COMMANDS) return;
-    RFConsoleCommand* cmd = &s_commands[s_commandCount++];
+    rainfall::ConsoleCommand* cmd = &s_commands[s_commandCount++];
     strncpy(cmd->name, name, 63); cmd->name[63] = '\0';
     strncpy(cmd->help, help, 127); cmd->help[127] = '\0';
     cmd->fn = fn;

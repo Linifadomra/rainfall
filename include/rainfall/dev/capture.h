@@ -18,13 +18,13 @@ void captureShutdown(void);
 void captureBeginFrame(void);
 void captureEndFrame(void);
 
-void captureRecordDraw(const RFGXState* state,
-                             const RFShaderConfig* shaderConfig,
+void captureRecordDraw(const rainfall::gx::State* state,
+                             const rainfall::shader::Config* shaderConfig,
                              u64 shaderHash,
                              u8 primitive, u32 vertexOffset, u32 vertCount,
-                             const RFGPURenderState* renderState,
-                             const RFGPUTexBinding* texBindings, u8 numTexBindings,
-                             const RFGPUViewport* viewport);
+                             const rainfall::gpu::RenderState* renderState,
+                             const rainfall::gpu::TexBinding* texBindings, u8 numTexBindings,
+                             const rainfall::gpu::Viewport* viewport);
 
 void captureTrigger(void);
 bool captureIsCapturing(void);

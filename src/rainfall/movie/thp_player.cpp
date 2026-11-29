@@ -114,7 +114,7 @@ static std::vector<u8> reinflateJpeg(const u8* src, u32 size) {
     return out;
 }
 
-static void primeAdpcm(RFAdpcmState* s, const u8* coefBytes, s16 yn1, s16 yn2) {
+static void primeAdpcm(rainfall::AdpcmState* s, const u8* coefBytes, s16 yn1, s16 yn2) {
     for (int i = 0; i < 8; ++i) {
         s->coef[i][0] = readS16(coefBytes + i * 4 + 0);
         s->coef[i][1] = readS16(coefBytes + i * 4 + 2);
@@ -123,7 +123,7 @@ static void primeAdpcm(RFAdpcmState* s, const u8* coefBytes, s16 yn1, s16 yn2) {
     s->yn2 = yn2;
 }
 
-static int decodeAdpcmBlock(RFAdpcmState* s, const u8* block, s16* dst, int maxOut) {
+static int decodeAdpcmBlock(rainfall::AdpcmState* s, const u8* block, s16* dst, int maxOut) {
     u8  hdr      = block[0];
     int scaleExp = hdr & 0x0F;
     int predIdx  = (hdr >> 4) & 7;
@@ -149,11 +149,11 @@ static int decodeAdpcmBlock(RFAdpcmState* s, const u8* block, s16* dst, int maxO
     return n;
 }
 
-RFThpPlayer::RFThpPlayer() : mAudio(AUDIO_RING_FRAMES * 2, 0) {}
+rainfall::ThpPlayer::ThpPlayer() : mAudio(AUDIO_RING_FRAMES * 2, 0) {}
 
-RFThpPlayer::~RFThpPlayer() = default;
+rainfall::ThpPlayer::~ThpPlayer() = default;
 
-bool RFThpPlayer::readContainer() {
+bool rainfall::ThpPlayer::readContainer() {
     u8 hdr[THP_HDR_BYTES] = {};
     mFile.read((char*)hdr, THP_HDR_BYTES);
     if (!mFile) {
@@ -222,7 +222,7 @@ bool RFThpPlayer::readContainer() {
     return true;
 }
 
-bool RFThpPlayer::open(const char* path) {
+bool rainfall::ThpPlayer::open(const char* path) {
     close();
 
     mFile.open(path, std::ios::binary);
@@ -251,7 +251,7 @@ bool RFThpPlayer::open(const char* path) {
     return true;
 }
 
-void RFThpPlayer::close() {
+void rainfall::ThpPlayer::close() {
     if (mFile.is_open()) mFile.close();
     mFile.clear();
 
@@ -275,7 +275,7 @@ void RFThpPlayer::close() {
     mOpen = mEof = mFailed = mFrameOk = false;
 }
 
-bool RFThpPlayer::decodeVideo(const u8* src, u32 size) {
+bool rainfall::ThpPlayer::decodeVideo(const u8* src, u32 size) {
     auto jpeg = reinflateJpeg(src, size);
     if (jpeg.empty()) {
         RF_ERROR("movie", "jpeg reinflate empty");
@@ -319,7 +319,7 @@ static bool audioHeaderValid(const u8* src, u32 size, bool stereo) {
     return true;
 }
 
-bool RFThpPlayer::decodeAudio(const u8* src, u32 size) {
+bool rainfall::ThpPlayer::decodeAudio(const u8* src, u32 size) {
     if (!mHasAudio || size == 0) return true;
     if (size < THP_AUDIO_REC_BYTES) {
         RF_ERROR("movie", "audio block too small (%u)", size);
@@ -384,7 +384,7 @@ bool RFThpPlayer::decodeAudio(const u8* src, u32 size) {
     return true;
 }
 
-bool RFThpPlayer::decodeNextFrame() {
+bool rainfall::ThpPlayer::decodeNextFrame() {
     if (!mOpen || mFailed || mEof) return false;
     if (mFrame >= mNumFrames) { mEof = true; return false; }
 
@@ -477,7 +477,7 @@ bool RFThpPlayer::decodeNextFrame() {
     return true;
 }
 
-int RFThpPlayer::popAudio(s16* dst, int frames) {
+int rainfall::ThpPlayer::popAudio(s16* dst, int frames) {
     if (frames <= 0) return 0;
     u32 write = mAudioWrite.load(std::memory_order_acquire);
     u32 read  = mAudioRead.load(std::memory_order_relaxed);
@@ -492,7 +492,7 @@ int RFThpPlayer::popAudio(s16* dst, int frames) {
     return (int)take;
 }
 
-int RFThpPlayer::audioQueueDepth() const {
+int rainfall::ThpPlayer::audioQueueDepth() const {
     u32 write = mAudioWrite.load(std::memory_order_relaxed);
     u32 read  = mAudioRead.load(std::memory_order_relaxed);
     return (int)(write - read);
@@ -615,7 +615,7 @@ u32 RFThpDecodeAudioFrame(s16* audioBuffer, const u8* audioFrame, s32 flag) {
 
     auto decodeChannel = [&](const u8* channelData, const u8* coefBytes,
                               const u8* yn1Off, const u8* yn2Off) {
-        RFAdpcmState st{};
+        rainfall::AdpcmState st{};
         primeAdpcm(&st, coefBytes, readS16(yn1Off), readS16(yn2Off));
         int produced = 0, blk = 0;
         while (produced < (int)samples) {

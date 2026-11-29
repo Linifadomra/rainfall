@@ -73,7 +73,7 @@ static CondVar s_flushThreadCond;
 static bool s_flushThreadReady = false;
 static bool s_flushThreadStop = false;
 
-static const RFShaderGenOptions kDekoShaderGenOptions = {
+static const rainfall::shadergen::Options kDekoShaderGenOptions = {
     "#version 460\n",
     true,
     RF_SHADER_GEN_MAX_DRAW_INSTANCES,
@@ -107,7 +107,7 @@ struct Deko3dCompileJob {
     uint32_t* codeMemOffset = nullptr;
     DkShader* outShader = nullptr;
     u64 shaderHash = 0;
-    RFShaderConfig shaderConfig = {};
+    rainfall::shader::Config shaderConfig = {};
     bool hasShaderConfig = false;
     DkShader outVS = {};
     DkShader outFS = {};
@@ -637,7 +637,7 @@ static bool deko3dTryCreateFromSrcKey(u64 hash,
     return true;
 }
 
-static bool deko3dShaderGetOrCreateOnWorker(u64 hash, const RFShaderConfig& config) {
+static bool deko3dShaderGetOrCreateOnWorker(u64 hash, const rainfall::shader::Config& config) {
     DkMemBlock codeMemBlock = deko3dGetCodeMemBlock();
     uint32_t* codeMemOffset = deko3dGetCodeMemOffsetPtr();
     if (!codeMemBlock || !codeMemOffset) {
@@ -787,7 +787,7 @@ static void deko3dEnsureCompileThread(void) {
 }
 
 static bool deko3dShaderGetOrCreateInternal(u64 hash,
-                                            const RFShaderConfig* config,
+                                            const rainfall::shader::Config* config,
                                             DkShader* outVS,
                                             DkShader* outFS,
                                             u32* outNumSamplers) {
@@ -951,7 +951,7 @@ void switchShaderCacheDeko3d(u64 newSourceHash) {
 
 namespace rainfall::deko3d {
 bool shaderGetOrCreate(u64 hash,
-                                          const RFShaderConfig* config,
+                                          const shader::Config* config,
                                           DkShader* outVS,
                                           DkShader* outFS,
                                           u32* outNumSamplers) {
@@ -971,11 +971,11 @@ void deko3dShaderInit(DkDevice device, DkMemBlock* outCodeMemBlock, uint32_t* ou
     }
 }
 
-void RFBackendDeko3d::shaderInit() {
+void rainfall::backend::Deko3d::shaderInit() {
     deko3dShaderInit(deko3dGetDevice(), nullptr, nullptr);
 }
 
-void RFBackendDeko3d::shaderShutdown() {
+void rainfall::backend::Deko3d::shaderShutdown() {
     s_shaderCache.clear();
     s_multiShaderCaches.clear();
     s_currentShaderSourceHash = 0;
@@ -983,37 +983,37 @@ void RFBackendDeko3d::shaderShutdown() {
     s_asyncShaderCompileHash = 0;
 }
 
-void RFBackendDeko3d::shaderPrecompile() {
+void rainfall::backend::Deko3d::shaderPrecompile() {
 }
 
-bool RFBackendDeko3d::shaderGetOrCreate(u64 hash,
-                                        const RFShaderConfig* config,
-                                        RFGPUHandle* outVS,
-                                        RFGPUHandle* outFS,
+bool rainfall::backend::Deko3d::shaderGetOrCreate(u64 hash,
+                                        const rainfall::shader::Config* config,
+                                        rainfall::gpu::Handle* outVS,
+                                        rainfall::gpu::Handle* outFS,
                                         u32* outNumSamplers) {
     DkShader vs = {};
     DkShader fs = {};
     bool ok = deko3dShaderGetOrCreateInternal(hash, config, &vs, &fs, outNumSamplers);
     if (outVS) {
-        *outVS = ok ? static_cast<RFGPUHandle>(hash ^ 0xA5A5A5A5A5A5A5A5ULL) : RF_GPU_HANDLE_NULL;
+        *outVS = ok ? static_cast<rainfall::gpu::Handle>(hash ^ 0xA5A5A5A5A5A5A5A5ULL) : RF_GPU_HANDLE_NULL;
     }
     if (outFS) {
-        *outFS = ok ? static_cast<RFGPUHandle>(hash) : RF_GPU_HANDLE_NULL;
+        *outFS = ok ? static_cast<rainfall::gpu::Handle>(hash) : RF_GPU_HANDLE_NULL;
     }
     (void)vs;
     (void)fs;
     return ok;
 }
 
-void RFBackendDeko3d::setCustomHLSLSource(const char* source) {
+void rainfall::backend::Deko3d::setCustomHLSLSource(const char* source) {
     setCustomHLSLSources(nullptr, source);
 }
 
-void RFBackendDeko3d::precompileCustomHLSL(const char* source) {
+void rainfall::backend::Deko3d::precompileCustomHLSL(const char* source) {
     (void)source;
 }
 
-void RFBackendDeko3d::setCustomHLSLSources(const char* vsSource, const char* fsSource) {
+void rainfall::backend::Deko3d::setCustomHLSLSources(const char* vsSource, const char* fsSource) {
     std::string newVSSource = vsSource ? vsSource : "";
     std::string newFSSource = fsSource ? fsSource : "";
     if (newVSSource == s_customVSSource && newFSSource == s_customFSSource) {
@@ -1030,7 +1030,7 @@ void RFBackendDeko3d::setCustomHLSLSources(const char* vsSource, const char* fsS
     s_customFSSource = newFSSource;
 }
 
-void RFBackendDeko3d::precompileCustomHLSLSources(const char* vsSource, const char* fsSource) {
+void rainfall::backend::Deko3d::precompileCustomHLSLSources(const char* vsSource, const char* fsSource) {
     (void)vsSource;
     (void)fsSource;
 }

@@ -158,7 +158,7 @@ static LONG WINAPI crashHandler(EXCEPTION_POINTERS* exInfo) {
         fprintf(f, "  EIP=0x%08lX\n", exInfo->ContextRecord->Eip);
 #endif
 
-        const RFDevStats* stats = rainfall::dev::statsGet();
+        const dev::Stats* stats = rainfall::dev::statsGet();
         if (stats) {
             fprintf(f, "\nFRAME STATS:\n");
             fprintf(f, "  draws: %u (mid-frame)\n", stats->drawCalls);
@@ -169,14 +169,14 @@ static LONG WINAPI crashHandler(EXCEPTION_POINTERS* exInfo) {
 
         fprintf(f, "\nLAST LOG ENTRIES:\n");
         u32 logCount = 0, logHead = 0;
-        const RFDevLogEntry* ring = rainfall::dev::getLogRing(&logCount, &logHead);
+        const dev::LogEntry* ring = rainfall::dev::getLogRing(&logCount, &logHead);
         u32 showCount = logCount < 50 ? logCount : 50;
         u32 start = logHead >= showCount ? logHead - showCount : 0;
         for (u32 i = start; i < logHead && i < start + showCount; i++) {
             u32 cap = 0;
             rainfall::dev::getLogRing(&cap, nullptr);
             u32 idx = i % cap;
-            const RFDevLogEntry* e = &ring[idx];
+            const dev::LogEntry* e = &ring[idx];
             fprintf(f, "  [F%u D%u] %s\n", e->frameNumber, e->drawCallIndex, e->message);
         }
 
@@ -186,7 +186,7 @@ static LONG WINAPI crashHandler(EXCEPTION_POINTERS* exInfo) {
 
     rainfall::dev::flushLogToFile(path);
 
-    const RFDevConfig* cfg = rainfall::dev::getConfig();
+    const dev::Config* cfg = rainfall::dev::getConfig();
     if (cfg && cfg->crashCallback)
         cfg->crashCallback(path);
 
@@ -283,7 +283,7 @@ void rainfall::dev::crashDumpState(const char* reason) {
         fprintf(f, "Reason: %s\n", reason ? reason : "(none)");
         fprintf(f, "Frame: %u, Draw: %u\n", rainfall::dev::getFrameNumber(), rainfall::dev::getDrawIndex());
 
-        const RFDevStats* stats = rainfall::dev::statsGet();
+        const rainfall::dev::Stats* stats = rainfall::dev::statsGet();
         if (stats) {
             fprintf(f, "Draws: %u, Shader switches: %u\n", stats->drawCalls, stats->shaderSwitches);
             fprintf(f, "Validation: %u errors, %u warnings\n",

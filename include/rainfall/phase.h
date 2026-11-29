@@ -28,12 +28,13 @@ void statSnapshot(int idx, unsigned* outCount, double* outMillis, double* outWor
 #ifdef __cplusplus
 #include <chrono>
 
-struct RFPhaseScope {
+namespace rainfall {
+struct PhaseScope {
     int idx;
     const char* prev;
     std::chrono::steady_clock::time_point t0;
 
-    RFPhaseScope(int statIdx, const char* name)
+    PhaseScope(int statIdx, const char* name)
         : idx(statIdx)
         , prev(rainfall::phase::current())
         , t0(std::chrono::steady_clock::now())
@@ -41,7 +42,7 @@ struct RFPhaseScope {
         rainfall::phase::set(name);
     }
 
-    ~RFPhaseScope()
+    ~PhaseScope()
     {
         const double ms = std::chrono::duration<double, std::milli>(
                               std::chrono::steady_clock::now() - t0)
@@ -50,6 +51,7 @@ struct RFPhaseScope {
         rainfall::phase::set(prev);
     }
 };
+} // namespace rainfall
 #endif
 
 #endif
