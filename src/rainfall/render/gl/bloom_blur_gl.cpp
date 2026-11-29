@@ -129,7 +129,7 @@ void bloomBlurGL(unsigned int texture, u16 width, u16 height, int radius) {
     glViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
 }
 
-void bloomBlurGLShutdown(void) {
+void bloomBlurGLShutdown() {
     glDeleteTextures(1, &s_temp);
     glDeleteFramebuffers(1, &s_fbo);
     glDeleteVertexArrays(1, &s_vao);

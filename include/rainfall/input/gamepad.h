@@ -9,7 +9,7 @@ namespace rainfall::input {
 
 bool gamepadIsConnected(int device);
 
-void gamepadInitAttached(void);
+void gamepadInitAttached();
 
 void gamepadRumble(int device, u16 lowFreq, u16 highFreq, u32 durationMs);
 void gamepadStopRumble(int device);

@@ -7,16 +7,16 @@
 static rainfall::dev::Stats s_stats = {};
 static bool s_initialized = false;
 
-void rainfall::dev::statsInit(void) {
+void rainfall::dev::statsInit() {
     memset(&s_stats, 0, sizeof(s_stats));
     s_initialized = true;
 }
 
-void rainfall::dev::statsShutdown(void) {
+void rainfall::dev::statsShutdown() {
     s_initialized = false;
 }
 
-void rainfall::dev::statsBeginFrame(void) {
+void rainfall::dev::statsBeginFrame() {
     if (!s_initialized) return;
 
     s_stats.drawCalls = 0;
@@ -51,16 +51,16 @@ void rainfall::dev::statsEndFrame(u32 preMergeDraws, u32 postMergeDraws, u32 ver
     s_stats.historyIndex++;
 }
 
-void rainfall::dev::statsRecordDraw(void)             { s_stats.drawCalls++; }
-void rainfall::dev::statsRecordShaderSwitch(void)     { s_stats.shaderSwitches++; }
-void rainfall::dev::statsRecordTextureSwitch(void)    { s_stats.textureSwitches++; }
-void rainfall::dev::statsRecordPipelineSwitch(void)   { s_stats.pipelineSwitches++; }
-void rainfall::dev::statsRecordShaderCompile(void)    { s_stats.shadersCompiled++; }
-void rainfall::dev::statsRecordTextureCacheHit(void)  { s_stats.textureCacheHits++; }
-void rainfall::dev::statsRecordTextureCacheMiss(void) { s_stats.textureCacheMisses++; }
-void rainfall::dev::statsRecordValidationError(void)  { s_stats.validationErrors++; }
-void rainfall::dev::statsRecordValidationWarning(void){ s_stats.validationWarnings++; }
+void rainfall::dev::statsRecordDraw()             { s_stats.drawCalls++; }
+void rainfall::dev::statsRecordShaderSwitch()     { s_stats.shaderSwitches++; }
+void rainfall::dev::statsRecordTextureSwitch()    { s_stats.textureSwitches++; }
+void rainfall::dev::statsRecordPipelineSwitch()   { s_stats.pipelineSwitches++; }
+void rainfall::dev::statsRecordShaderCompile()    { s_stats.shadersCompiled++; }
+void rainfall::dev::statsRecordTextureCacheHit()  { s_stats.textureCacheHits++; }
+void rainfall::dev::statsRecordTextureCacheMiss() { s_stats.textureCacheMisses++; }
+void rainfall::dev::statsRecordValidationError()  { s_stats.validationErrors++; }
+void rainfall::dev::statsRecordValidationWarning(){ s_stats.validationWarnings++; }
 
-const rainfall::dev::Stats* rainfall::dev::statsGet(void) { return &s_stats; }
+const rainfall::dev::Stats* rainfall::dev::statsGet() { return &s_stats; }
 
 #endif

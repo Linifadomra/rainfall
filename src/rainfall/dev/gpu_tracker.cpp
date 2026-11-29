@@ -54,17 +54,17 @@ bool rainfall::dev::gpuTrackerRemove(rainfall::gpu::ResType type, void* handle) 
     return true;
 }
 
-size_t rainfall::dev::gpuTrackerGetLiveCount(void) {
+size_t rainfall::dev::gpuTrackerGetLiveCount() {
     std::lock_guard<std::mutex> lock(s_mutex);
     return s_live.size();
 }
 
-size_t rainfall::dev::gpuTrackerGetLiveBytes(void) {
+size_t rainfall::dev::gpuTrackerGetLiveBytes() {
     std::lock_guard<std::mutex> lock(s_mutex);
     return s_liveBytes;
 }
 
-u32 rainfall::dev::gpuTrackerGetTotalSerial(void) {
+u32 rainfall::dev::gpuTrackerGetTotalSerial() {
     std::lock_guard<std::mutex> lock(s_mutex);
     return s_serial;
 }

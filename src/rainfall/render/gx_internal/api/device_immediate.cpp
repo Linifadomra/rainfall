@@ -222,7 +222,7 @@ void Device::GXBegin(GXPrimitive type, GXVtxFmt vtxfmt, u16 nverts) {
     m_inBegin = GX_TRUE;
 }
 
-void Device::GXEnd(void) {
+void Device::GXEnd() {
     if (!m_imm.inBegin) return;
     m_imm.inBegin = false;
     m_inBegin = GX_FALSE;

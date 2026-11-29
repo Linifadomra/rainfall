@@ -46,7 +46,7 @@ GXLIB_API GXWGPipe GXWGFifo;
 
 static GXFifoObj s_defaultFifo;
 
-BOOL IsWriteGatherBufferEmpty(void) { return TRUE; }
+BOOL IsWriteGatherBufferEmpty() { return TRUE; }
 
 GXFifoObj* GXInit(void* base, u32 size) {
     (void)base; (void)size;
@@ -55,15 +55,15 @@ GXFifoObj* GXInit(void* base, u32 size) {
     return &s_defaultFifo;
 }
 
-GXFifoObj* GXGetCPUFifo(void) { return &s_defaultFifo; }
-GXFifoObj* GXGetGPFifo(void) { return &s_defaultFifo; }
+GXFifoObj* GXGetCPUFifo() { return &s_defaultFifo; }
+GXFifoObj* GXGetGPFifo() { return &s_defaultFifo; }
 
 static bool s_isDLRecording = false;
 static u8* s_dlPtr = nullptr;
 static u8* s_dlStart = nullptr;
 static u32 s_dlCapacity = 0;
 
-BOOL GXIsDLRecording(void) {
+BOOL GXIsDLRecording() {
     return s_isDLRecording;
 }
 
@@ -74,7 +74,7 @@ void GXBeginDisplayList(void* list, u32 size) {
     s_dlCapacity = size;
 }
 
-u32 GXEndDisplayList(void) {
+u32 GXEndDisplayList() {
     if (!s_isDLRecording) return 0;
     s_isDLRecording = false;
     u32 len = (u32)(s_dlPtr - s_dlStart);
@@ -149,7 +149,7 @@ void setItem3DDrawMode(GXBool enabled) {
     rainfall::gx::GetDevice().SetItem3DDrawMode(enabled);
 }
 
-GXBool isItem3DDrawMode(void) {
+GXBool isItem3DDrawMode() {
     return rainfall::gx::GetDevice().IsItem3DDrawMode() ? GX_TRUE : GX_FALSE;
 }
 } // namespace rainfall::gx

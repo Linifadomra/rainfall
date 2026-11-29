@@ -47,23 +47,23 @@ struct Stats {
 
 namespace rainfall::dev {
 
-void statsInit(void);
-void statsShutdown(void);
-void statsBeginFrame(void);
+void statsInit();
+void statsShutdown();
+void statsBeginFrame();
 void statsEndFrame(u32 preMergeDraws, u32 postMergeDraws, u32 vertexBytes,
                          u32 uniformBytes, u32 ringCapacity, u32 uniformCapacity);
 
-void statsRecordDraw(void);
-void statsRecordShaderSwitch(void);
-void statsRecordTextureSwitch(void);
-void statsRecordPipelineSwitch(void);
-void statsRecordShaderCompile(void);
-void statsRecordTextureCacheHit(void);
-void statsRecordTextureCacheMiss(void);
-void statsRecordValidationError(void);
-void statsRecordValidationWarning(void);
+void statsRecordDraw();
+void statsRecordShaderSwitch();
+void statsRecordTextureSwitch();
+void statsRecordPipelineSwitch();
+void statsRecordShaderCompile();
+void statsRecordTextureCacheHit();
+void statsRecordTextureCacheMiss();
+void statsRecordValidationError();
+void statsRecordValidationWarning();
 
-const rainfall::dev::Stats* statsGet(void);
+const rainfall::dev::Stats* statsGet();
 
 } // namespace rainfall::dev
 
@@ -71,17 +71,17 @@ const rainfall::dev::Stats* statsGet(void);
 
 namespace rainfall::dev {
 
-static inline void statsInit(void) {}
-static inline void statsShutdown(void) {}
-static inline void statsBeginFrame(void) {}
+static inline void statsInit() {}
+static inline void statsShutdown() {}
+static inline void statsBeginFrame() {}
 static inline void statsEndFrame(u32 a, u32 b, u32 c, u32 d, u32 e, u32 f) {
     (void)a; (void)b; (void)c; (void)d; (void)e; (void)f;
 }
-static inline void statsRecordDraw(void) {}
-static inline void statsRecordShaderSwitch(void) {}
-static inline void statsRecordTextureSwitch(void) {}
-static inline void statsRecordPipelineSwitch(void) {}
-static inline void statsRecordShaderCompile(void) {}
+static inline void statsRecordDraw() {}
+static inline void statsRecordShaderSwitch() {}
+static inline void statsRecordTextureSwitch() {}
+static inline void statsRecordPipelineSwitch() {}
+static inline void statsRecordShaderCompile() {}
 
 } // namespace rainfall::dev
 

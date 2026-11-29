@@ -13,10 +13,10 @@
 namespace rainfall::dev {
 
 void captureInit(u32 maxDrawsPerCapture);
-void captureShutdown(void);
+void captureShutdown();
 
-void captureBeginFrame(void);
-void captureEndFrame(void);
+void captureBeginFrame();
+void captureEndFrame();
 
 void captureRecordDraw(const rainfall::gx::State* state,
                              const rainfall::shader::Config* shaderConfig,
@@ -26,8 +26,8 @@ void captureRecordDraw(const rainfall::gx::State* state,
                              const rainfall::gpu::TexBinding* texBindings, u8 numTexBindings,
                              const rainfall::gpu::Viewport* viewport);
 
-void captureTrigger(void);
-bool captureIsCapturing(void);
+void captureTrigger();
+bool captureIsCapturing();
 
 } // namespace rainfall::dev
 
@@ -36,11 +36,11 @@ bool captureIsCapturing(void);
 namespace rainfall::dev {
 
 static inline void captureInit(u32 m) { (void)m; }
-static inline void captureShutdown(void) {}
-static inline void captureBeginFrame(void) {}
-static inline void captureEndFrame(void) {}
-static inline void captureTrigger(void) {}
-static inline bool captureIsCapturing(void) { return false; }
+static inline void captureShutdown() {}
+static inline void captureBeginFrame() {}
+static inline void captureEndFrame() {}
+static inline void captureTrigger() {}
+static inline bool captureIsCapturing() { return false; }
 
 } // namespace rainfall::dev
 

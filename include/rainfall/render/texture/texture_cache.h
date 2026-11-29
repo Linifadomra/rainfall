@@ -74,7 +74,7 @@ struct Callbacks {
     void (*textureDestroy)(SDL_GPUTexture* tex);
     void* (*textureOverride)(const void* imagePtr, u16 w, u16 h,
                              u8 format, u16* outW, u16* outH, u32* outMipLevels);
-    int (*textureCreateDeferralExpected)(void);
+    int (*textureCreateDeferralExpected)();
 };
 } // namespace rainfall::texturecache
 
@@ -83,8 +83,8 @@ struct Callbacks {
 namespace rainfall::texturecache {
 void trackValid(void* tex);
 void untrackValid(void* tex);
-u32 getSize(void);
-void flushDeferred(void);
+u32 getSize();
+void flushDeferred();
 } // namespace rainfall::texturecache
 
 #ifdef __cplusplus

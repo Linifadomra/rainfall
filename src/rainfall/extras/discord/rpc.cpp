@@ -94,12 +94,12 @@ void init(const char* applicationId)
     instance().init(applicationId);
 }
 
-void shutdown(void)
+void shutdown()
 {
     instance().shutdown();
 }
 
-void update(void)
+void update()
 {
     instance().update();
 }
@@ -109,12 +109,12 @@ void setPresence(const DiscordPresence* presence)
     instance().setPresence(presence);
 }
 
-void clearPresence(void)
+void clearPresence()
 {
     instance().clearPresence();
 }
 
-int isAvailable(void)
+int isAvailable()
 {
     return 1;
 }

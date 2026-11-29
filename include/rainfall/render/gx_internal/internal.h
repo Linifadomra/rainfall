@@ -14,13 +14,13 @@
 #define GX_MAX_PNMTX 20
 #define GX_MAX_PALETTES 32
 
-typedef struct _GXLightState {
+struct GXLightState {
     GXColorF32 color;
     f32 posX, posY, posZ;
     f32 dirX, dirY, dirZ;
     f32 a0, a1, a2;
     f32 k0, k1, k2;
-} GXLightState;
+};
 
 static_assert(sizeof(GXLightState) == sizeof(rainfall::LightState));
 static_assert(offsetof(GXLightState, color) == offsetof(rainfall::LightState, color));
@@ -29,16 +29,16 @@ static_assert(offsetof(GXLightState, dirX) == offsetof(rainfall::LightState, dir
 static_assert(offsetof(GXLightState, a0) == offsetof(rainfall::LightState, a0));
 static_assert(offsetof(GXLightState, k0) == offsetof(rainfall::LightState, k0));
 
-typedef struct _GXPaletteEntry {
+struct GXPaletteEntry {
     bool valid;
     u32 format;
     u16 numEntries;
     u8 rgba[16384][4];
-} GXPaletteEntry;
+};
 
-typedef void (*GXDrawSyncCallback)(u16 token);
-typedef GXTexRegion* (*GXTexRegionCallback)(GXTexObj* t_obj, GXTexMapID id);
-typedef GXTlutRegion* (*GXTlutRegionCallback)(u32 idx);
+using GXDrawSyncCallback = void (*)(u16 token);
+using GXTexRegionCallback = GXTexRegion* (*)(GXTexObj* t_obj, GXTexMapID id);
+using GXTlutRegionCallback = GXTlutRegion* (*)(u32 idx);
 
 /* Dolphin GX API functions, defined with C linkage in src/dolphin/gx/GX.cpp. */
 extern "C" {
@@ -48,7 +48,7 @@ GXTlutRegionCallback GXSetTlutRegionCallback(GXTlutRegionCallback f);
 }
 
 namespace rainfall {
-typedef void (*DrawSubmitCallback)(u32 vertexOffset, u32 vertexCount, u8 primitiveType);
+using DrawSubmitCallback = void (*)(u32 vertexOffset, u32 vertexCount, u8 primitiveType);
 } // namespace rainfall
 
 namespace rainfall::gpu {
@@ -66,7 +66,7 @@ GXLIB_API extern GXWGPipe GXWGFifo;
 extern GXBool             __GXinBegin;
 
 namespace rainfall::draw {
-void drawSubmitBeginFrame(void);
+void drawSubmitBeginFrame();
 
 void submitDraw(u32 ringOffset, u32 vertCount, u8 sdlPrim);
 void submitDrawWithVertexBuffer(u64 vertexBufferHandle, u32 ringOffset, u32 vertCount,
@@ -89,8 +89,7 @@ struct DisplayListTextureBinding {
 } // namespace rainfall::gx
 
 namespace rainfall::gx {
-typedef int (*DisplayListTextureResolver)(
-    u32 encodedAddress, void* userData,
+using DisplayListTextureResolver = int (*)(u32 encodedAddress, void* userData,
     rainfall::gx::DisplayListTextureBinding* outBinding);
 } // namespace rainfall::gx
 namespace rainfall::gx {
@@ -106,7 +105,7 @@ void replayDisplayListStateOnlyEx(State* state, GXBool nativeEndian,
 
 namespace rainfall::gx {
 GXLIB_API void setItem3DDrawMode(GXBool enabled);
-GXLIB_API GXBool isItem3DDrawMode(void);
+GXLIB_API GXBool isItem3DDrawMode();
 } // namespace rainfall::gx
 
 
@@ -222,10 +221,10 @@ static inline s16 readBES16(const u8* p) {
 
 
 #if defined(__GNUC__) || defined(__clang__)
-typedef f32 __attribute__((aligned(1), may_alias)) unaligned_f32;
-typedef s16 __attribute__((aligned(1), may_alias)) unaligned_s16;
-typedef u16 __attribute__((aligned(1), may_alias)) unaligned_u16;
-typedef u32 __attribute__((aligned(1), may_alias)) unaligned_u32;
+using unaligned_f32 = f32 __attribute__((aligned(1), may_alias));
+using unaligned_s16 = s16 __attribute__((aligned(1), may_alias));
+using unaligned_u16 = u16 __attribute__((aligned(1), may_alias));
+using unaligned_u32 = u32 __attribute__((aligned(1), may_alias));
 
 namespace rainfall::endian {
 static inline f32 readNativeF32(const u8* p) {

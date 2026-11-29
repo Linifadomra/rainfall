@@ -409,13 +409,13 @@ namespace rainfall::gpu {
 
 u64  hashBytes64(const void* data, u32 size, u64 seed);
 
-int asyncPipelinePending(void);
+int asyncPipelinePending();
 
 void setMotionXformKey(u64 key);
-u64  getMotionXformKey(void);
-void motionXformBeginFrame(void);
+u64  getMotionXformKey();
+void motionXformBeginFrame();
 void setMotionVelocityMRT(int enabled);
-int  motionVelocityMRTEnabled(void);
+int  motionVelocityMRTEnabled();
 
 u64 hashTexBindings(const TexBinding* texBindings, u8 numTexBindings);
 

@@ -194,7 +194,7 @@ void Device::SetForceNoDepthWrite(bool enable) {
     state::setDirty(&m_submitState, gx::dirty::Zmode);
 }
 
-void Device::GXClearBoundingBox(void) { RF_STUB(); }
+void Device::GXClearBoundingBox() { RF_STUB(); }
 void Device::GXReadBoundingBox(u16* left, u16* top, u16* right, u16* bottom) {
     if (left) *left = 0; if (top) *top = 0;
     if (right) *right = (u16)g_rfRenderState.gameWidth;

@@ -8,7 +8,7 @@
 #include <cmath>
 
 namespace rainfall::gpu {
-void shaderPrecompile(void);
+void shaderPrecompile();
 } // namespace rainfall::gpu
 
 
@@ -49,9 +49,9 @@ float4 main(PSIn i) : SV_Target0 {
 }
 )";
 
-typedef struct {
+struct Drop {
     f32 x, y, vx, vy, w, h, alpha;
-} Drop;
+};
 
 static void initDrops(Drop* d, u32 n, u32 seed) {
     u32 s = seed;
@@ -90,7 +90,7 @@ static u32 buildRainVerts(rainfall::SplashVertex* out, const Drop* d, u32 n, f32
     return vi;
 }
 
-rainfall::SplashConfig rainfall::splash::defaultConfig(void) {
+rainfall::SplashConfig rainfall::splash::defaultConfig() {
     rainfall::SplashConfig c;
     memset(&c, 0, sizeof(c));
     c.durationSec = 3.0f;
@@ -315,7 +315,7 @@ done:
 
 #else
 
-rainfall::SplashConfig rainfall::splash::defaultConfig(void) {
+rainfall::SplashConfig rainfall::splash::defaultConfig() {
     rainfall::SplashConfig c;
     memset(&c, 0, sizeof(c));
     c.skipSplash = 1;

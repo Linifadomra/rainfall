@@ -14,7 +14,7 @@ bool RF_MetalFXUpscale(
     SDL_GPUTexture* motion,
     SDL_GPUTexture* dest, Uint32 dstX, Uint32 dstY, Uint32 dstW, Uint32 dstH);
 
-void RF_MetalFXShutdown(void);
+void RF_MetalFXShutdown();
 
 bool RF_MetalFXIsSupported(SDL_GPUDevice* device);
 

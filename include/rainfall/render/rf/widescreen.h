@@ -11,21 +11,21 @@
 namespace rainfall::widescreen {
 
 void setEnabled(int enabled);
-int isEnabled(void);
+int isEnabled();
 
 void setBaseAspect(float aspect);
-float getBaseAspect(void);
+float getBaseAspect();
 
 void setMaxAspect(float aspect);
 
-void update(void);
+void update();
 
-float getAspect(void);
-float getScale(void);
+float getAspect();
+float getScale();
 float adjustAspect(float baseAspect);
 
 void setOrthoMode(int mode);
-int getOrthoMode(void);
+int getOrthoMode();
 
 int applyOrtho(float mtx[4][4]);
 int applyPerspective(float mtx[4][4]);

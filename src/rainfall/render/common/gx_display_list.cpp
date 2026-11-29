@@ -389,7 +389,7 @@ u64 g_rfDLReplayCpuHandle = 0;
 u32 g_rfDLReplayCpuBaseOffset = 0;
 
 namespace rainfall::dl {
-void cacheClear(void) {
+void cacheClear() {
     s_dlCaptureFailures.clear();
     s_dlCache.clear();
     if (g_rfBackend) g_rfBackend->resetPersistentVertices();
@@ -437,7 +437,7 @@ static bool DL_EnsurePersistentVertices(rainfall::dl::CachedList& entry) {
     return true;
 }
 
-static inline rainfall::gx::State* DL_GetState(void) {
+static inline rainfall::gx::State* DL_GetState() {
     return s_dlReplayStateOverride ? s_dlReplayStateOverride : rainfall::gx::GetDevice().SubmitState();
 }
 
@@ -1070,7 +1070,7 @@ u32 g_dlStatDrawsStateChange = 0;
 u32 g_dlStatDrawsNonTri      = 0;
 
 namespace rainfall::gx {
-void dlResetStats(void) {
+void dlResetStats() {
     g_dlStatDrawsBatched = g_dlStatDrawsHasPnMtx = g_dlStatDrawsStateChange = g_dlStatDrawsNonTri = 0;
 }
 

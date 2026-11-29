@@ -73,7 +73,7 @@ void rainfall::dev::init(const rainfall::dev::Config* config) {
             s_config.enableCapture ? "ON" : "OFF");
 }
 
-void rainfall::dev::shutdown(void) {
+void rainfall::dev::shutdown() {
     if (!s_initialized) return;
 
     free(s_logRing);
@@ -82,7 +82,7 @@ void rainfall::dev::shutdown(void) {
     s_initialized = false;
 }
 
-bool rainfall::dev::commonInit(void) {
+bool rainfall::dev::commonInit() {
     if (s_commonInitialized) return s_config.enableOverlay;
 
     static char devDumpPath[512];
@@ -119,7 +119,7 @@ bool rainfall::dev::commonInit(void) {
     return devCfg.enableOverlay;
 }
 
-void rainfall::dev::commonShutdown(void) {
+void rainfall::dev::commonShutdown() {
     if (!s_commonInitialized) return;
 
     rainfall::dev::consoleShutdown();
@@ -133,11 +133,11 @@ void rainfall::dev::commonShutdown(void) {
     s_commonInitialized = false;
 }
 
-void rainfall::dev::beginFrame(void) {
+void rainfall::dev::beginFrame() {
     s_drawIndex = 0;
 }
 
-void rainfall::dev::endFrame(void) {
+void rainfall::dev::endFrame() {
     s_frameNumber++;
 
     if ((s_frameNumber % 300) == 0) {
@@ -150,9 +150,9 @@ void rainfall::dev::endFrame(void) {
     }
 }
 
-u32 rainfall::dev::getFrameNumber(void) { return s_frameNumber; }
-u32 rainfall::dev::getDrawIndex(void)   { return s_drawIndex; }
-void rainfall::dev::incrementDrawIndex(void) { s_drawIndex++; }
+u32 rainfall::dev::getFrameNumber() { return s_frameNumber; }
+u32 rainfall::dev::getDrawIndex()   { return s_drawIndex; }
+void rainfall::dev::incrementDrawIndex() { s_drawIndex++; }
 
 void rainfall::dev::logImpl(rainfall::dev::LogCategory cat, rainfall::dev::LogLevel level,
                   const char* file, u32 line, const char* fmt, ...) {
@@ -217,7 +217,7 @@ void rainfall::dev::assertImpl(bool cond, const char* file, u32 line,
     DEBUG_TRAP();
 }
 
-const rainfall::dev::Config* rainfall::dev::getConfig(void) {
+const rainfall::dev::Config* rainfall::dev::getConfig() {
     return &s_config;
 }
 

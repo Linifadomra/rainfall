@@ -47,55 +47,55 @@ struct RendererConfig {
 namespace rainfall::renderer {
 
 bool init(const RendererConfig* config);
-void shutdown(void);
-bool beginFrame(void);
-void endFrame(void);
-bool processEvents(void);
+void shutdown();
+bool beginFrame();
+void endFrame();
+bool processEvents();
 bool setVSync(bool enabled);
 bool setRenderScale(float scale);
 
 void setMirrorMode(bool enabled);
 
-bool isMirrorModeEnabled(void);
+bool isMirrorModeEnabled();
 
 void setBloomBlur(bool enabled);
 
-bool isBloomBlurEnabled(void);
+bool isBloomBlurEnabled();
 
 void setPixelFormatEmulation(bool enabled);
 
-bool isPixelFormatEmulationEnabled(void);
+bool isPixelFormatEmulationEnabled();
 
 float readDepth(u16 x, u16 y, bool* hit);
 
-void* getDevice(void);
-void* getCommandBuffer(void);
-void* getOffscreenColor(void);
-void* getDepthTexture(void);
-void* getVertexBuffer(void);
-int   getDepthFormat(void);
-int   getColorFormat(void);
+void* getDevice();
+void* getCommandBuffer();
+void* getOffscreenColor();
+void* getDepthTexture();
+void* getVertexBuffer();
+int   getDepthFormat();
+int   getColorFormat();
 
 bool requestScreenshot(ScreenshotCallback callback, void* user);
 
-int getRenderWidth(void);
-int getRenderHeight(void);
-int getWindowWidth(void);
-int getWindowHeight(void);
-int getGameWidth(void);
-int getGameHeight(void);
+int getRenderWidth();
+int getRenderHeight();
+int getWindowWidth();
+int getWindowHeight();
+int getGameWidth();
+int getGameHeight();
 void getViewport(int* x, int* y, int* w, int* h);
-bool isInitialized(void);
-const char* getBackend(void);
+bool isInitialized();
+const char* getBackend();
 
-bool depthIsSampleable(void);
-bool hasStencil(void);
+bool depthIsSampleable();
+bool hasStencil();
 
-float* getCPUDepthBuffer(void);
-u32 getDepthBufferWidth(void);
-u32 getDepthBufferHeight(void);
+float* getCPUDepthBuffer();
+u32 getDepthBufferWidth();
+u32 getDepthBufferHeight();
 
-gpu::FrameData* getFrameData(void);
+gpu::FrameData* getFrameData();
 
 void getStats(u32* drawCount, u32* preMergeCount, u32* vertexBytes);
 void getDebugStats(float* renderFrameMs, float* gameThreadWaitMs,
@@ -104,14 +104,14 @@ void getDebugStats(float* renderFrameMs, float* gameThreadWaitMs,
 void setGameAspectRatio(float aspect);
 
 void setClipDepthRemapEnabled(int enabled);
-int clipDepthRemapEnabled(void);
+int clipDepthRemapEnabled();
 
-int reversedDepthActive(void);
+int reversedDepthActive();
 
 void setWindowMode(rainfall::WindowMode mode);
-rainfall::WindowMode getWindowMode(void);
+rainfall::WindowMode getWindowMode();
 
-Window& getWindow(void);
+Window& getWindow();
 
 } // namespace rainfall::renderer
 

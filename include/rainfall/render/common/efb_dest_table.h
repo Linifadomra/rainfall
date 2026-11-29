@@ -8,7 +8,7 @@ extern "C" {
 #endif
 
 namespace rainfall::efb {
-typedef u64 TexHandle;
+using TexHandle = u64;
 } // namespace rainfall::efb
 #define RF_EFB_TEX_NULL ((rainfall::efb::TexHandle)0)
 

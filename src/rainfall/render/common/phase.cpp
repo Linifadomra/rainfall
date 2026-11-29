@@ -47,7 +47,7 @@ void rainfall::phase::set(const char* name)
     g_rfPhaseName = name ? name : "idle";
 }
 
-const char* rainfall::phase::current(void)
+const char* rainfall::phase::current()
 {
     const char* name = g_rfPhaseName;
     return name ? name : "idle";

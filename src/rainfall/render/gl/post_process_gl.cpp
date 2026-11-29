@@ -19,7 +19,7 @@ namespace rainfall::postprocess {
 const u8* getSlotUniforms(u32 idx);
 u32       getSlotUniformSize(u32 idx);
 bool      slotIsActive(u32 idx);
-u32       getActiveCount(void);
+u32       getActiveCount();
 } // namespace rainfall::postprocess
 
 
@@ -45,7 +45,7 @@ static u32        s_ppWidth       = 0;
 static u32        s_ppHeight      = 0;
 
 
-static bool ensureShaderCross(void) {
+static bool ensureShaderCross() {
     static bool s_ready = false;
     if (!s_ready) {
         if (!SDL_ShaderCross_Init()) {
@@ -290,7 +290,7 @@ static bool compileSlotProgram(u32 idx) {
 }
 
 namespace rainfall::postprocess {
-void glInit(void) {
+void glInit() {
     if (!s_ppVao) {
         glGenVertexArrays(1, &s_ppVao);
     }
@@ -311,7 +311,7 @@ void glInit(void) {
     }
 }
 
-void glShutdown(void) {
+void glShutdown() {
     for (u32 i = 0; i < RF_PP_MAX_EFFECTS; i++) {
         rainfall::postprocess::glUnregisterEffect(i);
     }

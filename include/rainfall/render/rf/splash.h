@@ -19,7 +19,7 @@ struct SplashConfig {
 
 namespace rainfall::splash {
 
-SplashConfig defaultConfig(void);
+SplashConfig defaultConfig();
 
 } // namespace rainfall::splash
 

@@ -65,7 +65,7 @@ u64 rainfall::texpack::hashImage(const void* imagePtr, u16 width, u16 height, u8
 namespace fs = std::filesystem;
 
 namespace rainfall {
-typedef std::basic_string<char, std::char_traits<char>, rainfall::HostAllocator<char> > PackString;
+using PackString = std::basic_string<char, std::char_traits<char>, rainfall::HostAllocator<char> >;
 } // namespace rainfall
 
 namespace {
@@ -143,13 +143,11 @@ struct PackEntry {
              rainfall::HostAllocator<std::pair<const u32, rainfall::PackString> > > mipPaths;
 };
 
-typedef std::unordered_map<PackKey, PackEntry, PackKeyHash, std::equal_to<PackKey>,
-                           rainfall::HostAllocator<std::pair<const PackKey, PackEntry> > >
-    PackIndex;
+using PackIndex = std::unordered_map<PackKey, PackEntry, PackKeyHash, std::equal_to<PackKey>,
+                           rainfall::HostAllocator<std::pair<const PackKey, PackEntry> > >;
 
-typedef std::unordered_map<u64, PackKey, std::hash<u64>, std::equal_to<u64>,
-                           rainfall::HostAllocator<std::pair<const u64, PackKey> > >
-    UniqueByTexHashMap;
+using UniqueByTexHashMap = std::unordered_map<u64, PackKey, std::hash<u64>, std::equal_to<u64>,
+                           rainfall::HostAllocator<std::pair<const u64, PackKey> > >;
 
 struct TexturePack {
     rainfall::PackString name;
@@ -645,7 +643,7 @@ bool loadPackFromDir(TexturePack& pack, const fs::path& dirPath)
     return !pack.index.empty();
 }
 
-void releaseGpuCacheLocked(void)
+void releaseGpuCacheLocked()
 {
     for (auto& kv : s_gpuCache) {
         if (kv.second.texture && s_backend) {
@@ -960,7 +958,7 @@ void rainfall::texpack::noteTlutIndex(u32 tlutIdx, u8 format)
     t_currentFormat  = format;
 }
 
-void rainfall::texpack::rescan(void)
+void rainfall::texpack::rescan()
 {
     std::lock_guard<std::recursive_mutex> lock(s_mutex);
     if (!s_initialized) {
@@ -1072,7 +1070,7 @@ void rainfall::texpack::initCustom(const char* packDir, const char* dumpDir)
     g_rfTextureCache.setOverride(overrideCallback);
 }
 
-void rainfall::texpack::shutdown(void)
+void rainfall::texpack::shutdown()
 {
     std::lock_guard<std::recursive_mutex> lock(s_mutex);
     g_rfTextureCache.setOverride(nullptr);
@@ -1084,13 +1082,13 @@ void rainfall::texpack::shutdown(void)
     s_initialized = false;
 }
 
-u32 rainfall::texpack::getPackCount(void)
+u32 rainfall::texpack::getPackCount()
 {
     std::lock_guard<std::recursive_mutex> lock(s_mutex);
     return (u32)s_packs.size();
 }
 
-u32 rainfall::texpack::getTextureCount(void)
+u32 rainfall::texpack::getTextureCount()
 {
     std::lock_guard<std::recursive_mutex> lock(s_mutex);
     u32 total = 0;
@@ -1109,7 +1107,7 @@ const char* rainfall::texpack::getPackName(u32 index)
     return s_packs[index].name.c_str();
 }
 
-const char* rainfall::texpack::getRootDir(void)
+const char* rainfall::texpack::getRootDir()
 {
     return s_rootDir.c_str();
 }
@@ -1124,7 +1122,7 @@ void rainfall::texpack::setEnabled(int enabled)
     g_rfTextureCache.invalidateRange(0, UINTPTR_MAX);
 }
 
-int rainfall::texpack::isEnabled(void)
+int rainfall::texpack::isEnabled()
 {
     return s_enabled ? 1 : 0;
 }
@@ -1190,12 +1188,12 @@ void rainfall::texpack::setDumpEnabled(int enabled)
     s_dumpEnabled = (enabled != 0);
 }
 
-int rainfall::texpack::isDumpEnabled(void)
+int rainfall::texpack::isDumpEnabled()
 {
     return s_dumpEnabled ? 1 : 0;
 }
 
-const char* rainfall::texpack::getDumpDir(void)
+const char* rainfall::texpack::getDumpDir()
 {
     return s_dumpDir.c_str();
 }

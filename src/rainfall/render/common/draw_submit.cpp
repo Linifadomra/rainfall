@@ -87,9 +87,9 @@ static rainfall::MotionBank s_motionCurrBank;
 namespace rainfall::gpu {
 
 void setMotionXformKey(u64 key) { s_motionXformKey = key; }
-u64 getMotionXformKey(void) { return s_motionXformKey; }
+u64 getMotionXformKey() { return s_motionXformKey; }
 
-void motionXformBeginFrame(void) {
+void motionXformBeginFrame() {
 #if RF_GPU_MOTION_VECTORS
     s_motionPrevBank.swap(s_motionCurrBank);
     s_motionCurrBank.clear();
@@ -257,7 +257,7 @@ static void buildStateVtxUniforms(gpu::StateVtxUniforms* su, const shader::Confi
 
 
 namespace rainfall::draw {
-void drawSubmitBeginFrame(void) {
+void drawSubmitBeginFrame() {
     s_stateVtxInitialized = false;
     s_fragInitialized = false;
     s_forceTexBindingRebuild = true;

@@ -86,11 +86,11 @@ static Mutex g_audioStateLock = 0;
 static Mutex g_audioMixerLock = 0;
 static float g_resamplePos = 0.0f;
 
-void rainfall::audio::mixerLock(void) {
+void rainfall::audio::mixerLock() {
     mutexLock(&g_audioMixerLock);
 }
 
-void rainfall::audio::mixerUnlock(void) {
+void rainfall::audio::mixerUnlock() {
     mutexUnlock(&g_audioMixerLock);
 }
 

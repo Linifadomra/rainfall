@@ -5,8 +5,8 @@
 
 
 namespace rainfall::postprocess {
-void glInit(void);
-void glShutdown(void);
+void glInit();
+void glShutdown();
 bool glRegisterEffect(u32 slotIndex, const char* hlslSource, u32 uniformDataSize, u32 flags);
 void glUnregisterEffect(u32 slotIndex);
 bool glExecute(GLuint resolveColorTex,

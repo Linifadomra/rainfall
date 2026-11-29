@@ -18,10 +18,10 @@
 #include <cstdarg>
 #include <cctype>
 
-typedef struct {
+struct ConsoleLine {
     char text[256];
     rainfall::dev::ConsoleOutputType type;
-} ConsoleLine;
+};
 
 static bool s_open = false;
 static bool s_initialized = false;
@@ -244,7 +244,7 @@ static void cmdLogLevel(int argc, const char** argv) {
     rainfall::dev::consolePrint(rainfall::dev::ConsoleOutputType::Success, "Log level set to: %s", argv[1]);
 }
 
-void rainfall::dev::consoleInit(void) {
+void rainfall::dev::consoleInit() {
     if (s_initialized) return;
 
     memset(s_inputBuf, 0, sizeof(s_inputBuf));
@@ -277,16 +277,16 @@ void rainfall::dev::consoleInit(void) {
     addOutput(rainfall::dev::ConsoleOutputType::Info, "Rainfall Dev Console initialized. Type 'help' for commands.");
 }
 
-void rainfall::dev::consoleShutdown(void) {
+void rainfall::dev::consoleShutdown() {
     s_initialized = false;
 }
 
-void rainfall::dev::consoleToggle(void) {
+void rainfall::dev::consoleToggle() {
     s_open = !s_open;
     if (s_open) s_focusInput = true;
 }
 
-bool rainfall::dev::consoleIsOpen(void) { return s_open; }
+bool rainfall::dev::consoleIsOpen() { return s_open; }
 
 void rainfall::dev::consoleRegisterCommand(const char* name, const char* help, rainfall::ConsoleCommandFn fn) {
     if (s_commandCount >= RF_CONSOLE_MAX_COMMANDS) return;
@@ -344,7 +344,7 @@ void rainfall::dev::consoleExec(const char* cmdLine) {
     rainfall::dev::consolePrint(rainfall::dev::ConsoleOutputType::Error, "Unknown command: '%s'. Type 'help' for available commands.", argv[0]);
 }
 
-bool rainfall::dev::consoleWantsInput(void) {
+bool rainfall::dev::consoleWantsInput() {
     return s_open;
 }
 
@@ -397,7 +397,7 @@ static int inputCallback(ImGuiInputTextCallbackData* data) {
     return 0;
 }
 
-void rainfall::dev::consoleDrawImGui(void) {
+void rainfall::dev::consoleDrawImGui() {
     if (!s_open) return;
 
     ImGuiIO& io = ImGui::GetIO();

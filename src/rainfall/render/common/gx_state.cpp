@@ -4,7 +4,7 @@
 #include <cstdint>
 
 namespace rainfall::gx {
-u32 getGXStateSize(void) {
+u32 getGXStateSize() {
     return (u32)sizeof(State);
 }
 } // namespace rainfall::gx

@@ -21,8 +21,8 @@ namespace rainfall::dev {
 void cpuTrackerRecord(void* ptr, size_t bytes, const char* file, int line);
 void cpuTrackerRemove(void* ptr);
 
-size_t cpuTrackerGetLiveCount(void);
-size_t cpuTrackerGetLiveBytes(void);
+size_t cpuTrackerGetLiveCount();
+size_t cpuTrackerGetLiveBytes();
 size_t cpuTrackerCollectBySite(rainfall::CpuAllocSiteEntry* out, size_t maxEntries);
 
 #define RF_CPU_TRACK(ptr, bytes) cpuTrackerRecord((void*)(ptr), (size_t)(bytes), __FILE__, __LINE__)

@@ -540,9 +540,9 @@ int rainfall::snapshot::init(const rainfall::SnapConfig* cfg) {
     return 1;
 }
 
-static void resetTimelineLocked(void);
+static void resetTimelineLocked();
 
-void rainfall::snapshot::shutdown(void) {
+void rainfall::snapshot::shutdown() {
     if (!e.ready) return;
     PhaseGuard pg;
     std::lock_guard<std::mutex> guard(e.lock);
@@ -557,7 +557,7 @@ void rainfall::snapshot::shutdown(void) {
     e.ready = false;
 }
 
-int rainfall::snapshot::isReady(void) { return e.ready ? 1 : 0; }
+int rainfall::snapshot::isReady() { return e.ready ? 1 : 0; }
 
 void rainfall::snapshot::setBudget(size_t ringBudgetBytes) {
     if (ringBudgetBytes < ((size_t)16 << 20)) ringBudgetBytes = (size_t)16 << 20;
@@ -647,9 +647,9 @@ int rainfall::snapshot::diffAgainstTick(uint32_t tick, unsigned regionMask, uint
 
 void rainfall::snapshot::setRestoreMask(unsigned mask) { e.restoreMask = mask; }
 
-unsigned rainfall::snapshot::getRestoreMask(void) { return e.restoreMask; }
+unsigned rainfall::snapshot::getRestoreMask() { return e.restoreMask; }
 
-int rainfall::snapshot::regionCount(void) { return e.ready ? e.regionCount : 0; }
+int rainfall::snapshot::regionCount() { return e.ready ? e.regionCount : 0; }
 
 const char* rainfall::snapshot::regionName(int region) {
     if (!e.ready || region < 0 || region >= e.regionCount) return "";
@@ -675,7 +675,7 @@ void rainfall::snapshot::markDirty(int region, const void* addr, size_t len) {
     (void)len;
 }
 
-uint32_t rainfall::snapshot::captureTick(void) {
+uint32_t rainfall::snapshot::captureTick() {
     if (!e.ready || e.regionCount == 0) return 0;
     PhaseGuard pg;
     std::lock_guard<std::mutex> guard(e.lock);
@@ -823,15 +823,15 @@ int rainfall::snapshot::restoreTick(uint32_t tick) {
     return 1;
 }
 
-uint32_t rainfall::snapshot::oldestTick(void) {
+uint32_t rainfall::snapshot::oldestTick() {
     if (!e.ready) return 0;
     return oldestRestorable();
 }
 
-uint32_t rainfall::snapshot::newestTick(void) { return e.ready ? e.currentTick : 0; }
-uint32_t rainfall::snapshot::currentTick(void) { return e.ready ? e.currentTick : 0; }
+uint32_t rainfall::snapshot::newestTick() { return e.ready ? e.currentTick : 0; }
+uint32_t rainfall::snapshot::currentTick() { return e.ready ? e.currentTick : 0; }
 
-uint32_t rainfall::snapshot::tickCount(void) {
+uint32_t rainfall::snapshot::tickCount() {
     if (!e.ready || !e.baselineDone) return 0;
     uint32_t oldest = oldestRestorable();
     if (e.currentTick < oldest) return 0;
@@ -865,7 +865,7 @@ void rainfall::snapshot::truncateAfter(uint32_t tick) {
     e.nextTickId = e.currentTick + 1;
 }
 
-static void resetTimelineLocked(void) {
+static void resetTimelineLocked() {
 
     for (size_t i = 0; i < e.ticks.size(); ++i) {
         if (e.ticks[i].blob) free(e.ticks[i].blob);
@@ -905,7 +905,7 @@ void rainfall::snapshot::resetTimelineEx(const char* reason) {
     resetTimelineLocked();
 }
 
-void rainfall::snapshot::resetTimeline(void) { rainfall::snapshot::resetTimelineEx("unspecified"); }
+void rainfall::snapshot::resetTimeline() { rainfall::snapshot::resetTimelineEx("unspecified"); }
 
 int rainfall::snapshot::saveSlot(int slot) {
     if (!e.ready || slot < 0 || slot >= RF_SNAP_MAX_SLOTS) return 0;
@@ -1063,7 +1063,7 @@ uint64_t rainfall::snapshot::hashRegionsMasked(uint32_t includeFlags, int restor
     return h;
 }
 
-uint64_t rainfall::snapshot::hashRegions(void) { return rainfall::snapshot::hashRegionsMasked(0, 0); }
+uint64_t rainfall::snapshot::hashRegions() { return rainfall::snapshot::hashRegionsMasked(0, 0); }
 
 uint64_t rainfall::snapshot::hashRegionIndex(int region) {
     if (!e.ready || region < 0 || region >= e.regionCount) return 0;
@@ -1087,7 +1087,7 @@ int rainfall::snapshot::regionIsRestorable(int region) {
     return (e.restoreMask & (1u << region)) ? 1 : 0;
 }
 
-int rainfall::snapshot::selfTest(void) {
+int rainfall::snapshot::selfTest() {
     if (!e.ready || e.regionCount == 0) return 0;
 
     for (int i = 0; i < 4096; ++i) {

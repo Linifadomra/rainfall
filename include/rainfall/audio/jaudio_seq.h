@@ -9,7 +9,7 @@ struct Seq;
 } // namespace rainfall::ja
 
 namespace rainfall::ja {
-typedef const unsigned char* (*WaveArchiveFn)(void* user, const char* name, size_t* outSize);
+using WaveArchiveFn = const unsigned char* (*)(void* user, const char* name, size_t* outSize);
 } // namespace rainfall::ja
 
 namespace rainfall::ja {

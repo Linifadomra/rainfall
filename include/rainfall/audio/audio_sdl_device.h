@@ -5,20 +5,20 @@
 namespace rainfall::audio {
 
 bool sDLDeviceOpen(u32 sampleRate, int channels);
-void sDLDeviceClose(void);
-bool sDLDeviceIsOpen(void);
+void sDLDeviceClose();
+bool sDLDeviceIsOpen();
 
 bool sDLDevicePush(const s16* interleaved, int numFrames);
-int  sDLDeviceGetQueuedFrames(void);
+int  sDLDeviceGetQueuedFrames();
 
-bool sDLDeviceClear(void);
+bool sDLDeviceClear();
 bool sDLDeviceDrain(u32 timeoutMs);
 
-bool sDLDevicePause(void);
-bool sDLDeviceResume(void);
+bool sDLDevicePause();
+bool sDLDeviceResume();
 
 bool sDLDeviceSetMuted(bool muted);
-bool sDLDeviceGetMuted(void);
+bool sDLDeviceGetMuted();
 
 } // namespace rainfall::audio
 

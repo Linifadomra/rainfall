@@ -156,7 +156,7 @@ static void cmdBufAddMemCallback(void* /*userData*/, DkCmdBuf cmdbuf, size_t min
     dkCmdBufAddMemory(cmdbuf, mem, 0, size);
 }
 
-static void destroyCmdBufExtraMemBlocks(void) {
+static void destroyCmdBufExtraMemBlocks() {
     for (u32 i = 0; i < g_cmdbufExtraMemCount; i++) {
         if (g_cmdbufExtraMemBlocks[i]) {
             destroyMemBlock(g_cmdbufExtraMemBlocks[i]);
@@ -375,7 +375,7 @@ void deko3dGpuMemFree(rainfall::deko::GpuMem* mem) {
     *mem = rainfall::deko::GpuMem RF_DEKO3D_GPU_MEM_EMPTY;
 }
 
-void deko3dGpuMemFreeAll(void) {
+void deko3dGpuMemFreeAll() {
     std::lock_guard<std::mutex> lock(g_gpuMemMutex);
     for (u32 i = 0; i < g_gpuSlabCount; i++) {
         if (g_gpuSlabs[i].block) {
@@ -394,7 +394,7 @@ void deko3dGpuMemFreeAll(void) {
     g_gpuDedicatedBytes = 0;
 }
 
-void deko3dContextInit(void) {
+void deko3dContextInit() {
     if (g_ready) {
         return;
     }
@@ -499,7 +499,7 @@ void deko3dContextInit(void) {
     g_ready = true;
 }
 
-void deko3dContextShutdown(void) {
+void deko3dContextShutdown() {
     if (!g_ready && !g_device) {
         return;
     }
@@ -551,23 +551,23 @@ void deko3dContextShutdown(void) {
     g_ready = false;
 }
 
-bool deko3dContextIsReady(void) {
+bool deko3dContextIsReady() {
     return g_ready;
 }
 
-DkDevice deko3dGetDevice(void) {
+DkDevice deko3dGetDevice() {
     return g_device;
 }
 
-DkQueue deko3dGetQueue(void) {
+DkQueue deko3dGetQueue() {
     return g_queue;
 }
 
-DkCmdBuf deko3dGetCmdBuf(void) {
+DkCmdBuf deko3dGetCmdBuf() {
     return g_cmdbuf;
 }
 
-void deko3dResetCmdBuf(void) {
+void deko3dResetCmdBuf() {
     if (!g_cmdbuf || !g_cmdbufMemBlock) {
         return;
     }
@@ -590,11 +590,11 @@ void deko3dResetCmdBuf(void) {
     }
 }
 
-DkMemBlock deko3dGetCodeMemBlock(void) {
+DkMemBlock deko3dGetCodeMemBlock() {
     return g_codeMemBlock;
 }
 
-uint32_t* deko3dGetCodeMemOffsetPtr(void) {
+uint32_t* deko3dGetCodeMemOffsetPtr() {
     return &g_codeMemOffset;
 }
 
@@ -605,26 +605,26 @@ DkMemBlock deko3dGetUniformMemBlock(rainfall::deko::UniformStream stream) {
     return g_uniformMemBlocks[stream];
 }
 
-DkMemBlock deko3dGetVertexMemBlock(void) {
+DkMemBlock deko3dGetVertexMemBlock() {
     return g_vertexMemBlock;
 }
 
-DkMemBlock deko3dGetIndexMemBlock(void) {
+DkMemBlock deko3dGetIndexMemBlock() {
     return g_indexMemBlock;
 }
 
-DkMemBlock deko3dGetDescriptorMemBlock(void) {
+DkMemBlock deko3dGetDescriptorMemBlock() {
     return g_descriptorMemBlock;
 }
 
-DkGpuAddr deko3dGetImageDescriptorSetAddr(void) {
+DkGpuAddr deko3dGetImageDescriptorSetAddr() {
     if (!g_descriptorMemBlock) {
         return DK_GPU_ADDR_INVALID;
     }
     return dkMemBlockGetGpuAddr(g_descriptorMemBlock);
 }
 
-DkGpuAddr deko3dGetSamplerDescriptorSetAddr(void) {
+DkGpuAddr deko3dGetSamplerDescriptorSetAddr() {
     if (!g_descriptorMemBlock) {
         return DK_GPU_ADDR_INVALID;
     }
@@ -632,10 +632,10 @@ DkGpuAddr deko3dGetSamplerDescriptorSetAddr(void) {
            static_cast<DkGpuAddr>(kMaxImageDescriptors * sizeof(DkImageDescriptor));
 }
 
-uint32_t deko3dGetImageDescriptorCount(void) {
+uint32_t deko3dGetImageDescriptorCount() {
     return kMaxImageDescriptors;
 }
 
-uint32_t deko3dGetSamplerDescriptorCount(void) {
+uint32_t deko3dGetSamplerDescriptorCount() {
     return kMaxSamplerDescriptors;
 }

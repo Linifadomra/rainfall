@@ -16,7 +16,7 @@ int             lastScancodePoll       = 0;
 bool            lastScancodeFresh      = false;
 
 int             lastGamepadInputDevice = -1;
-RF_InputBinding lastGamepadInput       = RF_BindingNone();
+rainfall::input::Binding lastGamepadInput       = rainfall::input::bindingNone();
 bool            lastGamepadInputFresh  = false;
 int             lastGpDevicePoll       = -1;
 int             lastGpButtonPoll       = -1;
@@ -42,15 +42,15 @@ void rainfall::input::setMouseModeEnabled(bool enabled) {
     }
 }
 
-bool rainfall::input::isMouseModeEnabled(void) {
+bool rainfall::input::isMouseModeEnabled() {
     return mouseModeEnabled;
 }
 
-bool rainfall::input::useMouse(void) {
+bool rainfall::input::useMouse() {
     return mouseModeEnabled && s_inputContext.activeDevice == rainfall::input::Device::KeyboardMouse;
 }
 
-bool rainfall::input::useGyro(void) {
+bool rainfall::input::useGyro() {
     float x, y;
     return GyroAim_GetStickOverride(&x, &y);
 }
@@ -67,7 +67,7 @@ void rainfall::input::setRelativeMouseMode(bool enabled) {
     }
 }
 
-bool rainfall::input::isWindowFocused(void) {
+bool rainfall::input::isWindowFocused() {
     rainfall::Window& window = rainfall::renderer::getWindow();
     return window && window.hasInputFocus();
 }
@@ -95,11 +95,11 @@ bool rainfall::input::isGamepadConnected(int device) {
     return s_input.gamepads[device].connected;
 }
 
-int rainfall::input::getGamepadDeviceCount(void) {
+int rainfall::input::getGamepadDeviceCount() {
     return RF_INPUT_MAX_GAMEPADS;
 }
 
-bool rainfall::input::isBindingHeld(RF_InputBinding binding) {
+bool rainfall::input::isBindingHeld(rainfall::input::Binding binding) {
     switch (binding.type) {
         case rainfall::input::SourceType::None:
             return false;
@@ -128,7 +128,7 @@ bool rainfall::input::isBindingHeld(RF_InputBinding binding) {
     }
 }
 
-void rainfall::input::clearData(void) {
+void rainfall::input::clearData() {
     mouseUpdateStates();
     s_input.gyroX = 0.0f;
     s_input.gyroY = 0.0f;
@@ -176,7 +176,7 @@ bool rainfall::input::pollLastGamepadAxis(int* outDevice, int* outAxis, bool* ou
     return true;
 }
 
-bool rainfall::input::pollLastGamepadInput(int* outDevice, RF_InputBinding* out) {
+bool rainfall::input::pollLastGamepadInput(int* outDevice, rainfall::input::Binding* out) {
     if (!lastGamepadInputFresh)
         return false;
     *outDevice = lastGamepadInputDevice;

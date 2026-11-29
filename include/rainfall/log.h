@@ -26,7 +26,7 @@ namespace rainfall::logging {
 RF_EXPORT void       write(rainfall::LogLevel level, const char* tag, const char* fmt, ...)
     RF_LOG_PRINTF_FMT;
 RF_EXPORT void       setMinLevel(rainfall::LogLevel level);
-RF_EXPORT rainfall::LogLevel getMinLevel(void);
+RF_EXPORT rainfall::LogLevel getMinLevel();
 
 } // namespace rainfall::logging
 

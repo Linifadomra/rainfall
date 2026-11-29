@@ -161,7 +161,7 @@ void pokeZSDLInit(SDL_GPUDevice* device, SDL_GPUTextureFormat colorFormat,
     efb::pokeZInit();
 }
 
-void pokeZSDLShutdown(void) {
+void pokeZSDLShutdown() {
     if (s_device) {
         if (s_pipeline) SDL_ReleaseGPUGraphicsPipeline(s_device, s_pipeline);
         if (s_pipelineMrt) SDL_ReleaseGPUGraphicsPipeline(s_device, s_pipelineMrt);

@@ -11,7 +11,7 @@ static bool s_initialized = false;
 
 namespace rainfall::draw {
 
-void init(void) {
+void init() {
     if (s_initialized) return;
 
     memset(&s_drawState, 0, sizeof(s_drawState));
@@ -32,7 +32,7 @@ void init(void) {
     s_initialized = true;
 }
 
-void shutdown(void) {
+void shutdown() {
     if (!s_initialized) return;
 
     free(s_drawState.positions);
@@ -50,7 +50,7 @@ void shutdown(void) {
     s_initialized = false;
 }
 
-DrawState* getState(void) {
+DrawState* getState() {
     return &s_drawState;
 }
 
@@ -110,7 +110,7 @@ void begin(GXPrimitive prim, GXVtxFmt vtxfmt, u16 nverts) {
     s_drawState.curColorChannel = 0;
 }
 
-void end(void) {
+void end() {
     if (!s_drawState.inBegin) return;
     s_drawState.inBegin = false;
 }
@@ -221,7 +221,7 @@ void texCoord1f32(f32 s) {
     texCoord2f32(s, 0.0f);
 }
 
-void finishVertex(void) {
+void finishVertex() {
     if (!s_drawState.inBegin) return;
 
     s_drawState.currentVertex++;

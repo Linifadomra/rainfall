@@ -10,7 +10,7 @@
 namespace rainfall::dev {
 
 void crashHandlerInstall(const char* dumpPath);
-void crashHandlerRemove(void);
+void crashHandlerRemove();
 void crashDumpState(const char* reason);
 
 } // namespace rainfall::dev
@@ -20,7 +20,7 @@ void crashDumpState(const char* reason);
 namespace rainfall::dev {
 
 static inline void crashHandlerInstall(const char* p) { (void)p; }
-static inline void crashHandlerRemove(void) {}
+static inline void crashHandlerRemove() {}
 static inline void crashDumpState(const char* r) { (void)r; }
 
 } // namespace rainfall::dev

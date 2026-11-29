@@ -38,9 +38,9 @@ using namespace rainfall::gx::state;
 using namespace rainfall::frame;
 
 namespace rainfall::gl {
-void backendBootstrapInit(void);
-void backendBootstrapShutdown(void);
-void backendSetupVertexAttribs(void);
+void backendBootstrapInit();
+void backendBootstrapShutdown();
+void backendSetupVertexAttribs();
 void flushDrawCommandRangeInternal(unsigned int vertexBuffer,
                                                     unsigned int vertexArray,
                                                     gpu::FrameData* frame,
@@ -72,7 +72,7 @@ static void* procAddressLoader(const char* name) {
 
 
 namespace rainfall::gl {
-typedef void (GLAD_API_PTR* ViewportIndexedfProc)(GLuint index, GLfloat x, GLfloat y, GLfloat w, GLfloat h);
+using ViewportIndexedfProc = void (GLAD_API_PTR *)(GLuint index, GLfloat x, GLfloat y, GLfloat w, GLfloat h);
 } // namespace rainfall::gl
 static rainfall::gl::ViewportIndexedfProc s_viewportIndexedf = nullptr;
 
@@ -124,7 +124,7 @@ static bool hasExtension(const char* name) {
 }
 
 static bool enableClipControl(int major, int minor, bool isGles) {
-    typedef void (GLAD_API_PTR* ClipControlProc)(GLenum origin, GLenum depth);
+    using ClipControlProc = void (GLAD_API_PTR *)(GLenum origin, GLenum depth);
     static constexpr GLenum kGLZeroToOne = 0x935F;
 
     ClipControlProc clipControl = nullptr;
@@ -189,7 +189,7 @@ bool rainfall::backend::GL::requestScreenshot(rainfall::ScreenshotCallback callb
 }
 
 namespace rainfall::gl {
-static void serviceScreenshot(void) {
+static void serviceScreenshot() {
     ScreenshotCallback callback = nullptr;
     void* user = nullptr;
     {
@@ -283,7 +283,7 @@ static u32    s_peekZWidth     = 0;
 static u32    s_peekZHeight    = 0;
 
 namespace rainfall::gl {
-static void destroyPokeZ(void);
+static void destroyPokeZ();
 } // namespace rainfall::gl
 
 
@@ -342,7 +342,7 @@ static void recalculateViewport(int windowWidth, int windowHeight) {
     g_rfRenderState.windowHeight   = windowHeight;
 }
 
-static void refreshWindowViewportFromWindow(void) {
+static void refreshWindowViewportFromWindow() {
     if (!s_window || !*s_window) return;
 
     int newW = 0;
@@ -468,7 +468,7 @@ static void uploadVertexPage(PersistentVertexPage& page) {
     page.uploadedOffset = page.writeOffset;
 }
 
-static void flushPersistentVertexUploads(void) {
+static void flushPersistentVertexUploads() {
     std::lock_guard<std::mutex> lock(s_persistentVertexMutex);
 
     for (RetiredVertexPage& retired : s_retiredVertexPages) {
@@ -487,7 +487,7 @@ static void flushPersistentVertexUploads(void) {
     rainfall::gl::deleteRetiredVertexPagesLocked(false);
 }
 
-static void discardPersistentVertexPages(void) {
+static void discardPersistentVertexPages() {
     std::lock_guard<std::mutex> lock(s_persistentVertexMutex);
 
     s_retiredVertexPages.clear();
@@ -499,7 +499,7 @@ static void discardPersistentVertexPages(void) {
     s_persistentVertexPageCount.store(0, std::memory_order_release);
 }
 
-static void destroyPersistentVertexPages(void) {
+static void destroyPersistentVertexPages() {
     std::lock_guard<std::mutex> lock(s_persistentVertexMutex);
 
     rainfall::gl::deleteRetiredVertexPagesLocked(true);
@@ -572,7 +572,7 @@ unsigned int resolveVertexBufferHandle(u64 vertexBufferHandle) {
     return page ? page->buffer : 0;
 }
 
-bool acquireContext(void) {
+bool acquireContext() {
     if (!s_window || !*s_window || !s_glctx) return false;
     if (s_glContextLockDepth++ == 0) {
         s_glContextMutex.lock();
@@ -586,7 +586,7 @@ bool acquireContext(void) {
     return true;
 }
 
-bool tryAcquireContext(void) {
+bool tryAcquireContext() {
     if (!s_window || !s_glctx) return false;
     if (s_glContextLockDepth > 0) {
         s_glContextLockDepth++;
@@ -604,7 +604,7 @@ bool tryAcquireContext(void) {
     return true;
 }
 
-void releaseContext(void) {
+void releaseContext() {
     if (s_glContextLockDepth <= 0) return;
     if (--s_glContextLockDepth == 0) {
         s_window->releaseGLCurrent();
@@ -612,7 +612,7 @@ void releaseContext(void) {
     }
 }
 
-bool isContextHeld(void) {
+bool isContextHeld() {
     return s_glContextLockDepth > 0;
 }
 } // namespace rainfall::gl
@@ -651,7 +651,7 @@ static GLuint linkSimple(GLuint vs, GLuint fs) {
     return prog;
 }
 
-static void createDepthToIA8Pipeline(void) {
+static void createDepthToIA8Pipeline() {
     rainfall::shader::DepthToIA8Target target;
     target.language = rainfall::shader::Lang::Glsl;
     target.explicitBindings = false;
@@ -678,7 +678,7 @@ static void createDepthToIA8Pipeline(void) {
     glGenVertexArrays(1, &s_depthToIA8Vao);
 }
 
-static void createOffscreenTargets(void) {
+static void createOffscreenTargets() {
     glGenTextures(1, &s_offscreenColorTex);
     glBindTexture(GL_TEXTURE_2D, s_offscreenColorTex);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8,
@@ -795,7 +795,7 @@ static void createOffscreenTargets(void) {
 #endif
 }
 
-static void deleteOffscreenTargets(void) {
+static void deleteOffscreenTargets() {
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     glBindTexture(GL_TEXTURE_2D, 0);
     glUseProgram(0);
@@ -1883,7 +1883,7 @@ static std::vector<u32>   s_pokeZDirtyZ24;
 static std::vector<float> s_pokeZDepth;
 
 namespace rainfall::gl {
-static void destroyPokeZ(void) {
+static void destroyPokeZ() {
     if (s_pokeZProgram) { glDeleteProgram(s_pokeZProgram);      s_pokeZProgram = 0; }
     if (s_pokeZVao)     { glDeleteVertexArrays(1, &s_pokeZVao); s_pokeZVao     = 0; }
     if (s_pokeZTex)     { glDeleteTextures(1, &s_pokeZTex);     s_pokeZTex     = 0; }
@@ -1891,7 +1891,7 @@ static void destroyPokeZ(void) {
     s_pokeZTexH = 0;
 }
 
-static bool createPokeZProgram(void) {
+static bool createPokeZProgram() {
     static const char* vsSrc =
         RF_GL_GLSL_VERSION
         "void main() {\n"
@@ -2084,11 +2084,11 @@ static void snapshotSceneDepth(const gpu::FrameData* frameData, u32 startCmd, u3
     s_sceneDepthSnapshotValid = true;
 }
 
-unsigned int getSceneDepthSnapshot(void) {
+unsigned int getSceneDepthSnapshot() {
     return s_sceneDepthSnapshotValid ? s_sceneDepthSnapshotTex : 0;
 }
 
-static void ensureEfbSavedColorTarget(void) {
+static void ensureEfbSavedColorTarget() {
     if (s_efbSavedColorFbo) return;
     glGenRenderbuffers(1, &s_efbSavedColorRbo);
     glBindRenderbuffer(GL_RENDERBUFFER, s_efbSavedColorRbo);
@@ -2436,7 +2436,7 @@ static void processFrame(gpu::FrameData* frameData) {
     g_rfBackend->efbFlushDeferredDestroy();
 }
 
-static void renderThreadMain(void) {
+static void renderThreadMain() {
     if (s_initParams.onRenderThreadStart) {
         s_initParams.onRenderThreadStart(s_initParams.renderThreadUserData);
     }

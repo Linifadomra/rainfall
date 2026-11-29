@@ -370,7 +370,7 @@ int rainfall::gma::init(size_t reserveBytes, void* preferredBase) {
     return 1;
 }
 
-void rainfall::gma::shutdown(void) {
+void rainfall::gma::shutdown() {
     if (!g.enabled) return;
     g.enabled = false;
     rfGmaBeginAddr = 0;
@@ -380,15 +380,15 @@ void rainfall::gma::shutdown(void) {
     gs.committed = 0;
 }
 
-int rainfall::gma::isEnabled(void) { return g.enabled ? 1 : 0; }
+int rainfall::gma::isEnabled() { return g.enabled ? 1 : 0; }
 
-void rainfall::gma::lock(void) {
+void rainfall::gma::lock() {
     if (!g.enabled) return;
     g.lock.lock();
     g.externallyHeld = true;
 }
 
-void rainfall::gma::unlock(void) {
+void rainfall::gma::unlock() {
     if (!g.enabled) return;
     g.externallyHeld = false;
     g.lock.unlock();
@@ -413,12 +413,12 @@ void rainfall::gma::stateRegion(void** base, size_t* size) {
     if (size) *size = sizeof(gs);
 }
 
-void* rainfall::gma::base(void) { return g.base; }
-size_t rainfall::gma::reserveSize(void) { return g.reserveSize; }
-size_t rainfall::gma::usedBytes(void) { return gs.used; }
-size_t rainfall::gma::peakBytes(void) { return gs.peak; }
-size_t rainfall::gma::liveBlocks(void) { return gs.live; }
-size_t rainfall::gma::highWaterOffset(void) { return gs.committed; }
+void* rainfall::gma::base() { return g.base; }
+size_t rainfall::gma::reserveSize() { return g.reserveSize; }
+size_t rainfall::gma::usedBytes() { return gs.used; }
+size_t rainfall::gma::peakBytes() { return gs.peak; }
+size_t rainfall::gma::liveBlocks() { return gs.live; }
+size_t rainfall::gma::highWaterOffset() { return gs.committed; }
 
 void* rainfall::gma::alloc(size_t size, size_t align) {
     if (!g.enabled) return nullptr;
@@ -573,7 +573,7 @@ void* rainfall::gma::resize(void* ptr, size_t size) {
     return np;
 }
 
-int rainfall::gma::validate(void) {
+int rainfall::gma::validate() {
     if (!g.enabled) return 1;
     if (rainfall::gma::gmaReentryCheck("rfGmaValidate")) return 1;
     std::lock_guard<std::mutex> guard(g.lock);
@@ -604,7 +604,7 @@ int rainfall::gma::validate(void) {
     return 1;
 }
 
-int rainfall::gma::selfTest(void) {
+int rainfall::gma::selfTest() {
     if (!g.enabled) return 0;
     enum { kSlots = 512, kIters = 20000 };
     void** slots = (void**)calloc(kSlots, sizeof(void*));

@@ -4,10 +4,6 @@
 
 #include <rainfall/input/input.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 enum WiiAction {
     WII_A = 0,
     WII_B,
@@ -37,13 +33,11 @@ enum WiiAction {
     WII_ACTION_COUNT
 };
 
-int         RF_ProfileActionCount(rainfall::input::Profile profile);
-int         RF_ProfileBindingSlots(rainfall::input::Profile profile);
-const char* RF_ActionName(rainfall::input::Profile profile, int action);
-const char* RF_ActionKey(rainfall::input::Profile profile, int action);
-
-#ifdef __cplusplus
-}
-#endif
+namespace rainfall::input {
+int         profileActionCount(Profile profile);
+int         profileBindingSlots(Profile profile);
+const char* actionName(Profile profile, int action);
+const char* actionKey(Profile profile, int action);
+} // namespace rainfall::input
 
 #endif

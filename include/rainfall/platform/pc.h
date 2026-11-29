@@ -40,10 +40,10 @@ static inline float __fres(float value) {
 }
 #endif
 
-typedef struct PPCFrsqrteEntry {
+struct PPCFrsqrteEntry {
     u64 base;
     s64 dec;
-} PPCFrsqrteEntry;
+};
 
 /**
  * @brief Bit-exact PowerPC 750CL `frsqrte` estimate.

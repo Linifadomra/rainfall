@@ -258,7 +258,7 @@ void rainfall::dev::crashHandlerInstall(const char* dumpPath) {
     RF_INFO("dev", "Crash handler installed (dump path: %s)", s_dumpPath);
 }
 
-void rainfall::dev::crashHandlerRemove(void) {
+void rainfall::dev::crashHandlerRemove() {
     if (!s_installed) return;
 
 #ifdef _WIN32

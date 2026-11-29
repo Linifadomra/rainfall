@@ -539,7 +539,7 @@ void Device::GXInitTexPreLoadRegion(GXTexRegion* region, u32 tmem_even, u32 size
 
 void Device::GXInitTlutRegion(GXTlutRegion* region, u32 tmem_addr, GXTlutSize tlut_size) { RF_STUB(); (void)region; (void)tmem_addr; (void)tlut_size; }
 void Device::GXInvalidateTexRegion(GXTexRegion* region) { RF_STUB(); (void)region; }
-void Device::GXInvalidateTexAll(void) { g_rfTextureCache.invalidateAll(); }
+void Device::GXInvalidateTexAll() { g_rfTextureCache.invalidateAll(); }
 GXTexRegionCallback Device::GXSetTexRegionCallback(GXTexRegionCallback f) { RF_STUB(); (void)f; return nullptr; }
 GXTlutRegionCallback Device::GXSetTlutRegionCallback(GXTlutRegionCallback f) { RF_STUB(); (void)f; return nullptr; }
 void Device::GXPreLoadEntireTexture(GXTexObj* tex_obj, GXTexRegion* region) { RF_STUB(); (void)tex_obj; (void)region; }

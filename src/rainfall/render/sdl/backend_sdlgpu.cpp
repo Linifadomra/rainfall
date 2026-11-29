@@ -9,11 +9,11 @@ bool shaderGetOrCreate(u64 hash, const void* config,
                                         SDL_GPUShader** outVS, SDL_GPUShader** outFS,
                                         u32* outNumSamplers);
 void shaderInit(SDL_GPUDevice* device);
-void shaderShutdown(void);
+void shaderShutdown();
 void setCustomHLSLSourceSDL(const char* source);
 void setCustomHLSLSourcesSDL(const char* vsSource, const char* fsSource);
 void shaderPrecompileCustomHLSLSDL(const char* customVS, const char* customFS);
-void shaderPrecompile(void);
+void shaderPrecompile();
 } // namespace rainfall::gpu
 
 

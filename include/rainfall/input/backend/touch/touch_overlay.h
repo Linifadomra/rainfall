@@ -28,10 +28,10 @@ struct TouchOverlay_ControlRect {
     int controlId;
 };
 
-void TouchOverlay_Install(void);
-void TouchOverlay_Shutdown(void);
+void TouchOverlay_Install();
+void TouchOverlay_Shutdown();
 void TouchOverlay_SetVisible(bool visible);
-void TouchOverlay_ResetState(void);
+void TouchOverlay_ResetState();
 void TouchOverlay_SetScreenSize(float w, float h, float safeL, float safeT, float safeR, float safeB);
 
 void TouchOverlay_OnTouchDown(int touchId, float x, float y);
@@ -40,7 +40,7 @@ void TouchOverlay_OnTouchUp(int touchId);
 
 void TouchOverlay_FeedGyro(float rx, float ry, float dt);
 
-int  TouchOverlay_GetControlCount(void);
+int  TouchOverlay_GetControlCount();
 void TouchOverlay_GetControlRect(int idx, struct TouchOverlay_ControlRect* out);
 
 #ifdef __cplusplus

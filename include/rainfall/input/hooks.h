@@ -34,20 +34,22 @@ enum GCAction {
     GC_ACTION_COUNT = 23
 };
 
-typedef struct RF_ActionBinding {
+namespace rainfall::input {
+struct ActionBinding {
     int action;
     u16 padBit;
-} RF_ActionBinding;
+};
+} // namespace rainfall::input
 
 #define RF_NO_GAMEPAD_DEVICE (-1)
 
 namespace rainfall {
 struct InputLocalState {
-    RF_InputBinding* bindings;
+    input::Binding* bindings;
     int              actionCount;
     int              slotCount;
 
-    const RF_ActionBinding* actionPadTable;
+    const input::ActionBinding* actionPadTable;
     int                      actionPadTableCount;
 
     float deadzoneLeft;
@@ -86,9 +88,9 @@ void hooksSetMainStickInvert(InputLocalState* state, bool invertX, bool invertY)
 void hooksSetCStickInvert(InputLocalState* state, bool invertX, bool invertY);
 
 void hooksSetBindingSlots(InputLocalState* state, int slotCount);
-Profile activeProfile(void);
-void hooksSetBindings(InputLocalState* state, RF_InputBinding* bindings, int actionCount);
-void hooksSetActionPadTable(InputLocalState* state, const RF_ActionBinding* table, int count);
+Profile activeProfile();
+void hooksSetBindings(InputLocalState* state, Binding* bindings, int actionCount);
+void hooksSetActionPadTable(InputLocalState* state, const ActionBinding* table, int count);
 void hooksSetDeadzones(InputLocalState* state, float left, float right);
 void hooksSetMouseSensitivity(InputLocalState* state, float sensitivity);
 void hooksSetVirtualNotches(InputLocalState* state, bool enabled);
@@ -106,15 +108,17 @@ bool isActionHeld(int action);
 
 } // namespace rainfall::input
 
-typedef bool (*RF_PauseQueryFn)(void);
-typedef bool (*RF_AimQueryFn)(void);
-typedef void (*RF_ResetCallbackFn)(void);
+namespace rainfall::input {
+using PauseQueryFn = bool (*)();
+using AimQueryFn = bool (*)();
+using ResetCallbackFn = void (*)();
+} // namespace rainfall::input
 
 namespace rainfall::input {
 
-void registerPauseQuery(RF_PauseQueryFn fn);
-void registerAimQuery(RF_AimQueryFn fn);
-void registerResetCallback(RF_ResetCallbackFn fn);
+void registerPauseQuery(PauseQueryFn fn);
+void registerAimQuery(AimQueryFn fn);
+void registerResetCallback(ResetCallbackFn fn);
 void registerGyroConfig(bool enabled, float maxAngleRad, bool invertX, bool invertY, bool rollMode);
 
 } // namespace rainfall::input
@@ -141,25 +145,25 @@ void hooksLockMouse(InputLocalState* state);
 void hooksUnlockMouse(InputLocalState* state);
 bool hooksIsLockMouse(const InputLocalState* state);
 
-void  registerBindings(RF_InputBinding* bindings, int actionCount);
+void  registerBindings(Binding* bindings, int actionCount);
 void  registerDeadzones(float left, float right);
 void  registerMouseSensitivity(float sensitivity);
 void  setVirtualNotches(bool enabled);
 void  setGyroMirror(bool mirror);
-float getMouseSensitivity(void);
+float getMouseSensitivity();
 void  hooksRead(PADStatus* pad);
-void  lockMouse(void);
-void  unlockMouse(void);
-bool  isLockMouse(void);
+void  lockMouse();
+void  unlockMouse();
+bool  isLockMouse();
 
 void  setGyroMouseSensitivity(float sensitivity);
-float getGyroMouseSensitivity(void);
+float getGyroMouseSensitivity();
 
 } // namespace rainfall::input
 
-extern const RF_ActionBinding kRfDefaultActionPadTable[];
+extern const rainfall::input::ActionBinding kRfDefaultActionPadTable[];
 extern const int              kRfDefaultActionPadTableCount;
-extern const RF_ActionBinding kRfWiiActionPadTable[];
+extern const rainfall::input::ActionBinding kRfWiiActionPadTable[];
 extern const int              kRfWiiActionPadTableCount;
 
 #endif

@@ -862,7 +862,7 @@ rainfall::Texture rainfall::TextureCache::decodeEntryOutsideLock(const void* ima
     u8* rgba = getDecodeBuf(mip0Size);
 
     if (numLevels > 1 && callbacks.textureCreateExplicit) {
-        typedef std::vector<u8, rainfall::HostAllocator<u8> > HostByteVec;
+        using HostByteVec = std::vector<u8, rainfall::HostAllocator<u8> >;
         thread_local std::vector<HostByteVec, rainfall::HostAllocator<HostByteVec> > s_mipBuffers;
         thread_local std::vector<const u8*, rainfall::HostAllocator<const u8*> > s_mipPtrs;
         s_mipBuffers.resize(numLevels);
@@ -941,7 +941,7 @@ void invalidateRange(uintptr_t start, uintptr_t end) {
     g_rfTextureCache.invalidateRange(start, end);
 }
 
-void flushDeferred(void) {
+void flushDeferred() {
 #if RAINFALL_DEV_MODE
     dev::GXOverrides* ov = rainfall::dev::tweakerGetOverrides();
     if (ov && ov->freezeFrame) return;
@@ -957,11 +957,11 @@ void untrackValid(void* tex) {
     g_rfTextureCache.untrackValid(tex);
 }
 
-u32 getSize(void) {
+u32 getSize() {
     return (u32)g_rfTextureCache.size();
 }
 
-size_t size(void) {
+size_t size() {
     return g_rfTextureCache.size();
 }
 } // namespace rainfall::texturecache

@@ -9,21 +9,21 @@ static GXDrawSyncCallback s_drawSyncCallback = nullptr;
 static u16 s_drawSyncToken = 0;
 
 void Device::GXSetMisc(GXMiscToken token, u32 val) { RF_STUB(); (void)token; (void)val; }
-void Device::GXFlush(void) { RF_STUB(); }
-void Device::GXResetWriteGatherPipe(void) { RF_STUB(); }
-void Device::GXAbortFrame(void) { RF_STUB(); }
+void Device::GXFlush() { RF_STUB(); }
+void Device::GXResetWriteGatherPipe() { RF_STUB(); }
+void Device::GXAbortFrame() { RF_STUB(); }
 void Device::GXSetDrawSync(u16 token) {
     s_drawSyncToken = token;
     if (s_drawSyncCallback) s_drawSyncCallback(token);
 }
-u16  Device::GXReadDrawSync(void) { return s_drawSyncToken; }
-void Device::GXSetDrawDone(void) { RF_STUB(); }
-void Device::GXWaitDrawDone(void) { RF_STUB(); }
-void Device::GXDrawDone(void) { RF_STUB(); }
-void Device::GXPixModeSync(void) { RF_STUB(); }
-void Device::GXTexModeSync(void) { RF_STUB(); }
+u16  Device::GXReadDrawSync() { return s_drawSyncToken; }
+void Device::GXSetDrawDone() { RF_STUB(); }
+void Device::GXWaitDrawDone() { RF_STUB(); }
+void Device::GXDrawDone() { RF_STUB(); }
+void Device::GXPixModeSync() { RF_STUB(); }
+void Device::GXTexModeSync() { RF_STUB(); }
 
-void Device::__GXAbortWaitPECopyDone(void) { RF_STUB(); }
+void Device::__GXAbortWaitPECopyDone() { RF_STUB(); }
 
 GXDrawSyncCallback Device::GXSetDrawSyncCallback(GXDrawSyncCallback cb) {
     GXDrawSyncCallback old = s_drawSyncCallback;
@@ -79,16 +79,16 @@ void Device::GXGetFifoLimits(const GXFifoObj* fifo, u32* hi, u32* lo) {
 
 GXBreakPtCallback Device::GXSetBreakPtCallback(GXBreakPtCallback cb) { RF_STUB(); (void)cb; return nullptr; }
 void Device::GXEnableBreakPt(void* break_pt) { RF_STUB(); (void)break_pt; }
-void Device::GXDisableBreakPt(void) { RF_STUB(); }
+void Device::GXDisableBreakPt() { RF_STUB(); }
 
-OSThread* Device::GXSetCurrentGXThread(void) { RF_STUB(); return nullptr; }
-OSThread* Device::GXGetCurrentGXThread(void) { RF_STUB(); return nullptr; }
+OSThread* Device::GXSetCurrentGXThread() { RF_STUB(); return nullptr; }
+OSThread* Device::GXGetCurrentGXThread() { RF_STUB(); return nullptr; }
 
-u32  Device::GXGetOverflowCount(void) { RF_STUB(); return 0; }
-u32  Device::GXResetOverflowCount(void) { RF_STUB(); return 0; }
+u32  Device::GXGetOverflowCount() { RF_STUB(); return 0; }
+u32  Device::GXResetOverflowCount() { RF_STUB(); return 0; }
 volatile void* Device::GXRedirectWriteGatherPipe(void* ptr) { RF_STUB(); (void)ptr; return nullptr; }
-void Device::GXRestoreWriteGatherPipe(void) { RF_STUB(); }
-void Device::__GXCalculateVLim(void) { RF_STUB(); }
+void Device::GXRestoreWriteGatherPipe() { RF_STUB(); }
+void Device::__GXCalculateVLim() { RF_STUB(); }
 
 void Device::GXPeekZ(u16 x, u16 y, u32* z) {
     if (!z)
@@ -122,41 +122,41 @@ void Device::GXPokeZMode(GXBool compare_enable, GXCompare func, GXBool update_en
 
 void Device::GXSetGPMetric(GXPerf0 perf0, GXPerf1 perf1) { RF_STUB(); (void)perf0; (void)perf1; }
 void Device::GXReadGPMetric(u32* cnt0, u32* cnt1) { RF_STUB(); if (cnt0) *cnt0 = 0; if (cnt1) *cnt1 = 0; }
-void Device::GXClearGPMetric(void) { RF_STUB(); }
-u32  Device::GXReadGP0Metric(void) { RF_STUB(); return 0; }
-u32  Device::GXReadGP1Metric(void) { RF_STUB(); return 0; }
+void Device::GXClearGPMetric() { RF_STUB(); }
+u32  Device::GXReadGP0Metric() { RF_STUB(); return 0; }
+u32  Device::GXReadGP1Metric() { RF_STUB(); return 0; }
 void Device::GXReadMemMetric(u32* cp_req, u32* tc_req, u32* cpu_rd_req, u32* cpu_wr_req, u32* dsp_req, u32* io_req, u32* vi_req, u32* pe_req, u32* rf_req, u32* fi_req) {
     RF_STUB();
     if (cp_req) *cp_req = 0; if (tc_req) *tc_req = 0; if (cpu_rd_req) *cpu_rd_req = 0; if (cpu_wr_req) *cpu_wr_req = 0;
     if (dsp_req) *dsp_req = 0; if (io_req) *io_req = 0; if (vi_req) *vi_req = 0; if (pe_req) *pe_req = 0;
     if (rf_req) *rf_req = 0; if (fi_req) *fi_req = 0;
 }
-void Device::GXClearMemMetric(void) { RF_STUB(); }
+void Device::GXClearMemMetric() { RF_STUB(); }
 void Device::GXReadPixMetric(u32* top_pixels_in, u32* top_pixels_out, u32* bot_pixels_in, u32* bot_pixels_out, u32* clr_pixels_in, u32* copy_clks) {
     RF_STUB();
     if (top_pixels_in) *top_pixels_in = 0; if (top_pixels_out) *top_pixels_out = 0;
     if (bot_pixels_in) *bot_pixels_in = 0; if (bot_pixels_out) *bot_pixels_out = 0;
     if (clr_pixels_in) *clr_pixels_in = 0; if (copy_clks) *copy_clks = 0;
 }
-void Device::GXClearPixMetric(void) { RF_STUB(); }
+void Device::GXClearPixMetric() { RF_STUB(); }
 void Device::GXSetVCacheMetric(GXVCachePerf attr) { RF_STUB(); (void)attr; }
 void Device::GXReadVCacheMetric(u32* check, u32* miss, u32* stall) { RF_STUB(); if (check) *check = 0; if (miss) *miss = 0; if (stall) *stall = 0; }
-void Device::GXClearVCacheMetric(void) { RF_STUB(); }
-void Device::GXInitXfRasMetric(void) { RF_STUB(); }
+void Device::GXClearVCacheMetric() { RF_STUB(); }
+void Device::GXInitXfRasMetric() { RF_STUB(); }
 void Device::GXReadXfRasMetric(u32* xf_wait_in, u32* xf_wait_out, u32* ras_busy, u32* clocks) {
     RF_STUB();
     if (xf_wait_in) *xf_wait_in = 0; if (xf_wait_out) *xf_wait_out = 0;
     if (ras_busy) *ras_busy = 0; if (clocks) *clocks = 0;
 }
-u32  Device::GXReadClksPerVtx(void) { RF_STUB(); return 0; }
+u32  Device::GXReadClksPerVtx() { RF_STUB(); return 0; }
 
 void Device::GXDrawCylinder(u8 numEdges) { RF_STUB(); (void)numEdges; }
 void Device::GXDrawTorus(f32 rc, u8 numc, u8 numt) { RF_STUB(); (void)rc; (void)numc; (void)numt; }
 void Device::GXDrawSphere(u8 numMajor, u8 numMinor) { RF_STUB(); (void)numMajor; (void)numMinor; }
-void Device::GXDrawCube(void) { RF_STUB(); }
-void Device::GXDrawDodeca(void) { RF_STUB(); }
-void Device::GXDrawOctahedron(void) { RF_STUB(); }
-void Device::GXDrawIcosahedron(void) { RF_STUB(); }
+void Device::GXDrawCube() { RF_STUB(); }
+void Device::GXDrawDodeca() { RF_STUB(); }
+void Device::GXDrawOctahedron() { RF_STUB(); }
+void Device::GXDrawIcosahedron() { RF_STUB(); }
 void Device::GXDrawSphere1(u8 depth) { RF_STUB(); (void)depth; }
 u32  Device::GXGenNormalTable(u8 depth, f32* table) { RF_STUB(); (void)depth; (void)table; return 0; }
 

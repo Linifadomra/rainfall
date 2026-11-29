@@ -2,8 +2,8 @@
 #include <dolphin/gx/GXExtra.h>
 
 namespace rainfall {
-typedef f32 Mtx34[3][4];
+using Mtx34 = f32[3][4];
 } // namespace rainfall
 namespace rainfall {
-typedef f32 Mtx44[4][4];
+using Mtx44 = f32[4][4];
 } // namespace rainfall

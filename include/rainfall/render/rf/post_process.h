@@ -21,24 +21,24 @@ struct EffectDesc {
 } // namespace rainfall::postprocess
 
 namespace rainfall::postprocess {
-typedef u32 EffectID;
+using EffectID = u32;
 } // namespace rainfall::postprocess
 #define RF_PP_EFFECT_INVALID ((rainfall::postprocess::EffectID)0)
 
 namespace rainfall::postprocess {
 
-RF_EXPORT void init(void);
-RF_EXPORT void shutdown(void);
-RF_EXPORT void beginFrame(void);
+RF_EXPORT void init();
+RF_EXPORT void shutdown();
+RF_EXPORT void beginFrame();
 
 RF_EXPORT EffectID registerEffect(const EffectDesc* desc);
 RF_EXPORT void unregisterEffect(EffectID id);
 RF_EXPORT void setEnabled(EffectID id, bool enabled);
 RF_EXPORT bool isEnabled(EffectID id);
 RF_EXPORT void* effectGetUniforms(EffectID id);
-RF_EXPORT bool isActive(void);
-RF_EXPORT bool needsDepth(void);
-RF_EXPORT void clearAll(void);
+RF_EXPORT bool isActive();
+RF_EXPORT bool needsDepth();
+RF_EXPORT void clearAll();
 
 } // namespace rainfall::postprocess
 

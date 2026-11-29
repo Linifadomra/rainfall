@@ -55,9 +55,9 @@ void gpuTrackerRecord(rainfall::gpu::ResType type, void* handle, size_t bytes,
                          const char* file, int line);
 bool gpuTrackerRemove(rainfall::gpu::ResType type, void* handle);
 
-size_t   gpuTrackerGetLiveCount(void);
-size_t   gpuTrackerGetLiveBytes(void);
-u32      gpuTrackerGetTotalSerial(void);
+size_t   gpuTrackerGetLiveCount();
+size_t   gpuTrackerGetLiveBytes();
+u32      gpuTrackerGetTotalSerial();
 size_t   gpuTrackerCollectByType(rainfall::gpu::ResTypeEntry* out, size_t maxEntries);
 size_t   gpuTrackerCollectBySite(rainfall::gpu::ResSiteEntry* out, size_t maxEntries);
 size_t   gpuTrackerCollectLargest(rainfall::gpu::ResSummary* out, size_t maxEntries);

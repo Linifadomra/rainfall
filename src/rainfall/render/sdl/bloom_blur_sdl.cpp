@@ -120,7 +120,7 @@ void bloomBlurSDL3(SDL_GPUDevice* device, SDL_GPUCommandBuffer* cmdBuf, SDL_GPUT
     }
 }
 
-void bloomBlurSDL3Shutdown(void) {
+void bloomBlurSDL3Shutdown() {
     if (s_device != nullptr) {
         if (s_temp != nullptr) SDL_ReleaseGPUTexture(s_device, s_temp);
         if (s_pipeline != nullptr) SDL_ReleaseGPUGraphicsPipeline(s_device, s_pipeline);

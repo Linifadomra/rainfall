@@ -23,11 +23,11 @@ struct DiscordPresence {
 
 namespace rainfall::discord {
 RF_EXPORT void init(const char* applicationId);
-RF_EXPORT void shutdown(void);
-RF_EXPORT void update(void);
+RF_EXPORT void shutdown();
+RF_EXPORT void update();
 RF_EXPORT void setPresence(const DiscordPresence* presence);
-RF_EXPORT void clearPresence(void);
-RF_EXPORT int  isAvailable(void);
+RF_EXPORT void clearPresence();
+RF_EXPORT int  isAvailable();
 } // namespace rainfall::discord
 
 #endif

@@ -66,9 +66,9 @@ static float s_lastRenderWaitMs = 0.0f;
 static u32   s_lastDraws       = 0;
 static u32   s_lastPreMerge    = 0;
 
-static void (*s_hostOverlayCallback)(void) = nullptr;
-static void (*s_hostFrameCallback)(void) = nullptr;
-static void (*s_hostMenuCallback)(void) = nullptr;
+static void (*s_hostOverlayCallback)() = nullptr;
+static void (*s_hostFrameCallback)() = nullptr;
+static void (*s_hostMenuCallback)() = nullptr;
 static bool s_frameVisible = false;
 static bool s_frameStarted = false;
 
@@ -107,9 +107,9 @@ namespace rainfall::dev {
 struct Panel;
 } // namespace rainfall::dev
 
-static void applyTheme(void);
+static void applyTheme();
 
-static void drawMenuBar(void);
+static void drawMenuBar();
 static void drawStatsPanel(const rainfall::dev::Panel&);
 static void drawTweakerPanel(const rainfall::dev::Panel&);
 static void drawLogPanel(const rainfall::dev::Panel&);
@@ -117,8 +117,8 @@ static void drawGXStatePanel(const rainfall::dev::Panel&);
 static void drawShaderPanel(const rainfall::dev::Panel&);
 static void drawTexturePackPanel(const rainfall::dev::Panel&);
 static void drawInputViewerPanel(const rainfall::dev::Panel&);
-static void drawPinnedInputViewer(void);
-static void drawFPSCounter(void);
+static void drawPinnedInputViewer();
+static void drawFPSCounter();
 
 namespace rainfall::dev {
 struct Panel {
@@ -147,7 +147,7 @@ static rainfall::dev::Panel s_panels[] = {
     { "Input Viewer", "Input Viewer",     &s_showInputViewer, ImVec2(10, 520),  ImVec2(380, 360), drawInputViewerPanel },
 };
 
-static void applyTheme(void) {
+static void applyTheme() {
     ImGui::StyleColorsDark();
     ImGuiStyle& style = ImGui::GetStyle();
 
@@ -244,7 +244,7 @@ static void applyTheme(void) {
 
 #if RAINFALL_DEV_MODE
 namespace rainfall::dev {
-int shaderGetCacheSize(void);
+int shaderGetCacheSize();
 int shaderGetCacheEntries(u64* outHashes, int maxEntries);
 const char* shaderGetVertexSource(u64 hash);
 const char* shaderGetFragmentSource(u64 hash);
@@ -252,7 +252,7 @@ void shaderGetCacheStats(u32* hits, u32* misses);
 } // namespace rainfall::dev
 
 namespace rainfall::texturecache {
-u32 getSize(void);
+u32 getSize();
 } // namespace rainfall::texturecache
 
 #endif
@@ -268,7 +268,7 @@ static void overlayLoadFont(ImGuiIO& io) {
         io.FontDefault = font;
 }
 
-static void overlayInitCommon(void) {
+static void overlayInitCommon() {
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
     ImGuiIO& io = ImGui::GetIO();
@@ -278,7 +278,7 @@ static void overlayInitCommon(void) {
     applyTheme();
 }
 
-static void overlayInitFinish(void) {
+static void overlayInitFinish() {
     s_initialized = true;
 
     ImGuiSettingsHandler h = {};
@@ -340,7 +340,7 @@ void rainfall::dev::overlayInitGL(SDL_Window* window) {
 #endif
 }
 
-void rainfall::dev::overlayShutdown(void) {
+void rainfall::dev::overlayShutdown() {
     if (!s_initialized) return;
 
 #ifdef RAINFALL_HAS_IMGUI
@@ -386,7 +386,7 @@ void rainfall::dev::overlayProcessEvent(SDL_Event* event) {
 }
 
 namespace rainfall::dev {
-static void overlayUpdateTiming(void) {
+static void overlayUpdateTiming() {
     static Uint64 lastCounter = 0;
     Uint64 freq = SDL_GetPerformanceFrequency();
     Uint64 now = SDL_GetPerformanceCounter();
@@ -402,7 +402,7 @@ static void overlayUpdateTiming(void) {
     lastCounter = now;
 }
 
-static void overlayNewFrameForBackend(void) {
+static void overlayNewFrameForBackend() {
     s_frameVisible = (s_visible || rainfall::dev::consoleIsOpen() || s_showFPSCounter || (s_showInputViewer && s_pinInputViewer));
     if (!s_frameVisible) {
         s_frameStarted = false;
@@ -425,7 +425,7 @@ static void overlayNewFrameForBackend(void) {
 } // namespace rainfall::dev
 
 
-void rainfall::dev::overlayBeginFrame(void) {
+void rainfall::dev::overlayBeginFrame() {
     if (!s_initialized) return;
 
     rainfall::dev::overlayUpdateTiming();
@@ -436,7 +436,7 @@ void rainfall::dev::overlayBeginFrame(void) {
     rainfall::dev::overlayNewFrameForBackend();
 }
 
-void* rainfall::dev::overlayEndFrameUI(void) {
+void* rainfall::dev::overlayEndFrameUI() {
 #ifdef RAINFALL_HAS_IMGUI
     if (!s_frameStarted) return nullptr;
 
@@ -491,7 +491,7 @@ void rainfall::dev::overlayFreeDrawData(void* drawDataPtr) {
 
 #ifdef RAINFALL_HAS_IMGUI
 
-static void drawMenuBar(void) {
+static void drawMenuBar() {
     if (ImGui::BeginMainMenuBar()) {
         if (ImGui::BeginMenu("Rainfall")) {
             for (const rainfall::dev::Panel& panel : s_panels) {
@@ -1129,7 +1129,7 @@ static void drawGamepadSelector(int slot) {
     }
 }
 
-static void drawInputDeviceList(void) {
+static void drawInputDeviceList() {
     for (int i = 0; i < RF_INPUT_MAX_GAMEPADS; i++) {
         ImGui::PushID(i);
         bool connected = rainfall::input::gamepadIsConnected(i);
@@ -1172,7 +1172,7 @@ static void drawInputViewerPanel(const rainfall::dev::Panel& panel) {
     ImGui::End();
 }
 
-static void drawPinnedInputViewer(void) {
+static void drawPinnedInputViewer() {
     if (s_visible || !s_showInputViewer || !s_pinInputViewer) return;
 
     ImGui::SetNextWindowBgAlpha(0.55f);
@@ -1195,7 +1195,7 @@ static void drawPinnedInputViewer(void) {
     ImGui::PopStyleColor();
 }
 
-static void drawFPSCounter(void) {
+static void drawFPSCounter() {
     if (!s_showFPSCounter) return;
 
     ImGuiIO& io = ImGui::GetIO();
@@ -1290,13 +1290,13 @@ void rainfall::dev::overlayRenderGL(void* drawDataPtr) {
 #endif
 }
 
-void rainfall::dev::overlaySetHostCallbacks(void (*overlayFn)(void), void (*frameFn)(void), void (*menuFn)(void)) {
+void rainfall::dev::overlaySetHostCallbacks(void (*overlayFn)(), void (*frameFn)(), void (*menuFn)()) {
     s_hostOverlayCallback = overlayFn;
     s_hostFrameCallback = frameFn;
     s_hostMenuCallback = menuFn;
 }
 
-bool rainfall::dev::overlayIsVisible(void) { return s_visible; }
+bool rainfall::dev::overlayIsVisible() { return s_visible; }
 void rainfall::dev::overlaySetVisible(bool visible) { s_visible = visible; }
 void rainfall::dev::overlaySetFpsCounterVisible(bool visible) { s_showFPSCounter = visible; }
 
@@ -1315,7 +1315,7 @@ void rainfall::dev::overlaySetRenderStats(float renderMs, float renderWaitMs, u3
     s_lastPreMerge     = preMerge;
 }
 
-bool rainfall::dev::overlayWantsInput(void) {
+bool rainfall::dev::overlayWantsInput() {
 #ifdef RAINFALL_HAS_IMGUI
     if (!s_initialized) return false;
     if (!s_visible && !rainfall::dev::consoleIsOpen()) return false;

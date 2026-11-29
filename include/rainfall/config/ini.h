@@ -33,11 +33,11 @@
 namespace inih {
 
 /* Typedef for prototype of handler function. */
-typedef int (*ini_handler)(void* user, const char* section, const char* name,
+using ini_handler = int (*)(void* user, const char* section, const char* name,
                            const char* value);
 
 /* Typedef for prototype of fgets-style reader function. */
-typedef char* (*ini_reader)(char* str, int num, void* stream);
+using ini_reader = char* (*)(char* str, int num, void* stream);
 
 #define INI_STOP_ON_FIRST_ERROR 1
 #define INI_MAX_LINE 2000

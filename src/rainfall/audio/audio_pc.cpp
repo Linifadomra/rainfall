@@ -94,7 +94,7 @@ static volatile bool g_inDMACallback = false;
 static SDL_Thread* g_audioThread = nullptr;
 static volatile bool g_audioThreadRunning = false;
 
-static void audioShutdownAtExit(void) {
+static void audioShutdownAtExit() {
     g_audioThreadRunning = false;
     if (g_audioThread) {
         if (SDL_GetThreadID(g_audioThread) != SDL_GetCurrentThreadID()) {
@@ -107,11 +107,11 @@ static void audioShutdownAtExit(void) {
 
 static std::mutex g_audioMixerMutex;
 
-void rainfall::audio::mixerLock(void) {
+void rainfall::audio::mixerLock() {
     g_audioMixerMutex.lock();
 }
 
-void rainfall::audio::mixerUnlock(void) {
+void rainfall::audio::mixerUnlock() {
     g_audioMixerMutex.unlock();
 }
 
@@ -136,7 +136,7 @@ static void pushAudioToSDL(s16* data, int numStereoFrames) {
     rainfall::audio::sDLDevicePush(data, numStereoFrames);
 }
 
-int PC_GetQueuedAudioFrames(void) {
+int PC_GetQueuedAudioFrames() {
     return rainfall::audio::sDLDeviceGetQueuedFrames();
 }
 
@@ -346,7 +346,7 @@ u32 getSampleRate() {
 
 
 // TODO: currently called via extern "C" in host.
-extern "C" int pcAudioGetMuted(void) {
+extern "C" int pcAudioGetMuted() {
     return g_pcAudioMuted ? 1 : 0;
 }
 
@@ -1056,7 +1056,7 @@ void PC_SetPCMPan(int handle, float pan) {
     SDL_UnlockMutex(g_pcmLock);
 }
 
-int PC_GetFreePCMStreams(void) {
+int PC_GetFreePCMStreams() {
     if (!g_pcmLock) return PC_PCM_MAX_STREAMS;
     SDL_LockMutex(g_pcmLock);
     int free = 0;

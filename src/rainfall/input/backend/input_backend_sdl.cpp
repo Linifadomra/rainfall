@@ -198,7 +198,7 @@ bool rainfall::input::getPointerOnScreen(float* outX, float* outY) {
     return true;
 }
 
-bool rainfall::input::mouseIsGyroSource(void) {
+bool rainfall::input::mouseIsGyroSource() {
     return gyroUseMouse && GyroAim_IsEnabled();
 }
 
@@ -213,7 +213,7 @@ const char* rainfall::input::gamepadGetName(int device) {
     return name ? name : "";
 }
 
-void rainfall::input::gamepadInitAttached(void) {
+void rainfall::input::gamepadInitAttached() {
     int count = 0;
     SDL_JoystickID* pads = SDL_GetGamepads(&count);
     if (pads) {
@@ -224,7 +224,7 @@ void rainfall::input::gamepadInitAttached(void) {
     }
 }
 
-void rainfall::input::gamepadRefreshDevices(void) {
+void rainfall::input::gamepadRefreshDevices() {
     const u64 nowNs = SDL_GetTicksNS();
     if (nowNs - lastRefreshNs < kRefreshIntervalNs) return;
     lastRefreshNs = nowNs;
@@ -257,7 +257,7 @@ void rainfall::input::gamepadStopRumble(int device) {
     SDL_RumbleGamepad(gamepads[device], 0, 0, 0);
 }
 
-void rainfall::input::mouseGyroTick(void) {
+void rainfall::input::mouseGyroTick() {
     if (!rainfall::input::mouseIsGyroSource()) return;
     if (lastGyroMotionNs == 0) return;
     u64 nowNs = SDL_GetTicksNS();

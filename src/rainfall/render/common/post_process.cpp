@@ -25,7 +25,7 @@ struct EffectSlot {
 static rainfall::postprocess::EffectSlot s_slots[RF_PP_MAX_EFFECTS];
 static u32 s_activeCount = 0;
 
-static inline bool isSDL3Backend(void) {
+static inline bool isSDL3Backend() {
 #if HAS_SDL3_GPU && RF_POST_PROCESSING
     return g_rfBackend && g_rfBackend->kind == rainfall::backend::Kind::Sdl3gpu;
 #else
@@ -33,7 +33,7 @@ static inline bool isSDL3Backend(void) {
 #endif
 }
 
-static inline bool isGLBackend(void) {
+static inline bool isGLBackend() {
 #if HAS_OPENGL_BACKEND && RF_POST_PROCESSING
     return g_rfBackend && g_rfBackend->kind == rainfall::backend::Kind::Opengl;
 #else
@@ -41,7 +41,7 @@ static inline bool isGLBackend(void) {
 #endif
 }
 
-static inline bool isBackendSupported(void) {
+static inline bool isBackendSupported() {
     return isSDL3Backend() || isGLBackend();
 }
 
@@ -51,7 +51,7 @@ static inline rainfall::postprocess::EffectSlot* slotFromID(rainfall::postproces
     return slot->occupied ? slot : nullptr;
 }
 
-static void recomputeActiveCount(void) {
+static void recomputeActiveCount() {
     u32 count = 0;
     for (u32 i = 0; i < RF_PP_MAX_EFFECTS; i++) {
         if (s_slots[i].occupied && s_slots[i].enabled) count++;
@@ -59,17 +59,17 @@ static void recomputeActiveCount(void) {
     s_activeCount = count;
 }
 
-void rainfall::postprocess::init(void) {
+void rainfall::postprocess::init() {
     memset(s_slots, 0, sizeof(s_slots));
     s_activeCount = 0;
 }
 
-void rainfall::postprocess::shutdown(void) {
+void rainfall::postprocess::shutdown() {
     memset(s_slots, 0, sizeof(s_slots));
     s_activeCount = 0;
 }
 
-void rainfall::postprocess::beginFrame(void) {}
+void rainfall::postprocess::beginFrame() {}
 
 rainfall::postprocess::EffectID rainfall::postprocess::registerEffect(
     const rainfall::postprocess::EffectDesc* desc)
@@ -162,11 +162,11 @@ void* rainfall::postprocess::effectGetUniforms(rainfall::postprocess::EffectID i
     return slot->uniformData;
 }
 
-bool rainfall::postprocess::isActive(void) {
+bool rainfall::postprocess::isActive() {
     return s_activeCount > 0;
 }
 
-bool rainfall::postprocess::needsDepth(void) {
+bool rainfall::postprocess::needsDepth() {
     for (u32 i = 0; i < RF_PP_MAX_EFFECTS; i++) {
         if (s_slots[i].occupied && s_slots[i].enabled && (s_slots[i].flags & RF_PP_FLAG_NEEDS_DEPTH))
             return true;
@@ -174,7 +174,7 @@ bool rainfall::postprocess::needsDepth(void) {
     return false;
 }
 
-void rainfall::postprocess::clearAll(void) {
+void rainfall::postprocess::clearAll() {
 #if HAS_SDL3_GPU && RF_POST_PROCESSING
     if (isSDL3Backend()) {
         for (u32 i = 0; i < RF_PP_MAX_EFFECTS; i++) {
@@ -211,7 +211,7 @@ bool slotIsActive(u32 idx) {
     return s_slots[idx].occupied && s_slots[idx].enabled;
 }
 
-u32 getActiveCount(void) {
+u32 getActiveCount() {
     return s_activeCount;
 }
 } // namespace rainfall::postprocess

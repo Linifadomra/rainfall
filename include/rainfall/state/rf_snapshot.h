@@ -18,10 +18,10 @@
 #define RF_SNAP_SPARSE 4u
 
 namespace rainfall {
-typedef size_t (*SnapCompressFn)(const void* src, size_t srcBytes, void* dst, size_t dstCapacity);
+using SnapCompressFn = size_t (*)(const void* src, size_t srcBytes, void* dst, size_t dstCapacity);
 } // namespace rainfall
 namespace rainfall {
-typedef int (*SnapDecompressFn)(const void* src, size_t srcBytes, void* dst, size_t dstBytes);
+using SnapDecompressFn = int (*)(const void* src, size_t srcBytes, void* dst, size_t dstBytes);
 } // namespace rainfall
 
 namespace rainfall {
@@ -62,30 +62,30 @@ namespace rainfall::snapshot {
 
 void defaultConfig(SnapConfig* out);
 int init(const SnapConfig* cfg);
-void shutdown(void);
-int isReady(void);
+void shutdown();
+int isReady();
 void setBudget(size_t ringBudgetBytes);
 void setCaptureInterval(int everyNTicks);
 
 int registerRegion(const char* name, void* base, size_t size, unsigned flags);
 void setRegionExtent(int region, size_t bytes);
 void setRestoreMask(unsigned mask);
-unsigned getRestoreMask(void);
+unsigned getRestoreMask();
 const char* regionName(int region);
-int regionCount(void);
+int regionCount();
 int diffAgainstTick(uint32_t tick, unsigned regionMask, uintptr_t* outAddrs, int maxOut);
 void notifyCommit(int region, void* addr, size_t len);
 void notifyDecommit(int region, void* addr, size_t len);
 void markDirty(int region, const void* addr, size_t len);
 
-uint32_t captureTick(void);
+uint32_t captureTick();
 int restoreTick(uint32_t tick);
-uint32_t oldestTick(void);
-uint32_t newestTick(void);
-uint32_t currentTick(void);
-uint32_t tickCount(void);
+uint32_t oldestTick();
+uint32_t newestTick();
+uint32_t currentTick();
+uint32_t tickCount();
 void truncateAfter(uint32_t tick);
-void resetTimeline(void);
+void resetTimeline();
 void resetTimelineEx(const char* reason);
 
 int saveSlot(int slot);
@@ -94,11 +94,11 @@ int slotValid(int slot);
 void clearSlot(int slot);
 
 void getStats(SnapStats* out);
-uint64_t hashRegions(void);
+uint64_t hashRegions();
 uint64_t hashRegionsMasked(uint32_t includeFlags, int restorableOnly);
 uint64_t hashRegionIndex(int region);
 int regionIsRestorable(int region);
-int selfTest(void);
+int selfTest();
 
 } // namespace rainfall::snapshot
 
@@ -108,9 +108,9 @@ extern RF_SNAP_TLS int rfSnapPhaseDepth;
 
 namespace rainfall::snapshot {
 
-static inline void phaseEnter(void) { ++rfSnapPhaseDepth; }
-static inline void phaseLeave(void) { --rfSnapPhaseDepth; }
-static inline int inPhase(void) { return rfSnapPhaseDepth > 0; }
+static inline void phaseEnter() { ++rfSnapPhaseDepth; }
+static inline void phaseLeave() { --rfSnapPhaseDepth; }
+static inline int inPhase() { return rfSnapPhaseDepth > 0; }
 
 } // namespace rainfall::snapshot
 
@@ -118,9 +118,9 @@ static inline int inPhase(void) { return rfSnapPhaseDepth > 0; }
 
 namespace rainfall::snapshot {
 
-static inline void phaseEnter(void) {}
-static inline void phaseLeave(void) {}
-static inline int inPhase(void) { return 0; }
+static inline void phaseEnter() {}
+static inline void phaseLeave() {}
+static inline int inPhase() { return 0; }
 
 } // namespace rainfall::snapshot
 

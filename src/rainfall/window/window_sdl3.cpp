@@ -214,7 +214,7 @@ void* rainfall::Window::getGLProcAddress(const char* name) {
     return reinterpret_cast<void*>(SDL_GL_GetProcAddress(name));
 }
 
-void rainfall::window::configureGLAttributes(void) {
+void rainfall::window::configureGLAttributes() {
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
@@ -223,7 +223,7 @@ void rainfall::window::configureGLAttributes(void) {
     SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
 }
 
-bool rainfall::window::initSubsystem(void) {
+bool rainfall::window::initSubsystem() {
     if (SDL_WasInit(SDL_INIT_VIDEO)) return true;
 #ifdef SDL_HINT_MAC_PRESS_AND_HOLD
     SDL_SetHint(SDL_HINT_MAC_PRESS_AND_HOLD, "0");
@@ -240,7 +240,7 @@ bool rainfall::window::initSubsystem(void) {
     return true;
 }
 
-void rainfall::window::quitSubsystem(void) {
+void rainfall::window::quitSubsystem() {
     SDL_Quit();
 }
 
@@ -264,7 +264,7 @@ bool rainfall::window::pollEvent(void (*onEvent)(void* event, void* userdata), v
     return true;
 }
 
-void rainfall::window::pumpOSMessages(void) {
+void rainfall::window::pumpOSMessages() {
     SDL_PumpEvents();
 }
 
@@ -273,7 +273,7 @@ bool rainfall::window::eventIsResized(void* event) {
     return static_cast<SDL_Event*>(event)->type == SDL_EVENT_WINDOW_RESIZED;
 }
 
-const char* rainfall::platform::getBasePath(void) {
+const char* rainfall::platform::getBasePath() {
     const char* base = SDL_GetBasePath();
     if (!base) return nullptr;
     return SDL_strdup(base);
@@ -287,19 +287,19 @@ void rainfall::platform::freePath(const char* path) {
     if (path) SDL_free(const_cast<char*>(path));
 }
 
-u64 rainfall::platform::getPerformanceCounter(void) {
+u64 rainfall::platform::getPerformanceCounter() {
     return static_cast<u64>(SDL_GetPerformanceCounter());
 }
 
-u64 rainfall::platform::getPerformanceFrequency(void) {
+u64 rainfall::platform::getPerformanceFrequency() {
     return static_cast<u64>(SDL_GetPerformanceFrequency());
 }
 
-u64 rainfall::platform::getTicks(void) {
+u64 rainfall::platform::getTicks() {
     return static_cast<u64>(SDL_GetTicks());
 }
 
-u64 rainfall::platform::getTicksNS(void) {
+u64 rainfall::platform::getTicksNS() {
     return static_cast<u64>(SDL_GetTicksNS());
 }
 

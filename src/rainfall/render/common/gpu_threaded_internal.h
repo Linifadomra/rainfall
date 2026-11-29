@@ -41,8 +41,8 @@ struct ThreadedSubmissionState {
 } // namespace rainfall::gpu
 
 namespace rainfall::renderthread {
-void noteFrameSubmitted(void);
-void noteFrameDone(void);
+void noteFrameSubmitted();
+void noteFrameDone();
 } // namespace rainfall::renderthread
 
 

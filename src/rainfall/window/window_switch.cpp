@@ -24,7 +24,7 @@ std::atomic<bool> g_rfSwitchShouldClose{false};
 extern "C" {
 #endif
 
-void __libnx_initheap(void) {
+void __libnx_initheap() {
     extern char* fake_heap_start;
     extern char* fake_heap_end;
 
@@ -91,7 +91,7 @@ int s_windowHeight = RF_SWITCH_DEFAULT_HEIGHT;
 
 }
 
-void rainfall::window::configureGLAttributes(void) {
+void rainfall::window::configureGLAttributes() {
 }
 
 rainfall::Window::~Window() {
@@ -240,7 +240,7 @@ void* rainfall::Window::getGLProcAddress(const char*) {
     return nullptr;
 }
 
-bool rainfall::window::initSubsystem(void) {
+bool rainfall::window::initSubsystem() {
     if (s_libnxWindowReady) {
         return true;
     }
@@ -248,7 +248,7 @@ bool rainfall::window::initSubsystem(void) {
     return true;
 }
 
-void rainfall::window::quitSubsystem(void) {
+void rainfall::window::quitSubsystem() {
     s_libnxWindowReady = false;
 }
 
@@ -271,14 +271,14 @@ bool rainfall::window::pollEvent(void (*onEvent)(void* event, void* userdata),
     return true;
 }
 
-void rainfall::window::pumpOSMessages(void) {
+void rainfall::window::pumpOSMessages() {
 }
 
 bool rainfall::window::eventIsResized(void*) {
     return false;
 }
 
-const char* rainfall::platform::getBasePath(void) {
+const char* rainfall::platform::getBasePath() {
     return "/switch/tpnx/";
 }
 
@@ -289,19 +289,19 @@ const char* rainfall::platform::getPrefPath(const char*, const char*) {
 void rainfall::platform::freePath(const char*) {
 }
 
-u64 rainfall::platform::getPerformanceCounter(void) {
+u64 rainfall::platform::getPerformanceCounter() {
     return armGetSystemTick();
 }
 
-u64 rainfall::platform::getPerformanceFrequency(void) {
+u64 rainfall::platform::getPerformanceFrequency() {
     return armGetSystemTickFreq();
 }
 
-u64 rainfall::platform::getTicks(void) {
+u64 rainfall::platform::getTicks() {
     return armTicksToNs(armGetSystemTick()) / 1000000ull;
 }
 
-u64 rainfall::platform::getTicksNS(void) {
+u64 rainfall::platform::getTicksNS() {
     return armTicksToNs(armGetSystemTick());
 }
 

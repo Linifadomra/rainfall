@@ -143,7 +143,7 @@ bool shaderGetOrCreate(u64 hash, const shader::Config* config,
 // Stubs so dev mode doesn't fail linking
 #if RAINFALL_DEV_MODE && !HAS_SHADERCROSS && !HAS_SDL3_GPU
 namespace rainfall::dev {
-int shaderGetCacheSize(void) {
+int shaderGetCacheSize() {
     return 0;
 }
 

@@ -23,7 +23,7 @@ enum class LogCategory {
 } // namespace rainfall::dev
 
 namespace rainfall::dev {
-typedef LogLevel LogLevel;
+using LogLevel = rainfall::LogLevel;
 } // namespace rainfall::dev
 
 namespace rainfall::dev {
@@ -60,23 +60,23 @@ struct LogEntry {
 namespace rainfall::dev {
 
 void init(const rainfall::dev::Config* config);
-void shutdown(void);
-void beginFrame(void);
-void endFrame(void);
+void shutdown();
+void beginFrame();
+void endFrame();
 
-bool commonInit(void);
-void commonShutdown(void);
+bool commonInit();
+void commonShutdown();
 
-u32  getFrameNumber(void);
-u32  getDrawIndex(void);
-void incrementDrawIndex(void);
+u32  getFrameNumber();
+u32  getDrawIndex();
+void incrementDrawIndex();
 
 void logImpl(rainfall::dev::LogCategory cat, rainfall::dev::LogLevel level,
                   const char* file, u32 line, const char* fmt, ...);
 void assertImpl(bool cond, const char* file, u32 line,
                      const char* func, const char* fmt, ...);
 
-const rainfall::dev::Config* getConfig(void);
+const rainfall::dev::Config* getConfig();
 const rainfall::dev::LogEntry* getLogRing(u32* outCount, u32* outHead);
 void flushLogToFile(const char* path);
 
@@ -117,14 +117,14 @@ void setMinLogLevel(rainfall::dev::LogLevel level);
 namespace rainfall::dev {
 
 static inline void init(const void* c)  { (void)c; }
-static inline void shutdown(void)       {}
-static inline void beginFrame(void)     {}
-static inline void endFrame(void)       {}
-static inline bool commonInit(void)     { return false; }
-static inline void commonShutdown(void) {}
-static inline u32  getFrameNumber(void) { return 0; }
-static inline u32  getDrawIndex(void)   { return 0; }
-static inline void incrementDrawIndex(void) {}
+static inline void shutdown()       {}
+static inline void beginFrame()     {}
+static inline void endFrame()       {}
+static inline bool commonInit()     { return false; }
+static inline void commonShutdown() {}
+static inline u32  getFrameNumber() { return 0; }
+static inline u32  getDrawIndex()   { return 0; }
+static inline void incrementDrawIndex() {}
 
 } // namespace rainfall::dev
 

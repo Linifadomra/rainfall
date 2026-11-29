@@ -48,13 +48,13 @@ void rainfall::dev::cpuTrackerRemove(void* ptr) {
     s_live.erase(it);
 }
 
-size_t rainfall::dev::cpuTrackerGetLiveCount(void) {
+size_t rainfall::dev::cpuTrackerGetLiveCount() {
     s_enabled.store(true, std::memory_order_relaxed);
     std::lock_guard<std::mutex> lock(s_mutex);
     return s_live.size();
 }
 
-size_t rainfall::dev::cpuTrackerGetLiveBytes(void) {
+size_t rainfall::dev::cpuTrackerGetLiveBytes() {
     s_enabled.store(true, std::memory_order_relaxed);
     std::lock_guard<std::mutex> lock(s_mutex);
     return s_liveBytes;

@@ -19,9 +19,9 @@ void backend_NoteAccel(float x, float y, float z);
 } // namespace rainfall::input
 
 
-bool rainfall::input::mouseIsGyroSource(void) { return false; }
-void rainfall::input::mouseGyroTick(void) {}
-void rainfall::input::gamepadRefreshDevices(void) {}
+bool rainfall::input::mouseIsGyroSource() { return false; }
+void rainfall::input::mouseGyroTick() {}
+void rainfall::input::gamepadRefreshDevices() {}
 void rainfall::input::setGyroUseMouse(bool) {}
 bool rainfall::input::getPointerOnScreen(float*, float*) { return false; }
 
@@ -90,7 +90,7 @@ HidVibrationDeviceHandle s_vibHandles[2];
 int  s_vibHandleCount  = 0;
 bool s_vibHandlesValid = false;
 
-void initVibration(void) {
+void initVibration() {
     s_vibHandlesValid = false;
     s_vibHandleCount = 0;
 
@@ -248,7 +248,7 @@ const char* rainfall::input::gamepadGetName(int device) {
     return "Switch Controller";
 }
 
-void rainfall::input::gamepadInitAttached(void) {
+void rainfall::input::gamepadInitAttached() {
     initPad();
 }
 

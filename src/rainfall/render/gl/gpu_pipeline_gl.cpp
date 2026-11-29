@@ -174,16 +174,16 @@ static void invalidateCachedDrawStateInternal() {
     s_lastBoundDrawVao = 0;
 }
 
-void invalidateCachedDrawState(void) {
+void invalidateCachedDrawState() {
     rainfall::gl::invalidateCachedDrawStateInternal();
     s_flushTexCacheValid = false;
 }
 
-void invalidateFlushTextureCache(void) {
+void invalidateFlushTextureCache() {
     s_flushTexCacheValid = false;
 }
 
-void invalidateRasterStateAfterPass(void) {
+void invalidateRasterStateAfterPass() {
     if (s_stateCache.initialized)
         s_stateCache.program = 0;
 }
@@ -348,7 +348,7 @@ static GLuint uploadInstancedDrawUniforms(const void* data, u32 size, u32* outOf
 
 static GLuint textureCreateInternal(u16 width, u16 height,
                                         const u8* rgbaData, int numLevels);
-static void textureFlushUploadsInternal(void);
+static void textureFlushUploadsInternal();
 
 bool shaderGetOrCreate(u64 hash, const shader::Config* config,
                                        GLuint* outVS, GLuint* outFS,
@@ -378,7 +378,7 @@ static void setupVertexAttribPointers(u32 baseOffset) {
                            (const void*)(uintptr_t)(baseOffset + 48));
 }
 
-void backendSetupVertexAttribs(void) {
+void backendSetupVertexAttribs() {
     rainfall::gl::setupVertexAttribPointers(0);
 }
 
@@ -1065,7 +1065,7 @@ static bool textureHasPendingUpload(GLuint texId) {
     return false;
 }
 
-static void textureFlushUploadsInternal(void) {
+static void textureFlushUploadsInternal() {
     std::vector<PendingTexUpload, HostAllocator<PendingTexUpload> > pending;
     {
         std::lock_guard<std::mutex> lock(s_pendingTexUploadsMutex);
@@ -1089,7 +1089,7 @@ static void textureFlushUploadsInternal(void) {
     glBindTexture(GL_TEXTURE_2D, 0);
 }
 
-static bool textureHasPendingUploads(void) {
+static bool textureHasPendingUploads() {
     std::lock_guard<std::mutex> lock(s_pendingTexUploadsMutex);
     return !s_pendingTexUploads.empty();
 }
@@ -1168,7 +1168,7 @@ std::vector<GLuint> s_texNamePool;
 }
 
 namespace rainfall::gl {
-static void refillTextureNamePool(void) {
+static void refillTextureNamePool() {
     std::lock_guard<std::mutex> lock(s_texNamePoolMutex);
     if (s_texNamePool.size() >= kTexNamePoolTarget) return;
     const size_t needed = kTexNamePoolTarget - s_texNamePool.size();
@@ -1213,7 +1213,7 @@ static GLuint textureCreatePooled(u16 width, u16 height, const u8* rgbaData, int
     return tex;
 }
 
-void flushDeferredTextureCreates(void) {
+void flushDeferredTextureCreates() {
     rainfall::gl::refillTextureNamePool();
     std::vector<PendingTexCreate> pending;
     {
@@ -1247,7 +1247,7 @@ void rainfall::backend::GL::textureDestroy(rainfall::gpu::Handle tex) {
     if (id) glDeleteTextures(1, &id);
     rainfall::gl::releaseContext();
 }
-static void createWhiteTexture(void) {
+static void createWhiteTexture() {
     u8 white[4] = {255, 255, 255, 255};
     s_whiteTexture = rainfall::gl::textureCreateInternal(1, 1, white, 1);
     rainfall::gl::textureFlushUploadsInternal();
@@ -1316,7 +1316,7 @@ static void efbTableDestroy(rainfall::efb::TexHandle handle, rainfall::efb::Dest
         efbDeferDestroy(tex);
 }
 
-static void efbTableEnsureInit(void) {
+static void efbTableEnsureInit() {
     static bool s_inited = false;
     if (s_inited) return;
     rainfall::efb::DestTableOps ops = {};
@@ -1432,7 +1432,7 @@ static void efbInvalidateRange(uintptr_t start, uintptr_t end) {
 } // namespace rainfall::gl
 
 
-static int glTexCacheCreateDeferralExpected(void) {
+static int glTexCacheCreateDeferralExpected() {
     return !rainfall::gl::isContextHeld();
 }
 
@@ -1488,7 +1488,7 @@ namespace rainfall::gl {
 void shaderInit();
 void shaderPrecompile();
 
-void backendBootstrapInit(void) {
+void backendBootstrapInit() {
     rainfall::gl::shaderInit();
 
     PipelineCacheCallbacks pipelineCb = {};
@@ -1556,7 +1556,7 @@ void backendBootstrapInit(void) {
     rainfall::gl::pipelinePrecompileFromDisk();
 }
 
-void backendBootstrapShutdown(void) {
+void backendBootstrapShutdown() {
     rainfall::gl::invalidateCachedDrawStateInternal();
     rainfall::gl::shutdownUniformStream(&s_drawUniformStream);
     rainfall::gl::shutdownUniformStream(&s_stateUniformStream);

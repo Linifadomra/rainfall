@@ -11,7 +11,7 @@
 #define RF_CONSOLE_MAX_COMMANDS  128
 
 namespace rainfall {
-typedef void (*ConsoleCommandFn)(int argc, const char** argv);
+using ConsoleCommandFn = void (*)(int argc, const char** argv);
 } // namespace rainfall
 
 namespace rainfall {
@@ -37,19 +37,19 @@ enum class ConsoleOutputType {
 
 namespace rainfall::dev {
 
-void consoleInit(void);
-void consoleShutdown(void);
-void consoleToggle(void);
-bool consoleIsOpen(void);
+void consoleInit();
+void consoleShutdown();
+void consoleToggle();
+bool consoleIsOpen();
 
 void consoleRegisterCommand(const char* name, const char* help, rainfall::ConsoleCommandFn fn);
 void consolePrint(rainfall::dev::ConsoleOutputType type, const char* fmt, ...);
 void consoleExec(const char* cmdLine);
 
-bool consoleWantsInput(void);
+bool consoleWantsInput();
 
 #ifdef RAINFALL_HAS_IMGUI
-void consoleDrawImGui(void);
+void consoleDrawImGui();
 #endif
 
 } // namespace rainfall::dev
@@ -58,14 +58,14 @@ void consoleDrawImGui(void);
 
 namespace rainfall::dev {
 
-static inline void consoleInit(void) {}
-static inline void consoleShutdown(void) {}
-static inline void consoleToggle(void) {}
-static inline bool consoleIsOpen(void) { return false; }
+static inline void consoleInit() {}
+static inline void consoleShutdown() {}
+static inline void consoleToggle() {}
+static inline bool consoleIsOpen() { return false; }
 static inline void consoleRegisterCommand(const char* n, const char* h, rainfall::ConsoleCommandFn f) { (void)n; (void)h; (void)f; }
 static inline void consolePrint(rainfall::dev::ConsoleOutputType t, const char* fmt, ...) { (void)t; (void)fmt; }
 static inline void consoleExec(const char* c) { (void)c; }
-static inline bool consoleWantsInput(void) { return false; }
+static inline bool consoleWantsInput() { return false; }
 
 } // namespace rainfall::dev
 

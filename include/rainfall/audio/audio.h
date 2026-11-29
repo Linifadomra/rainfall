@@ -2,7 +2,7 @@
 
 #include "dolphin/types.h"
 
-typedef void (*PCPCMSourceFn)(void* user, s16* out, int numStereoFrames);
+using PCPCMSourceFn = void (*)(void* user, s16* out, int numStereoFrames);
 
 namespace rainfall::audio {
 enum class BackendKind {
@@ -56,9 +56,9 @@ IRFAudioBackend* backendSelect(BackendChoice choice);
 
 IRFAudioBackend& backend();
 
-void mixerLock(void);
+void mixerLock();
 
-void mixerUnlock(void);
+void mixerUnlock();
 
 } // namespace rainfall::audio
 
@@ -71,7 +71,7 @@ int PC_SubmitPCMPanned(const s16* samples, int numFrames, int channels, float vo
 
 void PC_SetPCMPan(int handle, float pan);
 
-int PC_GetFreePCMStreams(void);
+int PC_GetFreePCMStreams();
 
 void PC_StopPCM(int handle);
 
@@ -79,9 +79,9 @@ void PC_SetPCMVolume(int handle, float volume);
 
 bool PC_IsPCMPlaying(int handle);
 
-void PC_StopAllPCM(void);
+void PC_StopAllPCM();
 
-void PC_DspPanic(void);
+void PC_DspPanic();
 
 int PC_AddPCMSource(PCPCMSourceFn callback, void* user);
 
@@ -89,7 +89,7 @@ void PC_RemovePCMSource(int handle);
 
 void PC_SetPCMSourceVolume(int handle, float volume);
 
-int PC_GetQueuedAudioFrames(void);
+int PC_GetQueuedAudioFrames();
 
 #ifdef __cplusplus
 }

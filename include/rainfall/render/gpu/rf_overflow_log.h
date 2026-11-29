@@ -34,7 +34,7 @@ extern rainfall::OverflowStats g_rfOverflowStats;
 #endif
 
 namespace rainfall::overflowlog {
-static inline double overflowMonoSeconds(void) {
+static inline double overflowMonoSeconds() {
     using namespace std::chrono;
     return duration<double>(steady_clock::now().time_since_epoch()).count();
 }

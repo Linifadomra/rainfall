@@ -15,20 +15,20 @@ namespace rainfall::texpack {
 
 void init(const char* baseDir);
 void initCustom(const char* packDir, const char* dumpDir);
-void shutdown(void);
-void rescan(void);
+void shutdown();
+void rescan();
 
-u32 getPackCount(void);
-u32 getTextureCount(void);
+u32 getPackCount();
+u32 getTextureCount();
 const char* getPackName(u32 index);
-const char* getRootDir(void);
+const char* getRootDir();
 
 void setEnabled(int enabled);
-int isEnabled(void);
+int isEnabled();
 
 void setDumpEnabled(int enabled);
-int isDumpEnabled(void);
-const char* getDumpDir(void);
+int isDumpEnabled();
+const char* getDumpDir();
 
 u64 hashImage(const void* imagePtr, u16 width, u16 height, u8 format);
 

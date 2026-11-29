@@ -13,7 +13,7 @@ struct RumbleState {
 } // namespace rainfall
 
 void pcRumbleSetStrength(float strength);
-float pcRumbleGetStrength(void);
+float pcRumbleGetStrength();
 void pcRumblePreview(float strength);
 void pcRumbleStart(rainfall::RumbleState& state, int device);
 void pcRumbleStopSoft(rainfall::RumbleState& state, int device);

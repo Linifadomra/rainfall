@@ -30,10 +30,12 @@ enum class Profile {
 };
 } // namespace rainfall::input
 
-struct RF_InputBinding {
-    rainfall::input::SourceType type;
+namespace rainfall::input {
+struct Binding {
+    SourceType type;
     int code;
 };
+} // namespace rainfall::input
 
 namespace rainfall::input {
 enum class Device {
@@ -45,12 +47,14 @@ enum class Device {
 };
 } // namespace rainfall::input
 
-void RF_FormatBinding(RF_InputBinding b, char* buf, int bufSize);
+namespace rainfall::input {
+void formatBinding(Binding b, char* buf, int bufSize);
 
-bool RF_ParseBinding(const char* str, RF_InputBinding* out);
+bool parseBinding(const char* str, Binding* out);
 
-inline RF_InputBinding RF_BindingNone() {
-    return { rainfall::input::SourceType::None, 0 };
+inline Binding bindingNone() {
+    return { SourceType::None, 0 };
 }
+} // namespace rainfall::input
 
 #endif

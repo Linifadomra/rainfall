@@ -195,7 +195,7 @@ void Device::GXSetTevSwapModeTable(GXTevSwapSel table, GXTevColorChan red, GXTev
     }
 }
 
-void Device::GXSetTevClampMode(void) { RF_STUB(); }
+void Device::GXSetTevClampMode() { RF_STUB(); }
 
 void Device::GXSetTevOrder(GXTevStageID stage, GXTexCoordID coord, GXTexMapID map, GXChannelID color) {
     if (stage < GX_MAX_TEVSTAGE) {

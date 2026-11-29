@@ -2,7 +2,7 @@
 #define INPUT_MOUSE_H
 #include "rainfall/input/backend/input_backend.h"
 
-typedef unsigned long mouseButton;
+using mouseButton = unsigned long;
 
 struct MouseTransform {
     float offsetX, offsetY;

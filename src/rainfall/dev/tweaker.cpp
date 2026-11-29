@@ -17,7 +17,7 @@ static rainfall::gpu::Handle s_checkerTexture = RF_GPU_HANDLE_NULL;
 static rainfall::gpu::Handle s_uvGradientTexture = RF_GPU_HANDLE_NULL;
 static rainfall::gpu::Handle s_debugSampler = RF_GPU_HANDLE_NULL;
 
-static void createDebugTextures(void) {
+static void createDebugTextures() {
     if (!g_rfBackend) return;
 
     s_debugSampler = g_rfBackend->samplerGetOrCreate(
@@ -48,13 +48,13 @@ static void createDebugTextures(void) {
     g_rfBackend->textureFlushUploads();
 }
 
-void rainfall::dev::tweakerInit(void) {
+void rainfall::dev::tweakerInit() {
     rainfall::dev::tweakerReset();
     createDebugTextures();
     s_initialized = true;
 }
 
-void rainfall::dev::tweakerShutdown(void) {
+void rainfall::dev::tweakerShutdown() {
     if (g_rfBackend) {
         if (s_whiteTexture) g_rfBackend->textureDestroy(s_whiteTexture);
         if (s_checkerTexture) g_rfBackend->textureDestroy(s_checkerTexture);
@@ -67,7 +67,7 @@ void rainfall::dev::tweakerShutdown(void) {
     s_initialized = false;
 }
 
-void rainfall::dev::tweakerReset(void) {
+void rainfall::dev::tweakerReset() {
     memset(&s_overrides, 0, sizeof(s_overrides));
     s_overrides.isolateTevStage = -1;
     s_overrides.alphaOverride = -1.0f;
@@ -79,7 +79,7 @@ void rainfall::dev::tweakerReset(void) {
     s_overrides.highlightShaderHash = 0;
 }
 
-rainfall::dev::GXOverrides* rainfall::dev::tweakerGetOverrides(void) {
+rainfall::dev::GXOverrides* rainfall::dev::tweakerGetOverrides() {
     return &s_overrides;
 }
 

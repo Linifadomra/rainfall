@@ -62,27 +62,27 @@ constexpr ActionInfo kWiiActions[WII_ACTION_COUNT] = {
 };
 
 const ActionInfo* find(rainfall::input::Profile profile, int action) {
-    if (action < 0 || action >= RF_ProfileActionCount(profile)) {
+    if (action < 0 || action >= rainfall::input::profileActionCount(profile)) {
         return nullptr;
     }
     return profile == rainfall::input::Profile::Wii ? &kWiiActions[action] : &kGameCubeActions[action];
 }
 }
 
-int RF_ProfileActionCount(rainfall::input::Profile profile) {
+int rainfall::input::profileActionCount(rainfall::input::Profile profile) {
     return profile == rainfall::input::Profile::Wii ? WII_ACTION_COUNT : GC_ACTION_COUNT;
 }
 
-int RF_ProfileBindingSlots(rainfall::input::Profile profile) {
+int rainfall::input::profileBindingSlots(rainfall::input::Profile profile) {
     return profile == rainfall::input::Profile::Wii ? RF_WII_BINDING_SLOTS : RF_GC_BINDING_SLOTS;
 }
 
-const char* RF_ActionName(rainfall::input::Profile profile, int action) {
+const char* rainfall::input::actionName(rainfall::input::Profile profile, int action) {
     const ActionInfo* info = find(profile, action);
     return info ? info->name : "???";
 }
 
-const char* RF_ActionKey(rainfall::input::Profile profile, int action) {
+const char* rainfall::input::actionKey(rainfall::input::Profile profile, int action) {
     const ActionInfo* info = find(profile, action);
     return info ? info->key : "";
 }

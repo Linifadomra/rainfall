@@ -15,19 +15,19 @@ namespace rainfall::sdlgpu {
 bool rendererInit(const rainfall::backend::InitParams* params);
 void rendererShutdown();
 
-void rendererQuiesce(void);
+void rendererQuiesce();
 
 bool rendererBeginFrame();
 void rendererEndFrame();
 bool rendererProcessEvents();
 void setGameAspectRatio(float aspect);
-bool supportsDepthAwareRefraction(void);
+bool supportsDepthAwareRefraction();
 bool requestScreenshot(rainfall::ScreenshotCallback callback, void* user);
 
 bool allocPersistentVertices(const void* data, u32 size,
                                     u64* outBufferHandle, u32* outOffset);
 void resetPersistentVertices(void* state);
-void* getIndexBuffer(void);
+void* getIndexBuffer();
 } // namespace rainfall::sdlgpu
 
 

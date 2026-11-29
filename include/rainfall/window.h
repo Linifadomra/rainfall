@@ -70,14 +70,14 @@ namespace rainfall::window {
 
 void setActive(rainfall::Window* window);
 
-void configureGLAttributes(void);
+void configureGLAttributes();
 
-bool initSubsystem(void);
-void quitSubsystem(void);
+bool initSubsystem();
+void quitSubsystem();
 
 bool pollEvent(void (*onEvent)(void* event, void* userdata), void* userdata);
 
-void pumpOSMessages(void);
+void pumpOSMessages();
 
 bool eventIsResized(void* event);
 

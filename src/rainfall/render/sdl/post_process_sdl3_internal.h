@@ -5,7 +5,7 @@
 
 namespace rainfall::postprocess {
 void sdl3Init(SDL_GPUDevice* device, SDL_GPUTextureFormat colorFmt);
-void sdl3Shutdown(void);
+void sdl3Shutdown();
 bool sdl3RegisterEffect(u32 slotIndex, const char* hlslSource, u32 uniformDataSize, u32 flags);
 void sdl3SetDepthTexture(SDL_GPUTexture* depthTex, bool isSampleable);
 void sdl3UnregisterEffect(u32 slotIndex);

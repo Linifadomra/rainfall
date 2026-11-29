@@ -42,42 +42,42 @@ struct InputContext {
 
 namespace rainfall::input {
 
-bool isBindingHeld(RF_InputBinding binding);
+bool isBindingHeld(Binding binding);
 
 bool  keyHeld(int code);
 bool  gamepadButtonHeld(int device, int code);
 float gamepadAxisValue(int device, int code);
 bool  isGamepadConnected(int device);
 
-int getGamepadDeviceCount(void);
+int getGamepadDeviceCount();
 
-bool isWindowFocused(void);
+bool isWindowFocused();
 void setRelativeMouseMode(bool enabled);
 void getMouseDelta(float* dx, float* dy);
 void getMousePosition(float* x, float* y);
 bool isMouseButtonDown(int button);
 void setMouseModeEnabled(bool enabled);
-bool isMouseModeEnabled(void);
-bool useMouse(void);
-bool useGyro(void);
+bool isMouseModeEnabled();
+bool useMouse();
+bool useGyro();
 bool getPointerOnScreen(float* outX, float* outY);
 bool getAccelerationG(float* outX, float* outY, float* outZ);
 
 void setGyroUseMouse(bool enabled);
-bool mouseIsGyroSource(void);
-void mouseGyroTick(void);
-void gamepadRefreshDevices(void);
+bool mouseIsGyroSource();
+void mouseGyroTick();
+void gamepadRefreshDevices();
 
 void processEvent(void* event);
 
-void clearData(void);
+void clearData();
 
 bool pollLastPressedKey(int* outKey);
 bool pollLastScancode(int* outScancode);
 
 bool pollLastGamepadButton(int* outDevice, int* outButton);
 bool pollLastGamepadAxis(int* outDevice, int* outAxis, bool* outPositive);
-bool pollLastGamepadInput(int* outDevice, RF_InputBinding* out);
+bool pollLastGamepadInput(int* outDevice, Binding* out);
 
 } // namespace rainfall::input
 

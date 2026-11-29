@@ -65,6 +65,6 @@ void rainfall::logging::setMinLevel(rainfall::LogLevel level) {
     s_minLevel.store(level, std::memory_order_relaxed);
 }
 
-rainfall::LogLevel rainfall::logging::getMinLevel(void) {
+rainfall::LogLevel rainfall::logging::getMinLevel() {
     return s_minLevel.load(std::memory_order_relaxed);
 }

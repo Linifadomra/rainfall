@@ -32,17 +32,17 @@ class Window;
 class IRFTexturePackBackend;
 
 namespace rainfall::gpu {
-typedef u64 Handle;
+using Handle = u64;
 } // namespace rainfall::gpu
 
 namespace rainfall {
-typedef void (*ScreenshotCallback)(const unsigned char* rgba, int width, int height, void* user);
+using ScreenshotCallback = void (*)(const unsigned char* rgba, int width, int height, void* user);
 } // namespace rainfall
 
 #define RF_GPU_HANDLE_NULL ((rainfall::gpu::Handle)0)
 
 namespace rainfall {
-typedef u8 PrimitiveType;
+using PrimitiveType = u8;
 } // namespace rainfall
 #define RF_PRIM_TRIANGLELIST  0
 #define RF_PRIM_TRIANGLESTRIP 1
@@ -218,13 +218,13 @@ RF_EXPORT extern rainfall::RendererSharedState g_rfRenderState;
 }
 
 namespace rainfall::renderer {
-RF_EXPORT u32 getResourceGeneration(void);
-RF_EXPORT void bumpResourceGeneration(void);
+RF_EXPORT u32 getResourceGeneration();
+RF_EXPORT void bumpResourceGeneration();
 void publishDepthSamples(u32 count, const s16* px, const s16* py,
                                    const float* depth);
 u32 copyPublishedDepthSamples(u32 capacity, u32* px, u32* py,
                                         float* depth);
-void resetDepthCache(void);
+void resetDepthCache();
 } // namespace rainfall::renderer
 
 

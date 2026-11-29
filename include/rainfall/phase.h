@@ -18,7 +18,7 @@ extern const char* volatile g_rfPhaseName;
 namespace rainfall::phase {
 
 void set(const char* name);
-const char* current(void);
+const char* current();
 const char* statName(int idx);
 void statAdd(int idx, double millis);
 void statSnapshot(int idx, unsigned* outCount, double* outMillis, double* outWorstMillis);

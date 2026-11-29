@@ -63,7 +63,7 @@ void Device::GXSetVtxDescv(const GXVtxDescList* attrPtr) {
     state::setDirty(&m_submitState, gx::dirty::Vertex);
 }
 
-void Device::GXClearVtxDesc(void) {
+void Device::GXClearVtxDesc() {
     rainfall::gx::cmdWriteOpcode(gpu::RenderCommandOpcode::GxClearVtxDesc);
     m_hasNrms = 0;
     m_hasBiNrms = 0;
@@ -135,7 +135,7 @@ void Device::GXSetArrayImmutable_PC(GXBool immutable) {
     m_immutableArrays = immutable;
 }
 
-void Device::GXInvalidateVtxCache(void) {
+void Device::GXInvalidateVtxCache() {
     for (int attr = GX_VA_POS; attr <= GX_VA_TEX7; ++attr) {
         if (m_submitState.vtxArrays[attr].data != nullptr) {
             rainfall::dl::cacheNoteCpuWrite(m_submitState.vtxArrays[attr].data, 32);

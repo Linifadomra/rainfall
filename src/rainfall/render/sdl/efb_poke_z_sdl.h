@@ -7,7 +7,7 @@
 namespace rainfall::efb {
 void pokeZSDLInit(SDL_GPUDevice* device, SDL_GPUTextureFormat colorFormat,
                        SDL_GPUTextureFormat depthFormat);
-void pokeZSDLShutdown(void);
+void pokeZSDLShutdown();
 
 bool pokeZSDLPrepare(SDL_GPUCommandBuffer* cmdBuf, bool willClearDepth,
                           int renderWidth, int renderHeight, int gameWidth, int gameHeight);

@@ -154,16 +154,16 @@ static void invalidateCachedDrawStateInternal() {
     s_stateCache = {};
 }
 
-void invalidateCachedDrawState(void) {
+void invalidateCachedDrawState() {
     rainfall::deko3d::invalidateCachedDrawStateInternal();
     s_flushTexCacheValid = false;
 }
 
-void invalidateFlushTextureCache(void) {
+void invalidateFlushTextureCache() {
     s_flushTexCacheValid = false;
 }
 
-void invalidateRasterStateAfterPass(void) {
+void invalidateRasterStateAfterPass() {
     if (s_stateCache.initialized) {
         s_stateCache.pipeline = nullptr;
     }
@@ -177,7 +177,7 @@ static void waitFence(DkFence* fence, bool* valid) {
     *valid = false;
 }
 
-static void waitForUniformStreams(void) {
+static void waitForUniformStreams() {
     rainfall::deko3d::waitFence(&s_drawUniformStream.fence, &s_drawUniformStream.fenceValid);
     rainfall::deko3d::waitFence(&s_stateUniformStream.fence, &s_stateUniformStream.fenceValid);
     rainfall::deko3d::waitFence(&s_boneUniformStream.fence, &s_boneUniformStream.fenceValid);
@@ -375,7 +375,7 @@ static bool writeSamplerDescriptor(u32 index, const DkSampler* sampler) {
     return true;
 }
 
-static u32 allocImageIndex(void) {
+static u32 allocImageIndex() {
     std::lock_guard<std::mutex> lock(s_textureSlotsMutex);
     /* Index 0 is the null texture handle (gpu::Handle 0 == failure / unbound). */
     if (s_textureSlots.empty()) {
@@ -417,7 +417,7 @@ static u8* s_texStagingCpu = nullptr;
 static u32 s_texStagingCursor = 0;
 
 namespace rainfall::deko3d {
-static bool texStagingInit(void) {
+static bool texStagingInit() {
     if (s_texStagingBlock) {
         return s_texStagingCpu != nullptr;
     }
@@ -432,9 +432,9 @@ static bool texStagingInit(void) {
     return s_texStagingCpu != nullptr;
 }
 
-void textureStagingReset(void) { s_texStagingCursor = 0; }
+void textureStagingReset() { s_texStagingCursor = 0; }
 
-static void texStagingRecycle(void) {
+static void texStagingRecycle() {
     DkCmdBuf cmdbuf = deko3dGetCmdBuf();
     DkQueue queue = deko3dGetQueue();
     if (cmdbuf && queue) {
@@ -536,7 +536,7 @@ static void textureDropPendingUpload(u32 texIndex) {
     }
 }
 
-static void textureFlushUploadsInternal(void) {
+static void textureFlushUploadsInternal() {
     std::vector<PendingTexUpload> batch;
     {
         std::lock_guard<std::mutex> lock(s_pendingTexUploadsMutex);
@@ -1105,7 +1105,7 @@ rainfall::gpu::Handle rainfall::backend::Deko3d::samplerGetOrCreate(u8 wrapS, u8
 }
 
 namespace rainfall::deko3d {
-void textureFlushUploads(void) {
+void textureFlushUploads() {
     rainfall::deko3d::textureFlushUploadsInternal();
 }
 
@@ -1227,7 +1227,7 @@ u32 registerTransientImageDescriptor(const DkImage* image, bool isDepth) {
     return index;
 }
 
-u32 getDefaultSamplerIndex(void) {
+u32 getDefaultSamplerIndex() {
     return s_defaultSamplerIndex;
 }
 } // namespace rainfall::deko3d
@@ -1259,7 +1259,7 @@ void rainfall::backend::Deko3d::textureDestroy(rainfall::gpu::Handle tex) {
 }
 
 namespace rainfall::deko3d {
-void textureFlushDeferredDestroy(void) {
+void textureFlushDeferredDestroy() {
     if (s_deferredTextureDestroys.empty()) {
         return;
     }
@@ -1370,7 +1370,7 @@ static void efbTableDestroy(rainfall::efb::TexHandle handle, rainfall::efb::Dest
     }
 }
 
-static void efbTableEnsureInit(void) {
+static void efbTableEnsureInit() {
     static bool s_inited = false;
     if (s_inited)
         return;
@@ -1472,7 +1472,7 @@ static bool compileShaderStage(pipeline_stage stage, const char* glsl, DkShader*
 }
 
 
-static void setupVertexLayout(void) {
+static void setupVertexLayout() {
     struct AttribDef { u32 offset; DkVtxAttribSize size; DkVtxAttribType type; };
     static const AttribDef defs[] = {
         {0, DkVtxAttribSize_3x32, DkVtxAttribType_Float},
@@ -1497,13 +1497,13 @@ static void setupVertexLayout(void) {
     s_vertexLayoutReady = true;
 }
 
-void backendSetupVertexAttribs(void) {
+void backendSetupVertexAttribs() {
     rainfall::deko3d::setupVertexLayout();
 }
 } // namespace rainfall::deko3d
 
 
-static void createWhiteTexture(void) {
+static void createWhiteTexture() {
     u8 white[4] = {255, 255, 255, 255};
     u32 index = rainfall::deko3d::textureCreateInternal(1, 1, white, 1);
     if (!index) {
@@ -2345,14 +2345,14 @@ bool rainfall::backend::Deko3d::allocPersistentVertices(const void* data, u32 si
 }
 
 namespace rainfall::deko3d {
-static void freeRetiredVertexPagesLocked(void) {
+static void freeRetiredVertexPagesLocked() {
     for (deko::GpuMem& retired : s_retiredVertexPageMem) {
         deko3dGpuMemFree(&retired);
     }
     s_retiredVertexPageMem.clear();
 }
 
-void flushPersistentVertexUploads(void) {
+void flushPersistentVertexUploads() {
     std::lock_guard<std::mutex> lock(s_persistentVertexMutex);
 
     rainfall::deko3d::freeRetiredVertexPagesLocked();
@@ -2428,7 +2428,7 @@ void resetPersistentVertices(void* /*state*/) {
     s_persistentVertexPageCount = 0;
 }
 
-void backendBootstrapInit(void) {
+void backendBootstrapInit() {
     if (!deko3dContextIsReady()) {
         deko3dContextInit();
     }
@@ -2495,7 +2495,7 @@ void backendBootstrapInit(void) {
     }
 }
 
-void backendBootstrapShutdown(void) {
+void backendBootstrapShutdown() {
     rainfall::deko3d::invalidateCachedDrawStateInternal();
     rainfall::deko3d::waitForUniformStreams();
 

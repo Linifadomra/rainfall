@@ -4,15 +4,15 @@
 #define GYRO_AIM_H
 
 void GyroAim_SetEnabled(bool enabled);
-bool GyroAim_IsEnabled(void);
+bool GyroAim_IsEnabled();
 void GyroAim_SetMaxAngle(float maxAngleRad);
-float GyroAim_GetSensitivity(void);
+float GyroAim_GetSensitivity();
 void GyroAim_SetInvert(bool invertX, bool invertY);
 void GyroAim_SetRollMode(bool rollMode);
-bool GyroAim_IsRollMode(void);
+bool GyroAim_IsRollMode();
 void GyroAim_SetAiming(bool aiming);
 void GyroAim_FeedRotationRate(float rx, float ry, float dt, float ax, float ay, float az);
 bool GyroAim_GetStickOverride(float* outX, float* outY);
-void GyroAim_ConsumeAccumulator(void);
+void GyroAim_ConsumeAccumulator();
 
 #endif

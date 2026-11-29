@@ -46,11 +46,11 @@ struct GXOverrides {
 
 namespace rainfall::dev {
 
-void tweakerInit(void);
-void tweakerShutdown(void);
-void tweakerReset(void);
+void tweakerInit();
+void tweakerShutdown();
+void tweakerReset();
 
-GXOverrides* tweakerGetOverrides(void);
+GXOverrides* tweakerGetOverrides();
 
 bool tweakerShouldSkipDraw(u64 shaderHash);
 void tweakerApplyRenderState(gpu::RenderState* rs, u64 shaderHash);
@@ -62,9 +62,9 @@ void tweakerApplyTextures(void** texBindings, u8 numBindings);
 
 namespace rainfall::dev {
 
-static inline void tweakerInit(void) {}
-static inline void tweakerShutdown(void) {}
-static inline void tweakerReset(void) {}
+static inline void tweakerInit() {}
+static inline void tweakerShutdown() {}
+static inline void tweakerReset() {}
 
 } // namespace rainfall::dev
 

@@ -19,9 +19,9 @@ enum class UniformStream {
 #define RF_DEKO3D_MAX_IMAGE_DESCRIPTORS 4096u
 #define RF_DEKO3D_MAX_SAMPLER_DESCRIPTORS 4096u
 
-void deko3dContextInit(void);
-void deko3dContextShutdown(void);
-bool deko3dContextIsReady(void);
+void deko3dContextInit();
+void deko3dContextShutdown();
+bool deko3dContextIsReady();
 
 /* Round up to DK_MEMBLOCK_ALIGNMENT (0x1000); required for every dkMemBlockCreate size. */
 u32 deko3dAlignMemBlockSize(u32 size);
@@ -57,7 +57,7 @@ struct GpuMem {
 
 bool deko3dGpuMemAlloc(rainfall::deko::GpuMem* out, u32 size, u32 alignment, u32 flags);
 void deko3dGpuMemFree(rainfall::deko::GpuMem* mem);
-void deko3dGpuMemFreeAll(void);
+void deko3dGpuMemFreeAll();
 void deko3dGpuMemLogStats(const char* tag);
 
 static inline bool deko3dGpuMemValid(const rainfall::deko::GpuMem* mem) {
@@ -86,22 +86,22 @@ static inline void deko3dGpuMemFlush(const rainfall::deko::GpuMem* mem, u32 relO
     dkMemBlockFlushCpuCache(mem->block, mem->offset + relOffset, size);
 }
 
-DkDevice deko3dGetDevice(void);
-DkQueue deko3dGetQueue(void);
-DkCmdBuf deko3dGetCmdBuf(void);
+DkDevice deko3dGetDevice();
+DkQueue deko3dGetQueue();
+DkCmdBuf deko3dGetCmdBuf();
 
 /* Call once submitted command lists have finished (after fence wait / idle). */
-void deko3dResetCmdBuf(void);
+void deko3dResetCmdBuf();
 
-DkMemBlock deko3dGetCodeMemBlock(void);
-uint32_t* deko3dGetCodeMemOffsetPtr(void);
+DkMemBlock deko3dGetCodeMemBlock();
+uint32_t* deko3dGetCodeMemOffsetPtr();
 
 DkMemBlock deko3dGetUniformMemBlock(rainfall::deko::UniformStream stream);
-DkMemBlock deko3dGetVertexMemBlock(void);
-DkMemBlock deko3dGetIndexMemBlock(void);
-DkMemBlock deko3dGetDescriptorMemBlock(void);
+DkMemBlock deko3dGetVertexMemBlock();
+DkMemBlock deko3dGetIndexMemBlock();
+DkMemBlock deko3dGetDescriptorMemBlock();
 
-DkGpuAddr deko3dGetImageDescriptorSetAddr(void);
-DkGpuAddr deko3dGetSamplerDescriptorSetAddr(void);
-uint32_t deko3dGetImageDescriptorCount(void);
-uint32_t deko3dGetSamplerDescriptorCount(void);
+DkGpuAddr deko3dGetImageDescriptorSetAddr();
+DkGpuAddr deko3dGetSamplerDescriptorSetAddr();
+uint32_t deko3dGetImageDescriptorCount();
+uint32_t deko3dGetSamplerDescriptorCount();

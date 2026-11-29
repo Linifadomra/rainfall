@@ -15,11 +15,11 @@ namespace rainfall::gpu {
 struct PipelineCallbacks {
     void (*textureTrackValid)(SDL_GPUTexture* tex);
     void (*textureUntrackValid)(SDL_GPUTexture* tex);
-    u32 (*textureGetCacheSize)(void);
-    int (*getRenderWidth)(void);
-    int (*getRenderHeight)(void);
+    u32 (*textureGetCacheSize)();
+    int (*getRenderWidth)();
+    int (*getRenderHeight)();
     void (*efbContentLost)(const void* destPtr);
-    SDL_GPUTexture* (*getSceneDepthSnapshot)(void);
+    SDL_GPUTexture* (*getSceneDepthSnapshot)();
 };
 } // namespace rainfall::gpu
 
@@ -37,14 +37,14 @@ void pipelineInit(SDL_GPUDevice* device,
                         SDL_GPUTextureFormat swapchainFormat,
                         SDL_GPUTextureFormat depthFormat,
                         const PipelineConfig* config);
-void pipelineShutdown(void);
-void pipelineStopBuildThreads(void);
+void pipelineShutdown();
+void pipelineStopBuildThreads();
 
-SDL_GPUDevice* getDevice(void);
+SDL_GPUDevice* getDevice();
 
 SDL_GPUGraphicsPipeline* pipelineGetBootstrap(u8 primitiveType);
 
-void pipelineReportFailures(void);
+void pipelineReportFailures();
 
 void setWindowViewport(int x, int y, int w, int h);
 void setGameBase(float w, float h);
@@ -63,19 +63,19 @@ SDL_GPUShader* createShaderFromCachedSource(SDL_GPUDevice* device, u64 srcHash,
                                                  u32 numUniformBuffers, u32 numSamplers);
 
 void setAsyncPipelineCompileEnabled(int enabled);
-int asyncPipelineCompileEnabled(void);
+int asyncPipelineCompileEnabled();
 
-void shaderPrecompileBegin(void);
+void shaderPrecompileBegin();
 u32 shaderPrecompileStep(float budgetMs);
-u32 shaderPrecompileRemaining(void);
-u32 shaderPrecompileTotal(void);
+u32 shaderPrecompileRemaining();
+u32 shaderPrecompileTotal();
 u32 shaderPrecompileTakeBatch(u64* outHashes, void* outConfigs, u32 maxCount);
 void shaderPrecompileProgress(unsigned* outDone, unsigned* outTotal);
-void precompileArm(void);
+void precompileArm();
 int  precompilePump(float budgetMs);
 
-u32 pipelinePrewarmFromDisk(void);
-u32 pipelinePrewarmPump(void);
+u32 pipelinePrewarmFromDisk();
+u32 pipelinePrewarmPump();
 u32 pipelineSeedImport(const char* seedDir);
 u32 shaderSeedImportSDL(const char* seedDir);
 } // namespace rainfall::gpu
@@ -87,20 +87,20 @@ u32 shaderSeedImportSDL(const char* seedDir);
 
 namespace rainfall::gpu {
 void shaderPrebuildBegin(const char* seedDir);
-void shaderPrebuildCancel(void);
+void shaderPrebuildCancel();
 u32  shaderPrebuildStep(float budgetMs);
-u32  shaderPrebuildRemaining(void);
-u32  shaderPrebuildTotal(void);
-u32  shaderPrebuildCompleted(void);
-int  shaderPrebuildState(void);
-int  shaderPrebuildActive(void);
+u32  shaderPrebuildRemaining();
+u32  shaderPrebuildTotal();
+u32  shaderPrebuildCompleted();
+int  shaderPrebuildState();
+int  shaderPrebuildActive();
 
 void setCustomHLSLSource(const char* source);
 void setCustomHLSLSources(const char* vsSource, const char* fsSource);
 void shaderPrecompileCustomHLSLSources(const char* vsSource, const char* fsSource);
-void clearPipelineCache(void);
+void clearPipelineCache();
 
-const char* getShaderCacheDir(void);
+const char* getShaderCacheDir();
 
 SDL_GPUSampler* samplerGetOrCreate(u8 wrapS, u8 wrapT, u8 minFilter, u8 magFilter,
                                          f32 lodBias, u8 maxAniso,
@@ -111,7 +111,7 @@ SDL_GPUTexture* textureCreateExplicit(u16 width, u16 height, int numLevels,
                                             const u8* const* mipData);
 void textureDestroy(SDL_GPUTexture* tex);
 void textureDeferRelease(SDL_GPUTexture* tex);
-void textureFlushUploads(void);
+void textureFlushUploads();
 
 void prepareDrawCommands(FrameData* frame, u32 startCmd, u32 endCmd);
 void prepareAllDrawCommands(FrameData* frame);
@@ -131,22 +131,22 @@ SDL_GPUTexture* efbLookupTexture(const void* destPtr, u16 w, u16 h);
 SDL_GPUTexture* efbLookupTextureEx(const void* destPtr, u16 w, u16 h, int* outIsColorCopy);
 void efbMarkContent(const void* destPtr, u8 isDepth);
 int efbIsKnownDest(const void* ptr);
-void efbCopyCleanup(void);
+void efbCopyCleanup();
 void efbGetTextureSize(const void* destPtr, u16* w, u16* h);
-void efbFlushDeferredDestroy(void);
-void textureFlushDeferredRelease(void);
+void efbFlushDeferredDestroy();
+void textureFlushDeferredRelease();
 } // namespace rainfall::gpu
 
 
 namespace rainfall::deferred {
 void deferRelease(void (*callback)(void*), void* userdata);
-void flushDeferredReleases(void);
+void flushDeferredReleases();
 } // namespace rainfall::deferred
 
 
 namespace rainfall::gpu {
-void deviceLock(void);
-void deviceUnlock(void);
+void deviceLock();
+void deviceUnlock();
 void efbNoteIsCtf(const void* destPtr, u8 isCtf);
 int  efbIsCtfDest(const void* destPtr);
 int  efbIsColorCopyDest(const void* destPtr);

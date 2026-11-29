@@ -23,24 +23,24 @@ void resetPersistentVertices(void* state);
 
 void pipelineSetShaderCacheDir(const char* dir);
 void pipelineSetGameBase(float w, float h);
-void backendBootstrapInit(void);
-bool reversedDepthActive(void);
-void backendBootstrapShutdown(void);
-bool acquireContext(void);
-bool tryAcquireContext(void);
-void releaseContext(void);
-bool isContextHeld(void);
-void flushDeferredTextureCreates(void);
-void invalidateCachedDrawState(void);
-void invalidateRasterStateAfterPass(void);
-void invalidateFlushTextureCache(void);
+void backendBootstrapInit();
+bool reversedDepthActive();
+void backendBootstrapShutdown();
+bool acquireContext();
+bool tryAcquireContext();
+void releaseContext();
+bool isContextHeld();
+void flushDeferredTextureCreates();
+void invalidateCachedDrawState();
+void invalidateRasterStateAfterPass();
+void invalidateFlushTextureCache();
 void prepareUniformStreamsForFrame(gpu::FrameData* frame);
 unsigned int resolveVertexArrayHandle(u64 vertexBufferHandle);
 unsigned int resolveVertexBufferHandle(u64 vertexBufferHandle);
 void setInstancingAllowed(bool isAllowed);
 void prepareDrawCommandRange(gpu::FrameData* frame, u32 startCmd, u32 endCmd);
 int drawRangeSamplesSceneDepth(const gpu::FrameData* frame, u32 startCmd, u32 endCmd);
-unsigned int getSceneDepthSnapshot(void);
+unsigned int getSceneDepthSnapshot();
 void flushDrawCommandRangeInternal(unsigned int vertexBuffer,
                                         unsigned int vertexArray,
                                         struct gpu::FrameData* frame,

@@ -39,11 +39,11 @@ bool LocalSource::IsActionHeld(int action) const {
     return rainfall::input::hooksIsActionHeld(&m_state, action);
 }
 
-void LocalSource::SetBindings(RF_InputBinding* bindings, int actionCount, int slotCount) {
+void LocalSource::SetBindings(input::Binding* bindings, int actionCount, int slotCount) {
     rainfall::input::hooksSetBindingSlots(&m_state, slotCount);
     rainfall::input::hooksSetBindings(&m_state, bindings, actionCount);
 }
-void LocalSource::SetActionPadTable(const RF_ActionBinding* table, int count) {
+void LocalSource::SetActionPadTable(const input::ActionBinding* table, int count) {
     rainfall::input::hooksSetActionPadTable(&m_state, table, count);
 }
 void LocalSource::SetDeadzones(float left, float right) {

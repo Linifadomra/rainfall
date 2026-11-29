@@ -14,7 +14,7 @@ namespace rainfall::postprocess {
 const u8* getSlotUniforms(u32 idx);
 u32       getSlotUniformSize(u32 idx);
 bool      slotIsActive(u32 idx);
-u32       getActiveCount(void);
+u32       getActiveCount();
 } // namespace rainfall::postprocess
 
 
@@ -63,7 +63,7 @@ void sdl3Init(SDL_GPUDevice* device, SDL_GPUTextureFormat colorFmt) {
     s_ppDepthSampler = SDL_CreateGPUSampler(s_ppDevice, &dsci);
 }
 
-void sdl3Shutdown(void) {
+void sdl3Shutdown() {
     for (u32 i = 0; i < RF_PP_MAX_EFFECTS; i++)
         rainfall::postprocess::sdl3UnregisterEffect(i);
 

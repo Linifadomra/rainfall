@@ -107,7 +107,7 @@ static void shaderConfigLogRecord(const void* record, void* user) {
 
 static std::vector<rainfall::shader::Config> s_pendingConfigs;
 
-static void flushShaderConfigsLocked(void) {
+static void flushShaderConfigsLocked() {
     if (s_pendingConfigs.empty()) return;
     char path[600];
     if (shaderConfigLogPath(path, sizeof(path))) {
@@ -144,10 +144,10 @@ void switchShaderCacheSDL(u64 newSourceHash) {
 } // namespace rainfall::gpu
 
 
-static void flushSrcKeysLocked(void);
+static void flushSrcKeysLocked();
 
 namespace rainfall::gpu {
-void shaderShutdown(void) {
+void shaderShutdown() {
     std::lock_guard<std::recursive_mutex> cacheLock(s_shaderCacheMutex);
     s_shaderCacheEnvelope.clear([](GPUCachedShaderEntry& entry) {
         if (entry.vs) SDL_ReleaseGPUShader(s_device, entry.vs);
@@ -176,7 +176,7 @@ static u32 s_precompileCompiled = 0;
 static u32 s_precompileTotal = 0;
 
 namespace rainfall::gpu {
-void shaderPrecompileBegin(void) {
+void shaderPrecompileBegin() {
     char path[600];
     if (!shaderConfigLogPath(path, sizeof(path))) return;
 
@@ -205,15 +205,15 @@ void shaderPrecompileBegin(void) {
             (u32)s_precompilePending.size());
 }
 
-u32 shaderPrecompileRemaining(void) {
+u32 shaderPrecompileRemaining() {
     return (u32)(s_precompilePending.size() - s_precompileNext);
 }
 
-u32 shaderPrecompileTotal(void) {
+u32 shaderPrecompileTotal() {
     return s_precompileTotal;
 }
 
-void shaderPrecompileCancel(void) {
+void shaderPrecompileCancel() {
     s_precompilePending.clear();
     s_precompilePending.shrink_to_fit();
     s_precompileNext = 0;
@@ -273,7 +273,7 @@ u32 shaderPrecompileStep(float budgetMs) {
     return remaining;
 }
 
-void shaderPrecompile(void) {
+void shaderPrecompile() {
     rainfall::gpu::shaderPrecompileBegin();
     rainfall::gpu::shaderPrecompileStep(-1.0f);
 }
@@ -343,7 +343,7 @@ static void srcKeyLogRecord(const void* record, void* user) {
     (*map)[rec->mapKey] = *rec;
 }
 
-static void loadSrcKeysLocked(void) {
+static void loadSrcKeysLocked() {
     if (s_srcKeysLoaded) return;
     s_srcKeysLoaded = true;
     char path[600];
@@ -356,7 +356,7 @@ static void loadSrcKeysLocked(void) {
 
 static std::vector<rainfall::shader::SrcKeyRec> s_pendingSrcKeys;
 
-static void flushSrcKeysLocked(void) {
+static void flushSrcKeysLocked() {
     if (s_pendingSrcKeys.empty()) return;
     char path[600];
     srcKeyPath(path, sizeof(path));
@@ -374,7 +374,7 @@ static void saveSrcKeyLocked(const rainfall::shader::SrcKeyRec& rec) {
 }
 
 namespace rainfall::gpu {
-void shaderFlushCacheLogsSDL(void) {
+void shaderFlushCacheLogsSDL() {
     std::lock_guard<std::mutex> diskLock(s_shaderDiskMutex);
     flushShaderConfigsLocked();
     flushSrcKeysLocked();
@@ -639,7 +639,7 @@ bool shaderGetOrCreate(u64 hash, const void* configPtr,
 
 #if RAINFALL_DEV_MODE
 namespace rainfall::dev {
-int shaderGetCacheSize(void) {
+int shaderGetCacheSize() {
     return (int)s_shaderCache.size();
 }
 
@@ -673,7 +673,7 @@ void shaderGetCacheStats(u32* hits, u32* misses) {
 #endif
 
 namespace rainfall::gpu {
-void clearPipelineCache(void);
+void clearPipelineCache();
 
 void switchPipelineCacheSDL(u64 newSourceHash);
 } // namespace rainfall::gpu
@@ -701,7 +701,7 @@ void setCustomHLSLSourcesSDL(const char* vsSource, const char* fsSource) {
     s_pendingCustomSourceValid = true;
 }
 
-void applyPendingCustomHLSLSourcesSDL(void) {
+void applyPendingCustomHLSLSourcesSDL() {
     std::string newVSSource;
     std::string newFSSource;
     u64 newHash = 0;

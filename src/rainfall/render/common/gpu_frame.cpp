@@ -28,12 +28,12 @@ static int s_motionVelocityMRT = 0;
 
 namespace rainfall::gpu {
 
-int asyncPipelinePending(void) {
+int asyncPipelinePending() {
     return g_rfAsyncPipelineBuilds.load(std::memory_order_relaxed) != 0 ? 1 : 0;
 }
 
 void setMotionVelocityMRT(int enabled) { s_motionVelocityMRT = enabled ? 1 : 0; }
-int motionVelocityMRTEnabled(void) { return s_motionVelocityMRT; }
+int motionVelocityMRTEnabled() { return s_motionVelocityMRT; }
 
 } // namespace rainfall::gpu
 
@@ -44,19 +44,19 @@ static std::mutex s_rfRenderThreadIdleMutex;
 static std::condition_variable s_rfRenderThreadIdleCv;
 
 namespace rainfall::renderthread {
-unsigned int framesDone(void) {
+unsigned int framesDone() {
     return g_rfRenderThreadFramesDone.load(std::memory_order_acquire);
 }
 
-unsigned int framesSubmitted(void) {
+unsigned int framesSubmitted() {
     return g_rfRenderThreadFramesSubmitted.load(std::memory_order_acquire);
 }
 
-void noteFrameSubmitted(void) {
+void noteFrameSubmitted() {
     g_rfRenderThreadFramesSubmitted.fetch_add(1, std::memory_order_release);
 }
 
-void noteFrameDone(void) {
+void noteFrameDone() {
     {
         std::lock_guard<std::mutex> lock(s_rfRenderThreadIdleMutex);
         g_rfRenderThreadFramesDone.fetch_add(1, std::memory_order_release);
@@ -64,7 +64,7 @@ void noteFrameDone(void) {
     s_rfRenderThreadIdleCv.notify_all();
 }
 
-void waitIdle(void) {
+void waitIdle() {
     const unsigned int target = g_rfRenderThreadFramesSubmitted.load(std::memory_order_acquire);
     if ((int)(g_rfRenderThreadFramesDone.load(std::memory_order_acquire) - target) >= 0) {
         return;

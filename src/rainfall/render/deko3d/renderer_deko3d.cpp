@@ -151,7 +151,7 @@ static inline u32 alignUpU32(u32 value, u32 alignment) {
     return (value + alignment - 1u) & ~(alignment - 1u);
 }
 
-static void waitFrameFence(void) {
+static void waitFrameFence() {
     if (!s_frameFenceValid) {
         return;
     }
@@ -159,7 +159,7 @@ static void waitFrameFence(void) {
     s_frameFenceValid = false;
 }
 
-static void recycleFrameResources(void) {
+static void recycleFrameResources() {
     waitFrameFence();
     rainfall::deko3d::textureFlushDeferredDestroy();
     if (s_frameResourcesNeedReset) {
@@ -196,7 +196,7 @@ static void recalculateViewport(int windowWidth, int windowHeight) {
     g_rfRenderState.windowHeight = windowHeight;
 }
 
-static void refreshWindowViewportFromWindow(void) {
+static void refreshWindowViewportFromWindow() {
     if (!s_window) {
         return;
     }
@@ -266,7 +266,7 @@ static bool createRenderTargetImage(DkDevice device, u32 width, u32 height, DkIm
     return true;
 }
 
-static void destroyOffscreenTargets(void) {
+static void destroyOffscreenTargets() {
     if (s_offscreenColorMem) {
         deko3dDestroyMemBlock(s_offscreenColorMem);
         s_offscreenColorMem = nullptr;
@@ -281,7 +281,7 @@ static void destroyOffscreenTargets(void) {
     s_offscreenDepthLayout = {};
 }
 
-static void createOffscreenTargets(void) {
+static void createOffscreenTargets() {
     destroyOffscreenTargets();
 
     DkDevice device = deko3dGetDevice();
@@ -306,7 +306,7 @@ static void createOffscreenTargets(void) {
     }
 }
 
-static void destroyDepthToIA8Pipeline(void) {
+static void destroyDepthToIA8Pipeline() {
     s_depthToIA8VS = {};
     s_depthToIA8FS = {};
     if (s_depthCopyUniformMem) {
@@ -315,13 +315,13 @@ static void destroyDepthToIA8Pipeline(void) {
     }
 }
 
-static void registerOffscreenDepthSampling(void) {
+static void registerOffscreenDepthSampling() {
     s_offscreenDepthTexIndex =
         rainfall::deko3d::registerTransientImageDescriptor(&s_offscreenDepthImage, true);
     s_depthCopySamplerIndex = rainfall::deko3d::getDefaultSamplerIndex();
 }
 
-static void createDepthToIA8Pipeline(void) {
+static void createDepthToIA8Pipeline() {
     destroyDepthToIA8Pipeline();
 
     rainfall::shader::DepthToIA8Target target;
@@ -677,7 +677,7 @@ static void recordDepthReadbackCopies(DkCmdBuf cmdbuf) {
     }
 }
 
-static void resolveDepthReadbackFromCPU(void) {
+static void resolveDepthReadbackFromCPU() {
     u32 sparseCount = g_rfRenderState.peekZSparseCount;
     if (sparseCount == 0 || !s_cpuDepthBuffer || !s_depthReadbackMem) {
         return;
@@ -1013,11 +1013,11 @@ void deko3dGraphicsInitialize(NWindow* window, u32 width, u32 height) {
     g_graphicsReady = true;
 }
 
-void deko3dGraphicsUpdate(void) {
+void deko3dGraphicsUpdate() {
     /* Present path is merged into backend::Deko3d::endFrame via processFrame. */
 }
 
-void deko3dGraphicsShutdown(void) {
+void deko3dGraphicsShutdown() {
     if (!g_graphicsReady) {
         return;
     }

@@ -134,7 +134,7 @@ static void releaseStick(int idx) {
     SDL_SetJoystickVirtualAxis(s_virtualJoy, ay, 0);
 }
 
-void TouchOverlay_Install(void) {
+void TouchOverlay_Install() {
     if (s_virtualId != 0) return;
     if (!SDL_WasInit(SDL_INIT_GAMEPAD) && !SDL_InitSubSystem(SDL_INIT_GAMEPAD)) return;
 
@@ -151,7 +151,7 @@ void TouchOverlay_Install(void) {
     s_virtualJoy = SDL_OpenJoystick(s_virtualId);
 }
 
-void TouchOverlay_Shutdown(void) {
+void TouchOverlay_Shutdown() {
     if (s_virtualJoy) {
         SDL_CloseJoystick(s_virtualJoy);
         s_virtualJoy = nullptr;
@@ -164,7 +164,7 @@ void TouchOverlay_Shutdown(void) {
 
 void TouchOverlay_SetVisible(bool) {}
 
-void TouchOverlay_ResetState(void) {
+void TouchOverlay_ResetState() {
     if (!s_virtualJoy) return;
     SDL_SetJoystickVirtualAxis(s_virtualJoy, VAXIS_LX, 0);
     SDL_SetJoystickVirtualAxis(s_virtualJoy, VAXIS_LY, 0);
@@ -234,7 +234,7 @@ void TouchOverlay_FeedGyro(float rx, float ry, float dt) {
     GyroAim_FeedRotationRate(rx, ry, dt, 0.0f, 0.0f, 0.0f);
 }
 
-int TouchOverlay_GetControlCount(void) { return s_controlCount; }
+int TouchOverlay_GetControlCount() { return s_controlCount; }
 
 void TouchOverlay_GetControlRect(int idx, TouchOverlay_ControlRect* out) {
     if (!out) return;

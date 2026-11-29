@@ -117,7 +117,7 @@ struct Deko3dCompileJob {
 
 static Deko3dCompileJob s_compileJob = {};
 
-static void ensureCacheDirExists(void) {
+static void ensureCacheDirExists() {
     if (!s_shaderCacheDir[0]) {
         return;
     }
@@ -175,7 +175,7 @@ static bool writeExact(FILE* fp, const void* src, size_t n) {
     return fwrite(src, 1, n, fp) == n;
 }
 
-static void ensureDiskCacheMutex(void) {
+static void ensureDiskCacheMutex() {
     if (s_diskCacheMutexReady) {
         return;
     }
@@ -183,21 +183,21 @@ static void ensureDiskCacheMutex(void) {
     s_diskCacheMutexReady = true;
 }
 
-static void clearDiskCacheMemoryUnlocked(void) {
+static void clearDiskCacheMemoryUnlocked() {
     s_dkshBlobs.clear();
     s_srcKeys.clear();
     s_diskCacheLoaded = false;
     s_diskCacheDirty = false;
 }
 
-static void clearDiskCacheMemory(void) {
+static void clearDiskCacheMemory() {
     ensureDiskCacheMutex();
     mutexLock(&s_diskCacheMutex);
     clearDiskCacheMemoryUnlocked();
     mutexUnlock(&s_diskCacheMutex);
 }
 
-static void loadDiskCacheUnlocked(void) {
+static void loadDiskCacheUnlocked() {
     if (s_diskCacheLoaded) {
         return;
     }
@@ -281,7 +281,7 @@ static void loadDiskCacheUnlocked(void) {
     fflush(stderr);
 }
 
-static void loadDiskCache(void) {
+static void loadDiskCache() {
     ensureDiskCacheMutex();
     mutexLock(&s_diskCacheMutex);
     loadDiskCacheUnlocked();
@@ -415,7 +415,7 @@ static void diskCacheFlushThreadEntry(void* /*arg*/) {
     fflush(stderr);
 }
 
-static void stopDiskCacheFlushThread(void) {
+static void stopDiskCacheFlushThread() {
     if (!s_flushThreadReady) {
         return;
     }
@@ -428,7 +428,7 @@ static void stopDiskCacheFlushThread(void) {
     s_flushThreadReady = false;
 }
 
-static void startDiskCacheFlushThread(void) {
+static void startDiskCacheFlushThread() {
     if (s_flushThreadReady) {
         return;
     }
@@ -754,7 +754,7 @@ static void deko3dCompileThreadEntry(void* /*arg*/) {
     }
 }
 
-static void deko3dEnsureCompileThread(void) {
+static void deko3dEnsureCompileThread() {
     if (s_compileThreadReady || s_compileThreadInitAttempted) {
         return;
     }
@@ -887,7 +887,7 @@ void deko3dShaderSetCacheDir(const char* dir) {
     startDiskCacheFlushThread();
 }
 
-void deko3dShaderFlushDiskCache(void) {
+void deko3dShaderFlushDiskCache() {
     flushDiskCacheSync(false);
 }
 
@@ -1092,6 +1092,6 @@ void main()
     return true;
 }
 
-uint32_t deko3dShaderCodeMemOffset(void) {
+uint32_t deko3dShaderCodeMemOffset() {
     return deko3dGetCodeMemOffsetPtr() ? *deko3dGetCodeMemOffsetPtr() : 0;
 }

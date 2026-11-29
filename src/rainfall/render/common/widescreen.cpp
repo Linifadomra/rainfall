@@ -23,7 +23,7 @@ void rainfall::widescreen::setEnabled(int enabled)
     }
 }
 
-int rainfall::widescreen::isEnabled(void)
+int rainfall::widescreen::isEnabled()
 {
     return s_enabled.load(std::memory_order_relaxed);
 }
@@ -35,7 +35,7 @@ void rainfall::widescreen::setBaseAspect(float aspect)
     }
 }
 
-float rainfall::widescreen::getBaseAspect(void)
+float rainfall::widescreen::getBaseAspect()
 {
     return s_baseAspect.load(std::memory_order_relaxed);
 }
@@ -45,7 +45,7 @@ void rainfall::widescreen::setMaxAspect(float aspect)
     s_maxAspect.store(aspect > 0.1f ? aspect : 0.0f, std::memory_order_relaxed);
 }
 
-void rainfall::widescreen::update(void)
+void rainfall::widescreen::update()
 {
     const float base = s_baseAspect.load(std::memory_order_relaxed);
 
@@ -80,12 +80,12 @@ void rainfall::widescreen::update(void)
     }
 }
 
-float rainfall::widescreen::getAspect(void)
+float rainfall::widescreen::getAspect()
 {
     return s_aspect.load(std::memory_order_relaxed);
 }
 
-float rainfall::widescreen::getScale(void)
+float rainfall::widescreen::getScale()
 {
     if (!s_enabled.load(std::memory_order_relaxed)) {
         return 1.0f;
@@ -103,7 +103,7 @@ void rainfall::widescreen::setOrthoMode(int mode)
     s_orthoMode.store(mode, std::memory_order_relaxed);
 }
 
-int rainfall::widescreen::getOrthoMode(void)
+int rainfall::widescreen::getOrthoMode()
 {
     return s_orthoMode.load(std::memory_order_relaxed);
 }

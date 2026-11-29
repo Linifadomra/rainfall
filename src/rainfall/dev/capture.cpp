@@ -6,7 +6,7 @@
 
 #include <cstdlib>
 
-typedef struct CapturedDraw {
+struct CapturedDraw {
     u32 index;
     u8 primitive;
     u32 vertexOffset;
@@ -25,7 +25,7 @@ typedef struct CapturedDraw {
     u8 numTevStages;
     u8 numTexGens;
     u8 cullMode;
-} CapturedDraw;
+};
 
 static CapturedDraw* s_captures = nullptr;
 static u32 s_captureCapacity = 0;
@@ -42,13 +42,13 @@ void rainfall::dev::captureInit(u32 maxDrawsPerCapture) {
     s_capturing = false;
 }
 
-void rainfall::dev::captureShutdown(void) {
+void rainfall::dev::captureShutdown() {
     free(s_captures);
     s_captures = nullptr;
     s_captureCapacity = 0;
 }
 
-void rainfall::dev::captureBeginFrame(void) {
+void rainfall::dev::captureBeginFrame() {
     if (s_captureArmed) {
         s_capturing = true;
         s_captureArmed = false;
@@ -56,7 +56,7 @@ void rainfall::dev::captureBeginFrame(void) {
     }
 }
 
-void rainfall::dev::captureEndFrame(void) {
+void rainfall::dev::captureEndFrame() {
     if (!s_capturing) return;
     s_capturing = false;
 
@@ -98,11 +98,11 @@ void rainfall::dev::captureRecordDraw(const rainfall::gx::State* state,
     s_captureCount++;
 }
 
-void rainfall::dev::captureTrigger(void) {
+void rainfall::dev::captureTrigger() {
     s_captureArmed = true;
     RF_LOG(rainfall::dev::LogCategory::Capture, rainfall::LogLevel::Info, "Frame capture armed (will capture next frame)");
 }
 
-bool rainfall::dev::captureIsCapturing(void) { return s_capturing; }
+bool rainfall::dev::captureIsCapturing() { return s_capturing; }
 
 #endif

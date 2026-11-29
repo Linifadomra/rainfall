@@ -63,12 +63,12 @@ struct VertexBuffer {
 
 namespace rainfall::draw {
 
-void init(void);
-void shutdown(void);
-DrawState* getState(void);
+void init();
+void shutdown();
+DrawState* getState();
 
 void begin(GXPrimitive prim, GXVtxFmt vtxfmt, u16 nverts);
-void end(void);
+void end();
 
 void position3f32(f32 x, f32 y, f32 z);
 void position3s16(s16 x, s16 y, s16 z, u8 frac);
@@ -86,7 +86,7 @@ void texCoord2s16(s16 s, s16 t, u8 frac);
 void texCoord2u16(u16 s, u16 t, u8 frac);
 void texCoord1f32(f32 s);
 
-void finishVertex(void);
+void finishVertex();
 
 bool vertexBufferBuild(const DrawState* state, VertexBuffer* vb);
 void vertexBufferFree(VertexBuffer* vb);

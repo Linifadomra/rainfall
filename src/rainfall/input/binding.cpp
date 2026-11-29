@@ -3,7 +3,7 @@
 #include <cstdlib>
 #include <cstring>
 
-void RF_FormatBinding(RF_InputBinding b, char* buf, int bufSize) {
+void rainfall::input::formatBinding(rainfall::input::Binding b, char* buf, int bufSize) {
     switch (b.type) {
         case rainfall::input::SourceType::Keyboard:
             snprintf(buf, bufSize, "key:%d", b.code);
@@ -26,7 +26,7 @@ void RF_FormatBinding(RF_InputBinding b, char* buf, int bufSize) {
     }
 }
 
-bool RF_ParseBinding(const char* str, RF_InputBinding* out) {
+bool rainfall::input::parseBinding(const char* str, rainfall::input::Binding* out) {
     if (strncmp(str, "key:", 4) == 0) {
         out->type = rainfall::input::SourceType::Keyboard;
         out->code = atoi(str + 4);

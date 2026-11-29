@@ -17,7 +17,7 @@ extern "C" {
 #define RF_CACHE_BLOB_FORMAT_VERSION 1
 
 namespace rainfall {
-typedef void (*CacheLogRecordFn)(const void* record, void* user);
+using CacheLogRecordFn = void (*)(const void* record, void* user);
 } // namespace rainfall
 
 }

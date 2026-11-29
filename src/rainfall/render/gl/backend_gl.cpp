@@ -9,7 +9,7 @@ rainfall::backend::GL::GL() {
 static rainfall::backend::GL s_glBackend;
 
 namespace rainfall::gl {
-bool reversedDepthActive(void) {
+bool reversedDepthActive() {
     return s_glBackend.reversedDepth;
 }
 } // namespace rainfall::gl

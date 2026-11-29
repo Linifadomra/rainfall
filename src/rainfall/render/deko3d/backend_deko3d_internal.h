@@ -22,8 +22,8 @@ inline DkImageRect dkImageRect2D(u32 x, u32 y, u32 w, u32 h) {
 
 struct NWindow;
 void deko3dGraphicsInitialize(NWindow* window, u32 width, u32 height);
-void deko3dGraphicsUpdate(void);
-void deko3dGraphicsShutdown(void);
+void deko3dGraphicsUpdate();
+void deko3dGraphicsShutdown();
 
 
 namespace rainfall::deko3d {
@@ -31,30 +31,30 @@ void efbNoteIsCtf(const void* destPtr, u8 isCtf);
 int  efbIsCtfDest(const void* destPtr);
 
 gpu::Handle efbGetOrCreate(const void* destPtr, u16 w, u16 h, u8 isDepth);
-void textureFlushUploads(void);
-void textureStagingReset(void);
+void textureFlushUploads();
+void textureStagingReset();
 /* Release texture images retired by a completed frame. Must only be called
  * after the frame fence has been waited. */
-void textureFlushDeferredDestroy(void);
+void textureFlushDeferredDestroy();
 bool lookupTextureImage(u32 textureIndex, DkImage* outImage);
 bool lookupTextureExtents(u32 textureIndex, u16* outWidth, u16* outHeight,
                                  u8* outMipLevels);
 /* Box-filter levels 1..N-1 from level 0 via the 2D engine. */
 void generateTextureMipChain(DkCmdBuf cmdbuf, u32 textureIndex);
 u32 registerTransientImageDescriptor(const DkImage* image, bool isDepth);
-u32 getDefaultSamplerIndex(void);
+u32 getDefaultSamplerIndex();
 
 void resetPersistentVertices(void* state);
 
-void flushPersistentVertexUploads(void);
-void backendBootstrapInit(void);
-void backendBootstrapShutdown(void);
-void invalidateCachedDrawState(void);
-void invalidateRasterStateAfterPass(void);
-void invalidateFlushTextureCache(void);
+void flushPersistentVertexUploads();
+void backendBootstrapInit();
+void backendBootstrapShutdown();
+void invalidateCachedDrawState();
+void invalidateRasterStateAfterPass();
+void invalidateFlushTextureCache();
 void prepareUniformStreamsForFrame(gpu::FrameData* frame);
 void signalUniformStreamFences(DkCmdBuf cmdbuf);
-void backendSetupVertexAttribs(void);
+void backendSetupVertexAttribs();
 void setInstancingAllowed(bool isAllowed);
 void setGameBase(float w, float h);
 void prepareDrawCommandRange(gpu::FrameData* frame, u32 startCmd, u32 endCmd);
@@ -73,5 +73,5 @@ bool deko3dCompileShaderToDk(DkMemBlock codeMemBlock,
                              pipeline_stage stage,
                              const char* glsl);
 void deko3dShaderSetCacheDir(const char* dir);
-void deko3dShaderFlushDiskCache(void);
+void deko3dShaderFlushDiskCache();
 

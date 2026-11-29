@@ -4,7 +4,7 @@
 #include "dolphin/os/OSModule.h"
 #include <cstddef>
 
-typedef void *rfModuleHandle;
+using rfModuleHandle = void*;
 
 namespace rainfall::module {
 

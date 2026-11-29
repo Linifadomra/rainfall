@@ -16,7 +16,7 @@ void GyroAim_SetEnabled(bool enabled) {
     g_enabled = enabled;
 }
 
-bool GyroAim_IsEnabled(void) {
+bool GyroAim_IsEnabled() {
     return g_enabled;
 }
 
@@ -24,7 +24,7 @@ void GyroAim_SetMaxAngle(float maxAngleRad) {
     g_sensitivity = maxAngleRad;
 }
 
-float GyroAim_GetSensitivity(void) {
+float GyroAim_GetSensitivity() {
     return g_sensitivity;
 }
 
@@ -37,7 +37,7 @@ void GyroAim_SetRollMode(bool rollMode) {
     g_rollMode = rollMode;
 }
 
-bool GyroAim_IsRollMode(void) {
+bool GyroAim_IsRollMode() {
     return g_rollMode;
 }
 
@@ -75,5 +75,5 @@ bool GyroAim_GetStickOverride(float* outX, float* outY) {
     return true;
 }
 
-void GyroAim_ConsumeAccumulator(void) {
+void GyroAim_ConsumeAccumulator() {
 }

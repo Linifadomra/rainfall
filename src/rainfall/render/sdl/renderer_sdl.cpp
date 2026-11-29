@@ -28,7 +28,7 @@
 
 #if defined(__APPLE__) && !PLATFORM_IOS
 namespace rainfall::gpu {
-bool textureHasDeferredMacOSWork(void);
+bool textureHasDeferredMacOSWork();
 } // namespace rainfall::gpu
 
 #endif
@@ -129,7 +129,7 @@ static bool s_depthIsSampleable = false;
 static bool s_hasStencil = true;
 
 namespace rainfall::sdlgpu {
-static void ensureFullscreenVertexBuffer(void) {
+static void ensureFullscreenVertexBuffer() {
     if (!s_gpuDevice || s_fullscreenVtxBuffer) return;
 
     const float verts[6] = { -1.0f, -1.0f, 3.0f, -1.0f, -1.0f, 3.0f };
@@ -227,7 +227,7 @@ static const char* s_sceneDepthSnapshotFSSource =
     "}\n";
 #endif
 
-static SDL_GPUTexture* ensureSceneDepthSnapshotTexture(void) {
+static SDL_GPUTexture* ensureSceneDepthSnapshotTexture() {
     if (s_sceneDepthSnapshot || s_depthWidth == 0 || s_depthHeight == 0)
         return s_sceneDepthSnapshot;
     gpu::DeviceScopeLock lock;
@@ -276,7 +276,7 @@ static void snapshotSceneDepth(SDL_GPUCommandBuffer* cmdBuf, const gpu::FrameDat
     s_sceneDepthSnapshotValid = true;
 }
 
-static SDL_GPUTexture* getSceneDepthSnapshotCallback(void) {
+static SDL_GPUTexture* getSceneDepthSnapshotCallback() {
     return s_sceneDepthSnapshotValid ? s_sceneDepthSnapshot : nullptr;
 }
 
@@ -330,7 +330,7 @@ static void efbClearRect(SDL_GPUCommandBuffer* cmdBuf, SDL_GPURenderPass* rp,
     SDL_DrawGPUPrimitives(rp, 3, 1, 0, 0);
 }
 
-static void initDepthToIA8Shaders(void) {
+static void initDepthToIA8Shaders() {
     if (!s_gpuDevice || !s_depthIsSampleable) return;
 
     rainfall::shader::DepthToIA8Target target;
@@ -405,7 +405,7 @@ static void initDepthToIA8Shaders(void) {
     }
 }
 
-static void shutdownDepthToIA8Shaders(void) {
+static void shutdownDepthToIA8Shaders() {
     if (!s_gpuDevice) return;
     if (s_sceneDepthSnapshotPipeline) {
         SDL_ReleaseGPUGraphicsPipeline(s_gpuDevice, s_sceneDepthSnapshotPipeline);
@@ -433,7 +433,7 @@ static void shutdownDepthToIA8Shaders(void) {
     }
 }
 
-static void initClearPipeline(void) {
+static void initClearPipeline() {
     if (!s_gpuDevice) return;
 
     rainfall::sdlgpu::ensureFullscreenVertexBuffer();
@@ -500,7 +500,7 @@ static void initClearPipeline(void) {
     }
 }
 
-static void shutdownClearPipeline(void) {
+static void shutdownClearPipeline() {
     if (!s_gpuDevice) return;
     if (s_clearPipeline) {
         SDL_ReleaseGPUGraphicsPipeline(s_gpuDevice, s_clearPipeline);
@@ -622,15 +622,15 @@ static std::thread s_renderThread = {};
 static thread_local bool s_rfIsRenderThread = false;
 
 namespace rainfall::gpu {
-bool isOnRenderThread(void) {
+bool isOnRenderThread() {
     return s_rfIsRenderThread;
 }
 
-bool isRenderThreadReady(void) {
+bool isRenderThreadReady() {
     return s_threadedState.renderThreadRunning;
 }
 
-void textureWakeRenderThread(void) {
+void textureWakeRenderThread() {
     if (!s_threadedState.renderThreadRunning)
         return;
     { std::lock_guard<std::mutex> lock(s_threadedState.frameMutex); }
@@ -910,7 +910,7 @@ static void createOffscreenColor(Uint32 w, Uint32 h) {
     s_offscreenHeight = h;
 }
 
-static void ensureEfbSavedColorTextures(void) {
+static void ensureEfbSavedColorTextures() {
     if (s_efbSavedColor || s_offscreenWidth == 0 || s_offscreenHeight == 0) return;
     rainfall::gpu::DeviceScopeLock lock;
     SDL_GPUTextureCreateInfo ci = {};
@@ -959,7 +959,7 @@ static void efbColorSnapshot(bool save, SDL_GPUTexture* renderTarget) {
     SDL_PopGPUDebugGroup(s_cmdBuf);
 }
 
-bool rainfall::sdlgpu::supportsDepthAwareRefraction(void) {
+bool rainfall::sdlgpu::supportsDepthAwareRefraction() {
     return s_depthIsSampleable && s_sceneDepthSnapshotPipeline != nullptr;
 }
 
@@ -988,7 +988,7 @@ static void primeFrameEFBTextures(const gpu::FrameData* frameData) {
     }
 }
 
-static void resolvePendingDepthDownload(void) {
+static void resolvePendingDepthDownload() {
     gpu::DeviceScopeLock lock;
     SDL_GPUFence* fence = nullptr;
     SDL_GPUTransferBuffer* dlBuf = nullptr;
@@ -1034,7 +1034,7 @@ static void resolvePendingDepthDownload(void) {
     }
 }
 
-static bool acquireSwapchainForPresent(void) {
+static bool acquireSwapchainForPresent() {
     if (!s_cmdBuf) return false;
     Uint32 swW = 0, swH = 0;
     RF_ZONE_NAMED("AcquireSwapchain");
@@ -1077,14 +1077,14 @@ static bool acquireSwapchainForPresent(void) {
     return true;
 }
 
-static void submitAndReacquire(void) {
+static void submitAndReacquire() {
     gpu::DeviceScopeLock lock;
     RF_ZONE_NAMED("SubmitSplit");
     SDL_SubmitGPUCommandBuffer(s_cmdBuf);
     s_cmdBuf = SDL_AcquireGPUCommandBuffer(s_gpuDevice);
 }
 
-static bool acquireFrameCommandBuffer(void) {
+static bool acquireFrameCommandBuffer() {
     {
         gpu::DeviceScopeLock lock;
         s_cmdBuf = SDL_AcquireGPUCommandBuffer(s_gpuDevice);
@@ -1104,7 +1104,7 @@ static bool acquireFrameCommandBuffer(void) {
     return true;
 }
 
-static void clearSwapchainToBlack(void) {
+static void clearSwapchainToBlack() {
     if (!s_cmdBuf || !s_swapchainTexture) return;
 
     SDL_GPUColorTargetInfo clearTarget = {};
@@ -1207,7 +1207,7 @@ static void flushPersistentVertexUploads(SDL_GPUCommandBuffer* cmdBuf) {
     }
 }
 
-static void shutdownPersistentVertices(void) {
+static void shutdownPersistentVertices() {
     std::lock_guard<std::mutex> lock(s_persistentVertexMutex);
     const u32 pageCount = s_persistentVertexPageCount.load(std::memory_order_relaxed);
     for (u32 i = 0; i < pageCount; i++) {
@@ -1223,7 +1223,7 @@ static void shutdownPersistentVertices(void) {
     s_retiredVertexPages.clear();
 }
 
-static void reclaimPersistentVertexPagesLocked(void);
+static void reclaimPersistentVertexPagesLocked();
 
 void resetPersistentVertices(void*) {
     std::lock_guard<std::mutex> lock(s_persistentVertexMutex);
@@ -1250,7 +1250,7 @@ SDL_GPUBuffer* resolveVertexBufferHandle(u64 vertexBufferHandle,
     return nullptr;
 }
 
-static void queueScreenshotDownload(void) {
+static void queueScreenshotDownload() {
     Uint32 w = s_offscreenWidth;
     Uint32 h = s_offscreenHeight;
     Uint32 needed = w * h * 4;
@@ -1863,7 +1863,7 @@ static void processFrame(gpu::FrameData* frameData) {
 
 }
 
-static void reclaimPersistentVertexPagesLocked(void) {
+static void reclaimPersistentVertexPagesLocked() {
     const u32 pageCount = s_persistentVertexPageCount.load(std::memory_order_relaxed);
     const u32 generation = s_persistentVertexGeneration.load(std::memory_order_relaxed);
     for (u32 i = 0; i < pageCount; i++) {
@@ -1936,7 +1936,7 @@ bool allocPersistentVertices(const void* data, u32 size,
     return true;
 }
 
-static void renderThreadMain(void) {
+static void renderThreadMain() {
     s_rfIsRenderThread = true;
 #if defined(__APPLE__)
     pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
@@ -2027,8 +2027,8 @@ static void renderThreadMain(void) {
 } // namespace rainfall::sdlgpu
 
 
-static int getRenderWidthCallback(void)  { return s_renderWidth; }
-static int getRenderHeightCallback(void) { return s_renderHeight; }
+static int getRenderWidthCallback()  { return s_renderWidth; }
+static int getRenderHeightCallback() { return s_renderHeight; }
 
 namespace rainfall::sdlgpu {
 static void releaseWindow() {
@@ -2397,7 +2397,7 @@ bool rendererInit(const backend::InitParams* params) {
     return true;
 }
 
-static void stopRenderThread(void) {
+static void stopRenderThread() {
     {
         std::lock_guard<std::mutex> lock(s_threadedState.frameMutex);
         s_threadedState.renderThreadStop = true;
@@ -2412,7 +2412,7 @@ static void stopRenderThread(void) {
     }
 }
 
-void rendererQuiesce(void) {
+void rendererQuiesce() {
     if (!s_initialized) return;
     rainfall::sdlgpu::stopRenderThread();
 }
@@ -2724,17 +2724,17 @@ bool rendererProcessEvents() {
     return rainfall::window::pollEvent(rainfall::sdl::onWindowEvent, nullptr);
 }
 
-void* getIndexBuffer(void)       { return s_indexBuffer; }
+void* getIndexBuffer()       { return s_indexBuffer; }
 } // namespace rainfall::sdlgpu
 
-void* rainfall::renderer::getDevice(void)         { return s_gpuDevice; }
-void* rainfall::renderer::getCommandBuffer(void)  { return s_cmdBuf; }
-void* rainfall::renderer::getOffscreenColor(void) { return s_offscreenColorSlots[s_curSlot]; }
-void* rainfall::renderer::getDepthTexture(void)   { return s_depthTextureSlots[s_curSlot]; }
-void* rainfall::renderer::getVertexBuffer(void)   { return s_vertexBuffer; }
+void* rainfall::renderer::getDevice()         { return s_gpuDevice; }
+void* rainfall::renderer::getCommandBuffer()  { return s_cmdBuf; }
+void* rainfall::renderer::getOffscreenColor() { return s_offscreenColorSlots[s_curSlot]; }
+void* rainfall::renderer::getDepthTexture()   { return s_depthTextureSlots[s_curSlot]; }
+void* rainfall::renderer::getVertexBuffer()   { return s_vertexBuffer; }
 
-int rainfall::renderer::getDepthFormat(void)    { return (int)s_depthFormat; }
-int rainfall::renderer::getColorFormat(void)    { return (int)s_colorFormat; }
+int rainfall::renderer::getDepthFormat()    { return (int)s_depthFormat; }
+int rainfall::renderer::getColorFormat()    { return (int)s_colorFormat; }
 
 namespace rainfall::sdlgpu {
 bool requestScreenshot(ScreenshotCallback callback, void* user) {
