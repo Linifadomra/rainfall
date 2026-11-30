@@ -820,21 +820,7 @@ void pipelineSetShaderCacheDir(const char* dir) {
     RF_GL_MKDIR(s_shaderCacheDir);
 }
 
-static void initShaderCacheDir() {
-    if (s_shaderCacheDir[0])
-        return;
-
-    const char* pref = rainfall::platform::getPrefPath("Linifadomra", "CourageReborn");
-    if (!pref || !pref[0])
-        return;
-
-    snprintf(s_shaderCacheDir, sizeof(s_shaderCacheDir), "%sshader_cache", pref);
-    RF_GL_MKDIR(s_shaderCacheDir);
-    rainfall::platform::freePath(pref);
-}
-
 static void buildPipelineCachePath(char* out, size_t outSize) {
-    rainfall::gl::initShaderCacheDir();
     if (!s_shaderCacheDir[0]) {
         if (outSize) out[0] = '\0';
         return;

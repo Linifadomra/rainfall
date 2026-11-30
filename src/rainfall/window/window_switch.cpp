@@ -279,12 +279,20 @@ bool rainfall::window::eventIsResized(void*) {
     return false;
 }
 
+namespace rainfall::platform {
+static char s_dataDir[256] = "/switch/";
+}
+
+void rainfall::platform::setDataDir(const char* dir) {
+    if (dir && dir[0]) snprintf(s_dataDir, sizeof(s_dataDir), "%s", dir);
+}
+
 const char* rainfall::platform::getBasePath() {
-    return "/switch/tpnx/";
+    return s_dataDir;
 }
 
 const char* rainfall::platform::getPrefPath(const char*, const char*) {
-    return "/switch/tpnx/";
+    return s_dataDir;
 }
 
 void rainfall::platform::freePath(const char*) {

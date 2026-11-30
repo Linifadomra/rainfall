@@ -6,6 +6,7 @@
 
 namespace rainfall::platform {
 
+void setDataDir(const char* dir);
 const char* getBasePath();
 const char* getPrefPath(const char* org, const char* app);
 void freePath(const char* path);

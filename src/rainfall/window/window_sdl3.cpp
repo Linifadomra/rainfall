@@ -1,3 +1,4 @@
+#include <string>
 #include "rainfall/window.h"
 #include "rainfall/platform.h"
 #include "rainfall/log.h"
@@ -276,13 +277,23 @@ bool rainfall::window::eventIsResized(void* event) {
     return static_cast<SDL_Event*>(event)->type == SDL_EVENT_WINDOW_RESIZED;
 }
 
+namespace rainfall::platform {
+static std::string s_dataDir;
+}
+
+void rainfall::platform::setDataDir(const char* dir) {
+    s_dataDir = dir ? dir : "";
+}
+
 const char* rainfall::platform::getBasePath() {
+    if (!s_dataDir.empty()) return SDL_strdup(s_dataDir.c_str());
     const char* base = SDL_GetBasePath();
     if (!base) return nullptr;
     return SDL_strdup(base);
 }
 
 const char* rainfall::platform::getPrefPath(const char* org, const char* app) {
+    if (!s_dataDir.empty()) return SDL_strdup(s_dataDir.c_str());
     return SDL_GetPrefPath(org, app);
 }
 
