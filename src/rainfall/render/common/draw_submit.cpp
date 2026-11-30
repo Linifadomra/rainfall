@@ -79,8 +79,8 @@ struct MotionXformEntry {
     float projection[16];
     u32 hasBones;
 };
-}namespace rainfall::draw {
- // namespace rainfall
+} // namespace rainfall
+namespace rainfall::draw {
 #endif
 
 static u64 s_motionXformKey = 0;
@@ -106,8 +106,8 @@ u64 getMotionXformKey() { return rainfall::draw::s_motionXformKey; }
 
 void motionXformBeginFrame() {
 #if RF_GPU_MOTION_VECTORS
-    s_motionPrevBank.swap(s_motionCurrBank);
-    s_motionCurrBank.clear();
+    rainfall::draw::s_motionPrevBank.swap(rainfall::draw::s_motionCurrBank);
+    rainfall::draw::s_motionCurrBank.clear();
 #endif
     rainfall::draw::s_motionXformKey = 0;
 }
@@ -190,9 +190,9 @@ static void buildDrawVtxUniforms(gpu::DrawVtxUniforms* du) {
 
 #if RF_GPU_MOTION_VECTORS
     const MotionXformEntry* prev = nullptr;
-    if (s_motionXformKey != 0) {
-        auto it = s_motionPrevBank.find(s_motionXformKey);
-        if (it != s_motionPrevBank.end())
+    if (rainfall::draw::s_motionXformKey != 0) {
+        auto it = rainfall::draw::s_motionPrevBank.find(rainfall::draw::s_motionXformKey);
+        if (it != rainfall::draw::s_motionPrevBank.end())
             prev = &it->second;
     }
     if (prev) {
@@ -209,9 +209,9 @@ static void buildBoneVtxUniforms(gpu::BoneVtxUniforms* bu) {
 
 #if RF_GPU_MOTION_VECTORS
     const MotionXformEntry* prev = nullptr;
-    if (s_motionXformKey != 0) {
-        auto it = s_motionPrevBank.find(s_motionXformKey);
-        if (it != s_motionPrevBank.end())
+    if (rainfall::draw::s_motionXformKey != 0) {
+        auto it = rainfall::draw::s_motionPrevBank.find(rainfall::draw::s_motionXformKey);
+        if (it != rainfall::draw::s_motionPrevBank.end())
             prev = &it->second;
     }
     if (prev && prev->hasBones && hasPnMtx) {
@@ -237,9 +237,9 @@ static void buildBoneVtxUniforms(gpu::BoneVtxUniforms* bu) {
 namespace rainfall::uniforms {
 static void motionXformStoreCurrent(const rainfall::gpu::DrawVtxUniforms* du,
                                       const rainfall::gpu::BoneVtxUniforms* bu) {
-    if (s_motionXformKey == 0)
+    if (rainfall::draw::s_motionXformKey == 0)
         return;
-    rainfall::MotionXformEntry& e = s_motionCurrBank[s_motionXformKey];
+    rainfall::MotionXformEntry& e = rainfall::draw::s_motionCurrBank[rainfall::draw::s_motionXformKey];
     rainfall::uniforms::copyMat4(e.modelView, du->modelView);
     e.hasBones = bu->hasBones;
     if (bu->hasBones) {
