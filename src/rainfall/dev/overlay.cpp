@@ -262,8 +262,9 @@ void shaderGetCacheStats(u32* hits, u32* misses);
 
 namespace rainfall::texturecache {
 u32 getSize();
-}namespace rainfall::dev {
- // namespace rainfall::texturecache
+}
+
+namespace rainfall::dev {
 
 #endif
 
@@ -314,8 +315,9 @@ static void overlayInitFinish() {
 
     rainfall::logging::info("dev", "Overlay initialized (F9=panels, `=console)");
 }
-}namespace rainfall::dev {
- // namespace rainfall::dev
+}
+
+namespace rainfall::dev {
 
 #endif
 } // namespace rainfall::dev

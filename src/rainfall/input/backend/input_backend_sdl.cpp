@@ -174,7 +174,6 @@ void keyUp(SDL_Keycode key) {
 
 }
 } // namespace rainfall::input
- // namespace
 
 void rainfall::input::setGyroUseMouse(bool enabled) { gyroUseMouse = enabled; }
 

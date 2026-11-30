@@ -160,7 +160,6 @@ static float stickToAxis(s32 raw) {
 
 }
 } // namespace rainfall::input
- // namespace
 
 void rainfall::input::processEvent(void* event) {
     (void)event;

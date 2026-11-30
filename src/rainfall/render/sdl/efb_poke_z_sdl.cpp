@@ -115,7 +115,6 @@ bool ensureUploadResources(u32 width, u32 height) {
 
 }
 } // namespace rainfall::efb
- // namespace
 
 namespace rainfall::efb {
 void pokeZSDLInit(SDL_GPUDevice* device, SDL_GPUTextureFormat colorFormat,

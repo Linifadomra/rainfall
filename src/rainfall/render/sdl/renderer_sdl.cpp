@@ -589,7 +589,8 @@ static SDL_GPUTexture* s_swapchainTexture = nullptr;
 #if defined(__APPLE__)
 } // namespace rainfall::sdlgpu
 
-#include "rainfall/render/sdl/metalfx.h"namespace rainfall::sdlgpu {
+#include "rainfall/render/sdl/metalfx.h"
+namespace rainfall::sdlgpu {
 
 #endif
 } // namespace rainfall::sdlgpu

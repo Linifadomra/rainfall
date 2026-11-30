@@ -36,7 +36,6 @@ void setActiveDevice(rainfall::input::Device device) {
 
 }
 } // namespace rainfall::input
- // namespace
 
 void rainfall::input::setMouseModeEnabled(bool enabled) {
     mouseModeEnabled = enabled;

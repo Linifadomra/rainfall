@@ -2774,10 +2774,10 @@ bool rainfall::backend::GL::init(const rainfall::backend::InitParams* params) {
 
     rainfall::gpu::threadedSubmissionStateReset(&rainfall::gl::s_threadedState);
 #if defined(__APPLE__)
-    if (s_ownsWindow) {
-        s_threadedState.macosWaitPumpEvent = [](void* event) {
-            if (s_onEvent) {
-                s_onEvent(event);
+    if (rainfall::gl::s_ownsWindow) {
+        rainfall::gl::s_threadedState.macosWaitPumpEvent = [](void* event) {
+            if (rainfall::gl::s_onEvent) {
+                rainfall::gl::s_onEvent(event);
             }
         };
     }

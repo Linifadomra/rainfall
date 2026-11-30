@@ -19,7 +19,6 @@ std::array<rainfall::wpad::Channel, WPAD_MAX_CONTROLLERS> channels;
 std::vector<rainfall::wpad::Completion> completions;
 }
 } // namespace rainfall::wpad
- // namespace
 
 namespace rainfall::wpad {
 void setObserver(Observer callback, void (*reset)()) {

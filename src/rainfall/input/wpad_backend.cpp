@@ -109,7 +109,6 @@ void mapHost(s32 chan, rainfall::wpad::HostState& host, const rainfall::pad::Loc
 }
 }
 } // namespace rainfall::wpad
- // namespace
 
 namespace rainfall::wpad {
 void setHostPointer(s32 chan, float x, float y) {

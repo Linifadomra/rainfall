@@ -241,8 +241,9 @@ static void* compileSPIRVFromHLSLVKD3D(const char* source, const char* entrypoin
     vkd3d_shader_free_shader_code(&output);
     return raw;
 }
-}namespace rainfall::gpu {
- // namespace rainfall::gpu
+}
+
+namespace rainfall::gpu {
 
 #endif
 
@@ -1151,8 +1152,9 @@ bool textureHasDeferredMacOSWork() {
     std::lock_guard<std::mutex> lock(s_macosTexCreateMutex);
     return s_macosTexCreateJob.waiting;
 }
-}namespace rainfall::gpu {
- // namespace rainfall::gpu
+}
+
+namespace rainfall::gpu {
 
 #endif
 } // namespace rainfall::gpu
@@ -3312,22 +3314,25 @@ static void releaseTransferBufferCallback(void* userdata) {
 
 namespace rainfall::efb {
 inline constexpr int kCopyMaxDim = 1280;
-}namespace rainfall::gpu {
- // namespace rainfall::efb
+}
+
+namespace rainfall::gpu {
 #elif PLATFORM_ANDROID
 } // namespace rainfall::gpu
 
 namespace rainfall::efb {
 inline constexpr int kCopyMaxDim = 2048;
-}namespace rainfall::gpu {
- // namespace rainfall::efb
+}
+
+namespace rainfall::gpu {
 #else
 } // namespace rainfall::gpu
 
 namespace rainfall::efb {
 inline constexpr int kCopyMaxDim = 4096;
-}namespace rainfall::gpu {
- // namespace rainfall::efb
+}
+
+namespace rainfall::gpu {
 #endif
 } // namespace rainfall::gpu
 
