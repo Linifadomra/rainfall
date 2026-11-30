@@ -47,10 +47,6 @@ inline constexpr int kMouseButtonMiddle = 2;
 inline constexpr int kMouseButtonRight = 3;
 } // namespace rainfall::input
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 const interface_mouse_state* mouseGetState();
 
 void mouseInit();
@@ -79,9 +75,5 @@ void mouseUpdateTransform(int vx, int vy, int vw, int vh);
 void mouseUpdatePosWithTransform(float x, float y);
 
 void mousePollInputs();
-
-#ifdef __cplusplus
-}
-#endif
 
 #endif

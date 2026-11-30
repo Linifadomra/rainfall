@@ -30,7 +30,6 @@
 #error "DOLPHIN_MTX_H not defined - mtx.h was not properly included!"
 #endif
 
-
 #ifndef __MWERKS__
 
 #ifndef __fres_defined
@@ -286,7 +285,6 @@ inline f32 READ_BE_F32(const void* ptr) {
     return *(f32*)&tmp;
 }
 
-
 // Tag constants are reversed on little-endian hosts so they compare equal to
 // file bytes read as a native u32: 'INF1' (49 4E 46 31) reads back 0x31464E49.
 #if HOST_USES_JSYSTEM
@@ -313,7 +311,6 @@ inline T* J3D_PTR_FROM_OFFSET(const void* base, const void* be_offset_ptr) {
     return (T*)((uintptr_t)base + offset);
 }
 #endif
-
 
 // byte_offset is a position in the ORIGINAL file layout, not in the host struct.
 inline u32 J3D_READ_OFFSET_AT(const void* base, size_t byte_offset) {
@@ -390,11 +387,7 @@ static inline void* __memcpy(void* dst, const void* src, int n) { return memcpy(
 #endif
 #endif
 
-
 // Register embedded texture addr so DL parser can map truncated 32-bit ptrs back to full ptrs
-#ifdef __cplusplus
-extern "C" {
-#endif
 u32 pcRegisterEmbeddedTexAddr(const void* addr);
 void pcEmbeddedBlobRegister(const void* ptr, uint32_t byteSize);
 uint32_t pcEmbeddedBlobByteSize(const void* ptr);
@@ -402,8 +395,5 @@ void pcEmbeddedTexClampDims(const void* ptr, uint8_t format, uint16_t* width, ui
 void GXSetArrayNativeEndian_PC(GXBool native);
 void GXSetArrayImmutable_PC(GXBool immutable);
 void GXCallDisplayListFast(const void* list, u32 nbytes, void** cachePtr, u32* cacheGen);
-#ifdef __cplusplus
-}
-#endif
 
 #endif // RAINFALL_PLATFORM_PC_H

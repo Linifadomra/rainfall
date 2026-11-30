@@ -1,10 +1,6 @@
 #ifndef RAINFALL_TOUCH_OVERLAY_H
 #define RAINFALL_TOUCH_OVERLAY_H
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 enum TouchControlId {
     TOUCH_CTRL_LSTICK = 0,
     TOUCH_CTRL_CSTICK,
@@ -42,9 +38,5 @@ void TouchOverlay_FeedGyro(float rx, float ry, float dt);
 
 int  TouchOverlay_GetControlCount();
 void TouchOverlay_GetControlRect(int idx, struct TouchOverlay_ControlRect* out);
-
-#ifdef __cplusplus
-}
-#endif
 
 #endif

@@ -18,10 +18,6 @@ namespace rainfall::shader {
 struct Config;
 } // namespace rainfall::shader
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 namespace rainfall {
 struct PipelineCacheCallbacks {
     void* (*createPipelineWithState)(u64 shaderHash, u8 primType,
@@ -32,7 +28,6 @@ struct PipelineCacheCallbacks {
 } // namespace rainfall
 
 #ifdef __cplusplus
-}
 
 namespace rainfall {
 using PipelineMap = std::unordered_map<u64, void*, std::hash<u64>, std::equal_to<u64>,

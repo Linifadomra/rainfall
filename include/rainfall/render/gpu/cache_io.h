@@ -9,10 +9,6 @@
 #ifndef __cplusplus
 #endif
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 namespace rainfall::gpu {
 inline constexpr int kLogFormatVersion = 1;
 inline constexpr int kBlobFormatVersion = 1;
@@ -22,7 +18,6 @@ namespace rainfall {
 using CacheLogRecordFn = void (*)(const void* record, void* user);
 } // namespace rainfall
 
-}
 
 namespace rainfall::cache {
 u32 crc32(const void* data, size_t len);

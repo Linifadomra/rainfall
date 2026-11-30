@@ -17,9 +17,6 @@ static inline int copyBloomBlurRadius(int enabled, u8 isCtf, u16 dstW, u16 dstH,
 }
 } // namespace rainfall::efb
 
-extern "C" {
-
-
 namespace rainfall::efb {
 struct ScaledSrcRect {
     int x;
@@ -29,8 +26,6 @@ struct ScaledSrcRect {
     int h;
 };
 } // namespace rainfall::efb
-
-}
 
 namespace rainfall::efb {
 static inline void copyScaleSrcRect(u16 srcX, u16 srcY, u16 srcW, u16 srcH, int renderW,

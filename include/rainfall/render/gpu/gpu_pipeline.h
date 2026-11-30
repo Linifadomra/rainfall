@@ -7,10 +7,6 @@
 #include "rainfall/render/gpu/gpu.h"
 #include <SDL3/SDL.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 namespace rainfall::gpu {
 struct PipelineCallbacks {
     void (*textureTrackValid)(SDL_GPUTexture* tex);
@@ -30,7 +26,6 @@ struct PipelineConfig {
 };
 } // namespace rainfall::gpu
 
-}
 
 namespace rainfall::gpu {
 void pipelineInit(SDL_GPUDevice* device,
@@ -139,12 +134,10 @@ void efbFlushDeferredDestroy();
 void textureFlushDeferredRelease();
 } // namespace rainfall::gpu
 
-
 namespace rainfall::deferred {
 void deferRelease(void (*callback)(void*), void* userdata);
 void flushDeferredReleases();
 } // namespace rainfall::deferred
-
 
 namespace rainfall::gpu {
 void deviceLock();

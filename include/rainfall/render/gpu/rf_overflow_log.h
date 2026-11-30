@@ -7,10 +7,6 @@
 #include "dolphin/types.h"
 #include <chrono>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 namespace rainfall {
 struct OverflowStats {
     u64 drawCommandArrayFull;
@@ -29,17 +25,12 @@ struct OverflowStats {
 
 extern rainfall::OverflowStats g_rfOverflowStats;
 
-#ifdef __cplusplus
-}
-#endif
-
 namespace rainfall::overflowlog {
 static inline double overflowMonoSeconds() {
     using namespace std::chrono;
     return duration<double>(steady_clock::now().time_since_epoch()).count();
 }
 } // namespace rainfall::overflowlog
-
 
 /* Stats counters still update at call sites; printing is opt-in for bring-up. */
 #ifndef RF_GPU_OVERFLOW_LOG

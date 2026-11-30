@@ -75,11 +75,9 @@ void submitDrawIndexed(u64 vertexBufferHandle, u32 vertexOffset, u32 vertCount,
                          u32 indexByteOffset, u32 indexCount);
 } // namespace rainfall::draw
 
-
 namespace rainfall::dl {
 void setFogCoefs(f32 a, f32 b, f32 c);
 } // namespace rainfall::dl
-
 
 namespace rainfall::gx {
 struct DisplayListTextureBinding {
@@ -101,13 +99,10 @@ void replayDisplayListStateOnlyEx(State* state, GXBool nativeEndian,
                                       const void* list, u32 nbytes);
 } // namespace rainfall::gx
 
-
-
 namespace rainfall::gx {
 GXLIB_API void setItem3DDrawMode(GXBool enabled);
 GXLIB_API GXBool isItem3DDrawMode();
 } // namespace rainfall::gx
-
 
 namespace rainfall::draw {
 GXLIB_API void setDrawSubmitCallback(DrawSubmitCallback cb);
@@ -116,8 +111,6 @@ GXLIB_API void setDrawSubmitCallback(DrawSubmitCallback cb);
 namespace rainfall::gpu {
 GXLIB_API void setGPUFrameData(FrameData* frame);
 } // namespace rainfall::gpu
-
-
 
 #ifndef RF_GX_RECORD_RENDER_COMMANDS
 #define RF_GX_RECORD_RENDER_COMMANDS 0
@@ -189,7 +182,6 @@ static inline void cmdWriteF32(f32 value) {
 }
 } // namespace rainfall::gx
 
-
 #define GX_NOP              0x00
 #define GX_LOAD_CP_REG      0x08
 #define GX_LOAD_XF_REG      0x10
@@ -218,7 +210,6 @@ static inline s16 readBES16(const u8* p) {
     return (s16)(((u16)p[0]<<8)|p[1]);
 }
 } // namespace rainfall::endian
-
 
 #if defined(__GNUC__) || defined(__clang__)
 using unaligned_f32 = f32 __attribute__((aligned(1), may_alias));

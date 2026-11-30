@@ -22,10 +22,6 @@ struct SDL_GPUTexture;
 
 #endif
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 namespace rainfall::texturecache {
 inline constexpr int kMaxPaletteEntries = 16384;
 inline constexpr int kMaxPalettes = 32;
@@ -80,7 +76,6 @@ struct Callbacks {
 };
 } // namespace rainfall::texturecache
 
-}
 
 namespace rainfall::texturecache {
 void trackValid(void* tex);

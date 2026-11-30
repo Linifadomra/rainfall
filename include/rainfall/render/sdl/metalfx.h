@@ -2,10 +2,6 @@
 
 #include <SDL3/SDL_gpu.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 bool RF_MetalFXUpscale(
     SDL_GPUDevice* device,
     SDL_GPUCommandBuffer* commandBuffer,
@@ -27,6 +23,3 @@ bool SDL_RF_MetalFXSpatial(
     SDL_GPUTexture* source, Uint32 srcW, Uint32 srcH,
     SDL_GPUTexture* dest, Uint32 dstX, Uint32 dstY, Uint32 dstW, Uint32 dstH);
 
-#ifdef __cplusplus
-}
-#endif

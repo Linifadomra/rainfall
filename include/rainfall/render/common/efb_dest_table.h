@@ -3,16 +3,10 @@
 #include "dolphin/types.h"
 #include "rainfall/render/gpu/gpu.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 namespace rainfall::efb {
 using TexHandle = u64;
 inline constexpr rainfall::efb::TexHandle kTexNull = ((rainfall::efb::TexHandle)0);
 } // namespace rainfall::efb
-
-
 
 namespace rainfall::efb {
 enum class DestroyMode {
@@ -57,7 +51,6 @@ struct DestTable {
 };
 } // namespace rainfall::efb
 
-}
 
 namespace rainfall::efb {
 void destTableInit(DestTable* table, const DestTableOps* ops, u8 keepPrevOnResize,

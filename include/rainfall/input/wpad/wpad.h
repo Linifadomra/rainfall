@@ -6,10 +6,6 @@
 #include <dolphin/mtx.h>
 #include <revolution/wpad.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 void rainfall_wpad_update();
 void rainfall_wpad_shutdown();
 /* Select the emulated extension independently of the host controller type. */
@@ -33,7 +29,4 @@ BOOL rainfall_wpad_is_updating();
 void rainfall_wpad_set_init(BOOL init);
 void rainfall_wpad_set_updating(BOOL updating);
 
-#ifdef __cplusplus
-}
-#endif
 #endif

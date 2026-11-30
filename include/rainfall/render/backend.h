@@ -209,9 +209,7 @@ struct RendererSharedState {
 };
 } // namespace rainfall
 
-extern "C" {
 RF_EXPORT extern rainfall::RendererSharedState g_rfRenderState;
-}
 
 namespace rainfall::renderer {
 RF_EXPORT u32 getResourceGeneration();
@@ -222,7 +220,6 @@ u32 copyPublishedDepthSamples(u32 capacity, u32* px, u32* py,
                                         float* depth);
 void resetDepthCache();
 } // namespace rainfall::renderer
-
 
 RF_EXPORT extern IRFBackend* g_rfBackend;
 
@@ -235,11 +232,9 @@ RF_EXPORT IRFBackend* createGL();
 RF_EXPORT IRFBackend* createDeko3d();
 } // namespace rainfall::backend
 
-
 namespace rainfall::backend {
 RF_EXPORT IRFBackend* backendSelect(Choice choice,
                                       const InitParams* params);
 } // namespace rainfall::backend
-
 
 #endif

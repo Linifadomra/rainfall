@@ -14,9 +14,7 @@
 #include <cstring>
 
 IRFBackend*            g_rfBackend     = nullptr;
-extern "C" {
 rainfall::RendererSharedState  g_rfRenderState = {0};
-}
 
 static std::atomic<u32> g_rfRendererResourceGeneration{0};
 std::atomic<int> s_pendingVSync = -1;

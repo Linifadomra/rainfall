@@ -2,10 +2,6 @@
 
 #include "dolphin/types.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 namespace rainfall::gpu {
 enum class BlendFactor {
     Zero = 0,
@@ -20,8 +16,6 @@ enum class BlendFactor {
     InvDstAlpha,
 };
 } // namespace rainfall::gpu
-
-}
 
 namespace rainfall::gx {
 static inline gpu::BlendFactor resolveBlendFactor(u8 gxFactor, int isSrcFactor) {
@@ -48,9 +42,6 @@ static inline gpu::BlendFactor resolveBlendFactor(u8 gxFactor, int isSrcFactor) 
 }
 } // namespace rainfall::gx
 
-extern "C" {
-
-
 namespace rainfall::gpu {
 enum class CompareOp {
     Never = 0,
@@ -63,8 +54,6 @@ enum class CompareOp {
     Always,
 };
 } // namespace rainfall::gpu
-
-}
 
 namespace rainfall::gx {
 static inline gpu::CompareOp resolveCompareOp(u8 gxFunc) {
@@ -91,17 +80,12 @@ static inline gpu::CompareOp resolveCompareOp(u8 gxFunc) {
 }
 } // namespace rainfall::gx
 
-extern "C" {
-
-
 namespace rainfall::gx {
 struct CullState {
     int enabled;
     int cullFront;
 };
 } // namespace rainfall::gx
-
-}
 
 namespace rainfall::gx {
 static inline CullState resolveCull(u8 gxCull) {
@@ -124,9 +108,6 @@ static inline CullState resolveCull(u8 gxCull) {
 }
 } // namespace rainfall::gx
 
-extern "C" {
-
-
 namespace rainfall::gpu {
 enum class WrapMode {
     Clamp = 0,
@@ -134,8 +115,6 @@ enum class WrapMode {
     Mirror = 2,
 };
 } // namespace rainfall::gpu
-
-}
 
 namespace rainfall::gx {
 static inline gpu::WrapMode resolveWrap(u8 gxWrap) {
@@ -156,9 +135,6 @@ static inline int filterIsNearest(u8 gxFilter) {
 }
 } // namespace rainfall::gx
 
-extern "C" {
-
-
 namespace rainfall::gpu {
 enum class PrimType {
     Triangles = 0,
@@ -168,8 +144,6 @@ enum class PrimType {
     Points,
 };
 } // namespace rainfall::gpu
-
-}
 
 namespace rainfall::gx {
 static inline gpu::PrimType resolvePrim(u8 primType) {

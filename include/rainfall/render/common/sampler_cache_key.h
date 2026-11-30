@@ -5,10 +5,6 @@
 #include <cmath>
 #include <cstring>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 namespace rainfall::gpu {
 enum class SamplerBiasKeyMode {
     FloatBits = 0,
@@ -16,7 +12,6 @@ enum class SamplerBiasKeyMode {
 };
 } // namespace rainfall::gpu
 
-}
 
 namespace rainfall::gpu {
 static inline u64 samplerCachePackKey(u8 wrapS, u8 wrapT, u8 minFilter, u8 magFilter, f32 minLOD,
