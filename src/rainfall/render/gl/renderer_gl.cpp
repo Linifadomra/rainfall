@@ -261,6 +261,60 @@ static float* s_cpuDepthBuffer = nullptr;
 static u32    s_peekZWidth     = 0;
 static u32    s_peekZHeight    = 0;
 
+static constexpr int kPeekZDlSlots = 2;
+static GLuint s_peekZPbo[kPeekZDlSlots] = {};
+static u32    s_peekZCount[kPeekZDlSlots] = {};
+static s16    s_peekZPx[kPeekZDlSlots][RF_GPU_PEEKZ_MAX] = {};
+static s16    s_peekZPy[kPeekZDlSlots][RF_GPU_PEEKZ_MAX] = {};
+static int    s_peekZWrite = 0;
+static int    s_peekZRead = 0;
+static int    s_peekZInFlight = 0;
+
+static void peekZResetDlRing(void) {
+    s_peekZWrite = 0;
+    s_peekZRead = 0;
+    s_peekZInFlight = 0;
+}
+
+static void peekZDestroyPbos(void) {
+    for (int i = 0; i < kPeekZDlSlots; i++) {
+        if (s_peekZPbo[i]) {
+            glDeleteBuffers(1, &s_peekZPbo[i]);
+            s_peekZPbo[i] = 0;
+        }
+        s_peekZCount[i] = 0;
+    }
+    peekZResetDlRing();
+}
+
+static void peekZCreatePbos(void) {
+    peekZDestroyPbos();
+    glGenBuffers(kPeekZDlSlots, s_peekZPbo);
+    for (int i = 0; i < kPeekZDlSlots; i++) {
+        glBindBuffer(GL_PIXEL_PACK_BUFFER, s_peekZPbo[i]);
+        glBufferData(GL_PIXEL_PACK_BUFFER, RF_GPU_PEEKZ_MAX * sizeof(float), nullptr,
+                     GL_STREAM_READ);
+        s_peekZCount[i] = 0;
+    }
+    glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+    peekZResetDlRing();
+}
+
+static int peekZAcquireDlSlot(void) {
+    if (s_peekZInFlight >= kPeekZDlSlots || !s_peekZPbo[s_peekZWrite]) return -1;
+    return s_peekZWrite;
+}
+
+static void peekZCommitDlSlot(void) {
+    s_peekZWrite = (s_peekZWrite + 1) % kPeekZDlSlots;
+    s_peekZInFlight++;
+}
+
+static void peekZPopDlSlot(void) {
+    s_peekZRead = (s_peekZRead + 1) % kPeekZDlSlots;
+    s_peekZInFlight--;
+}
+
 static void rfGLDestroyPokeZ(void);
 
 static GLuint s_depthToIA8Program    = 0;
@@ -1792,21 +1846,62 @@ static void executeDepthCopyIA8(const RFGPUEFBCopyCmd& efb, GLuint destTex) {
     rfGLInvalidateCachedDrawState();
 }
 
+static void peekZResolvePending(void) {
+    if (!s_cpuDepthBuffer || s_peekZInFlight == 0) return;
+    const bool reversedDepth = rfGLReversedDepthActive();
+
+    while (s_peekZInFlight > 0) {
+        const int slot = s_peekZRead;
+        if (!s_peekZPbo[slot]) {
+            peekZPopDlSlot();
+            continue;
+        }
+
+        u32 sparseCount = s_peekZCount[slot];
+        if (sparseCount > RF_GPU_PEEKZ_MAX) sparseCount = RF_GPU_PEEKZ_MAX;
+
+        glBindBuffer(GL_PIXEL_PACK_BUFFER, s_peekZPbo[slot]);
+        void* mapped = glMapBufferRange(GL_PIXEL_PACK_BUFFER, 0,
+                                        (GLsizeiptr)(sparseCount * sizeof(float)),
+                                        GL_MAP_READ_BIT);
+        if (mapped) {
+            float depthSamples[RF_GPU_PEEKZ_MAX];
+            const float* src = static_cast<const float*>(mapped);
+            for (u32 i = 0; i < sparseCount; i++) {
+                float depthVal = src[i];
+                if (reversedDepth) depthVal = 1.0f - depthVal;
+                depthSamples[i] = depthVal;
+                s_cpuDepthBuffer[i] = depthVal;
+            }
+            glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
+            rfRendererPublishDepthSamples(sparseCount, s_peekZPx[slot], s_peekZPy[slot],
+                                          depthSamples);
+        }
+        glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+        s_peekZCount[slot] = 0;
+        peekZPopDlSlot();
+    }
+}
+
 static void readBackDepthToCPU(const RFGPUFrameData* frameData) {
-    if (!s_cpuDepthBuffer) return;
+    if (!s_cpuDepthBuffer || !frameData) return;
+
+    peekZResolvePending();
 
     u32 sparseCount = frameData->peekZRequestCount;
     if (sparseCount == 0) return;
     if (sparseCount > RF_GPU_PEEKZ_MAX) sparseCount = RF_GPU_PEEKZ_MAX;
-    float depthSamples[RF_GPU_PEEKZ_MAX] = {0};
+
+    const int dlSlot = peekZAcquireDlSlot();
+    if (dlSlot < 0) return;
 
     glBindFramebuffer(GL_READ_FRAMEBUFFER, s_resolveFbo);
+    glBindBuffer(GL_PIXEL_PACK_BUFFER, s_peekZPbo[dlSlot]);
 
     float gameW = s_initParams.gameWidth  > 0 ? (float)s_initParams.gameWidth  : 640.0f;
     float gameH = s_initParams.gameHeight > 0 ? (float)s_initParams.gameHeight : 480.0f;
     float scX = (float)s_renderWidth / gameW;
     float scY = (float)s_renderHeight / gameH;
-    const bool reversedDepth = rfGLReversedDepthActive();
 
     for (u32 i = 0; i < sparseCount; i++) {
         u32 px = (u32)(frameData->peekZRequestX[i] * scX);
@@ -1814,19 +1909,17 @@ static void readBackDepthToCPU(const RFGPUFrameData* frameData) {
         if (px >= (u32)s_renderWidth) px = s_renderWidth - 1;
         if (py >= (u32)s_renderHeight) py = s_renderHeight - 1;
 
-        u32 glY = s_renderHeight - 1 - py;
-
-        float depthVal = reversedDepth ? 0.0f : 1.0f;
-        glReadPixels(px, glY, 1, 1, GL_DEPTH_COMPONENT, GL_FLOAT, &depthVal);
-        if (reversedDepth) {
-            depthVal = 1.0f - depthVal;
-        }
-        depthSamples[i] = depthVal;
-        s_cpuDepthBuffer[i] = depthVal;
+        const u32 glY = s_renderHeight - 1 - py;
+        glReadPixels(px, glY, 1, 1, GL_DEPTH_COMPONENT, GL_FLOAT,
+                     (void*)(uintptr_t)(i * sizeof(float)));
+        s_peekZPx[dlSlot][i] = frameData->peekZRequestX[i];
+        s_peekZPy[dlSlot][i] = frameData->peekZRequestY[i];
     }
+
+    glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
-    rfRendererPublishDepthSamples(sparseCount, frameData->peekZRequestX,
-                                  frameData->peekZRequestY, depthSamples);
+    s_peekZCount[dlSlot] = sparseCount;
+    peekZCommitDlSlot();
 }
 
 static GLuint s_pokeZProgram = 0;
@@ -2201,10 +2294,11 @@ static void gl_applyRenderScale(float scale) {
     free(s_cpuDepthBuffer);
     s_peekZWidth   = (u32)s_renderWidth;
     s_peekZHeight  = (u32)s_renderHeight;
-    s_cpuDepthBuffer = (float*)calloc(64, sizeof(float));
-    for (u32 i = 0; i < 64; i++) {
+    s_cpuDepthBuffer = (float*)calloc(RF_GPU_PEEKZ_MAX, sizeof(float));
+    for (u32 i = 0; i < RF_GPU_PEEKZ_MAX; i++) {
         s_cpuDepthBuffer[i] = 1.0f;
     }
+    peekZCreatePbos();
     rfRendererResetDepthCache();
 
     g_rfRenderState.renderWidth    = s_renderWidth;
@@ -2644,7 +2738,7 @@ bool RFBackendGL::init(const RFBackendInitParams* params) {
 
     s_peekZWidth  = (u32)s_renderWidth;
     s_peekZHeight = (u32)s_renderHeight;
-    s_cpuDepthBuffer = (float*)calloc(64, sizeof(float));
+    s_cpuDepthBuffer = (float*)calloc(RF_GPU_PEEKZ_MAX, sizeof(float));
     if (!s_cpuDepthBuffer) {
         RF_ERROR("gl", "Failed to allocate CPU depth buffer");
         rfGLReleaseContext();
@@ -2653,9 +2747,10 @@ bool RFBackendGL::init(const RFBackendInitParams* params) {
         rfGLReleaseWindow();
         return false;
     }
-    for (u32 i = 0; i < 64; i++) {
+    for (u32 i = 0; i < RF_GPU_PEEKZ_MAX; i++) {
         s_cpuDepthBuffer[i] = 1.0f;
     }
+    peekZCreatePbos();
     rfRendererResetDepthCache();
 
     createOffscreenTargets();
@@ -2775,6 +2870,7 @@ void RFBackendGL::shutdown() {
             glDeleteBuffers(1, &s_indexBufferGL);
             s_indexBufferGL = 0;
         }
+        peekZDestroyPbos();
         memset(s_vertexBuffers, 0, sizeof(s_vertexBuffers));
         memset(s_vaos, 0, sizeof(s_vaos));
         s_vertexBuffer = 0;
@@ -2787,6 +2883,9 @@ void RFBackendGL::shutdown() {
         memset(s_vaos, 0, sizeof(s_vaos));
         s_vertexBuffer = 0;
         s_vao = 0;
+        memset(s_peekZPbo, 0, sizeof(s_peekZPbo));
+        memset(s_peekZCount, 0, sizeof(s_peekZCount));
+        peekZResetDlRing();
         rfGLDiscardPersistentVertexPages();
     }
     if (s_cpuDepthBuffer) { free(s_cpuDepthBuffer); s_cpuDepthBuffer = nullptr; }

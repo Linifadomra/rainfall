@@ -580,17 +580,41 @@ static bool s_upscaleEnabled = false;
 static bool s_upscaleTemporal = false;
 static SDL_GPUTexture* s_velocityTextureSlots[RF_GPU_FRAME_QUEUE_DEPTH] = {};
 
-static SDL_GPUTransferBuffer* s_depthDownloadBuffer = nullptr;
+static constexpr int kPeekZDlSlots = 2;
+static SDL_GPUTransferBuffer* s_depthDownloadBuffer[kPeekZDlSlots] = {};
 static float* s_cpuDepthBuffer = nullptr;
-static bool s_depthDownloadPending = false;
 static Uint32 s_peekZWidth = 0;
 static Uint32 s_peekZHeight = 0;
-static SDL_GPUFence* s_depthFence = nullptr;
+static SDL_GPUFence* s_depthFence[kPeekZDlSlots] = {};
 static std::mutex s_depthDownloadMutex;
 static SDL_GPUFence* s_prevFrameFence = nullptr;
-static u32 s_depthDownloadCount = 0;
-static s16 s_depthDownloadPx[64] = {0};
-static s16 s_depthDownloadPy[64] = {0};
+static u32 s_depthDownloadCount[kPeekZDlSlots] = {};
+static s16 s_depthDownloadPx[kPeekZDlSlots][RF_GPU_PEEKZ_MAX] = {};
+static s16 s_depthDownloadPy[kPeekZDlSlots][RF_GPU_PEEKZ_MAX] = {};
+static int s_peekZWrite = 0;
+static int s_peekZRead = 0;
+static int s_peekZInFlight = 0;
+
+static int peekZAcquireDlSlot(void) {
+    if (s_peekZInFlight >= kPeekZDlSlots || !s_depthDownloadBuffer[s_peekZWrite]) return -1;
+    return s_peekZWrite;
+}
+
+static void peekZCommitDlSlot(void) {
+    s_peekZWrite = (s_peekZWrite + 1) % kPeekZDlSlots;
+    s_peekZInFlight++;
+}
+
+static void peekZPopDlSlot(void) {
+    s_peekZRead = (s_peekZRead + 1) % kPeekZDlSlots;
+    s_peekZInFlight--;
+}
+
+static void peekZResetDlRing(void) {
+    s_peekZWrite = 0;
+    s_peekZRead = 0;
+    s_peekZInFlight = 0;
+}
 
 static SDL_GPUTransferBuffer* s_screenshotBuffer = nullptr;
 static Uint32 s_screenshotBufferSize = 0;
@@ -684,19 +708,24 @@ static void sdlgpu_applyRenderScaleNow(float scale) {
     {
         RFGPUDeviceScopeLock deviceLock;
         std::lock_guard<std::mutex> depthLock(s_depthDownloadMutex);
-        SDL_GPUFence* syncFence = s_prevFrameFence ? s_prevFrameFence : s_depthFence;
-        if (syncFence) {
-            SDL_WaitForGPUFences(s_gpuDevice, true, &syncFence, 1);
+        SDL_GPUFence* waitList[kPeekZDlSlots + 1] = {};
+        u32 waitCount = 0;
+        for (int i = 0; i < kPeekZDlSlots; i++) {
+            if (s_depthFence[i]) waitList[waitCount++] = s_depthFence[i];
         }
+        if (s_prevFrameFence) waitList[waitCount++] = s_prevFrameFence;
+        if (waitCount > 0) SDL_WaitForGPUFences(s_gpuDevice, true, waitList, waitCount);
         if (s_prevFrameFence) {
             SDL_ReleaseGPUFence(s_gpuDevice, s_prevFrameFence);
             s_prevFrameFence = nullptr;
         }
-        if (s_depthFence) {
-            SDL_ReleaseGPUFence(s_gpuDevice, s_depthFence);
-            s_depthFence = nullptr;
+        for (int i = 0; i < kPeekZDlSlots; i++) {
+            if (s_depthFence[i]) {
+                SDL_ReleaseGPUFence(s_gpuDevice, s_depthFence[i]);
+                s_depthFence[i] = nullptr;
+            }
         }
-        s_depthDownloadPending = false;
+        peekZResetDlRing();
     }
 
     createOffscreenColor(s_renderWidth, s_renderHeight);
@@ -769,10 +798,17 @@ static void createDepthTexture(Uint32 w, Uint32 h) {
         SDL_ReleaseGPUTexture(s_gpuDevice, s_sceneDepthSnapshot);
         s_sceneDepthSnapshot = nullptr;
     }
-    if (s_depthDownloadBuffer) {
-        SDL_ReleaseGPUTransferBuffer(s_gpuDevice, s_depthDownloadBuffer);
-        s_depthDownloadBuffer = nullptr;
+    for (int i = 0; i < kPeekZDlSlots; i++) {
+        if (s_depthDownloadBuffer[i]) {
+            SDL_ReleaseGPUTransferBuffer(s_gpuDevice, s_depthDownloadBuffer[i]);
+            s_depthDownloadBuffer[i] = nullptr;
+        }
+        if (s_depthFence[i]) {
+            SDL_ReleaseGPUFence(s_gpuDevice, s_depthFence[i]);
+            s_depthFence[i] = nullptr;
+        }
     }
+    peekZResetDlRing();
     if (s_cpuDepthBuffer) {
         free(s_cpuDepthBuffer);
         s_cpuDepthBuffer = nullptr;
@@ -829,8 +865,8 @@ static void createDepthTexture(Uint32 w, Uint32 h) {
 
     s_peekZWidth = w;
     s_peekZHeight = h;
-    s_cpuDepthBuffer = (float*)calloc(64, sizeof(float));
-    for (Uint32 i = 0; i < 64; i++) {
+    s_cpuDepthBuffer = (float*)calloc(RF_GPU_PEEKZ_MAX, sizeof(float));
+    for (Uint32 i = 0; i < RF_GPU_PEEKZ_MAX; i++) {
         s_cpuDepthBuffer[i] = 1.0f;
     }
     rfRendererResetDepthCache();
@@ -838,8 +874,12 @@ static void createDepthTexture(Uint32 w, Uint32 h) {
     if (depthFmt == SDL_GPU_TEXTUREFORMAT_D32_FLOAT) {
         SDL_GPUTransferBufferCreateInfo tbci = {};
         tbci.usage = SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD;
-        tbci.size = 64 * sizeof(float);
-        s_depthDownloadBuffer = SDL_CreateGPUTransferBuffer(s_gpuDevice, &tbci);
+        tbci.size = RF_GPU_PEEKZ_MAX * sizeof(float);
+        peekZResetDlRing();
+        for (int i = 0; i < kPeekZDlSlots; i++) {
+            s_depthDownloadBuffer[i] = SDL_CreateGPUTransferBuffer(s_gpuDevice, &tbci);
+            s_depthFence[i] = nullptr;
+        }
     }
 }
 
@@ -971,47 +1011,46 @@ static void rfSDLGPUPrimeFrameEFBTextures(const RFGPUFrameData* frameData) {
 
 static void rfSDLGPUResolvePendingDepthDownload(void) {
     RFGPUDeviceScopeLock lock;
-    SDL_GPUFence* fence = nullptr;
-    SDL_GPUTransferBuffer* dlBuf = nullptr;
-    float* cpuBuf = nullptr;
-    u32 w = 0, h = 0;
-    u32 sparseCount = 0;
-    s16 px[64] = {0};
-    s16 py[64] = {0};
-    {
-        std::lock_guard<std::mutex> lock(s_depthDownloadMutex);
-        if (!s_depthFence || !s_depthDownloadPending || !s_depthDownloadBuffer || !s_cpuDepthBuffer)
-            return;
-        if (!SDL_QueryGPUFence(s_gpuDevice, s_depthFence))
-            return;
-        fence = s_depthFence;
-        s_depthFence = nullptr;
-        dlBuf = s_depthDownloadBuffer;
-        cpuBuf = s_cpuDepthBuffer;
-        w = s_peekZWidth;
-        h = s_peekZHeight;
+    if (!s_cpuDepthBuffer) return;
 
-        sparseCount = s_depthDownloadCount;
-        if (sparseCount > 64) sparseCount = 64;
-        memcpy(px, s_depthDownloadPx, sparseCount * sizeof(px[0]));
-        memcpy(py, s_depthDownloadPy, sparseCount * sizeof(py[0]));
-    }
-    SDL_WaitForGPUFences(s_gpuDevice, true, &fence, 1);
-    SDL_ReleaseGPUFence(s_gpuDevice, fence);
-    void* mapped = SDL_MapGPUTransferBuffer(s_gpuDevice, dlBuf, false);
-    if (mapped) {
-        const float* reversed = static_cast<const float*>(mapped);
-        float depth[64];
-        for (u32 i = 0; i < sparseCount; i++) {
-            depth[i] = 1.0f - reversed[i];
+    for (;;) {
+        SDL_GPUFence* fence = nullptr;
+        SDL_GPUTransferBuffer* dlBuf = nullptr;
+        u32 sparseCount = 0;
+        s16 px[RF_GPU_PEEKZ_MAX] = {0};
+        s16 py[RF_GPU_PEEKZ_MAX] = {0};
+        int slot = -1;
+        {
+            std::lock_guard<std::mutex> guard(s_depthDownloadMutex);
+            if (s_peekZInFlight == 0) return;
+            slot = s_peekZRead;
+            if (!s_depthFence[slot] || !s_depthDownloadBuffer[slot]) {
+                peekZPopDlSlot();
+                continue;
+            }
+            if (!SDL_QueryGPUFence(s_gpuDevice, s_depthFence[slot])) return;
+            fence = s_depthFence[slot];
+            s_depthFence[slot] = nullptr;
+            dlBuf = s_depthDownloadBuffer[slot];
+            sparseCount = s_depthDownloadCount[slot];
+            if (sparseCount > RF_GPU_PEEKZ_MAX) sparseCount = RF_GPU_PEEKZ_MAX;
+            memcpy(px, s_depthDownloadPx[slot], sparseCount * sizeof(px[0]));
+            memcpy(py, s_depthDownloadPy[slot], sparseCount * sizeof(py[0]));
         }
-        rfRendererPublishDepthSamples(sparseCount, px, py, depth);
-        memcpy(cpuBuf, depth, sparseCount * sizeof(float));
-        SDL_UnmapGPUTransferBuffer(s_gpuDevice, dlBuf);
-    }
-    {
-        std::lock_guard<std::mutex> lock(s_depthDownloadMutex);
-        s_depthDownloadPending = false;
+        SDL_WaitForGPUFences(s_gpuDevice, true, &fence, 1);
+        SDL_ReleaseGPUFence(s_gpuDevice, fence);
+        void* mapped = SDL_MapGPUTransferBuffer(s_gpuDevice, dlBuf, false);
+        if (mapped) {
+            const float* reversed = static_cast<const float*>(mapped);
+            float depth[RF_GPU_PEEKZ_MAX];
+            for (u32 i = 0; i < sparseCount; i++) depth[i] = 1.0f - reversed[i];
+            rfRendererPublishDepthSamples(sparseCount, px, py, depth);
+            memcpy(s_cpuDepthBuffer, depth, sparseCount * sizeof(float));
+            SDL_UnmapGPUTransferBuffer(s_gpuDevice, dlBuf);
+        }
+        std::lock_guard<std::mutex> guard(s_depthDownloadMutex);
+        s_depthDownloadCount[slot] = 0;
+        peekZPopDlSlot();
     }
 }
 
@@ -1655,7 +1694,7 @@ static void rfSDLGPUProcessFrame(RFGPUFrameData* frameData) {
             dt.clear_depth = 0.0f;
             dt.load_op = needsClear ? SDL_GPU_LOADOP_CLEAR : SDL_GPU_LOADOP_LOAD;
             const bool tailKeepDepth = s_upscaleEnabled ||
-                (s_depthDownloadBuffer && frameData->peekZRequestCount > 0) || rfPostProcessNeedsDepth();
+                (s_depthDownloadBuffer[0] && frameData->peekZRequestCount > 0) || rfPostProcessNeedsDepth();
             dt.store_op = tailKeepDepth ? SDL_GPU_STOREOP_STORE : SDL_GPU_STOREOP_DONT_CARE;
             if (s_hasStencil) {
                 dt.stencil_load_op = needsClear ? SDL_GPU_LOADOP_CLEAR : SDL_GPU_LOADOP_DONT_CARE;
@@ -1696,7 +1735,7 @@ static void rfSDLGPUProcessFrame(RFGPUFrameData* frameData) {
         depthTarget.clear_depth = 0.0f;
         depthTarget.load_op = SDL_GPU_LOADOP_CLEAR;
         const bool keepDepth = s_upscaleEnabled ||
-            (s_depthDownloadBuffer && frameData->peekZRequestCount > 0) || rfPostProcessNeedsDepth();
+            (s_depthDownloadBuffer[0] && frameData->peekZRequestCount > 0) || rfPostProcessNeedsDepth();
         depthTarget.store_op = keepDepth ? SDL_GPU_STOREOP_STORE : SDL_GPU_STOREOP_DONT_CARE;
         if (s_hasStencil) {
             depthTarget.stencil_load_op = SDL_GPU_LOADOP_CLEAR;
@@ -1737,82 +1776,73 @@ static void rfSDLGPUProcessFrame(RFGPUFrameData* frameData) {
                              s_windowWidth, s_windowHeight);
     }
 
-    // Keep one readback in flight until its fence is published. Reusing the
-    // transfer buffer or replacing its fence here can starve continuously
-    // submitted GXPeekZ requests; later frames will reissue coalesced requests.
-    bool depthDownloadAvailable = false;
+    int dlSlot = -1;
     {
         std::lock_guard<std::mutex> lock(s_depthDownloadMutex);
-        depthDownloadAvailable = !s_depthDownloadPending;
+        if (s_depthTextureSlots[s_curSlot] && s_cpuDepthBuffer &&
+            frameData->peekZRequestCount > 0) {
+            dlSlot = peekZAcquireDlSlot();
+        }
     }
 
     bool copyQueued = false;
-    if (depthDownloadAvailable && s_depthDownloadBuffer && s_depthTextureSlots[s_curSlot] &&
-        s_cpuDepthBuffer) {
+    if (dlSlot >= 0) {
         u32 sparseCount = frameData->peekZRequestCount;
-        if (sparseCount > 64) sparseCount = 64;
-        if (sparseCount > 0) {
-            RF_ZONE_NAMED("DepthDownload");
-            SDL_GPUCopyPass* depthCopy = SDL_BeginGPUCopyPass(s_cmdBuf);
-            if (depthCopy) {
-                float gameW = s_initParams.gameWidth > 0 ? (float)s_initParams.gameWidth : 640.0f;
-                float gameH = s_initParams.gameHeight > 0 ? (float)s_initParams.gameHeight : 480.0f;
-                float scX = (float)s_peekZWidth / gameW;
-                float scY = (float)s_peekZHeight / gameH;
-                for (u32 i = 0; i < sparseCount; i++) {
-                    u32 px = (u32)(frameData->peekZRequestX[i] * scX);
-                    u32 py = (u32)(frameData->peekZRequestY[i] * scY);
-                    if (px >= s_peekZWidth) px = s_peekZWidth - 1;
-                    if (py >= s_peekZHeight) py = s_peekZHeight - 1;
+        if (sparseCount > RF_GPU_PEEKZ_MAX) sparseCount = RF_GPU_PEEKZ_MAX;
+        RF_ZONE_NAMED("DepthDownload");
+        SDL_GPUCopyPass* depthCopy = SDL_BeginGPUCopyPass(s_cmdBuf);
+        if (depthCopy) {
+            float gameW = s_initParams.gameWidth > 0 ? (float)s_initParams.gameWidth : 640.0f;
+            float gameH = s_initParams.gameHeight > 0 ? (float)s_initParams.gameHeight : 480.0f;
+            float scX = (float)s_peekZWidth / gameW;
+            float scY = (float)s_peekZHeight / gameH;
+            for (u32 i = 0; i < sparseCount; i++) {
+                u32 px = (u32)(frameData->peekZRequestX[i] * scX);
+                u32 py = (u32)(frameData->peekZRequestY[i] * scY);
+                if (px >= s_peekZWidth) px = s_peekZWidth - 1;
+                if (py >= s_peekZHeight) py = s_peekZHeight - 1;
 
-                    SDL_GPUTextureRegion srcRegion = {};
-                    srcRegion.texture = s_depthTextureSlots[s_curSlot];
-                    srcRegion.x = px;
-                    srcRegion.y = py;
-                    srcRegion.w = 1;
-                    srcRegion.h = 1;
-                    srcRegion.d = 1;
+                SDL_GPUTextureRegion srcRegion = {};
+                srcRegion.texture = s_depthTextureSlots[s_curSlot];
+                srcRegion.x = px;
+                srcRegion.y = py;
+                srcRegion.w = 1;
+                srcRegion.h = 1;
+                srcRegion.d = 1;
 
-                    SDL_GPUTextureTransferInfo dstInfo = {};
-                    dstInfo.transfer_buffer = s_depthDownloadBuffer;
-                    dstInfo.offset = i * sizeof(float);
+                SDL_GPUTextureTransferInfo dstInfo = {};
+                dstInfo.transfer_buffer = s_depthDownloadBuffer[dlSlot];
+                dstInfo.offset = i * sizeof(float);
 
-                    SDL_DownloadFromGPUTexture(depthCopy, &srcRegion, &dstInfo);
-                }
-                SDL_EndGPUCopyPass(depthCopy);
-                {
-                    std::lock_guard<std::mutex> lock(s_depthDownloadMutex);
-                    s_depthDownloadCount = sparseCount;
-                    for (u32 i = 0; i < sparseCount; i++) {
-                        s_depthDownloadPx[i] = frameData->peekZRequestX[i];
-                        s_depthDownloadPy[i] = frameData->peekZRequestY[i];
-                    }
-                    s_depthDownloadPending = true;
-                }
-                copyQueued = true;
+                SDL_DownloadFromGPUTexture(depthCopy, &srcRegion, &dstInfo);
             }
+            SDL_EndGPUCopyPass(depthCopy);
+            {
+                std::lock_guard<std::mutex> lock(s_depthDownloadMutex);
+                s_depthDownloadCount[dlSlot] = sparseCount;
+                for (u32 i = 0; i < sparseCount; i++) {
+                    s_depthDownloadPx[dlSlot][i] = frameData->peekZRequestX[i];
+                    s_depthDownloadPy[dlSlot][i] = frameData->peekZRequestY[i];
+                }
+            }
+            copyQueued = true;
         }
     }
 
     SDL_GPUFence* newFence = nullptr;
     {
         RFGPUDeviceScopeLock deviceLock;
-        if (copyQueued) {
-            RF_ZONE_NAMED("SDL_SubmitGPUCommandBuffer(Fence)");
-            newFence = SDL_SubmitGPUCommandBufferAndAcquireFence(s_cmdBuf);
-        } else {
-            RF_ZONE_NAMED("SDL_SubmitGPUCommandBuffer");
-            newFence = SDL_SubmitGPUCommandBufferAndAcquireFence(s_cmdBuf);
-        }
+        RF_ZONE_NAMED("SDL_SubmitGPUCommandBuffer");
+        newFence = SDL_SubmitGPUCommandBufferAndAcquireFence(s_cmdBuf);
     }
 
     {
         RFGPUDeviceScopeLock deviceLock;
         std::lock_guard<std::mutex> depthLock(s_depthDownloadMutex);
         if (copyQueued) {
-            s_depthFence = newFence;
-            if (!s_depthFence) {
-                s_depthDownloadPending = false;
+            s_depthFence[dlSlot] = newFence;
+            if (s_depthFence[dlSlot]) {
+                peekZCommitDlSlot();
             }
             if (s_prevFrameFence) {
                 SDL_ReleaseGPUFence(s_gpuDevice, s_prevFrameFence);
@@ -2460,22 +2490,30 @@ extern "C" void sdlgpu_rendererShutdown() {
         SDL_ReleaseGPUTexture(s_gpuDevice, s_efbSavedVelocity);
         s_efbSavedVelocity = nullptr;
     }
-    if (s_depthFence || s_prevFrameFence) {
+    {
         std::lock_guard<std::mutex> lock(s_depthDownloadMutex);
-        if (s_depthFence) {
-            SDL_WaitForGPUFences(s_gpuDevice, true, &s_depthFence, 1);
-            SDL_ReleaseGPUFence(s_gpuDevice, s_depthFence);
-            if (s_prevFrameFence == s_depthFence) s_prevFrameFence = nullptr;
-            s_depthFence = nullptr;
+        SDL_GPUFence* waitList[kPeekZDlSlots + 1] = {};
+        u32 waitCount = 0;
+        for (int i = 0; i < kPeekZDlSlots; i++) {
+            if (s_depthFence[i]) waitList[waitCount++] = s_depthFence[i];
         }
+        if (s_prevFrameFence) waitList[waitCount++] = s_prevFrameFence;
+        if (waitCount > 0) SDL_WaitForGPUFences(s_gpuDevice, true, waitList, waitCount);
         if (s_prevFrameFence) {
             SDL_ReleaseGPUFence(s_gpuDevice, s_prevFrameFence);
             s_prevFrameFence = nullptr;
         }
-    }
-    if (s_depthDownloadBuffer) {
-        SDL_ReleaseGPUTransferBuffer(s_gpuDevice, s_depthDownloadBuffer);
-        s_depthDownloadBuffer = nullptr;
+        for (int i = 0; i < kPeekZDlSlots; i++) {
+            if (s_depthFence[i]) {
+                SDL_ReleaseGPUFence(s_gpuDevice, s_depthFence[i]);
+                s_depthFence[i] = nullptr;
+            }
+            if (s_depthDownloadBuffer[i]) {
+                SDL_ReleaseGPUTransferBuffer(s_gpuDevice, s_depthDownloadBuffer[i]);
+                s_depthDownloadBuffer[i] = nullptr;
+            }
+        }
+        peekZResetDlRing();
     }
     if (s_cpuDepthBuffer) {
         free(s_cpuDepthBuffer);
