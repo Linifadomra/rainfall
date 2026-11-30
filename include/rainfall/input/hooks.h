@@ -161,11 +161,12 @@ bool  isLockMouse();
 void  setGyroMouseSensitivity(float sensitivity);
 float getGyroMouseSensitivity();
 
+extern const ActionBinding kRfDefaultActionPadTable[];
+extern const int           kRfDefaultActionPadTableCount;
+extern const ActionBinding kRfWiiActionPadTable[];
+extern const int           kRfWiiActionPadTableCount;
+
 } // namespace rainfall::input
 
-extern const rainfall::input::ActionBinding kRfDefaultActionPadTable[];
-extern const int              kRfDefaultActionPadTableCount;
-extern const rainfall::input::ActionBinding kRfWiiActionPadTable[];
-extern const int              kRfWiiActionPadTableCount;
 
 #endif

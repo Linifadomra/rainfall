@@ -22,6 +22,7 @@ struct EffectSlot {
 };
 } // namespace rainfall::postprocess
 
+namespace rainfall::postprocess {
 static rainfall::postprocess::EffectSlot s_slots[rainfall::postprocess::kMaxEffects];
 static u32 s_activeCount = 0;
 
@@ -58,6 +59,8 @@ static void recomputeActiveCount() {
     }
     s_activeCount = count;
 }
+} // namespace rainfall::postprocess
+
 
 void rainfall::postprocess::init() {
     memset(s_slots, 0, sizeof(s_slots));

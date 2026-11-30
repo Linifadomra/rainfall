@@ -4,6 +4,7 @@
 #include "rainfall/render/gpu/gpu_pipeline.h"
 #include "rainfall/render/common/shader_gen_common.h"
 
+namespace rainfall::efb {
 namespace {
 
 SDL_GPUDevice* s_device = nullptr;
@@ -105,6 +106,8 @@ void blurPass(SDL_GPUCommandBuffer* cmdBuf, SDL_GPUTexture* src, SDL_GPUTexture*
 }
 
 }
+} // namespace rainfall::efb
+
 
 namespace rainfall::efb {
 void bloomBlurSDL3(SDL_GPUDevice* device, SDL_GPUCommandBuffer* cmdBuf, SDL_GPUTextureFormat format, SDL_GPUTexture* tex, u16 width,

@@ -26,6 +26,7 @@
 #define RF_DEV_MKDIR(p) mkdir((p), 0777)
 #endif
 
+namespace rainfall::dev {
 static rainfall::dev::Config s_config = {};
 static bool s_initialized = false;
 static bool s_commonInitialized = false;
@@ -37,8 +38,11 @@ static rainfall::dev::LogEntry* s_logRing = nullptr;
 static u32 s_logRingCapacity = 0;
 static u32 s_logRingHead = 0;
 static u32 s_logRingCount = 0;
+} // namespace rainfall::dev
+
 
 static bool s_categoryEnabled[rainfall::toUnderlying(rainfall::dev::LogCategory::Count)];
+namespace rainfall::dev {
 static rainfall::dev::LogLevel s_minLogLevel = rainfall::LogLevel::Debug;
 
 static const char* s_catNames[] = {
@@ -49,6 +53,8 @@ static const char* s_catNames[] = {
 static const char* s_levelNames[] = {
     "DEBUG", "INFO", "WARN", "ERROR", "FATAL"
 };
+} // namespace rainfall::dev
+
 
 void rainfall::dev::init(const rainfall::dev::Config* config) {
     if (s_initialized) return;

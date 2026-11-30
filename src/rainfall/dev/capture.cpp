@@ -6,6 +6,7 @@
 
 #include <cstdlib>
 
+namespace rainfall::dev {
 struct CapturedDraw {
     u32 index;
     u8 primitive;
@@ -32,6 +33,8 @@ static u32 s_captureCapacity = 0;
 static u32 s_captureCount = 0;
 static bool s_captureArmed = false;
 static bool s_capturing = false;
+} // namespace rainfall::dev
+
 
 void rainfall::dev::captureInit(u32 maxDrawsPerCapture) {
     if (maxDrawsPerCapture == 0) maxDrawsPerCapture = 8192;

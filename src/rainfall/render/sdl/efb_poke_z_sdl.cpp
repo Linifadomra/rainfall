@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <cstring>
 
+namespace rainfall::efb {
 namespace {
 
 const char* kVertexSource =
@@ -112,7 +113,9 @@ bool ensureUploadResources(u32 width, u32 height) {
     return true;
 }
 
-} // namespace
+}
+} // namespace rainfall::efb
+ // namespace
 
 namespace rainfall::efb {
 void pokeZSDLInit(SDL_GPUDevice* device, SDL_GPUTextureFormat colorFormat,

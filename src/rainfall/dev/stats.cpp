@@ -4,8 +4,11 @@
 
 #include <cstring>
 
+namespace rainfall::dev {
 static rainfall::dev::Stats s_stats = {};
 static bool s_initialized = false;
+} // namespace rainfall::dev
+
 
 void rainfall::dev::statsInit() {
     memset(&s_stats, 0, sizeof(s_stats));

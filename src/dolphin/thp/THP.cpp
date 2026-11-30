@@ -22,14 +22,14 @@ s32 THPVideoDecode(void* file, void* tileY, void* tileU, void* tileV, void* work
     u32 maxSize = (arenaEnd > data) ? (u32)(arenaEnd - data) : 0;
 
     s32 w, h;
-    if (!RFThpDecodeVideoFrame(data, maxSize, (u8*)tileY, (u8*)tileU, (u8*)tileV, w, h)) {
+    if (!rainfall::movie::decodeVideoFrame(data, maxSize, (u8*)tileY, (u8*)tileU, (u8*)tileV, w, h)) {
         return -1;
     }
     return 0;
 }
 
 u32 THPAudioDecode(s16* audioBuffer, u8* audioFrame, s32 flag) {
-    return RFThpDecodeAudioFrame(audioBuffer, audioFrame, flag);
+    return rainfall::movie::decodeAudioFrame(audioBuffer, audioFrame, flag);
 }
 
 }

@@ -20,6 +20,7 @@ extern "C" bool s_turboInput = false;
 #include "rainfall/dev/console.h"
 #endif
 
+namespace rainfall::input {
 const rainfall::input::ActionBinding kRfDefaultActionPadTable[] = {
     { GC_A,          PAD_BUTTON_A     },
     { GC_B,          PAD_BUTTON_B     },
@@ -37,7 +38,9 @@ const rainfall::input::ActionBinding kRfDefaultActionPadTable[] = {
 
 const int kRfDefaultActionPadTableCount =
     sizeof(kRfDefaultActionPadTable) / sizeof(kRfDefaultActionPadTable[0]);
+} // namespace rainfall::input
 
+namespace rainfall::input {
 const rainfall::input::ActionBinding kRfWiiActionPadTable[] = {
     { WII_A,          PAD_BUTTON_A     },
     { WII_B,          PAD_BUTTON_B     },
@@ -54,7 +57,9 @@ const rainfall::input::ActionBinding kRfWiiActionPadTable[] = {
 
 const int kRfWiiActionPadTableCount =
     sizeof(kRfWiiActionPadTable) / sizeof(kRfWiiActionPadTable[0]);
+} // namespace rainfall::input
 
+namespace rainfall::input {
 namespace {
 struct ActionLayout {
     int stickUp, stickDown, stickLeft, stickRight;
@@ -85,16 +90,18 @@ static rainfall::input::ResetCallbackFn s_resetCallback = nullptr;
 static bool               s_gyroMirrorGlobal = false;
 
 static float s_gyroMouseSensitivity = 0.1f;
+} // namespace rainfall::input
+
 
 void rainfall::input::registerPauseQuery(rainfall::input::PauseQueryFn fn)          { s_pauseQuery       = fn; }
 void rainfall::input::registerAimQuery(rainfall::input::AimQueryFn fn)              { s_aimQuery         = fn; }
 void rainfall::input::registerResetCallback(rainfall::input::ResetCallbackFn fn)    { s_resetCallback    = fn; }
 
 void rainfall::input::registerGyroConfig(bool enabled, float maxAngleRad, bool invertX, bool invertY, bool rollMode) {
-    GyroAim_SetEnabled(enabled);
-    GyroAim_SetMaxAngle(maxAngleRad);
-    GyroAim_SetInvert(invertX, invertY);
-    GyroAim_SetRollMode(rollMode);
+    rainfall::gyroAim::setEnabled(enabled);
+    rainfall::gyroAim::setMaxAngle(maxAngleRad);
+    rainfall::gyroAim::setInvert(invertX, invertY);
+    rainfall::gyroAim::setRollMode(rollMode);
 }
 
 void  rainfall::input::setGyroMouseSensitivity(float sensitivity) { s_gyroMouseSensitivity = sensitivity; }
@@ -145,7 +152,7 @@ void rainfall::input::hooksResetState(rainfall::InputLocalState* state) {
 }
 
 rainfall::input::Profile rainfall::input::activeProfile() {
-    return rainfall_wpad_is_init() ? rainfall::input::Profile::Wii : rainfall::input::Profile::Gamecube;
+    return rainfall::wpad::isInit() ? rainfall::input::Profile::Wii : rainfall::input::Profile::Gamecube;
 }
 
 void rainfall::input::hooksSetBindingSlots(rainfall::InputLocalState* state, int slotCount) {
@@ -230,7 +237,7 @@ bool rainfall::input::hooksIsLockMouse(const rainfall::InputLocalState* state) {
 
 namespace rainfall::input {
 static InputLocalState* localState() {
-    rainfall::pad::LocalSource* src = rainfall::pad::GetLocalSource();
+    rainfall::pad::LocalSource* src = rainfall::pad::getLocalSource();
     return src ? &src->m_state : nullptr;
 }
 } // namespace rainfall::input
@@ -246,6 +253,7 @@ void rainfall::input::lockMouse()                                               
 void rainfall::input::unlockMouse()                                                  { rainfall::input::hooksUnlockMouse(rainfall::input::localState()); }
 bool rainfall::input::isLockMouse()                                                  { return rainfall::input::hooksIsLockMouse(rainfall::input::localState()); }
 
+namespace rainfall::input {
 static void applyVirtualNotches(float& x, float& y, float intensity) {
     static const float kNotchStep = 3.14159265f * 0.25f; // 45 degrees
     static const float kNotchHalfWidth = 0.2618f;        // 15 degrees in radians
@@ -330,6 +338,8 @@ static float getBindingValue(const rainfall::InputLocalState* state, rainfall::i
 static float getActionAxis(const rainfall::InputLocalState* state, int action, int slot) {
     return getBindingValue(state, getBinding(state, action, slot));
 }
+} // namespace rainfall::input
+
 
 bool rainfall::input::hooksIsActionHeld(const rainfall::InputLocalState* state, int action) {
     if (!state) return false;
@@ -342,7 +352,7 @@ bool rainfall::input::hooksIsActionHeld(const rainfall::InputLocalState* state, 
 }
 
 bool rainfall::input::isActionHeld(int action) {
-    rainfall::pad::LocalSource* src = rainfall::pad::GetLocalSource();
+    rainfall::pad::LocalSource* src = rainfall::pad::getLocalSource();
     if (!src) return false;
     if (action < 0 || action >= rainfall::input::profileActionCount(rainfall::input::activeProfile())) return false;
     return rainfall::input::hooksIsActionHeld(&src->m_state, action);
@@ -421,7 +431,7 @@ static void updateCStick(PADStatus* pad, InputLocalState* state) {
     bool gyroActive = false;
     {
         float gx = 0.0f, gy = 0.0f;
-        if (rainfall::input::activeProfile() != Profile::Wii && GyroAim_GetStickOverride(&gx, &gy)) {
+        if (rainfall::input::activeProfile() != Profile::Wii && rainfall::gyroAim::getStickOverride(&gx, &gy)) {
             cstickX += state->gyroMirror ? -gx : gx;
             cstickY += gy;
             dz = 0.0f;
@@ -464,8 +474,11 @@ static void updateCStick(PADStatus* pad, InputLocalState* state) {
 } // namespace rainfall::input
 
 
+namespace rainfall::input {
 static std::mutex s_snapshotMutex;
 static rainfall::InputSnapshot s_snapshot = {};
+} // namespace rainfall::input
+
 
 namespace rainfall::input {
 static void softReset(InputLocalState* state, u16 buttons) {
@@ -498,7 +511,7 @@ void rainfall::input::hooksReadState(PADStatus* pad, rainfall::InputLocalState* 
         rainfall::input::setRelativeMouseMode(false);
 
     bool aiming = s_aimQuery ? s_aimQuery() : false;
-    if (s_aimQuery) GyroAim_SetAiming(aiming);
+    if (s_aimQuery) rainfall::gyroAim::setAiming(aiming);
 
     u16 buttons = rainfall::input::buildButtons(state);
 
@@ -523,7 +536,7 @@ void rainfall::input::hooksReadState(PADStatus* pad, rainfall::InputLocalState* 
     }
 
     state->prevButtons = buttons;
-    GyroAim_ConsumeAccumulator();
+    rainfall::gyroAim::consumeAccumulator();
 }
 
 void rainfall::input::hooksGetSnapshot(rainfall::InputSnapshot* out) {

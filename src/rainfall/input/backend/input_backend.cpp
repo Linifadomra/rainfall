@@ -8,6 +8,7 @@
 rainfall::InputState   s_input;
 rainfall::InputContext s_inputContext = { rainfall::input::Device::KeyboardMouse };
 
+namespace rainfall::input {
 namespace {
 
 int             lastPressedKey         = rainfall::input::kKeyUnknown;
@@ -33,7 +34,9 @@ void setActiveDevice(rainfall::input::Device device) {
     s_inputContext.activeDevice = device;
 }
 
-} // namespace
+}
+} // namespace rainfall::input
+ // namespace
 
 void rainfall::input::setMouseModeEnabled(bool enabled) {
     mouseModeEnabled = enabled;
@@ -52,7 +55,7 @@ bool rainfall::input::useMouse() {
 
 bool rainfall::input::useGyro() {
     float x, y;
-    return GyroAim_GetStickOverride(&x, &y);
+    return rainfall::gyroAim::getStickOverride(&x, &y);
 }
 
 void rainfall::input::setRelativeMouseMode(bool enabled) {
@@ -119,7 +122,7 @@ bool rainfall::input::isBindingHeld(rainfall::input::Binding binding) {
             return false;
         case rainfall::input::SourceType::Gyro: {
             float x, y;
-            if (GyroAim_GetStickOverride(&x, &y))
+            if (rainfall::gyroAim::getStickOverride(&x, &y))
                 return (x * x + y * y) > 0.25f;
             return false;
         }
@@ -188,11 +191,11 @@ bool rainfall::input::pollLastGamepadInput(int* outDevice, rainfall::input::Bind
 namespace rainfall::input {
 /* Called from input_backend_sdl.cpp */
 
-void backend_NoteActiveDevice(Device device) {
+void noteActiveDevice(Device device) {
     setActiveDevice(device);
 }
 
-void backend_NoteKeyDown(int scancode) {
+void noteKeyDown(int scancode) {
     if (scancode < 0 || scancode >= kKeyCount) return;
     s_input.keys[scancode] = true;
     lastPressedKey         = scancode;
@@ -201,14 +204,14 @@ void backend_NoteKeyDown(int scancode) {
     lastScancodeFresh      = true;
 }
 
-void backend_NoteKeyUp(int scancode) {
+void noteKeyUp(int scancode) {
     if (scancode < 0 || scancode >= kKeyCount) return;
     s_input.keys[scancode] = false;
     if (lastPressedKey == scancode)
         lastPressedKeyFresh = false;
 }
 
-void backend_NoteGamepadConnected(int device, bool connected) {
+void noteGamepadConnected(int device, bool connected) {
     if (device < 0 || device >= kMaxGamepads) return;
     s_input.gamepads[device].connected = connected;
     if (!connected) {
@@ -216,13 +219,13 @@ void backend_NoteGamepadConnected(int device, bool connected) {
     }
 }
 
-void backend_NoteGamepadButton(int device, int button, bool down) {
+void noteGamepadButton(int device, int button, bool down) {
     if (device < 0 || device >= kMaxGamepads) return;
     if (button < 0 || button >= kGamepadButtonCount) return;
     s_input.gamepads[device].buttons[button] = down;
 }
 
-void backend_NoteGamepadAxis(int device, int axis, float value) {
+void noteGamepadAxis(int device, int axis, float value) {
     if (device < 0 || device >= kMaxGamepads) return;
     if (axis < 0 || axis >= kGamepadAxisCount) return;
     s_input.gamepads[device].axes[axis] = value;
@@ -238,7 +241,7 @@ void backend_NoteGamepadAxis(int device, int axis, float value) {
     }
 }
 
-void backend_NoteGamepadBindingButton(int device, int button) {
+void noteGamepadBindingButton(int device, int button) {
     lastGamepadInputDevice = device;
     lastGamepadInput       = { SourceType::GamepadButton, button };
     lastGamepadInputFresh  = true;
@@ -247,14 +250,14 @@ void backend_NoteGamepadBindingButton(int device, int button) {
     lastGpButtonFresh      = true;
 }
 
-void backend_NoteGamepadAxisPoll(int device, int axis, bool positive) {
+void noteGamepadAxisPoll(int device, int axis, bool positive) {
     lastGpDevicePoll  = device;
     lastGpAxisPoll    = axis;
     lastGpAxisPosPoll = positive;
     lastGpAxisFresh   = true;
 }
 
-void backend_NoteGyro(float x, float y, float z, u64 timestampNs) {
+void noteGyro(float x, float y, float z, u64 timestampNs) {
     s_input.gyroX = x;
     s_input.gyroY = y;
     s_input.gyroZ = z;
@@ -263,22 +266,25 @@ void backend_NoteGyro(float x, float y, float z, u64 timestampNs) {
     static u64 s_lastSensorNs = 0;
     float dt = s_lastSensorNs > 0 ? (float)(timestampNs - s_lastSensorNs) * 1e-9f : 1.0f / 60.0f;
     s_lastSensorNs = timestampNs;
-    if (GyroAim_IsRollMode()) {
-        GyroAim_FeedRotationRate(-s_input.gyroZ, -s_input.gyroX, dt,
+    if (rainfall::gyroAim::isRollMode()) {
+        rainfall::gyroAim::feedRotationRate(-s_input.gyroZ, -s_input.gyroX, dt,
                                       s_input.accelX, s_input.accelY, s_input.accelZ);
     } else {
-        GyroAim_FeedRotationRate(s_input.gyroY, -s_input.gyroX, dt,
+        rainfall::gyroAim::feedRotationRate(s_input.gyroY, -s_input.gyroX, dt,
                                       s_input.accelX, s_input.accelY, s_input.accelZ);
     }
 }
 } // namespace rainfall::input
 
 
+namespace rainfall::input {
 static std::chrono::steady_clock::time_point s_lastAccelTime;
 static bool s_hasAccel = false;
+} // namespace rainfall::input
+
 
 namespace rainfall::input {
-void backend_NoteAccel(float x, float y, float z) {
+void noteAccel(float x, float y, float z) {
     s_input.accelX = x;
     s_input.accelY = y;
     s_input.accelZ = z;
@@ -292,7 +298,7 @@ bool rainfall::input::getAccelerationG(float* outX, float* outY, float* outZ) {
     constexpr float kStandardGravity = 9.80665f;
     constexpr double kStaleSeconds = 0.5;
 
-    if (!GyroAim_IsEnabled() || !s_hasAccel) {
+    if (!rainfall::gyroAim::isEnabled() || !s_hasAccel) {
         return false;
     }
 

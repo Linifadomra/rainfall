@@ -18,6 +18,7 @@
 #include <cstdarg>
 #include <cctype>
 
+namespace rainfall::dev {
 struct ConsoleLine {
     char text[256];
     rainfall::dev::ConsoleOutputType type;
@@ -243,6 +244,8 @@ static void cmdLogLevel(int argc, const char** argv) {
     else { rainfall::dev::consolePrint(rainfall::dev::ConsoleOutputType::Error, "Unknown level: %s", argv[1]); return; }
     rainfall::dev::consolePrint(rainfall::dev::ConsoleOutputType::Success, "Log level set to: %s", argv[1]);
 }
+} // namespace rainfall::dev
+
 
 void rainfall::dev::consoleInit() {
     if (s_initialized) return;
@@ -350,6 +353,7 @@ bool rainfall::dev::consoleWantsInput() {
 
 #ifdef RAINFALL_HAS_IMGUI
 
+namespace rainfall::dev {
 static int inputCallback(ImGuiInputTextCallbackData* data) {
     if (data->EventFlag == ImGuiInputTextFlags_CallbackHistory) {
         if (s_historyCount == 0) return 0;
@@ -396,6 +400,8 @@ static int inputCallback(ImGuiInputTextCallbackData* data) {
     }
     return 0;
 }
+} // namespace rainfall::dev
+
 
 void rainfall::dev::consoleDrawImGui() {
     if (!s_open) return;

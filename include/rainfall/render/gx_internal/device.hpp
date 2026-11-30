@@ -405,10 +405,10 @@ public:
     void InitState();
 };
 
-Device& GetDevice();
+Device& getDevice();
 
-void SetEfbCopyFallback(const void* source, const void* fallback);
-const void* GetEfbCopyFallbackSource();
-const void* GetEfbCopyFallback();
+void setEfbCopyFallback(const void* source, const void* fallback);
+const void* getEfbCopyFallbackSource();
+const void* getEfbCopyFallback();
 
 } // namespace rainfall::gx

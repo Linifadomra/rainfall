@@ -3,6 +3,7 @@
 
 #include <atomic>
 
+namespace rainfall::widescreen {
 static std::atomic<int> s_enabled(0);
 static std::atomic<float> s_baseAspect(4.0f / 3.0f);
 static std::atomic<float> s_maxAspect(0.0f);
@@ -10,6 +11,8 @@ static std::atomic<float> s_aspect(4.0f / 3.0f);
 static std::atomic<float> s_scale(1.0f);
 static std::atomic<int> s_orthoMode(rainfall::widescreen::kOrthoPillarbox);
 static std::atomic<float> s_appliedAspect(0.0f);
+} // namespace rainfall::widescreen
+
 
 void rainfall::widescreen::setEnabled(int enabled)
 {

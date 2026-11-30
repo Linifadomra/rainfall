@@ -8,6 +8,7 @@
 
 // Attribution: WPAD implementation based on Aurora
 
+namespace rainfall::wpad {
 namespace {
 bool initialized = false;
 bool updating = false;
@@ -16,7 +17,9 @@ void (*resetObserver)() = nullptr;
 
 std::array<rainfall::wpad::Channel, WPAD_MAX_CONTROLLERS> channels;
 std::vector<rainfall::wpad::Completion> completions;
-} // namespace
+}
+} // namespace rainfall::wpad
+ // namespace
 
 namespace rainfall::wpad {
 void setObserver(Observer callback, void (*reset)()) {
@@ -41,7 +44,7 @@ s32 getResult(s32 chan) {
 		return WPAD_ERR_INVALID;
 	}
 
-	if (rainfall_wpad_is_init() && rainfall::wpad::getChannels()[chan].connected && !rainfall::wpad::getChannels()[chan].disabled) {
+	if (rainfall::wpad::isInit() && rainfall::wpad::getChannels()[chan].connected && !rainfall::wpad::getChannels()[chan].disabled) {
 		return WPAD_ERR_NONE;
 	}
 
@@ -86,7 +89,7 @@ WPADInfo getInfo(s32 chan) {
 
 } // namespace rainfall::wpad
 
-void rainfall_wpad_update() {
+void rainfall::wpad::update() {
 	if (!initialized || updating) {
 		return;
 	}
@@ -188,7 +191,7 @@ void rainfall_wpad_update() {
 	updating = false;
 }
 
-void rainfall_wpad_shutdown() {
+void rainfall::wpad::shutdown() {
 	if (!initialized) {
 		return;
 	}
@@ -210,13 +213,13 @@ void rainfall_wpad_shutdown() {
 	rainfall::wpad::installHooks(nullptr, nullptr);
 }
 
-void rainfall_wpad_reconnect(s32 chan) {
+void rainfall::wpad::reconnect(s32 chan) {
 	if (rainfall::wpad::isValid(chan)) {
 		channels[chan].disabled = false;
 	}
 }
 
-BOOL rainfall_wpad_set_device(s32 chan, u32 device) {
+BOOL rainfall::wpad::setDevice(s32 chan, u32 device) {
 	if (!rainfall::wpad::isValid(chan) || device > WPAD_DEV_CLASSIC) {
 		return FALSE;
 	}
@@ -231,7 +234,7 @@ BOOL rainfall_wpad_set_device(s32 chan, u32 device) {
 	return TRUE;
 }
 
-void rainfall_wpad_set_pointer(s32 chan, const RainfallWpadPointer* pointer) {
+void rainfall::wpad::setPointer(s32 chan, const RainfallWpadPointer* pointer) {
 	if (!rainfall::wpad::isValid(chan)) {
 		return;
 	}
@@ -243,7 +246,7 @@ void rainfall_wpad_set_pointer(s32 chan, const RainfallWpadPointer* pointer) {
 	}
 }
 
-void rainfall_wpad_set_acceleration(s32 chan, const Vec* core, const Vec* nunchuk) {
+void rainfall::wpad::setAcceleration(s32 chan, const Vec* core, const Vec* nunchuk) {
 	if (!rainfall::wpad::isValid(chan)) {
 		return;
 	}
@@ -261,14 +264,14 @@ void rainfall_wpad_set_acceleration(s32 chan, const Vec* core, const Vec* nunchu
 	}
 }
 
-BOOL rainfall_wpad_is_init() {
+BOOL rainfall::wpad::isInit() {
 	return initialized;
 }
 
-void rainfall_wpad_set_init(BOOL isInit) {
+void rainfall::wpad::setInit(BOOL isInit) {
 	initialized = isInit;
 }
 
-void rainfall_wpad_set_updating(BOOL isUpdating) {
+void rainfall::wpad::setUpdating(BOOL isUpdating) {
 	updating = isUpdating;
 }

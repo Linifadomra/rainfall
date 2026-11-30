@@ -80,7 +80,7 @@ void PADRead(PADStatus* status)
             continue;
         }
 
-        rainfall::pad::ISource* src = rainfall::pad::internal::GetSource(i);
+        rainfall::pad::ISource* src = rainfall::pad::internal::getSource(i);
         if (src && src->IsConnected()) {
             rainfall::pad::Status s{};
             src->Read(&s);
@@ -194,7 +194,7 @@ void pcRumbleTick(rainfall::RumbleState& state, int device)
 
 void PADControlMotor(s32 chan, u32 command)
 {
-    rainfall::pad::ISource* src = rainfall::pad::internal::GetSource(chan);
+    rainfall::pad::ISource* src = rainfall::pad::internal::getSource(chan);
     if (src) {
         src->SetMotor(command);
     }
@@ -202,21 +202,21 @@ void PADControlMotor(s32 chan, u32 command)
 
 extern "C" void PC_RumbleStart(void)
 {
-    if (auto* src = rainfall::pad::internal::GetSource(0)) {
+    if (auto* src = rainfall::pad::internal::getSource(0)) {
         src->SetMotor(PAD_MOTOR_RUMBLE);
     }
 }
 
 extern "C" void PC_RumbleStop(void)
 {
-    if (auto* src = rainfall::pad::internal::GetSource(0)) {
+    if (auto* src = rainfall::pad::internal::getSource(0)) {
         src->SetMotor(PAD_MOTOR_STOP);
     }
 }
 
 extern "C" void PC_RumbleTick(void)
 {
-    rainfall::pad::TickAll();
+    rainfall::pad::tickAll();
 }
 
 void PADControlAllMotors(const u32* commands)

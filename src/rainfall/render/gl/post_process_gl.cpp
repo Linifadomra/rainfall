@@ -36,6 +36,7 @@ struct GLSlot {
 };
 } // namespace rainfall::postprocess
 
+namespace rainfall::postprocess {
 static rainfall::postprocess::GLSlot s_glSlots[rainfall::postprocess::kMaxEffects];
 static GLuint     s_ppVao         = 0;
 static GLuint     s_ppUbo         = 0;
@@ -288,6 +289,8 @@ static bool compileSlotProgram(u32 idx) {
     }
     return true;
 }
+} // namespace rainfall::postprocess
+
 
 namespace rainfall::postprocess {
 void glInit() {

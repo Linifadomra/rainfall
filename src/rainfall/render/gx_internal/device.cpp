@@ -2,7 +2,7 @@
 
 namespace rainfall::gx {
 
-Device& GetDevice() {
+Device& getDevice() {
     static Device device;
     return device;
 }

@@ -10,12 +10,12 @@ s32 CARDDelete(s32 chan, const char* fileName) {
     const card::Result result =
         card::GetBackend().remove(chan, fileName);
 
-    return card::TranslateResult(result);
+    return card::translateResult(result);
 }
 
 s32 CARDFormat(s32 chan) {
     const card::Result result =
         card::GetBackend().format(chan);
 
-    return card::TranslateResult(result);
+    return card::translateResult(result);
 }

@@ -10,12 +10,16 @@
 #endif
 
 #if HAS_SDL3
+namespace rainfall::audio {
 static SDL_AudioStream* g_sdlDeviceStream = nullptr;
 static SDL_Mutex* g_sdlDeviceLock = nullptr;
 static int g_sdlDeviceChannels = 0;
 static u32 g_sdlDeviceSampleRate = 0;
+} // namespace rainfall::audio
+
 #endif
 
+namespace rainfall::audio {
 static bool g_sdlDeviceMuted = false;
 
 #if HAS_SDL3
@@ -33,8 +37,10 @@ static void closeLocked() {
     g_sdlDeviceSampleRate = 0;
 }
 #endif
+} // namespace rainfall::audio
 
-bool rainfall::audio::sDLDeviceOpen(u32 sampleRate, int channels) {
+
+bool rainfall::audio::sdlDeviceOpen(u32 sampleRate, int channels) {
 #if HAS_SDL3
     g_sdlDeviceLock = getOrCreateLock();
     SDL_LockMutex(g_sdlDeviceLock);
@@ -98,7 +104,7 @@ bool rainfall::audio::sDLDeviceOpen(u32 sampleRate, int channels) {
 #endif
 }
 
-void rainfall::audio::sDLDeviceClose() {
+void rainfall::audio::sdlDeviceClose() {
 #if HAS_SDL3
     if (!g_sdlDeviceLock) return;
     SDL_LockMutex(g_sdlDeviceLock);
@@ -107,7 +113,7 @@ void rainfall::audio::sDLDeviceClose() {
 #endif
 }
 
-bool rainfall::audio::sDLDeviceIsOpen() {
+bool rainfall::audio::sdlDeviceIsOpen() {
 #if HAS_SDL3
     if (!g_sdlDeviceLock) return false;
     SDL_LockMutex(g_sdlDeviceLock);
@@ -119,7 +125,7 @@ bool rainfall::audio::sDLDeviceIsOpen() {
 #endif
 }
 
-bool rainfall::audio::sDLDevicePush(const s16* interleaved, int numFrames) {
+bool rainfall::audio::sdlDevicePush(const s16* interleaved, int numFrames) {
 #if HAS_SDL3
     if (!interleaved || numFrames <= 0) return false;
     if (!g_sdlDeviceLock) {
@@ -147,7 +153,7 @@ bool rainfall::audio::sDLDevicePush(const s16* interleaved, int numFrames) {
 #endif
 }
 
-int rainfall::audio::sDLDeviceGetQueuedFrames() {
+int rainfall::audio::sdlDeviceGetQueuedFrames() {
 #if HAS_SDL3
     if (!g_sdlDeviceLock) return 0;
     SDL_LockMutex(g_sdlDeviceLock);
@@ -169,7 +175,7 @@ int rainfall::audio::sDLDeviceGetQueuedFrames() {
 #endif
 }
 
-bool rainfall::audio::sDLDeviceClear() {
+bool rainfall::audio::sdlDeviceClear() {
 #if HAS_SDL3
     if (!g_sdlDeviceLock) {
         rainfall::logging::error("audio", "audio::sDLDeviceClear: device not open");
@@ -192,7 +198,7 @@ bool rainfall::audio::sDLDeviceClear() {
 #endif
 }
 
-bool rainfall::audio::sDLDeviceDrain(u32 timeoutMs) {
+bool rainfall::audio::sdlDeviceDrain(u32 timeoutMs) {
 #if HAS_SDL3
     if (!g_sdlDeviceLock) {
         rainfall::logging::error("audio", "audio::sDLDeviceDrain: device not open");
@@ -245,7 +251,7 @@ bool rainfall::audio::sDLDeviceDrain(u32 timeoutMs) {
 #endif
 }
 
-bool rainfall::audio::sDLDevicePause() {
+bool rainfall::audio::sdlDevicePause() {
 #if HAS_SDL3
     if (!g_sdlDeviceLock) {
         rainfall::logging::error("audio", "audio::sDLDevicePause: device not open");
@@ -268,7 +274,7 @@ bool rainfall::audio::sDLDevicePause() {
 #endif
 }
 
-bool rainfall::audio::sDLDeviceResume() {
+bool rainfall::audio::sdlDeviceResume() {
 #if HAS_SDL3
     if (!g_sdlDeviceLock) {
         rainfall::logging::error("audio", "audio::sDLDeviceResume: device not open");
@@ -291,7 +297,7 @@ bool rainfall::audio::sDLDeviceResume() {
 #endif
 }
 
-bool rainfall::audio::sDLDeviceSetMuted(bool muted) {
+bool rainfall::audio::sdlDeviceSetMuted(bool muted) {
     g_sdlDeviceMuted = muted;
 #if HAS_SDL3
     if (!g_sdlDeviceLock) return true;
@@ -310,6 +316,6 @@ bool rainfall::audio::sDLDeviceSetMuted(bool muted) {
 #endif
 }
 
-bool rainfall::audio::sDLDeviceGetMuted() {
+bool rainfall::audio::sdlDeviceGetMuted() {
     return g_sdlDeviceMuted;
 }

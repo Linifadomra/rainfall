@@ -39,13 +39,13 @@ public:
     rainfall::RumbleState     m_rumble;
 };
 
-LocalSource* GetLocalSource(int channel);
+LocalSource* getLocalSource(int channel);
 
-LocalSource* GetLocalSource();
+LocalSource* getLocalSource();
 
-void InitLocalSources();
+void initLocalSources();
 
-void UpdateGamepadAssignments();
+void updateGamepadAssignments();
 
 
 } // namespace rainfall::pad

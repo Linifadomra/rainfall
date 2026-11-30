@@ -231,7 +231,7 @@ void Device::GXEnd() {
 
 namespace {
 
-f32 ImmPosFracScale(const rainfall::gx::State& state, u8 vtxFmt) {
+f32 immPosFracScale(const rainfall::gx::State& state, u8 vtxFmt) {
     if (vtxFmt >= GX_MAX_VTXFMT)
         return 1.0f;
     const u8 frac = state.vtxFmts[vtxFmt].attrs[GX_VA_POS].frac;
@@ -254,43 +254,43 @@ void Device::GXPosition3f32(f32 x, f32 y, f32 z) {
 }
 void Device::GXPosition3u8(u8 x, u8 y, u8 z) {
     if (GXIsDLRecording()) { GXParam1u8(x); GXParam1u8(y); GXParam1u8(z); return; }
-    const f32 s = ImmPosFracScale(m_submitState, m_imm.vtxFmt);
+    const f32 s = immPosFracScale(m_submitState, m_imm.vtxFmt);
     GXPosition3f32((f32)x * s, (f32)y * s, (f32)z * s);
 }
 void Device::GXPosition3s8(s8 x, s8 y, s8 z) {
     if (GXIsDLRecording()) { GXParam1s8(x); GXParam1s8(y); GXParam1s8(z); return; }
-    const f32 s = ImmPosFracScale(m_submitState, m_imm.vtxFmt);
+    const f32 s = immPosFracScale(m_submitState, m_imm.vtxFmt);
     GXPosition3f32((f32)x * s, (f32)y * s, (f32)z * s);
 }
 void Device::GXPosition3u16(u16 x, u16 y, u16 z) {
     if (GXIsDLRecording()) { GXParam1u16(x); GXParam1u16(y); GXParam1u16(z); return; }
-    const f32 s = ImmPosFracScale(m_submitState, m_imm.vtxFmt);
+    const f32 s = immPosFracScale(m_submitState, m_imm.vtxFmt);
     GXPosition3f32((f32)x * s, (f32)y * s, (f32)z * s);
 }
 void Device::GXPosition3s16(s16 x, s16 y, s16 z) {
     if (GXIsDLRecording()) { GXParam1s16(x); GXParam1s16(y); GXParam1s16(z); return; }
-    const f32 s = ImmPosFracScale(m_submitState, m_imm.vtxFmt);
+    const f32 s = immPosFracScale(m_submitState, m_imm.vtxFmt);
     GXPosition3f32((f32)x * s, (f32)y * s, (f32)z * s);
 }
 void Device::GXPosition2f32(f32 x, f32 y) { GXPosition3f32(x, y, 0.0f); }
 void Device::GXPosition2u8(u8 x, u8 y) {
     if (GXIsDLRecording()) { GXParam1u8(x); GXParam1u8(y); return; }
-    const f32 s = ImmPosFracScale(m_submitState, m_imm.vtxFmt);
+    const f32 s = immPosFracScale(m_submitState, m_imm.vtxFmt);
     GXPosition3f32((f32)x * s, (f32)y * s, 0.0f);
 }
 void Device::GXPosition2s8(s8 x, s8 y) {
     if (GXIsDLRecording()) { GXParam1s8(x); GXParam1s8(y); return; }
-    const f32 s = ImmPosFracScale(m_submitState, m_imm.vtxFmt);
+    const f32 s = immPosFracScale(m_submitState, m_imm.vtxFmt);
     GXPosition3f32((f32)x * s, (f32)y * s, 0.0f);
 }
 void Device::GXPosition2u16(u16 x, u16 y) {
     if (GXIsDLRecording()) { GXParam1u16(x); GXParam1u16(y); return; }
-    const f32 s = ImmPosFracScale(m_submitState, m_imm.vtxFmt);
+    const f32 s = immPosFracScale(m_submitState, m_imm.vtxFmt);
     GXPosition3f32((f32)x * s, (f32)y * s, 0.0f);
 }
 void Device::GXPosition2s16(s16 x, s16 y) {
     if (GXIsDLRecording()) { GXParam1s16(x); GXParam1s16(y); return; }
-    const f32 s = ImmPosFracScale(m_submitState, m_imm.vtxFmt);
+    const f32 s = immPosFracScale(m_submitState, m_imm.vtxFmt);
     GXPosition3f32((f32)x * s, (f32)y * s, 0.0f);
 }
 
@@ -345,7 +345,7 @@ void Device::GXPosition1x16(u16 idx) {
 
 namespace {
 
-void ImmReadNrmFromPtr(const u8* p, GXCompType ct, u8 nf, GXBool nativeEndian, f32* ox, f32* oy, f32* oz) {
+void immReadNrmFromPtr(const u8* p, GXCompType ct, u8 nf, GXBool nativeEndian, f32* ox, f32* oy, f32* oz) {
     if (ct == GX_S8) { *ox = (f32)(s8)p[0]/64.0f; *oy = (f32)(s8)p[1]/64.0f; *oz = (f32)(s8)p[2]/64.0f; }
     else if (ct == GX_S16) {
         f32 scale = (nf > 0) ? (f32)(1 << nf) : 16384.0f;
@@ -382,7 +382,7 @@ void Device::GXNormal1x8(u8 idx) {
     GXCompType ct = m_submitState.vtxFmts[m_imm.vtxFmt].attrs[GX_VA_NRM].type;
     u8 nf = m_submitState.vtxFmts[m_imm.vtxFmt].attrs[GX_VA_NRM].frac;
     f32 x = 0, y = 0, z = 0;
-    ImmReadNrmFromPtr(p, ct, nf, m_submitState.vtxArrays[GX_VA_NRM].nativeEndian, &x, &y, &z);
+    immReadNrmFromPtr(p, ct, nf, m_submitState.vtxArrays[GX_VA_NRM].nativeEndian, &x, &y, &z);
     u8* v = ImmCurVtx();
     if (v) {
         float* nfp = (float*)(v + 12);
@@ -399,7 +399,7 @@ void Device::GXNormal1x16(u16 idx) {
     GXCompType ct = m_submitState.vtxFmts[m_imm.vtxFmt].attrs[GX_VA_NRM].type;
     u8 nf = m_submitState.vtxFmts[m_imm.vtxFmt].attrs[GX_VA_NRM].frac;
     f32 x = 0, y = 0, z = 0;
-    ImmReadNrmFromPtr(p, ct, nf, m_submitState.vtxArrays[GX_VA_NRM].nativeEndian, &x, &y, &z);
+    immReadNrmFromPtr(p, ct, nf, m_submitState.vtxArrays[GX_VA_NRM].nativeEndian, &x, &y, &z);
     u8* v = ImmCurVtx();
     if (v) {
         float* nfp = (float*)(v + 12);
@@ -408,7 +408,7 @@ void Device::GXNormal1x16(u16 idx) {
     ImmAttrWritten();
 }
 
-static bool ImmColorOpaqueAlpha(const rainfall::gx::State& st, u8 vtxFmt, u8 ch) {
+static bool immColorOpaqueAlpha(const rainfall::gx::State& st, u8 vtxFmt, u8 ch) {
     if (vtxFmt >= GX_MAX_VTXFMT) return false;
     const auto& attr = st.vtxFmts[vtxFmt].attrs[GX_VA_CLR0 + ch];
     return attr.cnt == GX_CLR_RGB || attr.type == GX_RGBX8;
@@ -420,7 +420,7 @@ void Device::GXColor4u8(u8 r, u8 g, u8 b, u8 a) {
     if (!v) return;
     u8 ch = m_imm.curColorChannel;
     if (ch > 1) ch = 1;
-    if (ImmColorOpaqueAlpha(m_submitState, m_imm.vtxFmt, ch))
+    if (immColorOpaqueAlpha(m_submitState, m_imm.vtxFmt, ch))
         a = 255;
     u32 off = (ch == 0) ? 24 : 28;
     v[off] = r; v[off+1] = g; v[off+2] = b; v[off+3] = a;

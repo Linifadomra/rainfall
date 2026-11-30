@@ -82,10 +82,12 @@ private:
 };
 } // namespace rainfall
 
-bool RFThpDecodeVideoFrame(const u8* frameData, u32 size,
-                            u8* tileY, u8* tileU, u8* tileV,
-                            s32& outW, s32& outH);
+namespace rainfall::movie {
+bool decodeVideoFrame(const u8* frameData, u32 size,
+                      u8* tileY, u8* tileU, u8* tileV,
+                      s32& outW, s32& outH);
 
-u32 RFThpDecodeAudioFrame(s16* audioBuffer, const u8* audioFrame, s32 flag);
+u32 decodeAudioFrame(s16* audioBuffer, const u8* audioFrame, s32 flag);
+} // namespace rainfall::movie
 
 #endif

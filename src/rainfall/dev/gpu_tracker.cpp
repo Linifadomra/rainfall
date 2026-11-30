@@ -11,6 +11,7 @@
 #include <utility>
 #include <vector>
 
+namespace rainfall::dev {
 namespace {
 
 struct GpuAllocEntry {
@@ -29,6 +30,8 @@ size_t s_liveBytes = 0;
 u32    s_serial = 0;
 
 }
+} // namespace rainfall::dev
+
 
 void rainfall::dev::gpuTrackerRecord(rainfall::gpu::ResType type, void* handle, size_t bytes,
                                      const char* file, int line) {

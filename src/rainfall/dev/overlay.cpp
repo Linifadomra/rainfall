@@ -37,6 +37,7 @@ namespace rainfall::dev {
 enum class OverlayBackend { None, SDLGPU, GL };
 } // namespace rainfall::dev
 
+namespace rainfall::dev {
 static bool s_visible = false;
 static bool s_initialized = false;
 static rainfall::dev::OverlayBackend s_backend = rainfall::dev::OverlayBackend::None;
@@ -80,6 +81,8 @@ static float getFPS() {
 }
 
 #ifdef RAINFALL_HAS_IMGUI
+} // namespace rainfall::dev
+
 namespace rainfall::dev {
 static void overlayUploadPendingTextures(ImDrawData* drawData) {
     if (s_backend != rainfall::dev::OverlayBackend::SDLGPU) return;
@@ -107,6 +110,7 @@ namespace rainfall::dev {
 struct Panel;
 } // namespace rainfall::dev
 
+namespace rainfall::dev {
 static void applyTheme();
 
 static void drawMenuBar();
@@ -119,6 +123,8 @@ static void drawTexturePackPanel(const rainfall::dev::Panel&);
 static void drawInputViewerPanel(const rainfall::dev::Panel&);
 static void drawPinnedInputViewer();
 static void drawFPSCounter();
+} // namespace rainfall::dev
+
 
 namespace rainfall::dev {
 struct Panel {
@@ -131,7 +137,8 @@ struct Panel {
 };
 } // namespace rainfall::dev
 
-static bool BeginPanel(const rainfall::dev::Panel& panel) {
+namespace rainfall::dev {
+static bool beginPanel(const rainfall::dev::Panel& panel) {
     ImGui::SetNextWindowPos(panel.defaultPos, ImGuiCond_FirstUseEver);
     ImGui::SetNextWindowSize(panel.defaultSize, ImGuiCond_FirstUseEver);
     return ImGui::Begin(panel.windowTitle, panel.visible);
@@ -243,6 +250,8 @@ static void applyTheme() {
 #endif
 
 #if RAINFALL_DEV_MODE
+} // namespace rainfall::dev
+
 namespace rainfall::dev {
 int shaderGetCacheSize();
 int shaderGetCacheEntries(u64* outHashes, int maxEntries);
@@ -253,11 +262,14 @@ void shaderGetCacheStats(u32* hits, u32* misses);
 
 namespace rainfall::texturecache {
 u32 getSize();
-} // namespace rainfall::texturecache
+}namespace rainfall::dev {
+ // namespace rainfall::texturecache
 
 #endif
 
 #ifdef RAINFALL_HAS_IMGUI
+} // namespace rainfall::dev
+
 namespace rainfall::dev {
 static void overlayLoadFont(ImGuiIO& io) {
     ImFontConfig fontCfg;
@@ -302,9 +314,12 @@ static void overlayInitFinish() {
 
     rainfall::logging::info("dev", "Overlay initialized (F9=panels, `=console)");
 }
-} // namespace rainfall::dev
+}namespace rainfall::dev {
+ // namespace rainfall::dev
 
 #endif
+} // namespace rainfall::dev
+
 
 void rainfall::dev::overlayInit(SDL_GPUDevice* device, SDL_Window* window) {
     s_device = device;
@@ -491,6 +506,7 @@ void rainfall::dev::overlayFreeDrawData(void* drawDataPtr) {
 
 #ifdef RAINFALL_HAS_IMGUI
 
+namespace rainfall::dev {
 static void drawMenuBar() {
     if (ImGui::BeginMainMenuBar()) {
         if (ImGui::BeginMenu("Rainfall")) {
@@ -540,7 +556,7 @@ static void drawStatsPanel(const rainfall::dev::Panel& panel) {
     const rainfall::dev::Stats* stats = rainfall::dev::statsGet();
     if (!stats) return;
 
-    if (BeginPanel(panel)) {
+    if (beginPanel(panel)) {
         ImGui::Text("Frame: %u", stats->frameNumber);
         ImGui::Separator();
 
@@ -604,7 +620,7 @@ static void drawTweakerPanel(const rainfall::dev::Panel& panel) {
     rainfall::dev::GXOverrides* ov = rainfall::dev::tweakerGetOverrides();
     if (!ov) return;
 
-    if (BeginPanel(panel)) {
+    if (beginPanel(panel)) {
         if (ImGui::Button("Reset All")) rainfall::dev::tweakerReset();
         ImGui::SameLine();
         if (ov->freezeFrame)
@@ -655,7 +671,7 @@ static void drawTweakerPanel(const rainfall::dev::Panel& panel) {
 }
 
 static void drawLogPanel(const rainfall::dev::Panel& panel) {
-    if (BeginPanel(panel)) {
+    if (beginPanel(panel)) {
         static const char* catNames[] = {
             "GX", "TEV", "TEX", "PIPE", "DRAW",
             "PERF", "VALID", "CRASH", "CAPT", "TWEAK"
@@ -708,9 +724,9 @@ static const char* gxTexFmtStr(u32 fmt) {
 }
 
 static void drawGXStatePanel(const rainfall::dev::Panel& panel) {
-    const rainfall::gx::State& g_gxState = *rainfall::gx::GetDevice().SubmitState();
+    const rainfall::gx::State& g_gxState = *rainfall::gx::getDevice().SubmitState();
 
-    if (BeginPanel(panel)) {
+    if (beginPanel(panel)) {
         if (ImGui::CollapsingHeader("TEV Pipeline", ImGuiTreeNodeFlags_DefaultOpen)) {
             ImGui::Text("Active stages: %u", g_gxState.numTevStages);
             for (int i = 0; i < g_gxState.numTevStages && i < 16; i++) {
@@ -854,7 +870,7 @@ static void drawGXStatePanel(const rainfall::dev::Panel& panel) {
 }
 
 static void drawTexturePackPanel(const rainfall::dev::Panel& panel) {
-    if (BeginPanel(panel)) {
+    if (beginPanel(panel)) {
         bool enabled = rainfall::texpack::isEnabled() != 0;
         if (ImGui::Checkbox("Enable texture packs", &enabled))
             rainfall::texpack::setEnabled(enabled);
@@ -883,7 +899,7 @@ static void drawTexturePackPanel(const rainfall::dev::Panel& panel) {
 }
 
 static void drawShaderPanel(const rainfall::dev::Panel& panel) {
-    if (BeginPanel(panel)) {
+    if (beginPanel(panel)) {
         int cacheSize = rainfall::dev::shaderGetCacheSize();
         u32 hits = 0, misses = 0;
         rainfall::dev::shaderGetCacheStats(&hits, &misses);
@@ -1162,7 +1178,7 @@ static void drawInputDeviceList() {
 }
 
 static void drawInputViewerPanel(const rainfall::dev::Panel& panel) {
-    if (BeginPanel(panel)) {
+    if (beginPanel(panel)) {
         ImGui::Checkbox("Pin", &s_pinInputViewer);
         ImGui::Separator();
         drawInputControllerDiagram(true);
@@ -1247,6 +1263,8 @@ static void drawFPSCounter() {
     }
     ImGui::End();
 }
+} // namespace rainfall::dev
+
 
 #endif
 

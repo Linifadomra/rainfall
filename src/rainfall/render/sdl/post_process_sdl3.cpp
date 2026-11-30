@@ -27,6 +27,7 @@ struct SDLSlot {
 };
 } // namespace rainfall::postprocess
 
+namespace rainfall::postprocess {
 static SDL_GPUDevice*       s_ppDevice    = nullptr;
 static SDL_GPUTextureFormat s_ppColorFmt  = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
 static SDL_GPUTexture*      s_ppPingPong  = nullptr;
@@ -37,6 +38,8 @@ static SDL_GPUSampler*      s_ppDepthSampler = nullptr;
 static SDL_GPUTexture*      s_ppDepthTex  = nullptr;
 static bool                 s_ppDepthSampleable = false;
 static rainfall::postprocess::SDLSlot          s_sdlSlots[rainfall::postprocess::kMaxEffects];
+} // namespace rainfall::postprocess
+
 
 
 namespace rainfall::postprocess {

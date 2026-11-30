@@ -1,7 +1,10 @@
 #include "rainfall/dyn/module_c.h"
 #include "rainfall/dyn/module.hpp"
 
+namespace rainfall::module {
 using namespace rainfall::module;
+} // namespace rainfall::module
+
 
 
 

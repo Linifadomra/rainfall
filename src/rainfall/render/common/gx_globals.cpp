@@ -48,7 +48,7 @@ BOOL IsWriteGatherBufferEmpty() { return TRUE; }
 
 GXFifoObj* GXInit(void* base, u32 size) {
     (void)base; (void)size;
-    rainfall::gx::GetDevice().InitState();
+    rainfall::gx::getDevice().InitState();
     memset(&s_defaultFifo, 0, sizeof(s_defaultFifo));
     return &s_defaultFifo;
 }
@@ -130,24 +130,24 @@ void GXParam4f32(f32 x, f32 y, f32 z, f32 w) { dlWriteF32(x); dlWriteF32(y); dlW
 
 namespace rainfall::draw {
 void setDrawSubmitCallback(DrawSubmitCallback cb) {
-    rainfall::gx::GetDevice().SetDrawSubmitCallback(cb);
+    rainfall::gx::getDevice().SetDrawSubmitCallback(cb);
 }
 } // namespace rainfall::draw
 
 
 namespace rainfall::gpu {
 void setGPUFrameData(FrameData* frame) {
-    rainfall::gx::GetDevice().SetGPUFrameData(frame);
+    rainfall::gx::getDevice().SetGPUFrameData(frame);
 }
 } // namespace rainfall::gpu
 
 
 namespace rainfall::gx {
 void setItem3DDrawMode(GXBool enabled) {
-    rainfall::gx::GetDevice().SetItem3DDrawMode(enabled);
+    rainfall::gx::getDevice().SetItem3DDrawMode(enabled);
 }
 
 GXBool isItem3DDrawMode() {
-    return rainfall::gx::GetDevice().IsItem3DDrawMode() ? GX_TRUE : GX_FALSE;
+    return rainfall::gx::getDevice().IsItem3DDrawMode() ? GX_TRUE : GX_FALSE;
 }
 } // namespace rainfall::gx

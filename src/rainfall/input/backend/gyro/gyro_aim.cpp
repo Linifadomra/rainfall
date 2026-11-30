@@ -1,6 +1,7 @@
 #include <rainfall/input/backend/gyro/gyro_aim.h>
 #include <cmath>
 
+namespace rainfall::gyroAim {
 static bool g_enabled;
 static bool g_aiming;
 static bool g_invertX;
@@ -11,37 +12,39 @@ static float g_rateX;
 static float g_rateY;
 static float g_smoothX;
 static float g_smoothY;
+} // namespace rainfall::gyroAim
 
-void GyroAim_SetEnabled(bool enabled) {
+
+void rainfall::gyroAim::setEnabled(bool enabled) {
     g_enabled = enabled;
 }
 
-bool GyroAim_IsEnabled() {
+bool rainfall::gyroAim::isEnabled() {
     return g_enabled;
 }
 
-void GyroAim_SetMaxAngle(float maxAngleRad) {
+void rainfall::gyroAim::setMaxAngle(float maxAngleRad) {
     g_sensitivity = maxAngleRad;
 }
 
-float GyroAim_GetSensitivity() {
+float rainfall::gyroAim::getSensitivity() {
     return g_sensitivity;
 }
 
-void GyroAim_SetInvert(bool invertX, bool invertY) {
+void rainfall::gyroAim::setInvert(bool invertX, bool invertY) {
     g_invertX = invertX;
     g_invertY = invertY;
 }
 
-void GyroAim_SetRollMode(bool rollMode) {
+void rainfall::gyroAim::setRollMode(bool rollMode) {
     g_rollMode = rollMode;
 }
 
-bool GyroAim_IsRollMode() {
+bool rainfall::gyroAim::isRollMode() {
     return g_rollMode;
 }
 
-void GyroAim_SetAiming(bool aiming) {
+void rainfall::gyroAim::setAiming(bool aiming) {
     if (!aiming && g_aiming) {
         g_smoothX = 0.0f;
         g_smoothY = 0.0f;
@@ -49,7 +52,7 @@ void GyroAim_SetAiming(bool aiming) {
     g_aiming = aiming;
 }
 
-void GyroAim_FeedRotationRate(float rx, float ry, float dt, float ax, float ay, float az) {
+void rainfall::gyroAim::feedRotationRate(float rx, float ry, float dt, float ax, float ay, float az) {
     if (!g_enabled || !g_aiming) return;
     (void)ax; (void)ay; (void)az;
 
@@ -68,12 +71,12 @@ void GyroAim_FeedRotationRate(float rx, float ry, float dt, float ax, float ay, 
     g_rateY = g_smoothY;
 }
 
-bool GyroAim_GetStickOverride(float* outX, float* outY) {
+bool rainfall::gyroAim::getStickOverride(float* outX, float* outY) {
     if (!g_enabled || !g_aiming) return false;
     *outX = g_rateX;
     *outY = g_rateY;
     return true;
 }
 
-void GyroAim_ConsumeAccumulator() {
+void rainfall::gyroAim::consumeAccumulator() {
 }

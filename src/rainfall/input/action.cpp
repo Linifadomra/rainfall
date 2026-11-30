@@ -1,6 +1,7 @@
 #include "rainfall/input/action.h"
 #include "rainfall/input/hooks.h"
 
+namespace rainfall::input {
 namespace {
 struct ActionInfo {
     const char* name;
@@ -68,6 +69,8 @@ const ActionInfo* find(rainfall::input::Profile profile, int action) {
     return profile == rainfall::input::Profile::Wii ? &kWiiActions[action] : &kGameCubeActions[action];
 }
 }
+} // namespace rainfall::input
+
 
 int rainfall::input::profileActionCount(rainfall::input::Profile profile) {
     return profile == rainfall::input::Profile::Wii ? WII_ACTION_COUNT : GC_ACTION_COUNT;

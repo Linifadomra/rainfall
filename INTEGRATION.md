@@ -236,12 +236,12 @@ After the renderer starts, set up the controllers. Then tick them once per game 
 #include "rainfall/input/local_source.hpp"
 
 rainfall::input::gamepadInitAttached();
-rainfall::pad::InitLocalSources();
-rainfall::pad::UpdateGamepadAssignments();
+rainfall::pad::initLocalSources();
+rainfall::pad::updateGamepadAssignments();
 
 // Every game tick:
-rainfall::pad::TickAll();
-rainfall::pad::UpdateGamepadAssignments();
+rainfall::pad::tickAll();
+rainfall::pad::updateGamepadAssignments();
 ```
 
 Game code then reads the pads through the normal PAD functions.

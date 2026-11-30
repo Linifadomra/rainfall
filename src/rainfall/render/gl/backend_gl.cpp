@@ -6,11 +6,14 @@ rainfall::backend::GL::GL() {
     name = "opengl";
 }
 
+namespace rainfall::backend {
 static rainfall::backend::GL s_glBackend;
+} // namespace rainfall::backend
+
 
 namespace rainfall::gl {
 bool reversedDepthActive() {
-    return s_glBackend.reversedDepth;
+    return rainfall::backend::s_glBackend.reversedDepth;
 }
 } // namespace rainfall::gl
 

@@ -216,12 +216,12 @@ size_t reportSize(u32 format) {
 using namespace rainfall::wpad;
 
 void WPADInit() {
-	if (rainfall_wpad_is_init()) {
+	if (rainfall::wpad::isInit()) {
 		return;
 	}
 
 	PADInit();
-	rainfall_wpad_set_init(true);
+	rainfall::wpad::setInit(true);
 
 	for (auto& channel : rainfall::wpad::getChannels()) {
 		channel.sample.core.dev = WPAD_DEV_NOT_FOUND;
@@ -230,11 +230,11 @@ void WPADInit() {
 		std::memcpy(&channel.sample.cl, &channel.sample.core, sizeof(WPADStatus));
 	}
 
-	rainfall::wpad::installHooks(rainfall_wpad_update, rainfall_wpad_shutdown);
+	rainfall::wpad::installHooks(rainfall::wpad::update, rainfall::wpad::shutdown);
 }
 
 s32 WPADGetStatus() {
-	if (rainfall_wpad_is_init()) {
+	if (rainfall::wpad::isInit()) {
 		return WPAD_STATE_SETUP;
 	}
 
@@ -282,7 +282,7 @@ void WPADRead(s32 chan, void* status) {
 		return;
 	}
 
-	if (!rainfall_wpad_is_init()) {
+	if (!rainfall::wpad::isInit()) {
 		auto empty = rainfall::wpad::getChannels()[chan];
 		empty.sample.core = {};
 		empty.sample.core.dev = WPAD_DEV_NOT_FOUND;

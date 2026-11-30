@@ -9,6 +9,7 @@
 #include <cstring>
 #include <cstdlib>
 
+namespace rainfall::dev {
 static rainfall::dev::GXOverrides s_overrides = {};
 static bool s_initialized = false;
 
@@ -47,6 +48,8 @@ static void createDebugTextures() {
 
     g_rfBackend->textureFlushUploads();
 }
+} // namespace rainfall::dev
+
 
 void rainfall::dev::tweakerInit() {
     rainfall::dev::tweakerReset();

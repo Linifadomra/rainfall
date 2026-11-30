@@ -152,7 +152,10 @@ public:
 };
 } // namespace rainfall::backend
 
+namespace rainfall::backend {
 static rainfall::backend::SDL s_sdlBackend;
+} // namespace rainfall::backend
+
 
 namespace rainfall::backend {
 IRFBackend* createSDL3() {

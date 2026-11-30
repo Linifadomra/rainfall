@@ -17,6 +17,7 @@
 #include <string>
 #include <unordered_map>
 
+namespace rainfall::gl {
 namespace {
 struct GPUCachedShaderEntry {
     GLuint vs;
@@ -24,10 +25,13 @@ struct GPUCachedShaderEntry {
     u32    numSamplers;
 };
 }
+} // namespace rainfall::gl
+
 namespace rainfall {
 using HostString = std::basic_string<char, std::char_traits<char>, rainfall::HostAllocator<char> >;
 } // namespace rainfall
 
+namespace rainfall::gl {
 static rainfall::shader::CacheEnvelope<GPUCachedShaderEntry> s_shaderCacheEnvelope;
 static auto& s_shaderCache = s_shaderCacheEnvelope.cache();
 static rainfall::HostString s_customVSSource;
@@ -46,6 +50,8 @@ static const rainfall::shadergen::Options kGLReversedDepthShaderGenOptions = {
     rainfall::shadergen::kMaxDrawInstances,
     true,
 };
+} // namespace rainfall::gl
+
 
 namespace rainfall::gl {
 static u64 shaderCacheKey(u64 hash, bool reversedDepth) {
@@ -56,7 +62,7 @@ static u64 shaderCacheKey(u64 hash, bool reversedDepth) {
 
 namespace rainfall::gpu {
 void switchShaderCacheGL(u64 newSourceHash) {
-    s_shaderCacheEnvelope.switchCache(newSourceHash);
+    rainfall::gl::s_shaderCacheEnvelope.switchCache(newSourceHash);
 }
 } // namespace rainfall::gpu
 
@@ -71,7 +77,7 @@ void shaderInit() {
 
 
 void rainfall::backend::GL::shaderShutdown() {
-    s_shaderCacheEnvelope.clear([](GPUCachedShaderEntry& entry) {
+    rainfall::gl::s_shaderCacheEnvelope.clear([](rainfall::gl::GPUCachedShaderEntry& entry) {
         if (entry.vs) glDeleteShader(entry.vs);
         if (entry.fs) glDeleteShader(entry.fs);
     });
@@ -200,7 +206,7 @@ void rainfall::backend::GL::precompileCustomHLSL(const char* source) {
 void rainfall::backend::GL::setCustomHLSLSources(const char* vsSource, const char* fsSource) {
     std::string newVSSource = vsSource ? vsSource : "";
     std::string newFSSource = fsSource ? fsSource : "";
-    if (newVSSource == s_customVSSource.c_str() && newFSSource == s_customFSSource.c_str()) {
+    if (newVSSource == rainfall::gl::s_customVSSource.c_str() && newFSSource == rainfall::gl::s_customFSSource.c_str()) {
         return;
     }
 
@@ -213,8 +219,8 @@ void rainfall::backend::GL::setCustomHLSLSources(const char* vsSource, const cha
         rainfall::gl::releaseContext();
     }
 
-    s_customVSSource.assign(newVSSource.c_str(), newVSSource.size());
-    s_customFSSource.assign(newFSSource.c_str(), newFSSource.size());
+    rainfall::gl::s_customVSSource.assign(newVSSource.c_str(), newVSSource.size());
+    rainfall::gl::s_customFSSource.assign(newFSSource.c_str(), newFSSource.size());
 }
 
 void rainfall::backend::GL::precompileCustomHLSLSources(const char* vsSource, const char* fsSource) {

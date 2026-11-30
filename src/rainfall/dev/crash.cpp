@@ -17,6 +17,7 @@
 #pragma comment(lib, "dbghelp.lib")
 #endif
 
+namespace rainfall::dev {
 static char s_dumpPath[512] = {};
 static bool s_installed = false;
 
@@ -97,6 +98,8 @@ static void writeStackTrace(FILE* f, CONTEXT* ctx) {
 
     SymCleanup(process);
 }
+} // namespace rainfall::dev
+
 
 namespace rainfall::crash {
 static LONG WINAPI crashHandler(EXCEPTION_POINTERS* exInfo) {
@@ -192,11 +195,14 @@ static LONG WINAPI crashHandler(EXCEPTION_POINTERS* exInfo) {
 
     return s_prevHandler ? s_prevHandler(exInfo) : EXCEPTION_CONTINUE_SEARCH;
 }
-} // namespace rainfall::crash
+}namespace rainfall::dev {
+ // namespace rainfall::crash
 
 #endif
 
 #ifdef _WIN32
+} // namespace rainfall::dev
+
 namespace rainfall::crash {
 static LONG CALLBACK vectoredFaultLogger(EXCEPTION_POINTERS* info) {
     DWORD code = info->ExceptionRecord->ExceptionCode;
@@ -241,9 +247,12 @@ static LONG CALLBACK vectoredFaultLogger(EXCEPTION_POINTERS* info) {
     }
     return EXCEPTION_CONTINUE_SEARCH;
 }
-} // namespace rainfall::crash
+}namespace rainfall::dev {
+ // namespace rainfall::crash
 
 #endif
+} // namespace rainfall::dev
+
 
 void rainfall::dev::crashHandlerInstall(const char* dumpPath) {
     if (s_installed) return;

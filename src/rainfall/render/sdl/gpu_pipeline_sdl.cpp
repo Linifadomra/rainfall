@@ -75,6 +75,7 @@ extern "C" {
 #include <vector>
 
 static SDL_GPUDevice* s_device = nullptr;
+namespace rainfall::gpu {
 static SDL_GPUTextureFormat s_swapchainFormat = SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM;
 static SDL_GPUTextureFormat s_depthFormat = SDL_GPU_TEXTUREFORMAT_D24_UNORM_S8_UINT;
 
@@ -99,6 +100,8 @@ static SDL_GPUShaderFormat s_targetFormat = SDL_GPU_SHADERFORMAT_INVALID;
 static char s_shaderCacheDir[512] = "";
 static std::atomic<u32> s_diskCacheHits(0);
 static std::atomic<u32> s_diskCacheMisses(0);
+} // namespace rainfall::gpu
+
 
 namespace rainfall::gpu {
 struct TextureDeferredReleaseEntry {
@@ -106,6 +109,7 @@ struct TextureDeferredReleaseEntry {
     u32 deferFrame;
 };
 } // namespace rainfall::gpu
+namespace rainfall::gpu {
 static std::vector<rainfall::gpu::TextureDeferredReleaseEntry, rainfall::HostAllocator<rainfall::gpu::TextureDeferredReleaseEntry> > s_textureDeferredRelease;
 static std::mutex s_textureDeferredReleaseMutex;
 static void releaseSamplerCallback(void* userdata);
@@ -135,6 +139,8 @@ static void saveCachedBytecode(u64 srcHash, SDL_GPUShaderFormat fmt, SDL_GPUShad
 
 #if PLATFORM_IOS || PLATFORM_ANDROID
 static std::mutex s_vkd3dCompileMutex;
+} // namespace rainfall::gpu
+
 
 namespace rainfall::gpu {
 static void* compileSPIRVFromHLSLVKD3D(const char* source, const char* entrypoint,
@@ -235,7 +241,8 @@ static void* compileSPIRVFromHLSLVKD3D(const char* source, const char* entrypoin
     vkd3d_shader_free_shader_code(&output);
     return raw;
 }
-} // namespace rainfall::gpu
+}namespace rainfall::gpu {
+ // namespace rainfall::gpu
 
 #endif
 
@@ -340,6 +347,8 @@ static SDL_GPUShader* compileShaderDirect(SDL_GPUDevice* device, const char* sou
     return shader;
 }
 #endif
+} // namespace rainfall::gpu
+
 
 namespace rainfall::gpu {
 u64 hashShaderSource(const char* source) {
@@ -440,6 +449,7 @@ SDL_GPUShader* compileShaderFromHLSL(SDL_GPUDevice* device, const char* source,
 } // namespace rainfall::gpu
 
 
+namespace rainfall::gpu {
 static SDL_GPUVertexAttribute s_vertexAttributes[] = {
     {rainfall::gpu::kAttrPosition, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, 0},
     {rainfall::gpu::kAttrNormal, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, 12},
@@ -507,11 +517,14 @@ static SDL_GPUCullMode gxToSDLCullMode(u8 gxCull) {
         return SDL_GPU_CULLMODE_NONE;
     return c.cullFront ? SDL_GPU_CULLMODE_FRONT : SDL_GPU_CULLMODE_BACK;
 }
+} // namespace rainfall::gpu
+
 
 namespace rainfall::gpu {
 inline constexpr u32 kFailMaxDistinct = 32u;
 } // namespace rainfall::gpu
 
+namespace rainfall::gpu {
 static std::mutex s_pipelineFailMutex;
 static u64 s_pipelineFailHashes[rainfall::gpu::kFailMaxDistinct];
 static u32 s_pipelineFailDistinct = 0;
@@ -535,6 +548,8 @@ static void reportPipelineFailuresLocked() {
              s_pipelineFailDistinct,
              s_pipelineFailCapWarned ? " (distinct log cap reached, further configs silent)" : "");
 }
+} // namespace rainfall::gpu
+
 
 namespace rainfall::gpu {
 void pipelineReportFailures() {
@@ -546,6 +561,7 @@ void pipelineReportFailures() {
 } // namespace rainfall::gpu
 
 
+namespace rainfall::gpu {
 static SDL_GPUGraphicsPipeline* createPipelineWithState(SDL_GPUShader* vs, SDL_GPUShader* fs,
                                                         SDL_GPUPrimitiveType primType,
                                                         const rainfall::gpu::RenderState* state) {
@@ -849,6 +865,8 @@ static SDL_GPUTexture* s_whiteTexture = nullptr;
 static SDL_GPUSampler* s_bgCopySampler = nullptr;
 static SDL_GPUTexture* s_blackTexture = nullptr;
 static SDL_GPUSampler* s_defaultSampler = nullptr;
+} // namespace rainfall::gpu
+
 
 namespace rainfall::gpu {
 SDL_GPUDevice* getDevice() {
@@ -857,6 +875,7 @@ SDL_GPUDevice* getDevice() {
 } // namespace rainfall::gpu
 
 
+namespace rainfall::gpu {
 static SDL_GPUSamplerAddressMode gxToSDLWrap(u8 gxWrap) {
     switch (rainfall::gx::resolveWrap(gxWrap)) {
     case rainfall::gpu::WrapMode::Clamp:
@@ -873,6 +892,8 @@ static SDL_GPUSamplerAddressMode gxToSDLWrap(u8 gxWrap) {
 static SDL_GPUFilter gxToSDLFilter(u8 gxFilter) {
     return rainfall::gx::filterIsNearest(gxFilter) ? SDL_GPU_FILTER_NEAREST : SDL_GPU_FILTER_LINEAR;
 }
+} // namespace rainfall::gpu
+
 
 namespace rainfall::gpu {
 SDL_GPUSampler* samplerGetOrCreate(u8 wrapS, u8 wrapT, u8 minFilter, u8 magFilter,
@@ -963,6 +984,7 @@ struct PendingTexMipUpload {
 };
 } // namespace rainfall
 
+namespace rainfall::gpu {
 namespace {
  struct PendingTexUpload {
     SDL_GPUTexture* texture;
@@ -970,15 +992,20 @@ namespace {
     bool generateMips;
 }; 
 }
+} // namespace rainfall::gpu
+
 
 namespace rainfall {
-using PendingTexUploadVec = std::vector<PendingTexUpload, rainfall::HostAllocator<PendingTexUpload> >;
+using PendingTexUploadVec = std::vector<rainfall::gpu::PendingTexUpload, rainfall::HostAllocator<rainfall::gpu::PendingTexUpload> >;
 } // namespace rainfall
 
+namespace rainfall::gpu {
 static rainfall::PendingTexUploadVec s_pendingTexUploads;
 static std::mutex s_pendingTexUploadsMutex;
 
 #if defined(__APPLE__) && !PLATFORM_IOS
+} // namespace rainfall::gpu
+
 namespace rainfall {
 struct MacOSTexCreateJob {
     bool waiting = false;
@@ -991,9 +1018,12 @@ struct MacOSTexCreateJob {
 };
 } // namespace rainfall
 
+namespace rainfall::gpu {
 static rainfall::MacOSTexCreateJob s_macosTexCreateJob;
 static std::mutex s_macosTexCreateMutex;
 static std::condition_variable s_macosTexCreateCv;
+} // namespace rainfall::gpu
+
 
 namespace rainfall::gpu {
 static SDL_GPUTexture* textureCreateOnRenderThread(
@@ -1121,9 +1151,12 @@ bool textureHasDeferredMacOSWork() {
     std::lock_guard<std::mutex> lock(s_macosTexCreateMutex);
     return s_macosTexCreateJob.waiting;
 }
-} // namespace rainfall::gpu
+}namespace rainfall::gpu {
+ // namespace rainfall::gpu
 
 #endif
+} // namespace rainfall::gpu
+
 
 namespace rainfall::gpu {
 void textureFlushUploads() {
@@ -1442,6 +1475,7 @@ void textureDestroy(SDL_GPUTexture* tex) {
 } // namespace rainfall::gpu
 
 
+namespace rainfall::gpu {
 static void createWhiteTexture() {
     u8 white[4] = {255, 255, 255, 255};
     s_whiteTexture = rainfall::gpu::textureCreate(1, 1, white, 1);
@@ -1474,6 +1508,8 @@ static void createWhiteTexture() {
         rainfall::logging::error("sdl", "CRITICAL: Failed to create s_defaultSampler");
     }
 }
+} // namespace rainfall::gpu
+
 
 namespace rainfall::gpu {
 u64 hashPipelineKey(u64 shaderHash, u8 primType, const RenderState* state) {
@@ -1490,7 +1526,10 @@ u64 hashPipelineKey(u64 shaderHash, u8 primType, const RenderState* state) {
 } // namespace rainfall::gpu
 
 
+namespace rainfall::gpu {
 static bool s_asyncPipelineCompile = true;
+} // namespace rainfall::gpu
+
 
 namespace rainfall::gpu {
 void setAsyncPipelineCompileEnabled(int enabled) {
@@ -1527,21 +1566,28 @@ struct PipelineBuildResult {
 };
 } // namespace rainfall
 
+namespace rainfall::gpu {
 static u64 s_pipelineCacheEpoch = 0;
+} // namespace rainfall::gpu
 
-extern std::atomic<unsigned int> g_rfAsyncPipelineBuilds;
 
+namespace rainfall::renderthread { extern std::atomic<unsigned int> g_rfAsyncPipelineBuilds; }
+
+namespace rainfall::gpu {
 static std::mutex                        s_buildMutex;
 static std::condition_variable           s_buildCv;
 static std::condition_variable           s_buildDoneCv;
 static std::deque<rainfall::PipelineBuildRequest> s_buildQueue;
 static std::vector<rainfall::PipelineBuildResult> s_buildResults;
 static std::unordered_set<u64>           s_buildPending;
+} // namespace rainfall::gpu
+
 namespace rainfall::gpu {
 inline constexpr int kBuildMaxAttempts = 3;
 inline constexpr int kStallMinMisses = 32;
 inline constexpr int kStallBudgetMs = 250;
 } // namespace rainfall::gpu
+namespace rainfall::gpu {
 static std::unordered_map<u64, u32>      s_pipelineBuildFailures;
 static std::vector<std::thread>          s_buildThreads;
 static bool                              s_buildThreadRunning = false;
@@ -1557,6 +1603,8 @@ static std::atomic<unsigned>             s_progPipelineDone(0);
 static std::atomic<unsigned>             s_progPipelineTotal(0);
 static u64                               s_progLastLogTicks = 0;
 static unsigned                          s_progLastLogDone = 0;
+} // namespace rainfall::gpu
+
 
 namespace rainfall::gpu {
 void shaderPrecompileProgress(unsigned* outDone, unsigned* outTotal) {
@@ -1615,6 +1663,7 @@ static void precompileLogProgress(bool force) {
 } // namespace rainfall::gpu
 
 
+namespace rainfall::gpu {
 static void joinBuildThreads() {
     for (std::thread& t : s_buildThreads) {
         if (t.joinable())
@@ -1632,7 +1681,7 @@ struct SFBuildThreadGuard {
             s_buildThreadStop = true;
             s_buildQueue.clear();
             s_buildPending.clear();
-            g_rfAsyncPipelineBuilds.store(0, std::memory_order_relaxed);
+            rainfall::renderthread::g_rfAsyncPipelineBuilds.store(0, std::memory_order_relaxed);
         }
         s_buildCv.notify_all();
         s_buildDoneCv.notify_all();
@@ -1645,6 +1694,8 @@ static SFBuildThreadGuard s_buildThreadGuard;
 static SDL_GPUGraphicsPipeline* buildPipelineNow(u64 shaderHash, u8 primType,
                                                  const rainfall::gpu::RenderState* state,
                                                  const rainfall::shader::Config* shaderConfig, u64 key);
+} // namespace rainfall::gpu
+
 
 namespace rainfall::gpu {
 static void pipelineBuildThreadMain() {
@@ -1719,7 +1770,10 @@ static void pipelineStartBuildThread() {
 } // namespace rainfall::gpu
 
 
+namespace rainfall::gpu {
 static void flushPipelineRecipes();
+} // namespace rainfall::gpu
+
 
 namespace rainfall::gpu {
 static void pipelineStopBuildThread() {
@@ -1741,7 +1795,7 @@ static void pipelineStopBuildThread() {
     s_buildPending.clear();
     s_prewarmOutstanding = 0;
     s_shaderOnlyOutstanding = 0;
-    g_rfAsyncPipelineBuilds.store(0, std::memory_order_relaxed);
+    rainfall::renderthread::g_rfAsyncPipelineBuilds.store(0, std::memory_order_relaxed);
 }
 
 void pipelineStopBuildThreads() {
@@ -1771,7 +1825,7 @@ static void pipelineDrainBuildResults() {
                 s_prewarmOutstanding--;
             s_progPipelineDone.fetch_add(1, std::memory_order_release);
         }
-        g_rfAsyncPipelineBuilds.fetch_sub(1, std::memory_order_relaxed);
+        rainfall::renderthread::g_rfAsyncPipelineBuilds.fetch_sub(1, std::memory_order_relaxed);
         if (r.epoch != s_pipelineCacheEpoch) {
             if (r.pipeline)
                 SDL_ReleaseGPUGraphicsPipeline(s_device, r.pipeline);
@@ -1824,6 +1878,7 @@ struct PipelineRecipeRecord {
 };
 } // namespace rainfall
 
+namespace rainfall::gpu {
 static std::unordered_set<u64> s_savedRecipeKeys;
 static std::vector<rainfall::PipelineRecipeRecord> s_pendingRecipes;
 static std::vector<rainfall::PipelineRecipeRecord> s_diskRecipes;
@@ -1913,7 +1968,7 @@ static bool enqueuePipelineBuild(u64 key, u64 shaderHash, u8 primType,
         memset(&req.config, 0, sizeof(req.config));
 
     s_buildPending.insert(key);
-    g_rfAsyncPipelineBuilds.fetch_add(1, std::memory_order_relaxed);
+    rainfall::renderthread::g_rfAsyncPipelineBuilds.fetch_add(1, std::memory_order_relaxed);
     {
         std::lock_guard<std::mutex> lock(s_buildMutex);
         s_buildQueue.push_back(req);
@@ -1949,6 +2004,8 @@ static void pipelineRecipeLogRecord(const void* record, void* user) {
         s_prewarmOutstanding++;
     }
 }
+} // namespace rainfall::gpu
+
 
 namespace rainfall::gpu {
 u32 pipelinePrewarmFromDisk() {
@@ -2009,6 +2066,7 @@ inline constexpr int kShaderBatch = 32;
 inline constexpr int kShaderInFlight = 256;
 } // namespace rainfall::gpu
 
+namespace rainfall::gpu {
 static std::mutex        s_prebuildMutex;
 static char              s_prebuildSeedDir[600] = {0};
 static std::atomic<int>  s_prebuildRequest(0);
@@ -2022,6 +2080,8 @@ static u32  s_prebuildPipelineTotal = 0;
 static u64  s_prebuildBatchHashes[rainfall::gpu::kShaderBatch];
 static rainfall::shader::Config s_prebuildBatchConfigs[rainfall::gpu::kShaderBatch];
 static u64  s_prebuildStartTicks = 0;
+} // namespace rainfall::gpu
+
 
 namespace rainfall::gpu {
 static double prebuildElapsedMs() {
@@ -2138,7 +2198,7 @@ static void prebuildDropQueuedBackgroundWork() {
             } else {
                 if (s_prewarmOutstanding > 0)
                     s_prewarmOutstanding--;
-                g_rfAsyncPipelineBuilds.fetch_sub(1, std::memory_order_relaxed);
+                rainfall::renderthread::g_rfAsyncPipelineBuilds.fetch_sub(1, std::memory_order_relaxed);
             }
             it = s_buildQueue.erase(it);
         } else {
@@ -2304,6 +2364,7 @@ int precompilePump(float budgetMs) {
 } // namespace rainfall::gpu
 
 
+namespace rainfall::gpu {
 static SDL_GPUGraphicsPipeline* getOrCreatePipeline(u64 shaderHash, u8 primType,
                                                     const rainfall::gpu::RenderState* state,
                                                     const rainfall::shader::Config* shaderConfig,
@@ -2335,7 +2396,7 @@ static SDL_GPUGraphicsPipeline* getOrCreatePipeline(u64 shaderHash, u8 primType,
                 memset(&req.config, 0, sizeof(req.config));
 
             s_buildPending.insert(key);
-            g_rfAsyncPipelineBuilds.fetch_add(1, std::memory_order_relaxed);
+            rainfall::renderthread::g_rfAsyncPipelineBuilds.fetch_add(1, std::memory_order_relaxed);
             {
                 std::lock_guard<std::mutex> lock(s_buildMutex);
                 s_buildQueue.push_front(req);
@@ -2369,6 +2430,8 @@ static SDL_GPUGraphicsPipeline* buildPipelineNow(u64 shaderHash, u8 primType,
     }
     return pipeline;
 }
+} // namespace rainfall::gpu
+
 
 namespace rainfall::gpu {
 static bool texBindingEqual(const TexBinding& a, const TexBinding& b) {
@@ -2671,10 +2734,13 @@ static void prepareDrawCommandRangeInternal(FrameData* frame, u32 startCmd, u32 
 } // namespace rainfall::gpu
 
 
+namespace rainfall::gpu {
 static void pipelineCacheDestroy(void* pipeline) {
     if (pipeline && s_device)
         SDL_ReleaseGPUGraphicsPipeline(s_device, (SDL_GPUGraphicsPipeline*)pipeline);
 }
+} // namespace rainfall::gpu
+
 
 namespace rainfall::gpu {
 void pipelineInit(SDL_GPUDevice* device, SDL_GPUTextureFormat swapchainFormat,
@@ -2903,9 +2969,12 @@ SDL_GPUGraphicsPipeline* pipelineGetBootstrap(u8 primitiveType) {
 }
 } // namespace rainfall::gpu
 
+namespace rainfall::gpu {
 static const float kGxRasterOffset = 1.0f / 12.0f;
 static int s_winVpX = 0, s_winVpY = 0, s_winVpW = 640, s_winVpH = 480;
 static float s_gameBaseW = 640.0f, s_gameBaseH = 480.0f;
+} // namespace rainfall::gpu
+
 
 namespace rainfall::gpu {
 void setWindowViewport(int x, int y, int w, int h) {
@@ -3016,6 +3085,7 @@ bool compileHLSLToBytecode(const char* source, const char* entrypoint,
 } // namespace rainfall::gpu
 
 
+namespace rainfall::gpu {
 namespace {
  struct SdlOpCtx {
     SDL_GPUDevice* device;
@@ -3040,6 +3110,8 @@ namespace {
 }
 static EFBDeferredEntry s_efbDeferredDestroy[rainfall::gpu::kMaxEfbCopies];
 static int s_efbDeferredDestroyCount = 0;
+} // namespace rainfall::gpu
+
 
 namespace rainfall::gpu {
 void efbSetContentLostCallback(void (*cb)(const void* destPtr)) {
@@ -3216,6 +3288,7 @@ void textureFlushDeferredRelease() {
 } // namespace rainfall::gpu
 
 
+namespace rainfall::gpu {
 static void releaseSamplerCallback(void* userdata) {
     if (s_device && userdata) {
         SDL_ReleaseGPUSampler(s_device, (SDL_GPUSampler*)userdata);
@@ -3235,18 +3308,29 @@ static void releaseTransferBufferCallback(void* userdata) {
 }
 
 #if PLATFORM_IOS
+} // namespace rainfall::gpu
+
 namespace rainfall::efb {
 inline constexpr int kCopyMaxDim = 1280;
-} // namespace rainfall::efb
+}namespace rainfall::gpu {
+ // namespace rainfall::efb
 #elif PLATFORM_ANDROID
+} // namespace rainfall::gpu
+
 namespace rainfall::efb {
 inline constexpr int kCopyMaxDim = 2048;
-} // namespace rainfall::efb
+}namespace rainfall::gpu {
+ // namespace rainfall::efb
 #else
+} // namespace rainfall::gpu
+
 namespace rainfall::efb {
 inline constexpr int kCopyMaxDim = 4096;
-} // namespace rainfall::efb
+}namespace rainfall::gpu {
+ // namespace rainfall::efb
 #endif
+} // namespace rainfall::gpu
+
 
 namespace rainfall::gpu {
 static u32 efbComputeMipLevels(u32 w, u32 h) {
@@ -3427,6 +3511,7 @@ SDL_GPUBuffer* resolveVertexBufferHandle(u64 vertexBufferHandle,
 } // namespace rainfall::sdlgpu
 
 
+namespace rainfall::gpu {
 static constexpr u32 kDrawVtxUniformStride =
     (u32)((sizeof(rainfall::gpu::DrawVtxUniforms) + 15u) & ~15u);
 
@@ -3435,6 +3520,8 @@ static bool drawSamplesSceneDepth(const rainfall::gpu::DrawCommand& cmd) {
            cmd.shaderConfigOffset != 0xFFFFFFFFu && cmd.renderState.depthTest &&
            cmd.renderState.depthFunc != GX_ALWAYS;
 }
+} // namespace rainfall::gpu
+
 
 int rainfall::gpu::drawRangeSamplesSceneDepth(const rainfall::gpu::FrameData* frame, u32 startCmd, u32 endCmd) {
     if (!frame)
@@ -3734,7 +3821,7 @@ static void flushDrawCommandRangeInternal(SDL_GPUCommandBuffer* cmdBuf,
                                                : s_blackTexture;
                 extraBindings[0].sampler = s_defaultSampler;
                 SDL_GPUTexture* bgCopy = nullptr;
-                if (const void* bgDest = rainfall::gx::GetEfbCopyFallback())
+                if (const void* bgDest = rainfall::gx::getEfbCopyFallback())
                     bgCopy = rainfall::gpu::efbLookupTexture(bgDest, 0, 0);
                 extraBindings[1].texture = bgCopy ? bgCopy : s_blackTexture;
                 extraBindings[1].sampler = s_bgCopySampler ? s_bgCopySampler : s_defaultSampler;

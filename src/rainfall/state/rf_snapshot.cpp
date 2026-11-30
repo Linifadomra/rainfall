@@ -18,6 +18,7 @@
 
 thread_local int rfSnapPhaseDepth = 0;
 
+namespace rainfall::snapshot {
 namespace {
 
 const uint64_t kNoRec = ~(uint64_t)0;
@@ -493,6 +494,8 @@ void freeSlot(int slot) {
 }
 
 }
+} // namespace rainfall::snapshot
+
 
 
 void rainfall::snapshot::defaultConfig(rainfall::SnapConfig* out) {
@@ -540,7 +543,10 @@ int rainfall::snapshot::init(const rainfall::SnapConfig* cfg) {
     return 1;
 }
 
+namespace rainfall::snapshot {
 static void resetTimelineLocked();
+} // namespace rainfall::snapshot
+
 
 void rainfall::snapshot::shutdown() {
     if (!e.ready) return;
@@ -865,6 +871,7 @@ void rainfall::snapshot::truncateAfter(uint32_t tick) {
     e.nextTickId = e.currentTick + 1;
 }
 
+namespace rainfall::snapshot {
 static void resetTimelineLocked() {
 
     for (size_t i = 0; i < e.ticks.size(); ++i) {
@@ -888,6 +895,8 @@ static void resetTimelineLocked() {
         if (r.valid && r.shadow) memcpy(r.shadow, r.base, r.size);
     }
 }
+} // namespace rainfall::snapshot
+
 
 void rainfall::snapshot::resetTimelineEx(const char* reason) {
     if (!e.ready) return;

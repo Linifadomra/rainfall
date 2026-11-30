@@ -3,6 +3,7 @@
 
 #include <cstdlib>
 
+namespace rainfall::phase {
 namespace {
 
  struct PhaseStat {
@@ -41,6 +42,8 @@ double spikeThresholdMs()
 }
 
 const char* volatile g_rfPhaseName = "idle";
+} // namespace rainfall::phase
+
 
 void rainfall::phase::set(const char* name)
 {

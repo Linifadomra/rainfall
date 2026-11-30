@@ -5,6 +5,7 @@
 
 #include <glad/glad.h>
 
+namespace rainfall::efb {
 namespace {
 
 GLuint s_program = 0;
@@ -100,6 +101,8 @@ void blurPass(GLuint src, GLuint dst, u16 width, u16 height, int radius, bool ho
 }
 
 }
+} // namespace rainfall::efb
+
 
 namespace rainfall::efb {
 void bloomBlurGL(unsigned int texture, u16 width, u16 height, int radius) {

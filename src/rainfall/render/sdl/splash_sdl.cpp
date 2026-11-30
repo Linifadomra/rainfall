@@ -23,6 +23,7 @@ struct SplashVertex {
 #define SPLASH_STRIDE    20
 #define SPLASH_MAX_DROPS 600
 
+namespace rainfall::splash {
 static const char s_splashVS[] = R"(
 cbuffer Uniforms : register(b0, space1) {
     float4 u_params;
@@ -89,6 +90,8 @@ static u32 buildRainVerts(rainfall::SplashVertex* out, const Drop* d, u32 n, f32
     }
     return vi;
 }
+} // namespace rainfall::splash
+
 
 rainfall::SplashConfig rainfall::splash::defaultConfig() {
     rainfall::SplashConfig c;

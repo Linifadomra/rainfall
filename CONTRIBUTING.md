@@ -143,8 +143,9 @@ Open an issue on the [issue tracker](https://github.com/Linifadomra/rainfall/iss
 
 - Put C++ code in the `rainfall` namespace, with a sub namespace per area, such as `rainfall::gx`, `rainfall::gpu`, `rainfall::pad` and `rainfall::wpad`. This includes internal functions.
 - Do not prefix function names. Write `rainfall::gl::releaseContext`, not `rfGLReleaseContext` or `gl_releaseContext`.
-- Use `extern "C"` only for functions that the host or the OS links by name. The `dolphin` and `revolution` dont abide by this. 
+- Use `extern "C"` only for functions that the host or the OS links by name. The `dolphin` and `revolution` SDK dont abide by this. 
 - Functions and variables are camelCase. Acronyms are lower case at the start of a name and upper case inside it, such as `efbLookup` and `compileHLSLToBytecode`.
+- Please try and keep code comments to a minimum, code should be able to explain itself
 
 ## Logging and Docs
 

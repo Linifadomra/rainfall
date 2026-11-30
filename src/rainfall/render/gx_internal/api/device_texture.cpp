@@ -7,6 +7,7 @@
 
 GXPaletteEntry g_palettes[GX_MAX_PALETTES];
 
+namespace rainfall::gx {
 namespace {
 
 struct PCTexObjData {
@@ -158,7 +159,9 @@ inline void tlutObjSetDataPtr(PCTlutObjData* p, const void* data) {
 #endif
 }
 
-} // anonymous namespace
+}
+} // namespace rainfall::gx
+ // anonymous namespace
 
 namespace rainfall::gx {
 

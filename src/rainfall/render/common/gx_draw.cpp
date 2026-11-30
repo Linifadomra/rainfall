@@ -6,8 +6,11 @@
 #include <cstring>
 #include "cpu_track.h"
 
+namespace rainfall::draw {
 static rainfall::DrawState s_drawState;
 static bool s_initialized = false;
+} // namespace rainfall::draw
+
 
 namespace rainfall::draw {
 

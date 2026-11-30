@@ -13,8 +13,8 @@
 #include <unordered_map>
 #include "rainfall/render/rf_host_alloc.h"
 
-#define g_gxState (*rainfall::gx::GetDevice().SubmitState())
-#define s_gpuFrameData (rainfall::gx::GetDevice().GPUFrameData())
+#define g_gxState (*rainfall::gx::getDevice().SubmitState())
+#define s_gpuFrameData (rainfall::gx::getDevice().GPUFrameData())
 
 namespace rainfall::draw {
 inline constexpr u32 kShaderDirty = (rainfall::gx::dirty::Tev | rainfall::gx::dirty::Texgen | rainfall::gx::dirty::Lighting | rainfall::gx::dirty::Alpha | rainfall::gx::dirty::Fog |           rainfall::gx::dirty::Indirect | rainfall::gx::dirty::Cull | rainfall::gx::dirty::Texture | rainfall::gx::dirty::Ztex | rainfall::gx::dirty::Pixelfmt);
@@ -25,27 +25,34 @@ inline constexpr u32 kFragDirty = (rainfall::gx::dirty::Tev | rainfall::gx::dirt
 inline constexpr u32 kRstateDirty = (rainfall::gx::dirty::Blend | rainfall::gx::dirty::Zmode | rainfall::gx::dirty::Cull);
 } // namespace rainfall::draw
 
+namespace rainfall::draw {
 static f32 s_dlFogA = 0, s_dlFogB = 0.5f, s_dlFogC = 0;
 static bool s_dlFogCoefValid = false;
+} // namespace rainfall::draw
+
 
 namespace rainfall::dl {
 void setFogCoefs(f32 a, f32 b, f32 c) {
-    s_dlFogA = a;
-    s_dlFogB = b;
-    s_dlFogC = c;
-    s_dlFogCoefValid = true;
+    rainfall::draw::s_dlFogA = a;
+    rainfall::draw::s_dlFogB = b;
+    rainfall::draw::s_dlFogC = c;
+    rainfall::draw::s_dlFogCoefValid = true;
 }
 } // namespace rainfall::dl
 
 
+namespace rainfall::draw {
 static rainfall::shader::Config s_shaderConfig;
 static u64 s_shaderHash;
 static rainfall::gpu::FragUniforms s_fragUniforms;
 static rainfall::gpu::RenderState s_renderState;
 static rainfall::gpu::DrawVtxUniforms s_drawVtxUniforms;
+} // namespace rainfall::draw
+
 static_assert(sizeof(rainfall::gpu::DrawVtxUniforms) % 16 == 0, "gpu::DrawVtxUniforms must match the std140 array stride");
 static_assert(sizeof(rainfall::gpu::DrawVtxUniforms) * rainfall::gpu::kMaxDrawInstances <= rainfall::gpu::kDrawUniformBlockLimit,
               "instanced draw uniform block exceeds RF_GPU_DRAW_UNIFORM_BLOCK_LIMIT");
+namespace rainfall::draw {
 static rainfall::gpu::BoneVtxUniforms s_boneVtxUniforms;
 static bool s_boneVtxDirty = true;
 static rainfall::gpu::StateVtxUniforms s_stateVtxUniforms;
@@ -63,6 +70,8 @@ static float s_frameRenderW = 640.0f;
 static float s_frameRenderH = 480.0f;
 
 #if RF_GPU_MOTION_VECTORS
+} // namespace rainfall::draw
+
 namespace rainfall {
 struct MotionXformEntry {
     float modelView[16];
@@ -70,31 +79,37 @@ struct MotionXformEntry {
     float projection[16];
     u32 hasBones;
 };
-} // namespace rainfall
+}namespace rainfall::draw {
+ // namespace rainfall
 #endif
 
 static u64 s_motionXformKey = 0;
 #if RF_GPU_MOTION_VECTORS
+} // namespace rainfall::draw
+
 namespace rainfall {
 using MotionBank =
     std::unordered_map<u64, rainfall::MotionXformEntry, std::hash<u64>, std::equal_to<u64>,
                        rainfall::HostAllocator<std::pair<const u64, rainfall::MotionXformEntry>>>;
 } // namespace rainfall
+namespace rainfall::draw {
 static rainfall::MotionBank s_motionPrevBank;
 static rainfall::MotionBank s_motionCurrBank;
 #endif
+} // namespace rainfall::draw
+
 
 namespace rainfall::gpu {
 
-void setMotionXformKey(u64 key) { s_motionXformKey = key; }
-u64 getMotionXformKey() { return s_motionXformKey; }
+void setMotionXformKey(u64 key) { rainfall::draw::s_motionXformKey = key; }
+u64 getMotionXformKey() { return rainfall::draw::s_motionXformKey; }
 
 void motionXformBeginFrame() {
 #if RF_GPU_MOTION_VECTORS
     s_motionPrevBank.swap(s_motionCurrBank);
     s_motionCurrBank.clear();
 #endif
-    s_motionXformKey = 0;
+    rainfall::draw::s_motionXformKey = 0;
 }
 
 } // namespace rainfall::gpu
@@ -126,17 +141,23 @@ static void buildProjectionForMotion(float out[16]) {
 
 #endif
 
+namespace rainfall::draw {
 static rainfall::gpu::TexBinding s_texBindings[8];
 static u8 s_numTexBindings;
 static bool s_forceTexBindingRebuild = true;
 static rainfall::gpu::Viewport s_viewport;
 static rainfall::gpu::Scissor s_scissor;
+} // namespace rainfall::draw
 
+
+namespace rainfall::dl {
 extern const u8* g_rfDLReplayCpuBase;
 extern u64 g_rfDLReplayCpuHandle;
 extern u32 g_rfDLReplayCpuBaseOffset;
-
 extern int g_rfDLUniformMtx;
+} // namespace rainfall::dl
+
+namespace rainfall::draw {
 static int s_uniformMtx = -1;
 
 static u64 s_pipelineKey = 0;
@@ -148,22 +169,24 @@ static u64 s_zCompDepthHash = 0;
 static u64 s_zCompDepthKey = 0;
 static u64 s_zCompColorKey = 0;
 static bool s_zCompKeysValid = false;
+} // namespace rainfall::draw
+
 
 namespace rainfall::gpu {
 static void invalidatePipelineKeys() {
-    s_pipelineKeyValid = false;
-    s_zCompKeysValid = false;
+    rainfall::draw::s_pipelineKeyValid = false;
+    rainfall::draw::s_zCompKeysValid = false;
 }
 
 static void buildTexBinding(TexBinding* dst, const TexObjState* src) {
-    rainfall::gx::GetDevice().GetTexBinding(dst, src);
+    rainfall::gx::getDevice().GetTexBinding(dst, src);
 }
 } // namespace rainfall::gpu
 
 
 namespace rainfall::uniforms {
 static void buildDrawVtxUniforms(gpu::DrawVtxUniforms* du) {
-    rainfall::gx::GetDevice().GetDrawVtxUniforms(du, s_uniformMtx);
+    rainfall::gx::getDevice().GetDrawVtxUniforms(du, rainfall::draw::s_uniformMtx);
 
 #if RF_GPU_MOTION_VECTORS
     const MotionXformEntry* prev = nullptr;
@@ -181,7 +204,7 @@ static void buildDrawVtxUniforms(gpu::DrawVtxUniforms* du) {
 }
 
 static void buildBoneVtxUniforms(gpu::BoneVtxUniforms* bu) {
-    rainfall::gx::GetDevice().GetBoneVtxUniforms(bu);
+    rainfall::gx::getDevice().GetBoneVtxUniforms(bu);
     bool hasPnMtx = bu->hasBones != 0;
 
 #if RF_GPU_MOTION_VECTORS
@@ -230,17 +253,20 @@ static void motionXformStoreCurrent(const rainfall::gpu::DrawVtxUniforms* du,
 
 #endif
 
+namespace rainfall::draw {
 static bool s_stateVtxInitialized = false;
+} // namespace rainfall::draw
+
 
 namespace rainfall::uniforms {
 static void buildStateVtxUniforms(gpu::StateVtxUniforms* su, const shader::Config* config, u32 dirty, bool shaderChanged) {
-    auto& device = rainfall::gx::GetDevice();
-    if (!s_stateVtxInitialized) {
+    auto& device = rainfall::gx::getDevice();
+    if (!rainfall::draw::s_stateVtxInitialized) {
         memset(su, 0, sizeof(gpu::StateVtxUniforms));
         device.GetStateVtxUniformsProjection(su);
         device.GetStateVtxUniformsTexMtx(su);
         device.GetStateVtxUniformsLighting(su);
-        s_stateVtxInitialized = true;
+        rainfall::draw::s_stateVtxInitialized = true;
     } else {
         if (dirty & gx::dirty::Matrix) {
             device.GetStateVtxUniformsProjection(su);
@@ -317,7 +343,7 @@ void submitDrawWithVertexBuffer(u64 vertexBufferHandle, u32 ringOffset,
 
     u32 dirty = g_gxState.dirtyFlags;
 
-    int uniformMtx = g_rfDLUniformMtx;
+    int uniformMtx = rainfall::dl::g_rfDLUniformMtx;
     bool uniformMtxChanged = (uniformMtx != s_uniformMtx);
     bool uniformMtxModeChanged = ((uniformMtx >= 0) != (s_uniformMtx >= 0));
     s_uniformMtx = uniformMtx;
@@ -326,7 +352,7 @@ void submitDrawWithVertexBuffer(u64 vertexBufferHandle, u32 ringOffset,
     bool shaderChanged = (dirty & kShaderDirty) != 0 || uniformMtxModeChanged ||
                          wantBones != (s_shaderConfig.useBones != 0);
     if (shaderChanged) {
-        rainfall::gx::GetDevice().GetShaderConfig(&s_shaderConfig, s_uniformMtx);
+        rainfall::gx::getDevice().GetShaderConfig(&s_shaderConfig, s_uniformMtx);
         u64 prevHash = s_shaderHash;
         s_shaderHash = rainfall::shader::configHash(&s_shaderConfig);
         if (s_shaderHash != prevHash) {
@@ -384,7 +410,7 @@ void submitDrawWithVertexBuffer(u64 vertexBufferHandle, u32 ringOffset,
     s_forceTexBindingRebuild = false;
 
     if ((dirty & kFragDirty) || !s_fragInitialized) {
-        rainfall::gx::GetDevice().GetFragUniforms(&s_fragUniforms, s_fragInitialized ? dirty : (u32)gx::dirty::All,
+        rainfall::gx::getDevice().GetFragUniforms(&s_fragUniforms, s_fragInitialized ? dirty : (u32)gx::dirty::All,
                                                    s_dlFogCoefValid, s_dlFogA, s_dlFogB, s_dlFogC);
         s_fragInitialized = true;
         s_fragUniformDirty = true;
@@ -417,7 +443,7 @@ void submitDrawWithVertexBuffer(u64 vertexBufferHandle, u32 ringOffset,
         s_stateVtxDirty = true;
     }
     if (dirty & kRstateDirty) {
-        rainfall::gx::GetDevice().GetRenderState(&s_renderState);
+        rainfall::gx::getDevice().GetRenderState(&s_renderState);
         rainfall::gpu::invalidatePipelineKeys();
     }
 
@@ -476,7 +502,7 @@ void submitDrawWithVertexBuffer(u64 vertexBufferHandle, u32 ringOffset,
     }
 
     if (dirty & gx::dirty::Viewport) {
-        rainfall::gx::GetDevice().GetViewportScissor(&s_viewport, &s_scissor);
+        rainfall::gx::getDevice().GetViewportScissor(&s_viewport, &s_scissor);
     }
 
     g_gxState.dirtyFlags = 0;

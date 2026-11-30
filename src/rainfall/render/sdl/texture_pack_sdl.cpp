@@ -13,6 +13,7 @@ IRFTexturePackBackend* createBackendSDL3();
 } // namespace rainfall::texturepack
 
 
+namespace rainfall::texturepack {
 namespace {
 
 SDL_GPUTextureFormat toSDLFormat(rainfall::texpack::TexFormat fmt)
@@ -159,6 +160,8 @@ public:
 BackendSDL s_backend;
 
 }
+} // namespace rainfall::texturepack
+
 
 namespace rainfall::texturepack {
 IRFTexturePackBackend* createBackendSDL3()

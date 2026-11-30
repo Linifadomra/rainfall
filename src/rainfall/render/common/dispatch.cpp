@@ -16,9 +16,13 @@
 IRFBackend*            g_rfBackend     = nullptr;
 rainfall::RendererSharedState  g_rfRenderState = {0};
 
+namespace rainfall::renderer {
 static std::atomic<u32> g_rfRendererResourceGeneration{0};
+} // namespace rainfall::renderer
+
 std::atomic<int> s_pendingVSync = -1;
 std::atomic<float> s_pendingRenderScale = -1.0f;
+namespace rainfall::renderer {
 static std::atomic<rainfall::WindowMode> s_windowMode{rainfall::WindowMode::Windowed};
 static std::atomic<bool> s_mirrorMode{false};
 static std::atomic<bool> s_bloomBlur{false};
@@ -27,6 +31,8 @@ static std::atomic<bool> s_frameRecording{false};
 static std::mutex s_depthCacheMutex;
 
 static rainfall::Window* g_rfActiveWindow = nullptr;
+} // namespace rainfall::renderer
+
 
 namespace rainfall::renderer {
 void resetDepthCache() {
@@ -44,7 +50,7 @@ void resetDepthCache() {
 
 
 void rainfall::window::setActive(rainfall::Window* window) {
-    g_rfActiveWindow = window;
+    rainfall::renderer::g_rfActiveWindow = window;
 }
 
 rainfall::Window& rainfall::renderer::getWindow() {
@@ -344,7 +350,10 @@ float* rainfall::renderer::getCPUDepthBuffer() { return g_rfRenderState.cpuDepth
 u32 rainfall::renderer::getDepthBufferWidth()  { return g_rfRenderState.peekZWidth;     }
 u32 rainfall::renderer::getDepthBufferHeight() { return g_rfRenderState.peekZHeight;    }
 
+namespace rainfall::renderer {
 static const int s_peekZSlotMatchDistSq = 32 * 32;
+} // namespace rainfall::renderer
+
 
 float rainfall::renderer::readDepth(u16 x, u16 y, bool* hit) {
     float result = 1.0f;
@@ -416,7 +425,10 @@ void rainfall::renderer::setGameAspectRatio(float aspect) {
     }
 }
 
+namespace rainfall::renderer {
 static std::atomic<int> s_clipDepthRemapEnabled{0};
+} // namespace rainfall::renderer
+
 
 void rainfall::renderer::setClipDepthRemapEnabled(int enabled) {
     s_clipDepthRemapEnabled.store(enabled ? 1 : 0, std::memory_order_relaxed);
@@ -478,27 +490,30 @@ struct DeferredReleaseEntry {
     void* userdata;
 };
 } // namespace rainfall
+namespace rainfall::renderer {
 static std::vector<rainfall::DeferredReleaseEntry, rainfall::HostAllocator<rainfall::DeferredReleaseEntry> > s_deferredReleases;
 static std::mutex s_deferredReleasesMutex;
 static std::atomic<size_t> s_deferredReleasesCount{0};
+} // namespace rainfall::renderer
+
 
 namespace rainfall::deferred {
 void deferRelease(void (*callback)(void*), void* userdata) {
     if (!callback) return;
     {
-        std::lock_guard<std::mutex> lock(s_deferredReleasesMutex);
+        std::lock_guard<std::mutex> lock(rainfall::renderer::s_deferredReleasesMutex);
         try {
-            s_deferredReleases.push_back({callback, userdata});
+            rainfall::renderer::s_deferredReleases.push_back({callback, userdata});
         } catch (const std::bad_alloc&) {
             callback(userdata);
             return;
         }
     }
-    s_deferredReleasesCount.fetch_add(1, std::memory_order_release);
+    rainfall::renderer::s_deferredReleasesCount.fetch_add(1, std::memory_order_release);
 }
 
 void flushDeferredReleases() {
-    if (s_deferredReleasesCount.load(std::memory_order_acquire) == 0) {
+    if (rainfall::renderer::s_deferredReleasesCount.load(std::memory_order_acquire) == 0) {
         return;
     }
 
@@ -506,13 +521,13 @@ void flushDeferredReleases() {
     s_localReleases.clear();
 
     {
-        std::lock_guard<std::mutex> lock(s_deferredReleasesMutex);
-        if (s_deferredReleases.empty()) {
-            s_deferredReleasesCount.store(0, std::memory_order_release);
+        std::lock_guard<std::mutex> lock(rainfall::renderer::s_deferredReleasesMutex);
+        if (rainfall::renderer::s_deferredReleases.empty()) {
+            rainfall::renderer::s_deferredReleasesCount.store(0, std::memory_order_release);
             return;
         }
-        s_localReleases.swap(s_deferredReleases);
-        s_deferredReleasesCount.store(0, std::memory_order_release);
+        s_localReleases.swap(rainfall::renderer::s_deferredReleases);
+        rainfall::renderer::s_deferredReleasesCount.store(0, std::memory_order_release);
     }
     for (const auto& entry : s_localReleases) {
         entry.callback(entry.userdata);
@@ -521,15 +536,18 @@ void flushDeferredReleases() {
 } // namespace rainfall::deferred
 
 
+namespace rainfall::renderer {
 static std::recursive_mutex s_gpuDeviceMutex;
+} // namespace rainfall::renderer
+
 
 namespace rainfall::gpu {
 void deviceLock() {
-    s_gpuDeviceMutex.lock();
+    rainfall::renderer::s_gpuDeviceMutex.lock();
 }
 
 void deviceUnlock() {
-    s_gpuDeviceMutex.unlock();
+    rainfall::renderer::s_gpuDeviceMutex.unlock();
 }
 
 void setCustomHLSLSources(const char* vsSource, const char* fsSource) {

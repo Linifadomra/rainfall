@@ -2,6 +2,7 @@
 
 #include <cstring>
 
+namespace rainfall::efb {
 static void efbDestroyHandle(rainfall::efb::DestTable* table, rainfall::efb::TexHandle handle, rainfall::efb::DestroyMode mode) {
     if (!table || handle == rainfall::efb::kTexNull || !table->ops.destroy)
         return;
@@ -67,6 +68,8 @@ static int efbFindEvictionSlot(rainfall::efb::DestTable* table) {
     }
     return oldestIdx;
 }
+} // namespace rainfall::efb
+
 
 namespace rainfall::efb {
 void destTableInit(DestTable* table, const DestTableOps* ops, u8 keepPrevOnResize,

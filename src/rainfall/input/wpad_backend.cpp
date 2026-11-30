@@ -11,6 +11,7 @@
 #include "rainfall/input/backend/mouse/input_mouse.h"
 #include "rainfall/input/local_source.hpp"
 
+namespace rainfall::wpad {
 namespace {
 constexpr float kPointerSpeed = 0.05f;
 constexpr float kShakeAcc = 2.5f;
@@ -68,8 +69,8 @@ void moveHostPointer(s32 chan, rainfall::wpad::HostState& host, bool center) {
 	}
 
 	float gyroX, gyroY;
-	if (chan == 0 && !center && !rainfall::input::mouseIsGyroSource() && GyroAim_GetStickOverride(&gyroX, &gyroY)) {
-		const float gain = kGyroPointerUnitsPerRadian * GyroAim_GetSensitivity() / kGyroReferenceSensitivity * frameSeconds;
+	if (chan == 0 && !center && !rainfall::input::mouseIsGyroSource() && rainfall::gyroAim::getStickOverride(&gyroX, &gyroY)) {
+		const float gain = kGyroPointerUnitsPerRadian * rainfall::gyroAim::getSensitivity() / kGyroReferenceSensitivity * frameSeconds;
 		pointer.x = std::clamp(pointer.x + gyroX * gain, -1.f, 1.f);
 		pointer.y = std::clamp(pointer.y + gyroY * gain, -1.f, 1.f);
 	}
@@ -106,7 +107,9 @@ void mapHost(s32 chan, rainfall::wpad::HostState& host, const rainfall::pad::Loc
 		host.coreAcc = {accelX, -accelY, -accelZ};
 	}
 }
-} // namespace
+}
+} // namespace rainfall::wpad
+ // namespace
 
 namespace rainfall::wpad {
 void setHostPointer(s32 chan, float x, float y) {
@@ -132,7 +135,7 @@ std::array<HostState, WPAD_MAX_CONTROLLERS> readHost() {
 			continue;
 		}
 
-		const rainfall::pad::LocalSource* source = rainfall::pad::GetLocalSource(i);
+		const rainfall::pad::LocalSource* source = rainfall::pad::getLocalSource(i);
 
 		if (source != nullptr) {
 			mapHost(i, host, *source);

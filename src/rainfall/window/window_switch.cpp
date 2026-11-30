@@ -19,8 +19,11 @@ namespace rainfall::window {
 inline constexpr u64 kHeapReserve = (64ull * 1024 * 1024);
 } // namespace rainfall::window
 
+namespace rainfall::window {
 std::atomic<bool> g_rfSwitchHasFocus{true};
 std::atomic<bool> g_rfSwitchShouldClose{false};
+} // namespace rainfall::window
+
 
 extern "C" {
 
@@ -135,8 +138,8 @@ bool rainfall::Window::create(const char* title, int width, int height, u32 flag
     s_windowWidth = width;
     s_windowHeight = height;
     m_window = window;
-    g_rfSwitchHasFocus.store(true, std::memory_order_release);
-    g_rfSwitchShouldClose.store(false, std::memory_order_release);
+    rainfall::window::g_rfSwitchHasFocus.store(true, std::memory_order_release);
+    rainfall::window::g_rfSwitchShouldClose.store(false, std::memory_order_release);
     return true;
 }
 
@@ -202,7 +205,7 @@ void rainfall::Window::applyWindowMode(rainfall::WindowMode, int w, int h) {
 }
 
 bool rainfall::Window::hasInputFocus() const {
-    return g_rfSwitchHasFocus.load(std::memory_order_acquire);
+    return rainfall::window::g_rfSwitchHasFocus.load(std::memory_order_acquire);
 }
 
 bool rainfall::Window::setRelativeMouseMode(bool) {

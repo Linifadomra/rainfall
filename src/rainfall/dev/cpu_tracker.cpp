@@ -10,6 +10,7 @@
 #include <unordered_map>
 #include <vector>
 
+namespace rainfall::dev {
 namespace {
 
 std::atomic<bool> s_enabled(false);
@@ -27,6 +28,8 @@ std::unordered_map<void*, CpuAllocEntry, std::hash<void*>, std::equal_to<void*>,
 size_t s_liveBytes = 0;
 
 }
+} // namespace rainfall::dev
+
 
 void rainfall::dev::cpuTrackerRecord(void* ptr, size_t bytes, const char* file, int line) {
     if (!ptr) return;

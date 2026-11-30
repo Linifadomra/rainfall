@@ -24,7 +24,7 @@ bool isItem3DDrawMode() {
 }
 
 void setEfbCopyFallback(const void* dest, const void* fallbackDest) {
-    rainfall::gx::SetEfbCopyFallback(dest, fallbackDest);
+    rainfall::gx::setEfbCopyFallback(dest, fallbackDest);
 }
 
 static std::atomic<bool> s_depthAwareRefraction{false};
@@ -43,15 +43,15 @@ bool supportsDepthAwareRefraction() {
 }
 
 void saveEfbColor() {
-    rainfall::gx::GetDevice().EfbColorSnapshot(efb::kCopyKindSaveColor);
+    rainfall::gx::getDevice().EfbColorSnapshot(efb::kCopyKindSaveColor);
 }
 
 void restoreEfbColor() {
-    rainfall::gx::GetDevice().EfbColorSnapshot(efb::kCopyKindRestoreColor);
+    rainfall::gx::getDevice().EfbColorSnapshot(efb::kCopyKindRestoreColor);
 }
 
 void setForceNoDepthWrite(bool val) {
-    rainfall::gx::GetDevice().SetForceNoDepthWrite(val);
+    rainfall::gx::getDevice().SetForceNoDepthWrite(val);
 }
 
 } // namespace rainfall::render

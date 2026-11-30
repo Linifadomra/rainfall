@@ -65,6 +65,7 @@ struct Pipeline {
 };
 } // namespace rainfall::gl
 
+namespace rainfall::gl {
 static constexpr GLuint kBindDrawUniforms  = 0;
 static constexpr GLuint kBindStateUniforms = 1;
 static constexpr GLuint kBindBoneUniforms  = 2;
@@ -79,6 +80,8 @@ static rainfall::gl::Pipeline* s_bootstrapPipelineTriStrip  = nullptr;
 static rainfall::gl::Pipeline* s_bootstrapPipelineLineList  = nullptr;
 static rainfall::gl::Pipeline* s_bootstrapPipelineLineStrip = nullptr;
 static rainfall::gl::Pipeline* s_bootstrapPipelinePoints    = nullptr;
+} // namespace rainfall::gl
+
 
 namespace rainfall::gpu {
 void switchPipelineCacheGL(u64 newSourceHash) {
@@ -87,12 +90,15 @@ void switchPipelineCacheGL(u64 newSourceHash) {
 } // namespace rainfall::gpu
 
 
+namespace rainfall::gl {
 static std::unordered_map<u64, GLuint, std::hash<u64>, std::equal_to<u64>,
                           rainfall::HostAllocator<std::pair<const u64, GLuint> > >
     s_samplerCache;
 static std::mutex                           s_samplerCacheMutex;
 
 static bool s_instancingEnabled = true;
+} // namespace rainfall::gl
+
 
 namespace rainfall::gl {
 struct StateCache {
@@ -115,7 +121,10 @@ struct StateCache {
 };
 } // namespace rainfall::gl
 
+namespace rainfall::gl {
 static rainfall::gl::StateCache s_stateCache = {};
+} // namespace rainfall::gl
+
 
 namespace rainfall::gl {
 struct UniformStream {
@@ -132,6 +141,7 @@ struct UniformStream {
 };
 } // namespace rainfall::gl
 
+namespace rainfall::gl {
 static rainfall::gl::UniformStream s_drawUniformStream = {};
 static rainfall::gl::UniformStream s_drawInstStream = {};
 static rainfall::gl::UniformStream s_stateUniformStream = {};
@@ -159,6 +169,8 @@ static GLuint s_whiteTexture   = 0;
 static GLuint s_defaultSampler = 0;
 static GLuint s_blackTexture   = 0;
 static GLuint s_bgCopySampler  = 0;
+} // namespace rainfall::gl
+
 
 namespace rainfall::gl {
 void setInstancingAllowed(bool isAllowed) {
@@ -393,6 +405,7 @@ static const char* shaderStageName(GLenum type) {
 } // namespace rainfall::gl
 
 
+namespace rainfall::gl {
 static GLuint compileShader(GLenum type, const char* source) {
     if (!source || !source[0]) {
         rainfall::logging::error("gl", "shader compile error: empty %s shader source",
@@ -460,6 +473,8 @@ static GLuint linkProgram(GLuint vs, GLuint fs) {
     bindProgramUniformBlocks(prog);
     return prog;
 }
+} // namespace rainfall::gl
+
 
 namespace rainfall::gl {
 static void initializeSamplerUniforms(Pipeline* pipeline) {
@@ -498,6 +513,7 @@ GLuint compileShaderStage(GLenum type, const char* src) {
 } // namespace rainfall::gl
 
 
+namespace rainfall::gl {
 static GLenum gxToGLBlendFactor(u8 gxFactor, bool isSrcFactor) {
     switch (rainfall::gx::resolveBlendFactor(gxFactor, isSrcFactor ? 1 : 0)) {
         case rainfall::gpu::BlendFactor::Zero: return GL_ZERO;
@@ -759,6 +775,8 @@ static void applyRenderState(const rainfall::gl::Pipeline* p) {
         s_stateCache.polygonMode = polygonMode;
     }
 }
+} // namespace rainfall::gl
+
 
 namespace rainfall::gl {
 inline constexpr u32 kPipelineCacheMagic = 0x52464350u;
@@ -777,12 +795,15 @@ struct PipelineCacheEntry {
 } // namespace rainfall::gl
 #pragma pack(pop)
 
+namespace rainfall::gl {
 static char s_shaderCacheDir[512] = {};
 static std::unordered_set<u64, std::hash<u64>, std::equal_to<u64>, rainfall::HostAllocator<u64> >
     s_savedPipelineKeys;
 
 static float s_gameBaseW = 640.0f;
 static float s_gameBaseH = 480.0f;
+} // namespace rainfall::gl
+
 
 namespace rainfall::gl {
 void pipelineSetGameBase(float w, float h) {
@@ -857,6 +878,7 @@ u64 rainfall::backend::GL::hashPipelineKey(u64 shaderHash, u8 primType,
     return rainfall::PipelineCache::hashKey(shaderHash, primType, state);
 }
 
+namespace rainfall::gl {
 static void* pipelineCacheCreate(u64 shaderHash, u8 primType, const rainfall::gpu::RenderState* state,
                                  const rainfall::shader::Config* shaderConfig) {
     GLuint vsID = 0, fsID = 0;
@@ -891,6 +913,8 @@ static rainfall::gl::Pipeline* getOrCreatePipeline(u64 shaderHash, u8 primType,
                                           const rainfall::shader::Config* shaderConfig) {
     return (rainfall::gl::Pipeline*)g_rfPipelineCache.getOrCreate(shaderHash, primType, state, shaderConfig);
 }
+} // namespace rainfall::gl
+
 
 namespace rainfall::gl {
 struct PipelineCacheLoadCtx {
@@ -942,6 +966,7 @@ static void pipelinePrecompileFromDisk() {
 } // namespace rainfall::gl
 
 
+namespace rainfall::gl {
 static rainfall::gl::Pipeline* getBootstrapPipeline(u8 primType) {
     switch (primType) {
         case 0: return s_bootstrapPipelineTriList;
@@ -952,6 +977,8 @@ static rainfall::gl::Pipeline* getBootstrapPipeline(u8 primType) {
         default: return s_bootstrapPipelineTriList;
     }
 }
+} // namespace rainfall::gl
+
 
 namespace rainfall::gl {
 static u64 samplerGetOrCreateInternal(u8 wrapS, u8 wrapT,
@@ -1032,6 +1059,7 @@ rainfall::gpu::Handle rainfall::backend::GL::samplerGetOrCreate(
     return (rainfall::gpu::Handle)sampler;
 }
 
+namespace rainfall::gl {
 namespace {
  struct PendingTexUpload {
     GLuint texture;
@@ -1055,6 +1083,8 @@ std::vector<PendingTexCreate> s_pendingTexCreates;
 std::mutex s_pendingTexUploadsMutex;
 }
 static std::vector<PendingTexUpload, rainfall::HostAllocator<PendingTexUpload> > s_pendingTexUploads;
+} // namespace rainfall::gl
+
 
 namespace rainfall::gl {
 static bool textureHasPendingUpload(GLuint texId) {
@@ -1163,11 +1193,14 @@ static GLuint textureCreateInternal(u16 width, u16 height,
 
 void rainfall::backend::GL::textureFlushUploads() { rainfall::gl::textureFlushUploads(); }
 
+namespace rainfall::gl {
 namespace {
 constexpr size_t kTexNamePoolTarget = 512;
 std::mutex s_texNamePoolMutex;
 std::vector<GLuint> s_texNamePool;
 }
+} // namespace rainfall::gl
+
 
 namespace rainfall::gl {
 static void refillTextureNamePool() {
@@ -1249,6 +1282,7 @@ void rainfall::backend::GL::textureDestroy(rainfall::gpu::Handle tex) {
     if (id) glDeleteTextures(1, &id);
     rainfall::gl::releaseContext();
 }
+namespace rainfall::gl {
 static void createWhiteTexture() {
     u8 white[4] = {255, 255, 255, 255};
     s_whiteTexture = rainfall::gl::textureCreateInternal(1, 1, white, 1);
@@ -1328,17 +1362,19 @@ static void efbTableEnsureInit() {
     s_inited = true;
 }
 }
+} // namespace rainfall::gl
+
 
 void rainfall::backend::GL::efbFlushDeferredDestroy() {
-    std::lock_guard<std::recursive_mutex> deferLock(s_efbTableMutex);
-    for (int i = 0; i < s_efbDeferredDestroyCount; i++) {
-        if (s_efbDeferredDestroy[i])
-            glDeleteTextures(1, &s_efbDeferredDestroy[i]);
+    std::lock_guard<std::recursive_mutex> deferLock(rainfall::gl::s_efbTableMutex);
+    for (int i = 0; i < rainfall::gl::s_efbDeferredDestroyCount; i++) {
+        if (rainfall::gl::s_efbDeferredDestroy[i])
+            glDeleteTextures(1, &rainfall::gl::s_efbDeferredDestroy[i]);
     }
-    s_efbDeferredDestroyCount = 0;
-    std::lock_guard<std::recursive_mutex> tableLock(s_efbTableMutex);
-    efbTableEnsureInit();
-    rainfall::efb::destTableAdvanceFrame(&s_efbTable);
+    rainfall::gl::s_efbDeferredDestroyCount = 0;
+    std::lock_guard<std::recursive_mutex> tableLock(rainfall::gl::s_efbTableMutex);
+    rainfall::gl::efbTableEnsureInit();
+    rainfall::efb::destTableAdvanceFrame(&rainfall::gl::s_efbTable);
 }
 
 
@@ -1414,15 +1450,15 @@ rainfall::gpu::Handle rainfall::backend::GL::efbLookupEx(const void* destPtr, u1
 }
 
 int rainfall::backend::GL::efbIsColorCopy(const void* destPtr) {
-    std::lock_guard<std::recursive_mutex> tableLock(s_efbTableMutex);
-    efbTableEnsureInit();
-    return rainfall::efb::destTableIsColorCopy(&s_efbTable, destPtr);
+    std::lock_guard<std::recursive_mutex> tableLock(rainfall::gl::s_efbTableMutex);
+    rainfall::gl::efbTableEnsureInit();
+    return rainfall::efb::destTableIsColorCopy(&rainfall::gl::s_efbTable, destPtr);
 }
 
 void rainfall::backend::GL::efbCopyCleanup() {
-    std::lock_guard<std::recursive_mutex> tableLock(s_efbTableMutex);
-    efbTableEnsureInit();
-    rainfall::efb::destTableCleanup(&s_efbTable);
+    std::lock_guard<std::recursive_mutex> tableLock(rainfall::gl::s_efbTableMutex);
+    rainfall::gl::efbTableEnsureInit();
+    rainfall::efb::destTableCleanup(&rainfall::gl::s_efbTable);
 }
 
 namespace rainfall::gl {
@@ -1434,6 +1470,7 @@ static void efbInvalidateRange(uintptr_t start, uintptr_t end) {
 } // namespace rainfall::gl
 
 
+namespace rainfall::gl {
 static int glTexCacheCreateDeferralExpected() {
     return !rainfall::gl::isContextHeld();
 }
@@ -1485,6 +1522,8 @@ static void glTexCacheDestroy(SDL_GPUTexture* tex) {
 static SDL_GPUTexture* glTexCacheEFBLookup(const void* destPtr, u16 w, u16 h) {
     return (SDL_GPUTexture*)(uintptr_t)rainfall::gl::efbLookup(destPtr, w, h);
 }
+} // namespace rainfall::gl
+
 
 namespace rainfall::gl {
 void shaderInit();
@@ -1600,8 +1639,11 @@ void backendBootstrapShutdown() {
 } // namespace rainfall::gl
 
 
+namespace rainfall::gl {
 static constexpr u32 kDrawVtxUniformStride =
     (u32)((sizeof(rainfall::gpu::DrawVtxUniforms) + 15u) & ~15u);
+} // namespace rainfall::gl
+
 
 namespace rainfall::gl {
 static bool drawCommandsShareInstanceBatch(const gpu::DrawCommand& a,
@@ -1962,7 +2004,10 @@ int drawRangeSamplesSceneDepth(const gpu::FrameData* frame, u32 startCmd, u32 en
 } // namespace rainfall::gl
 
 // TODO remove hack
+namespace rainfall::gl {
 static const float kGxRasterOffset = 1.0f / 12.0f;
+} // namespace rainfall::gl
+
 
 namespace rainfall::gl {
 bool setViewportF(float x, float y, float w, float h);
@@ -2287,7 +2332,7 @@ void flushDrawCommandRangeInternal(unsigned int vertexBuffer,
             GLuint sceneDepth = drawSamplesSceneDepth(cmd) ? getSceneDepthSnapshot() : 0;
             GLuint farDepth = reversedDepth ? s_blackTexture : s_whiteTexture;
             GLuint bgCopy = 0;
-            if (const void* bgDest = rainfall::gx::GetEfbCopyFallback())
+            if (const void* bgDest = rainfall::gx::getEfbCopyFallback())
                 bgCopy = (GLuint)efbLookup(bgDest, 0, 0);
             glActiveTexture(GL_TEXTURE0 + kBindSceneDepthTexture);
             glBindTexture(GL_TEXTURE_2D, sceneDepth ? sceneDepth : farDepth);

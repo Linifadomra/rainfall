@@ -120,7 +120,7 @@ namespace rainfall::gx {
 static inline void cmdWriteOpcode(rainfall::gpu::RenderCommandOpcode opcode) {
 #if RF_GX_RECORD_RENDER_COMMANDS
     if (!s_gpuFrameData) return;
-    rfGPUFramePushByte(s_gpuFrameData, (u8)opcode);
+    rainfall::gpu::framePushByte(s_gpuFrameData, (u8)opcode);
 #else
     (void)opcode;
 #endif
@@ -129,7 +129,7 @@ static inline void cmdWriteOpcode(rainfall::gpu::RenderCommandOpcode opcode) {
 static inline void cmdWriteData(const void* data, u32 size) {
 #if RF_GX_RECORD_RENDER_COMMANDS
     if (!s_gpuFrameData) return;
-    rfGPUFramePushBytes(s_gpuFrameData, data, size);
+    rainfall::gpu::framePushBytes(s_gpuFrameData, data, size);
 #else
     (void)data;
     (void)size;
@@ -139,7 +139,7 @@ static inline void cmdWriteData(const void* data, u32 size) {
 static inline void cmdWriteU8(u8 value) {
 #if RF_GX_RECORD_RENDER_COMMANDS
     if (!s_gpuFrameData) return;
-    rfGPUFramePushByte(s_gpuFrameData, value);
+    rainfall::gpu::framePushByte(s_gpuFrameData, value);
 #else
     (void)value;
 #endif
@@ -148,7 +148,7 @@ static inline void cmdWriteU8(u8 value) {
 static inline void cmdWriteU16(u16 value) {
 #if RF_GX_RECORD_RENDER_COMMANDS
     if (!s_gpuFrameData) return;
-    rfGPUFramePushBytes(s_gpuFrameData, &value, sizeof(value));
+    rainfall::gpu::framePushBytes(s_gpuFrameData, &value, sizeof(value));
 #else
     (void)value;
 #endif
@@ -157,7 +157,7 @@ static inline void cmdWriteU16(u16 value) {
 static inline void cmdWriteU32(u32 value) {
 #if RF_GX_RECORD_RENDER_COMMANDS
     if (!s_gpuFrameData) return;
-    rfGPUFramePushBytes(s_gpuFrameData, &value, sizeof(value));
+    rainfall::gpu::framePushBytes(s_gpuFrameData, &value, sizeof(value));
 #else
     (void)value;
 #endif
@@ -166,7 +166,7 @@ static inline void cmdWriteU32(u32 value) {
 static inline void cmdWriteS8(s8 value) {
 #if RF_GX_RECORD_RENDER_COMMANDS
     if (!s_gpuFrameData) return;
-    rfGPUFramePushBytes(s_gpuFrameData, &value, sizeof(value));
+    rainfall::gpu::framePushBytes(s_gpuFrameData, &value, sizeof(value));
 #else
     (void)value;
 #endif
@@ -175,7 +175,7 @@ static inline void cmdWriteS8(s8 value) {
 static inline void cmdWriteF32(f32 value) {
 #if RF_GX_RECORD_RENDER_COMMANDS
     if (!s_gpuFrameData) return;
-    rfGPUFramePushBytes(s_gpuFrameData, &value, sizeof(value));
+    rainfall::gpu::framePushBytes(s_gpuFrameData, &value, sizeof(value));
 #else
     (void)value;
 #endif

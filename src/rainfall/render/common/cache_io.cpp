@@ -14,6 +14,7 @@
 #include <unistd.h>
 #endif
 
+namespace rainfall::cache {
 namespace {
 
 struct CacheCrcTable {
@@ -241,6 +242,8 @@ size_t lowerBoundU64(const u64* values, size_t count, u64 key) {
 }
 
 }
+} // namespace rainfall::cache
+
 
 namespace rainfall::cache {
 u32 crc32(const void* data, size_t len) {

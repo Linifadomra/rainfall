@@ -12,16 +12,16 @@ namespace rainfall::gx {
 static std::atomic<const void*> s_efbFallbackSource{nullptr};
 static std::atomic<const void*> s_efbFallbackDest{nullptr};
 
-void SetEfbCopyFallback(const void* source, const void* fallback) {
+void setEfbCopyFallback(const void* source, const void* fallback) {
     s_efbFallbackSource.store(source, std::memory_order_release);
     s_efbFallbackDest.store(fallback, std::memory_order_release);
 }
 
-const void* GetEfbCopyFallbackSource() {
+const void* getEfbCopyFallbackSource() {
     return s_efbFallbackSource.load(std::memory_order_acquire);
 }
 
-const void* GetEfbCopyFallback() {
+const void* getEfbCopyFallback() {
     return s_efbFallbackDest.load(std::memory_order_acquire);
 }
 
@@ -122,9 +122,9 @@ void Device::GetShaderConfig(shader::Config* config, int uniformMtx) {
                 dst.indTexWrapT == GX_ITW_OFF && rainfall::render::isDepthAwareRefractionEnabled() && g_rfBackend &&
                 g_rfBackend->supportsDepthAwareRefraction()) {
                 const TexObjState& tex = m_submitState.textures[dst.texMapId];
-                const void* fallbackSource = GetEfbCopyFallbackSource();
+                const void* fallbackSource = getEfbCopyFallbackSource();
                 if (tex.valid && tex.data && !tex.useIndexedSampling && fallbackSource &&
-                    tex.data == fallbackSource && GetEfbCopyFallback())
+                    tex.data == fallbackSource && getEfbCopyFallback())
                     config->efbIndirectDepthMask |= (u8)(1u << dst.texMapId);
             }
         }

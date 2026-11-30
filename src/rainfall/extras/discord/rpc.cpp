@@ -84,7 +84,10 @@ Client& instance()
 
 } // namespace rainfall::discord
 
+namespace rainfall::discord {
 using namespace rainfall::discord;
+} // namespace rainfall::discord
+
 
 
 

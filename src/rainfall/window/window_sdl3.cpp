@@ -6,6 +6,7 @@
 
 #include <cassert>
 
+namespace rainfall::window {
 static SDL_WindowFlags mapWindowFlags(u32 flags) {
     SDL_WindowFlags sdlFlags = SDL_WINDOW_HIGH_PIXEL_DENSITY;
     if (flags & rainfall::window_flags::Resizable)  sdlFlags |= SDL_WINDOW_RESIZABLE;
@@ -14,6 +15,8 @@ static SDL_WindowFlags mapWindowFlags(u32 flags) {
     if (flags & rainfall::window_flags::Fullscreen) sdlFlags |= SDL_WINDOW_FULLSCREEN;
     return sdlFlags;
 }
+} // namespace rainfall::window
+
 
 rainfall::Window::~Window() {
     destroy();
@@ -21,7 +24,7 @@ rainfall::Window::~Window() {
 
 bool rainfall::Window::create(const char* title, int width, int height, u32 flags) {
     assert(!m_window && "Window is already initialized");
-    m_window = SDL_CreateWindow(title, width, height, mapWindowFlags(flags));
+    m_window = SDL_CreateWindow(title, width, height, rainfall::window::mapWindowFlags(flags));
     return m_window != nullptr;
 }
 

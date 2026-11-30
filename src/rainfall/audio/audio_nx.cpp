@@ -19,6 +19,7 @@
 extern "C" BOOL PC_BeginInterruptCallback();
 extern "C" void PC_EndInterruptCallback();
 
+namespace rainfall::audio {
 static const s16 ADPCM_COEF[16][2] = {
     {0x0000, 0x0000},
     {0x0800, 0x0000},
@@ -55,10 +56,13 @@ struct ADPCMState {
 #define NX_AUDIO_THREAD_PRIO         0x2C
 #define NX_AUDIO_THREAD_CORE         2
 #define NX_AUDIO_WAIT_TIMEOUT_NS     25000000ULL
+} // namespace rainfall::audio
+
 
 extern "C" u32 pcGetCurrentFrame();
 extern "C" void NXAuxAudio_Mix(s16* stereoInterleaved, int frameCount) __attribute__((weak));
 
+namespace rainfall::audio {
 static bool g_audioInitialized = false;
 static bool g_audioRunning = false;
 static bool g_audoutStarted = false;
@@ -85,6 +89,8 @@ static std::atomic<bool> g_audioThreadRunning{false};
 static Mutex g_audioStateLock = 0;
 static Mutex g_audioMixerLock = 0;
 static float g_resamplePos = 0.0f;
+} // namespace rainfall::audio
+
 
 void rainfall::audio::mixerLock() {
     mutexLock(&g_audioMixerLock);
@@ -94,6 +100,7 @@ void rainfall::audio::mixerUnlock() {
     mutexUnlock(&g_audioMixerLock);
 }
 
+namespace rainfall::audio {
 static size_t alignBufferSize(size_t n) {
     return (n + 0xFFFu) & ~0xFFFu;
 }
@@ -242,9 +249,12 @@ static u32 g_astDecodeLen = 0;
 static ADPCMState g_astAdpcmL;
 static ADPCMState g_astAdpcmR;
 static Mutex g_astDecodeLock = 0;
+} // namespace rainfall::audio
+
 
 void PC_StopAST(u32 token);
 
+namespace rainfall::audio {
 static void decodeAFCADPCM(const u8* src, s16* dst, int numSamples, ADPCMState* state, int stride) {
     int srcIdx = 0;
     int dstIdx = 0;
@@ -639,107 +649,109 @@ static void cleanupNxaudioOut() {
     }
     audoutExit();
 }
+} // namespace rainfall::audio
+
 
 namespace rainfall::audioengine {
 bool init() {
-    if (g_audioInitialized) {
+    if (rainfall::audio::g_audioInitialized) {
         return true;
     }
 
-    mutexInit(&g_audioStateLock);
-    mutexInit(&g_audioMixerLock);
-    mutexInit(&g_astDecodeLock);
+    mutexInit(&rainfall::audio::g_audioStateLock);
+    mutexInit(&rainfall::audio::g_audioMixerLock);
+    mutexInit(&rainfall::audio::g_astDecodeLock);
 
-    if (!initNxaudioOut()) return false;
+    if (!rainfall::audio::initNxaudioOut()) return false;
 
-    mutexLock(&g_audioStateLock);
-    resetMixerStateLocked();
-    mutexUnlock(&g_audioStateLock);
-    resetQueuedBufferStates();
-    g_audioInitialized = true;
+    mutexLock(&rainfall::audio::g_audioStateLock);
+    rainfall::audio::resetMixerStateLocked();
+    mutexUnlock(&rainfall::audio::g_audioStateLock);
+    rainfall::audio::resetQueuedBufferStates();
+    rainfall::audio::g_audioInitialized = true;
     return true;
 }
 
 void reset() {
-    if (!g_audioInitialized) {
+    if (!rainfall::audio::g_audioInitialized) {
         return;
     }
 
-    stopAudioThreadIfRunning();
+    rainfall::audio::stopAudioThreadIfRunning();
 
-    mutexLock(&g_audioStateLock);
-    g_audioRunning = false;
-    resetMixerStateLocked();
-    mutexUnlock(&g_audioStateLock);
+    mutexLock(&rainfall::audio::g_audioStateLock);
+    rainfall::audio::g_audioRunning = false;
+    rainfall::audio::resetMixerStateLocked();
+    mutexUnlock(&rainfall::audio::g_audioStateLock);
 
-    cleanupNxaudioOut();
+    rainfall::audio::cleanupNxaudioOut();
     PC_StopAST(0);
 
-    g_audioInitialized = false;
+    rainfall::audio::g_audioInitialized = false;
 }
 
 AIDCallback setDMACallback(AIDCallback callback) {
-    mutexLock(&g_audioStateLock);
-    AIDCallback old = g_dmaCallback;
-    g_dmaCallback = callback;
-    mutexUnlock(&g_audioStateLock);
+    mutexLock(&rainfall::audio::g_audioStateLock);
+    AIDCallback old = rainfall::audio::g_dmaCallback;
+    rainfall::audio::g_dmaCallback = callback;
+    mutexUnlock(&rainfall::audio::g_audioStateLock);
     return old;
 }
 
 void setDMATarget(uintptr_t start_addr, u32 length) {
-    mutexLock(&g_audioStateLock);
-    g_dmaStartAddr = start_addr;
-    g_dmaLength = length;
-    if (g_inDMACallback.load(std::memory_order_acquire) && start_addr && isValidDMALength(length)) {
+    mutexLock(&rainfall::audio::g_audioStateLock);
+    rainfall::audio::g_dmaStartAddr = start_addr;
+    rainfall::audio::g_dmaLength = length;
+    if (rainfall::audio::g_inDMACallback.load(std::memory_order_acquire) && start_addr && rainfall::audio::isValidDMALength(length)) {
         u32 frames = length / (sizeof(s16) * NX_AUDIO_CHANNELS);
-        pushDMAFrameLocked((const s16*)start_addr, frames);
-    } else if (g_inDMACallback.load(std::memory_order_acquire)) {
-        if (length != 0 && !isValidDMALength(length)) {
+        rainfall::audio::pushDMAFrameLocked((const s16*)start_addr, frames);
+    } else if (rainfall::audio::g_inDMACallback.load(std::memory_order_acquire)) {
+        if (length != 0 && !rainfall::audio::isValidDMALength(length)) {
             rainfall::logging::warn("audio", "ignoring DMA update with misaligned length %u", length);
         }
     }
-    mutexUnlock(&g_audioStateLock);
+    mutexUnlock(&rainfall::audio::g_audioStateLock);
 }
 
 bool dmaEnabled() {
-    mutexLock(&g_audioStateLock);
-    bool enabled = g_dmaEnabled;
-    mutexUnlock(&g_audioStateLock);
+    mutexLock(&rainfall::audio::g_audioStateLock);
+    bool enabled = rainfall::audio::g_dmaEnabled;
+    mutexUnlock(&rainfall::audio::g_audioStateLock);
     return enabled;
 }
 
 void startDMA() {
-    if (!g_audioInitialized || !g_audoutStarted) {
+    if (!rainfall::audio::g_audioInitialized || !rainfall::audio::g_audoutStarted) {
         rainfall::logging::error("audio", "audioengine::startDMA called before audio initialization");
         return;
     }
 
-    mutexLock(&g_audioStateLock);
-    const bool alreadyRunning = g_dmaEnabled && g_audioThreadCreated;
+    mutexLock(&rainfall::audio::g_audioStateLock);
+    const bool alreadyRunning = rainfall::audio::g_dmaEnabled && rainfall::audio::g_audioThreadCreated;
     if (alreadyRunning) {
-        mutexUnlock(&g_audioStateLock);
+        mutexUnlock(&rainfall::audio::g_audioStateLock);
         return;
     }
-    g_dmaEnabled = true;
-    g_audioRunning = true;
-    clearDMAQueueLocked();
-    mutexUnlock(&g_audioStateLock);
+    rainfall::audio::g_dmaEnabled = true;
+    rainfall::audio::g_audioRunning = true;
+    rainfall::audio::clearDMAQueueLocked();
+    mutexUnlock(&rainfall::audio::g_audioStateLock);
 
     for (u32 i = 0; i < NX_AUDIO_BUFFER_COUNT; i++) {
-        enqueueFilledBuffer(&g_buffers[i]);
+        enqueueFilledBuffer(&rainfall::audio::g_buffers[i]);
     }
 
-    if (!g_audioThreadCreated) {
-        Result rc = threadCreate(&g_audioThread, audioThreadMain, nullptr, nullptr, NX_AUDIO_THREAD_STACK_SIZE, NX_AUDIO_THREAD_PRIO, NX_AUDIO_THREAD_CORE);
+    if (!rainfall::audio::g_audioThreadCreated) {
+        Result rc = threadCreate(&rainfall::audio::g_audioThread, rainfall::audio::audioThreadMain, nullptr, nullptr, NX_AUDIO_THREAD_STACK_SIZE, NX_AUDIO_THREAD_PRIO, NX_AUDIO_THREAD_CORE);
         if (R_SUCCEEDED(rc)) {
-            nxThreadSetCoreMask(g_audioThread.handle, NX_AUDIO_THREAD_CORE);
-            g_audioThreadRunning.store(true, std::memory_order_release);
-            if (R_FAILED(threadStart(&g_audioThread))) {
-                g_audioThreadRunning.store(false, std::memory_order_release);
-                threadClose(&g_audioThread);
+            nxThreadSetCoreMask(rainfall::audio::g_audioThread.handle, NX_AUDIO_THREAD_CORE);
+            rainfall::audio::g_audioThreadRunning.store(true, std::memory_order_release);
+            if (R_FAILED(threadStart(&rainfall::audio::g_audioThread))) {
+                rainfall::audio::g_audioThreadRunning.store(false, std::memory_order_release);
+                threadClose(&rainfall::audio::g_audioThread);
                 rainfall::logging::error("audio", "threadStart failed");
             } else {
-                g_audioThreadCreated = true;
+                rainfall::audio::g_audioThreadCreated = true;
             }
         } else {
             rainfall::logging::error("audio", "threadCreate failed: 0x%08X", rc);
@@ -748,53 +760,54 @@ void startDMA() {
 }
 
 void stopDMA() {
-    mutexLock(&g_audioStateLock);
-    g_dmaEnabled = false;
-    g_audioRunning = false;
-    clearDMAQueueLocked();
-    mutexUnlock(&g_audioStateLock);
+    mutexLock(&rainfall::audio::g_audioStateLock);
+    rainfall::audio::g_dmaEnabled = false;
+    rainfall::audio::g_audioRunning = false;
+    rainfall::audio::clearDMAQueueLocked();
+    mutexUnlock(&rainfall::audio::g_audioStateLock);
 
-    stopAudioThreadIfRunning();
+    rainfall::audio::stopAudioThreadIfRunning();
 
     bool flushed = false;
     Result rc = audoutFlushAudioOutBuffers(&flushed);
     if (R_FAILED(rc)) {
         rainfall::logging::error("audio", "audoutFlushAudioOutBuffers failed: 0x%08X", rc);
     }
-    resetQueuedBufferStates();
-    mutexLock(&g_audioStateLock);
-    g_resamplePos = 0.0f;
-    mutexUnlock(&g_audioStateLock);
+    rainfall::audio::resetQueuedBufferStates();
+    mutexLock(&rainfall::audio::g_audioStateLock);
+    rainfall::audio::g_resamplePos = 0.0f;
+    mutexUnlock(&rainfall::audio::g_audioStateLock);
 }
 
 uintptr_t getDMAStartAddr() {
-    mutexLock(&g_audioStateLock);
-    uintptr_t addr = g_dmaStartAddr;
-    mutexUnlock(&g_audioStateLock);
+    mutexLock(&rainfall::audio::g_audioStateLock);
+    uintptr_t addr = rainfall::audio::g_dmaStartAddr;
+    mutexUnlock(&rainfall::audio::g_audioStateLock);
     return addr;
 }
 u32 getDMALength() {
-    mutexLock(&g_audioStateLock);
-    u32 length = g_dmaLength;
-    mutexUnlock(&g_audioStateLock);
+    mutexLock(&rainfall::audio::g_audioStateLock);
+    u32 length = rainfall::audio::g_dmaLength;
+    mutexUnlock(&rainfall::audio::g_audioStateLock);
     return length;
 }
-bool isInitialized() { return g_audioInitialized; }
-bool isRunning() { return g_audioRunning; }
+bool isInitialized() { return rainfall::audio::g_audioInitialized; }
+bool isRunning() { return rainfall::audio::g_audioRunning; }
 void setSampleRate(u32 rate) {
-    mutexLock(&g_audioStateLock);
-    g_dspSampleRate = rate;
-    mutexUnlock(&g_audioStateLock);
+    mutexLock(&rainfall::audio::g_audioStateLock);
+    rainfall::audio::g_dspSampleRate = rate;
+    mutexUnlock(&rainfall::audio::g_audioStateLock);
 }
 u32 getSampleRate() {
-    mutexLock(&g_audioStateLock);
-    u32 rate = g_dspSampleRate;
-    mutexUnlock(&g_audioStateLock);
+    mutexLock(&rainfall::audio::g_audioStateLock);
+    u32 rate = rainfall::audio::g_dspSampleRate;
+    mutexUnlock(&rainfall::audio::g_audioStateLock);
     return rate;
 }
 } // namespace rainfall::audioengine
 
 
+namespace rainfall::audio {
 void PC_GetAudioStatus(bool* initialized, bool* running, int* activeVoices) {
     *initialized = g_audioInitialized;
     *running = g_audioRunning;
@@ -884,6 +897,8 @@ void PC_FadeOutAST(u32 token, u16 directRelease) {
 void PC_PauseAST(bool paused) {
     (void)paused;
 }
+} // namespace rainfall::audio
+
 
 namespace rainfall {
 class AudioBackendNX final : public IRFAudioBackend {
@@ -910,7 +925,10 @@ public:
 };
 } // namespace rainfall
 
+namespace rainfall::audio {
 static rainfall::AudioBackendNX s_audioBackend;
+} // namespace rainfall::audio
+
 
 IRFAudioBackend* rainfall::audio::backendCreateNX() {
     return &s_audioBackend;

@@ -6,7 +6,7 @@ namespace rainfall::pad {
 
 LocalSource::LocalSource() {
     rainfall::input::hooksInitState(&m_state);
-    rainfall::input::hooksSetActionPadTable(&m_state, kRfDefaultActionPadTable, kRfDefaultActionPadTableCount);
+    rainfall::input::hooksSetActionPadTable(&m_state, rainfall::input::kRfDefaultActionPadTable, rainfall::input::kRfDefaultActionPadTableCount);
 }
 
 bool LocalSource::IsConnected() {
@@ -78,20 +78,20 @@ void LocalSource::UnlockMouse()         { rainfall::input::hooksUnlockMouse(&m_s
 bool LocalSource::IsMouseLocked() const { return rainfall::input::hooksIsLockMouse(&m_state); }
 void LocalSource::Tick() { pcRumbleTick(m_rumble, m_state.gamepadDeviceIndex); }
 
-LocalSource* GetLocalSource(int channel) {
+LocalSource* getLocalSource(int channel) {
     static LocalSource s_local[input::kMaxGamepads];
     if (channel < 0 || channel >= input::kMaxGamepads) return nullptr;
     return &s_local[channel];
 }
 
-LocalSource* GetLocalSource() { return GetLocalSource(0); }
+LocalSource* getLocalSource() { return getLocalSource(0); }
 
 }
 
 void pcRumblePreview(float strength) {
     pcRumbleSetStrength(strength);
 
-    rainfall::pad::LocalSource* source = rainfall::pad::GetLocalSource(0);
+    rainfall::pad::LocalSource* source = rainfall::pad::getLocalSource(0);
     const int device = source->m_state.gamepadDeviceIndex;
     if (device == rainfall::input::kNoGamepadDevice || !rainfall::input::gamepadIsConnected(device)) return;
 
@@ -101,16 +101,16 @@ void pcRumblePreview(float strength) {
 
 namespace rainfall::pad {
 
-void InitLocalSources() {
-    SetMaxChannels(input::kMaxGamepads);
+void initLocalSources() {
+    setMaxChannels(input::kMaxGamepads);
     for (int ch = 0; ch < input::kMaxGamepads; ch++) {
-        LocalSource* src = GetLocalSource(ch);
+        LocalSource* src = getLocalSource(ch);
         src->SetKeyboardEnabled(ch == 0); // keyboard only ever feeds player 1
-        RegisterSource(ch, src);
+        registerSource(ch, src);
     }
 }
 
-void UpdateGamepadAssignments() {
+void updateGamepadAssignments() {
     static int  s_channelDevice[input::kMaxGamepads];
     static bool s_initialized = false;
     if (!s_initialized) {
@@ -122,7 +122,7 @@ void UpdateGamepadAssignments() {
         int dev = s_channelDevice[ch];
         if (dev != input::kNoGamepadDevice && !rainfall::input::gamepadIsConnected(dev)) {
             s_channelDevice[ch] = input::kNoGamepadDevice;
-            GetLocalSource(ch)->SetGamepadDevice(input::kNoGamepadDevice);
+            getLocalSource(ch)->SetGamepadDevice(input::kNoGamepadDevice);
         }
     }
 
@@ -138,7 +138,7 @@ void UpdateGamepadAssignments() {
         for (int ch = 0; ch < input::kMaxGamepads; ch++) {
             if (s_channelDevice[ch] == input::kNoGamepadDevice) {
                 s_channelDevice[ch] = dev;
-                GetLocalSource(ch)->SetGamepadDevice(dev);
+                getLocalSource(ch)->SetGamepadDevice(dev);
                 break;
             }
         }

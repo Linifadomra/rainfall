@@ -53,6 +53,7 @@ bool rainfall::dev::isGarbageMtx44(const f32 mtx[4][4]) {
     return false;
 }
 
+namespace rainfall::dev {
 static void addError(rainfall::dev::ValidationResult* r, const char* fmt, ...) {
     if (r->errorCount >= rainfall::dev::kValidateMaxMessages) return;
     va_list args;
@@ -70,6 +71,8 @@ static void addWarning(rainfall::dev::ValidationResult* r, const char* fmt, ...)
     va_end(args);
     r->warningCount++;
 }
+} // namespace rainfall::dev
+
 
 rainfall::dev::ValidationResult rainfall::dev::validateDrawState(const rainfall::gx::State* state, u32 drawIndex) {
     rainfall::dev::ValidationResult result = {};

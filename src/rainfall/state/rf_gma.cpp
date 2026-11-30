@@ -19,6 +19,7 @@
 uintptr_t rfGmaBeginAddr = 0;
 uintptr_t rfGmaEndAddr = 0;
 
+namespace rainfall::gma {
 namespace {
 
 const uint64_t kFreeBit = 1u;
@@ -321,6 +322,8 @@ void releaseBlock(Blk* b) {
 }
 
 }
+} // namespace rainfall::gma
+
 
 
 int rainfall::gma::init(size_t reserveBytes, void* preferredBase) {

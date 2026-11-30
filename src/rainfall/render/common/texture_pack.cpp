@@ -66,6 +66,7 @@ namespace rainfall {
 using PackString = std::basic_string<char, std::char_traits<char>, rainfall::HostAllocator<char> >;
 } // namespace rainfall
 
+namespace rainfall::texpack {
 namespace {
 
 #if HAS_SDL3
@@ -900,19 +901,21 @@ void* overrideCallback(const void* imagePtr, u16 width, u16 height, u8 format,
 }
 
 }
+} // namespace rainfall::texpack
+
 
 namespace rainfall::texturepack {
 void texPackSetBackend(IRFTexturePackBackend* backend)
 {
-    std::lock_guard<std::recursive_mutex> lock(s_mutex);
-    if (s_backend == backend) {
+    std::lock_guard<std::recursive_mutex> lock(rainfall::texpack::s_mutex);
+    if (rainfall::texpack::s_backend == backend) {
         return;
     }
-    if (s_backend) {
+    if (rainfall::texpack::s_backend) {
         g_rfTextureCache.invalidateRange(0, UINTPTR_MAX);
-        releaseGpuCacheLocked();
+        rainfall::texpack::releaseGpuCacheLocked();
     }
-    s_backend = backend;
+    rainfall::texpack::s_backend = backend;
 }
 } // namespace rainfall::texturepack
 

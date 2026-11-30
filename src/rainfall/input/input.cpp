@@ -11,9 +11,9 @@ namespace rainfall::input {
 
 void init() {
     rainfall::input::gamepadInitAttached();
-    pad::InitLocalSources();
+    pad::initLocalSources();
 
-    pad::UpdateGamepadAssignments();
+    pad::updateGamepadAssignments();
 }
 
 void tick() {
@@ -35,11 +35,11 @@ void tick() {
     }
 #endif
 
-    GyroAim_SetAiming(rainfall::input::activeProfile() == Profile::Wii);
+    rainfall::gyroAim::setAiming(rainfall::input::activeProfile() == Profile::Wii);
 
-    pad::TickAll();
-    pad::UpdateGamepadAssignments();
-    rainfall_wpad_update();
+    pad::tickAll();
+    pad::updateGamepadAssignments();
+    rainfall::wpad::update();
 }
 
 } // namespace rainfall::input

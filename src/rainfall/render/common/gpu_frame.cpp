@@ -22,26 +22,32 @@
 
 rainfall::OverflowStats g_rfOverflowStats = {};
 
+namespace rainfall::renderthread {
 std::atomic<unsigned int> g_rfAsyncPipelineBuilds { 0 };
 
 static int s_motionVelocityMRT = 0;
+} // namespace rainfall::renderthread
+
 
 namespace rainfall::gpu {
 
 int asyncPipelinePending() {
-    return g_rfAsyncPipelineBuilds.load(std::memory_order_relaxed) != 0 ? 1 : 0;
+    return rainfall::renderthread::g_rfAsyncPipelineBuilds.load(std::memory_order_relaxed) != 0 ? 1 : 0;
 }
 
-void setMotionVelocityMRT(int enabled) { s_motionVelocityMRT = enabled ? 1 : 0; }
-int motionVelocityMRTEnabled() { return s_motionVelocityMRT; }
+void setMotionVelocityMRT(int enabled) { rainfall::renderthread::s_motionVelocityMRT = enabled ? 1 : 0; }
+int motionVelocityMRTEnabled() { return rainfall::renderthread::s_motionVelocityMRT; }
 
 } // namespace rainfall::gpu
 
+namespace rainfall::renderthread {
 std::atomic<unsigned int> g_rfRenderThreadFramesDone { 0 };
 std::atomic<unsigned int> g_rfRenderThreadFramesSubmitted { 0 };
 
 static std::mutex s_rfRenderThreadIdleMutex;
 static std::condition_variable s_rfRenderThreadIdleCv;
+} // namespace rainfall::renderthread
+
 
 namespace rainfall::renderthread {
 unsigned int framesDone() {

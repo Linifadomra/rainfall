@@ -38,6 +38,7 @@
 #define RFJA_FMT_ADPCM2 1
 #define RFJA_FMT_PCM8   2
 
+namespace rainfall::jaseq {
 static const float kC5BasePitch[128] = {
 	0.031250000f, 0.033108000f, 0.035076998f, 0.037161998f, 0.039372000f, 0.041712999f, 0.044194000f, 0.046822000f,
 	0.049605999f, 0.052556000f, 0.055681000f, 0.058991998f, 0.062500000f, 0.066215999f, 0.070153996f, 0.074325000f,
@@ -68,6 +69,8 @@ static const short kAdpcmNibble[16] = { 0, 1, 2, 3, 4, 5, 6, 7, -8, -7, -6, -5, 
 static const short kAdpcm2Bit[4]    = { 0, 1, -2, -1 };
 
 static const short kForceReleaseTable[6] = { 0, 5, 0, 15, 0, 0 };
+} // namespace rainfall::jaseq
+
 
 namespace rainfall::ja {
 struct ArgSpec {
@@ -76,6 +79,7 @@ struct ArgSpec {
 };
 } // namespace rainfall::ja
 
+namespace rainfall::jaseq {
 static const rainfall::ja::ArgSpec kArgList[64] = {
 	{ 0, 0x0000 }, { 2, 0x0008 }, { 2, 0x0008 }, { 1, 0x0002 }, { 0, 0x0000 }, { 0, 0x0000 }, { 1, 0x0000 },
 	{ 1, 0x0002 }, { 0, 0x0000 }, { 1, 0x0001 }, { 0, 0x0000 }, { 2, 0x0000 }, { 2, 0x000c }, { 1, 0x0000 },
@@ -105,6 +109,8 @@ static inline float bef32(const unsigned char* p)
 	memcpy(&value, &bits, sizeof(value));
 	return value;
 }
+} // namespace rainfall::jaseq
+
 
 namespace rainfall::ja {
 struct WaveInfo {
@@ -345,6 +351,7 @@ struct Seq {
 };
 } // namespace rainfall::ja
 
+namespace rainfall::jaseq {
 static inline short clamp16(int v)
 {
 	if (v > 32767) {
@@ -423,6 +430,8 @@ static float senseToOfs(const unsigned char* sense, unsigned char value)
 	}
 	return 1.0f + (hi - 1.0f) * ((float)(value - threshold) / (float)(127 - threshold));
 }
+} // namespace rainfall::jaseq
+
 
 namespace rainfall::ja {
 static const unsigned char* bankPtr(Seq* s, size_t offset)
@@ -453,21 +462,21 @@ static void buildWaveTable(Seq* s)
 		if (wsys == nullptr) {
 			continue;
 		}
-		const unsigned char* wbct = rainfall::ja::bankAt(s, wo + be32(wsys + 0x14), 12);
+		const unsigned char* wbct = rainfall::ja::bankAt(s, wo + rainfall::jaseq::be32(wsys + 0x14), 12);
 		if (wbct == nullptr) {
 			continue;
 		}
-		unsigned int sceneCount = be32(wbct + 8);
-		if (sceneCount > 64 || rainfall::ja::bankAt(s, wo + be32(wsys + 0x14), 12 + (size_t)sceneCount * 4) == nullptr) {
+		unsigned int sceneCount = rainfall::jaseq::be32(wbct + 8);
+		if (sceneCount > 64 || rainfall::ja::bankAt(s, wo + rainfall::jaseq::be32(wsys + 0x14), 12 + (size_t)sceneCount * 4) == nullptr) {
 			continue;
 		}
 		for (unsigned int sc = 0; sc < sceneCount; sc++) {
-			const unsigned char* scene = rainfall::ja::bankAt(s, wo + be32(wbct + 0x0C + sc * 4), 0x18);
+			const unsigned char* scene = rainfall::ja::bankAt(s, wo + rainfall::jaseq::be32(wbct + 0x0C + sc * 4), 0x18);
 			if (scene == nullptr) {
 				continue;
 			}
 			for (int ctrl = 0; ctrl < 2; ctrl++) {
-				unsigned int cp = be32(scene + 0x0C + ctrl * 4);
+				unsigned int cp = rainfall::jaseq::be32(scene + 0x0C + ctrl * 4);
 				if (cp == 0) {
 					continue;
 				}
@@ -475,7 +484,7 @@ static void buildWaveTable(Seq* s)
 				if (c == nullptr) {
 					continue;
 				}
-				unsigned int count = be32(c + 4);
+				unsigned int count = rainfall::jaseq::be32(c + 4);
 				if (count > 4096 || rainfall::ja::bankAt(s, wo + cp, 8 + (size_t)count * 4) == nullptr) {
 					continue;
 				}
@@ -502,41 +511,41 @@ static void buildWaveTable(Seq* s)
 		if (wsys == nullptr) {
 			continue;
 		}
-		const unsigned char* winf = rainfall::ja::bankAt(s, wo + be32(wsys + 0x10), 8);
-		const unsigned char* wbct = rainfall::ja::bankAt(s, wo + be32(wsys + 0x14), 12);
+		const unsigned char* winf = rainfall::ja::bankAt(s, wo + rainfall::jaseq::be32(wsys + 0x10), 8);
+		const unsigned char* wbct = rainfall::ja::bankAt(s, wo + rainfall::jaseq::be32(wsys + 0x14), 12);
 		if (winf == nullptr || wbct == nullptr) {
 			continue;
 		}
 
-		unsigned int groupCount = be32(winf + 4);
-		unsigned int sceneCount = be32(wbct + 8);
+		unsigned int groupCount = rainfall::jaseq::be32(winf + 4);
+		unsigned int sceneCount = rainfall::jaseq::be32(wbct + 8);
 		if (groupCount > 64 || sceneCount > 64) {
 			continue;
 		}
-		if (rainfall::ja::bankAt(s, wo + be32(wsys + 0x10), 8 + (size_t)groupCount * 4) == nullptr) {
+		if (rainfall::ja::bankAt(s, wo + rainfall::jaseq::be32(wsys + 0x10), 8 + (size_t)groupCount * 4) == nullptr) {
 			continue;
 		}
-		if (rainfall::ja::bankAt(s, wo + be32(wsys + 0x14), 12 + (size_t)sceneCount * 4) == nullptr) {
+		if (rainfall::ja::bankAt(s, wo + rainfall::jaseq::be32(wsys + 0x14), 12 + (size_t)sceneCount * 4) == nullptr) {
 			continue;
 		}
 
 		for (unsigned int sc = 0; sc < sceneCount && sc < groupCount; sc++) {
-			const unsigned char* group = rainfall::ja::bankAt(s, wo + be32(winf + 8 + sc * 4), 0x78);
-			const unsigned char* scene = rainfall::ja::bankAt(s, wo + be32(wbct + 0x0C + sc * 4), 0x18);
+			const unsigned char* group = rainfall::ja::bankAt(s, wo + rainfall::jaseq::be32(winf + 8 + sc * 4), 0x78);
+			const unsigned char* scene = rainfall::ja::bankAt(s, wo + rainfall::jaseq::be32(wbct + 0x0C + sc * 4), 0x18);
 			if (group == nullptr || scene == nullptr) {
 				continue;
 			}
 			const char* archive    = (const char*)group;
-			unsigned int waveCount = be32(group + 0x70);
+			unsigned int waveCount = rainfall::jaseq::be32(group + 0x70);
 			if (memchr(group, 0, 0x40) == nullptr) {
 				continue;
 			}
-			if (waveCount > 4096 || rainfall::ja::bankAt(s, wo + be32(winf + 8 + sc * 4), 0x74 + (size_t)waveCount * 4) == nullptr) {
+			if (waveCount > 4096 || rainfall::ja::bankAt(s, wo + rainfall::jaseq::be32(winf + 8 + sc * 4), 0x74 + (size_t)waveCount * 4) == nullptr) {
 				continue;
 			}
 
 			for (int ctrl = 0; ctrl < 2; ctrl++) {
-				unsigned int cp = be32(scene + 0x0C + ctrl * 4);
+				unsigned int cp = rainfall::jaseq::be32(scene + 0x0C + ctrl * 4);
 				if (cp == 0) {
 					continue;
 				}
@@ -544,16 +553,16 @@ static void buildWaveTable(Seq* s)
 				if (c == nullptr) {
 					continue;
 				}
-				unsigned int count = be32(c + 4);
+				unsigned int count = rainfall::jaseq::be32(c + 4);
 				if (count > 4096 || rainfall::ja::bankAt(s, wo + cp, 8 + (size_t)count * 4) == nullptr) {
 					continue;
 				}
 				for (unsigned int j = 0; j < count && j < waveCount; j++) {
-					const unsigned char* wid = rainfall::ja::bankAt(s, wo + be32(c + 8 + j * 4), 4);
+					const unsigned char* wid = rainfall::ja::bankAt(s, wo + rainfall::jaseq::be32(c + 8 + j * 4), 4);
 					if (wid == nullptr) {
 						continue;
 					}
-					int waveId = (int)(be32(wid) & 0xFFFF);
+					int waveId = (int)(rainfall::jaseq::be32(wid) & 0xFFFF);
 
 					bool exists = false;
 					for (int k = 0; k < written; k++) {
@@ -566,7 +575,7 @@ static void buildWaveTable(Seq* s)
 						continue;
 					}
 
-					unsigned int headerOff     = be32(group + 0x74 + j * 4);
+					unsigned int headerOff     = rainfall::jaseq::be32(group + 0x74 + j * 4);
 					const unsigned char* whead = headerOff ? rainfall::ja::bankAt(s, wo + headerOff, 0x24) : nullptr;
 					if (whead == nullptr) {
 						continue;
@@ -606,15 +615,15 @@ static bool findWave(Seq* s, int phys, int waveId, WaveInfo* out)
 		const unsigned char* h = s->waveSlots[i].header;
 		out->format            = h[1];
 		out->key               = h[2];
-		out->sampleRate        = bef32(h + 4);
-		out->srcOffset         = (int)be32(h + 8);
-		out->byteLength        = (int)be32(h + 0x0C);
-		out->loop              = (int)be32(h + 0x10);
-		out->loopStart         = (int)be32(h + 0x14);
-		out->loopEnd           = (int)be32(h + 0x18);
-		out->sampleCount       = (int)be32(h + 0x1C);
-		out->loopYN1           = (short)be16(h + 0x20);
-		out->loopYN2           = (short)be16(h + 0x22);
+		out->sampleRate        = rainfall::jaseq::bef32(h + 4);
+		out->srcOffset         = (int)rainfall::jaseq::be32(h + 8);
+		out->byteLength        = (int)rainfall::jaseq::be32(h + 0x0C);
+		out->loop              = (int)rainfall::jaseq::be32(h + 0x10);
+		out->loopStart         = (int)rainfall::jaseq::be32(h + 0x14);
+		out->loopEnd           = (int)rainfall::jaseq::be32(h + 0x18);
+		out->sampleCount       = (int)rainfall::jaseq::be32(h + 0x1C);
+		out->loopYN1           = (short)rainfall::jaseq::be16(h + 0x20);
+		out->loopYN2           = (short)rainfall::jaseq::be16(h + 0x22);
 		out->archive           = s->waveSlots[i].archive;
 		return true;
 	}
@@ -681,18 +690,18 @@ static short* decodeWave(Seq* s, const WaveInfo& w, int* outFrames)
 		while (written < count) {
 			unsigned char header = *src++;
 			int scale            = (header >> 4) & 0xF;
-			int coef1            = kAdpcmFilter[header & 0xF][0];
-			int coef2            = kAdpcmFilter[header & 0xF][1];
+			int coef1            = rainfall::jaseq::kAdpcmFilter[header & 0xF][0];
+			int coef2            = rainfall::jaseq::kAdpcmFilter[header & 0xF][1];
 			for (unsigned int i = 0; i < blockBytes - 1 && written < count; i++) {
 				unsigned char byte = *src++;
 				for (int part = 0; part < perByte && written < count; part++) {
 					int shift = 8 - bits * (part + 1);
 					int code  = (byte >> shift) & mask;
-					int step  = (bits == 4) ? kAdpcmNibble[code] : kAdpcm2Bit[code];
+					int step  = (bits == 4) ? rainfall::jaseq::kAdpcmNibble[code] : rainfall::jaseq::kAdpcm2Bit[code];
 					int amt   = scale + (4 - bits);
 					int delta = (step >= 0) ? (step << amt) : -((-step) << amt);
 					int value = delta + ((coef1 * yn1 + coef2 * yn2) >> 11);
-					short out = clamp16(value);
+					short out = rainfall::jaseq::clamp16(value);
 					pcm[written++] = out;
 					yn2 = yn1;
 					yn1 = out;
@@ -786,13 +795,13 @@ static void loadOsc(Seq* s, unsigned int ibnkBase, unsigned int oscOffset, OscDe
 		return;
 	}
 	out->mode        = o[0];
-	out->rate        = bef32(o + 4);
-	unsigned int atk = be32(o + 8);
-	unsigned int rel = be32(o + 0x0C);
+	out->rate        = rainfall::jaseq::bef32(o + 4);
+	unsigned int atk = rainfall::jaseq::be32(o + 8);
+	unsigned int rel = rainfall::jaseq::be32(o + 0x0C);
 	out->attack      = atk ? rainfall::ja::bankPtr(s, ibnkBase + atk) : nullptr;
 	out->release     = rel ? rainfall::ja::bankPtr(s, ibnkBase + rel) : nullptr;
-	out->width       = bef32(o + 0x10);
-	out->vertex      = bef32(o + 0x14);
+	out->width       = rainfall::jaseq::bef32(o + 0x10);
+	out->vertex      = rainfall::jaseq::bef32(o + 0x14);
 	out->valid       = true;
 }
 
@@ -837,7 +846,7 @@ static float oscToOfs(const OscDef* osc, OscBuf* buf)
 		table = osc->release;
 	} else if (buf->state == 7) {
 		table  = nullptr;
-		forced = kForceReleaseTable;
+		forced = rainfall::jaseq::kForceReleaseTable;
 	} else {
 		table = osc->attack;
 	}
@@ -888,9 +897,9 @@ static float oscToOfs(const OscDef* osc, OscBuf* buf)
 			val2 = forced[off + 2];
 		} else {
 			const unsigned char* e = table + (size_t)buf->tableIndex * 6;
-			val0                   = bes16(e + 0);
-			val1                   = bes16(e + 2);
-			val2                   = bes16(e + 4);
+			val0                   = rainfall::jaseq::bes16(e + 0);
+			val1                   = rainfall::jaseq::bes16(e + 2);
+			val2                   = rainfall::jaseq::bes16(e + 4);
 		}
 
 		if (val0 == 0x0D) {
@@ -1127,7 +1136,10 @@ static unsigned int readReg(Seq* s, Track* t, unsigned char idx)
 } // namespace rainfall::ja
 
 
+namespace rainfall::jaseq {
 static unsigned short extend8to16(unsigned short v) { return (v & 0x80) ? (unsigned short)(v + 0xFF00) : v; }
+} // namespace rainfall::jaseq
+
 
 namespace rainfall::ja {
 static void writeReg(Seq* s, Track* t, unsigned char idx, unsigned short value)
@@ -1488,7 +1500,7 @@ static void writeRegParam(Seq* s, Track* t, unsigned char param)
 		break;
 	case 0x01:
 		if (r26 == 4) {
-			value = (short)extend8to16((unsigned short)value);
+			value = (short)rainfall::jaseq::extend8to16((unsigned short)value);
 		}
 		value = (short)(old + value);
 		break;
@@ -1504,13 +1516,13 @@ static void writeRegParam(Seq* s, Track* t, unsigned char param)
 		break;
 	case 0x10:
 		if (r26 == 4) {
-			value = (short)extend8to16((unsigned short)value);
+			value = (short)rainfall::jaseq::extend8to16((unsigned short)value);
 		}
 		value = (value < 0) ? (short)((unsigned short)old >> -value) : (short)((unsigned short)old << value);
 		break;
 	case 0x20:
 		if (r26 == 4) {
-			value = (short)extend8to16((unsigned short)value);
+			value = (short)rainfall::jaseq::extend8to16((unsigned short)value);
 		}
 		value = (value < 0) ? (short)(old >> -value) : (short)(old << value);
 		break;
@@ -1595,7 +1607,7 @@ static float voicePan(const Voice* v, const Track* t)
 		sum  = 2.0f;
 	}
 	float pan = v->panBase * (panL / sum) + v->panOsc * (panR / sum) + v->mgrPan * (panC / sum);
-	return clamp01(pan);
+	return rainfall::jaseq::clamp01(pan);
 }
 
 static int noteOn(Seq* s, int trackIndex, int slot, int key, int velocity, int playFlag);
@@ -1625,7 +1637,7 @@ static void gateOn(Seq* s, Track* t, int slot, int key, int velocity, int playId
 	}
 	v.velocity      = velocity;
 	v.note          = key;
-	v.currentPitch  = v.percussive ? v.basePitch : v.basePitch * kC5BasePitch[pitchIndex];
+	v.currentPitch  = v.percussive ? v.basePitch : v.basePitch * rainfall::jaseq::kC5BasePitch[pitchIndex];
 	float vel       = (float)velocity / 127.0f;
 	v.currentVolume = vel * vel * v.baseVolume;
 }
@@ -1693,8 +1705,8 @@ static unsigned int cmdProcess(Seq* s, int trackIndex, unsigned char cmd, unsign
 	}
 
 	unsigned int args[8] = { 0 };
-	unsigned short types = (unsigned short)(kArgList[cmdIndex].types | extraTypes);
-	for (int i = 0; i < (int)kArgList[cmdIndex].count && i < 8; i++) {
+	unsigned short types = (unsigned short)(rainfall::jaseq::kArgList[cmdIndex].types | extraTypes);
+	for (int i = 0; i < (int)rainfall::jaseq::kArgList[cmdIndex].count && i < 8; i++) {
 		switch (types & 3) {
 		case 0:
 			args[i] = rainfall::ja::readByte(s, t);
@@ -2117,10 +2129,10 @@ static int trackTick(Seq* s, int trackIndex, unsigned char inheritedMute)
 						pitchIndex = 127;
 					}
 					if (steps <= 0) {
-						v.currentPitch    = v.basePitch * kC5BasePitch[pitchIndex];
+						v.currentPitch    = v.basePitch * rainfall::jaseq::kC5BasePitch[pitchIndex];
 						v.pitchSweepSteps = 0;
 					} else {
-						v.targetPitch     = v.basePitch * kC5BasePitch[pitchIndex];
+						v.targetPitch     = v.basePitch * rainfall::jaseq::kC5BasePitch[pitchIndex];
 						v.pitchSweepSteps = steps;
 					}
 				}
@@ -2248,7 +2260,7 @@ static void updateTrackParams(Seq* s, int trackIndex)
 	if (!(pitchScale > 0.0f) || pitchScale > 256.0f) {
 		pitchScale = 12.0f;
 	}
-	float pitch = pitchToCent(t.move[RFJA_MOVE_PITCH].currentValue, pitchScale);
+	float pitch = rainfall::jaseq::pitchToCent(t.move[RFJA_MOVE_PITCH].currentValue, pitchScale);
 	float pan   = t.move[RFJA_MOVE_PAN].currentValue;
 
 	if (t.parent >= 0) {
@@ -2309,7 +2321,7 @@ static int noteOn(Seq* s, int trackIndex, int slot, int key, int velocity, int p
 		s->notesDropped++;
 		return -1;
 	}
-	unsigned int objOff = be32(bankObj + 4 + prog * 4);
+	unsigned int objOff = rainfall::jaseq::be32(bankObj + 4 + prog * 4);
 	const unsigned char* obj = rainfall::ja::bankPtr(s, ibnkBase + objOff);
 	if (obj == nullptr) {
 		s->notesDropped++;
@@ -2348,15 +2360,15 @@ static int noteOn(Seq* s, int trackIndex, int slot, int key, int velocity, int p
 	unsigned short percRelease = 0;
 
 	if (melodic) {
-		instVolMul   = bef32(obj + 0x08);
-		instPitchMul = bef32(obj + 0x0C);
-		unsigned int regionCount = be32(obj + 0x28);
+		instVolMul   = rainfall::jaseq::bef32(obj + 0x08);
+		instPitchMul = rainfall::jaseq::bef32(obj + 0x0C);
+		unsigned int regionCount = rainfall::jaseq::be32(obj + 0x28);
 		if (regionCount > 128 || rainfall::ja::bankAt(s, ibnkBase + objOff, 0x2C + (size_t)regionCount * 4) == nullptr) {
 			s->notesDropped++;
 			return -1;
 		}
 		for (unsigned int r = 0; r < regionCount; r++) {
-			unsigned int kp = be32(obj + 0x2C + r * 4);
+			unsigned int kp = rainfall::jaseq::be32(obj + 0x2C + r * 4);
 			if (kp == 0) {
 				continue;
 			}
@@ -2373,13 +2385,13 @@ static int noteOn(Seq* s, int trackIndex, int slot, int key, int velocity, int p
 			s->notesDropped++;
 			return -1;
 		}
-		unsigned int velCount = be32(keymap + 4);
+		unsigned int velCount = rainfall::jaseq::be32(keymap + 4);
 		if (velCount > 128) {
 			s->notesDropped++;
 			return -1;
 		}
 		for (unsigned int v = 0; v < velCount; v++) {
-			unsigned int vp = be32(keymap + 8 + v * 4);
+			unsigned int vp = rainfall::jaseq::be32(keymap + 8 + v * 4);
 			if (vp == 0) {
 				continue;
 			}
@@ -2393,7 +2405,7 @@ static int noteOn(Seq* s, int trackIndex, int slot, int key, int velocity, int p
 			}
 		}
 	} else {
-		unsigned int kp = be32(obj + 0x88 + (unsigned int)key * 4);
+		unsigned int kp = rainfall::jaseq::be32(obj + 0x88 + (unsigned int)key * 4);
 		if (kp == 0) {
 			s->notesDropped++;
 			return -1;
@@ -2403,13 +2415,13 @@ static int noteOn(Seq* s, int trackIndex, int slot, int key, int velocity, int p
 			s->notesDropped++;
 			return -1;
 		}
-		unsigned int velCount = be32(keymap + 0x10);
+		unsigned int velCount = rainfall::jaseq::be32(keymap + 0x10);
 		if (velCount > 128) {
 			s->notesDropped++;
 			return -1;
 		}
 		for (unsigned int v = 0; v < velCount; v++) {
-			unsigned int vp = be32(keymap + 0x14 + v * 4);
+			unsigned int vp = rainfall::jaseq::be32(keymap + 0x14 + v * 4);
 			if (vp == 0) {
 				continue;
 			}
@@ -2424,7 +2436,7 @@ static int noteOn(Seq* s, int trackIndex, int slot, int key, int velocity, int p
 		}
 		if (memcmp(obj, "PER2", 4) == 0) {
 			percPan     = (float)(signed char)obj[0x288 + key] / 127.0f;
-			percRelease = be16(obj + 0x308 + key * 2);
+			percRelease = rainfall::jaseq::be16(obj + 0x308 + key * 2);
 		} else {
 			percRelease = 1000;
 		}
@@ -2435,10 +2447,10 @@ static int noteOn(Seq* s, int trackIndex, int slot, int key, int velocity, int p
 		return -1;
 	}
 
-	int wsysId  = bes16(vmap + 4);
-	int waveId  = bes16(vmap + 6);
-	float mapVol   = bef32(vmap + 8);
-	float mapPitch = bef32(vmap + 0x0C);
+	int wsysId  = rainfall::jaseq::bes16(vmap + 4);
+	int waveId  = rainfall::jaseq::bes16(vmap + 6);
+	float mapVol   = rainfall::jaseq::bef32(vmap + 8);
+	float mapPitch = rainfall::jaseq::bef32(vmap + 0x0C);
 
 	int wsysPhys = rainfall::ja::resolveWsys(s, wsysId, physBank);
 
@@ -2493,12 +2505,12 @@ static int noteOn(Seq* s, int trackIndex, int slot, int key, int velocity, int p
 			pitchIndex = 127;
 		}
 		v.basePitch    = mapPitch * rateRatio * instPitchMul;
-		v.currentPitch = v.basePitch * kC5BasePitch[pitchIndex];
+		v.currentPitch = v.basePitch * rainfall::jaseq::kC5BasePitch[pitchIndex];
 		v.baseVolume   = mapVol * instVolMul;
 		v.panBase      = 0.5f;
 	} else {
-		float percPitch = bef32(keymap + 0x00);
-		float percVol   = bef32(keymap + 0x04);
+		float percPitch = rainfall::jaseq::bef32(keymap + 0x00);
+		float percVol   = rainfall::jaseq::bef32(keymap + 0x04);
 		v.basePitch     = rateRatio * mapPitch * percVol;
 		v.currentPitch  = v.basePitch;
 		v.baseVolume    = mapVol * percPitch;
@@ -2511,25 +2523,25 @@ static int noteOn(Seq* s, int trackIndex, int slot, int key, int velocity, int p
 	v.oscCount = 0;
 	if (melodic) {
 		for (int i = 0; i < 2; i++) {
-			unsigned int sensorOff = be32(obj + 0x20 + i * 4);
+			unsigned int sensorOff = rainfall::jaseq::be32(obj + 0x20 + i * 4);
 			if (sensorOff) {
 				const unsigned char* sense = rainfall::ja::bankPtr(s, ibnkBase + sensorOff);
 				if (sense) {
 					unsigned char trigger = (sense[1] == 1) ? (unsigned char)velocity
 					                        : (sense[1] == 2) ? (unsigned char)key
 					                                          : (unsigned char)0;
-					rainfall::ja::applyEffect(&v, sense[0], senseToOfs(sense, trigger));
+					rainfall::ja::applyEffect(&v, sense[0], rainfall::jaseq::senseToOfs(sense, trigger));
 				}
 			}
-			unsigned int randOff = be32(obj + 0x18 + i * 4);
+			unsigned int randOff = rainfall::jaseq::be32(obj + 0x18 + i * 4);
 			if (randOff) {
 				const unsigned char* rnd = rainfall::ja::bankPtr(s, ibnkBase + randOff);
 				if (rnd) {
-					float value = bef32(rnd + 4) + bef32(rnd + 8) * randomSigned(s);
+					float value = rainfall::jaseq::bef32(rnd + 4) + rainfall::jaseq::bef32(rnd + 8) * rainfall::jaseq::randomSigned(s);
 					rainfall::ja::applyEffect(&v, rnd[0], value);
 				}
 			}
-			unsigned int oscOff = be32(obj + 0x10 + i * 4);
+			unsigned int oscOff = rainfall::jaseq::be32(obj + 0x10 + i * 4);
 			if (oscOff) {
 				rainfall::ja::loadOsc(s, ibnkBase, oscOff, &v.osc[i]);
 				if (v.osc[i].valid) {
@@ -2554,8 +2566,8 @@ static int noteOn(Seq* s, int trackIndex, int slot, int key, int velocity, int p
 		v.oscCount               = 1;
 	}
 
-	v.panBase = clamp01(v.panBase);
-	v.panOsc  = clamp01(v.panOsc);
+	v.panBase = rainfall::jaseq::clamp01(v.panBase);
+	v.panOsc  = rainfall::jaseq::clamp01(v.panOsc);
 
 	t->voices[slot]      = vi;
 	t->voiceSerial[slot] = v.serial;
@@ -2565,7 +2577,7 @@ static int noteOn(Seq* s, int trackIndex, int slot, int key, int velocity, int p
 	v.mgrPan    = t->ctrlPan;
 
 	float pan  = rainfall::ja::voicePan(&v, t);
-	float gain = clamp01(v.currentVolume * v.volumeModifier * v.mgrVolume) * RFJA_MIXER_LEVEL;
+	float gain = rainfall::jaseq::clamp01(v.currentVolume * v.volumeModifier * v.mgrVolume) * RFJA_MIXER_LEVEL;
 	v.gainL    = gain * sinf(1.5707963f * (1.0f - pan));
 	v.gainR    = gain * sinf(1.5707963f * pan);
 	v.prevGainL = v.gainL;
@@ -2642,7 +2654,7 @@ static void updateVoices(Seq* s)
 			v.mgrPan    = t.ctrlPan;
 
 			float pan   = rainfall::ja::voicePan(&v, &t);
-			float gain  = clamp01(v.currentVolume * v.volumeModifier * v.mgrVolume) * RFJA_MIXER_LEVEL;
+			float gain  = rainfall::jaseq::clamp01(v.currentVolume * v.volumeModifier * v.mgrVolume) * RFJA_MIXER_LEVEL;
 			v.prevGainL = v.gainL;
 			v.prevGainR = v.gainR;
 			v.gainL     = gain * sinf(1.5707963f * (1.0f - pan));
@@ -2908,8 +2920,8 @@ static int prefetchVmap(Seq* s, unsigned int ibnkBase, int physBank, unsigned in
 	if (vmap == nullptr) {
 		return 0;
 	}
-	int wsysId   = bes16(vmap + 4);
-	int waveId   = bes16(vmap + 6);
+	int wsysId   = rainfall::jaseq::bes16(vmap + 4);
+	int waveId   = rainfall::jaseq::bes16(vmap + 6);
 	int wsysPhys = rainfall::ja::resolveWsys(s, wsysId, physBank);
 
 	WaveInfo wave;

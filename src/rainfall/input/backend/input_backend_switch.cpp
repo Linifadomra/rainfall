@@ -8,14 +8,14 @@
 #include <cstring>
 
 namespace rainfall::input {
-void backend_NoteActiveDevice(Device device);
-void backend_NoteGamepadConnected(int device, bool connected);
-void backend_NoteGamepadButton(int device, int button, bool down);
-void backend_NoteGamepadAxis(int device, int axis, float value);
-void backend_NoteGamepadBindingButton(int device, int button);
-void backend_NoteGamepadAxisPoll(int device, int axis, bool positive);
-void backend_NoteGyro(float x, float y, float z, u64 timestampNs);
-void backend_NoteAccel(float x, float y, float z);
+void noteActiveDevice(Device device);
+void noteGamepadConnected(int device, bool connected);
+void noteGamepadButton(int device, int button, bool down);
+void noteGamepadAxis(int device, int axis, float value);
+void noteGamepadBindingButton(int device, int button);
+void noteGamepadAxisPoll(int device, int axis, bool positive);
+void noteGyro(float x, float y, float z, u64 timestampNs);
+void noteAccel(float x, float y, float z);
 } // namespace rainfall::input
 
 
@@ -26,6 +26,7 @@ void rainfall::input::setGyroUseMouse(bool) {}
 bool rainfall::input::getPointerOnScreen(float*, float*) { return false; }
 
 
+namespace rainfall::input {
 namespace {
 
 /* SDL-compatible button/axis indices used by pc Switch bindings. */
@@ -140,11 +141,11 @@ void pollSixAxis() {
     if (s_sixaxisCount == 0) return;
     HidSixAxisSensorState state{};
     if (hidGetSixAxisSensorStates(s_sixaxis[0], &state, 1) != 1) return;
-    rainfall::input::backend_NoteGyro(state.angular_velocity.x,
+    rainfall::input::noteGyro(state.angular_velocity.x,
                             state.angular_velocity.y,
                             state.angular_velocity.z,
                             armTicksToNs(state.sampling_number));
-    rainfall::input::backend_NoteAccel(state.acceleration.x,
+    rainfall::input::noteAccel(state.acceleration.x,
                              state.acceleration.y,
                              state.acceleration.z);
 }
@@ -157,7 +158,9 @@ static float stickToAxis(s32 raw) {
     return v;
 }
 
-} // namespace
+}
+} // namespace rainfall::input
+ // namespace
 
 void rainfall::input::processEvent(void* event) {
     (void)event;
@@ -171,17 +174,17 @@ void rainfall::input::processEvent(void* event) {
     if (!connected) {
         for (int i = 0; i < kBtnCount; ++i) {
             if (s_prevButtons[i]) {
-                rainfall::input::backend_NoteGamepadButton(kSwitchDevice, i, false);
+                rainfall::input::noteGamepadButton(kSwitchDevice, i, false);
                 s_prevButtons[i] = false;
             }
         }
         for (int a = 0; a < 6; ++a) {
-            rainfall::input::backend_NoteGamepadAxis(kSwitchDevice, a, 0.0f);
+            rainfall::input::noteGamepadAxis(kSwitchDevice, a, 0.0f);
             s_prevAxes[a] = 0.0f;
         }
         if (s_connected) {
             s_connected = false;
-            rainfall::input::backend_NoteGamepadConnected(kSwitchDevice, false);
+            rainfall::input::noteGamepadConnected(kSwitchDevice, false);
         }
         return;
     }
@@ -190,18 +193,18 @@ void rainfall::input::processEvent(void* event) {
         s_connected = true;
         memset(s_prevButtons, 0, sizeof(s_prevButtons));
         memset(s_prevAxes, 0, sizeof(s_prevAxes));
-        rainfall::input::backend_NoteGamepadConnected(kSwitchDevice, true);
+        rainfall::input::noteGamepadConnected(kSwitchDevice, true);
     }
 
     const u64 down = padGetButtons(&s_pad);
 
     for (const ButtonMap& m : kButtonMap) {
         const bool isDown = (down & m.hidMask) != 0;
-        rainfall::input::backend_NoteGamepadButton(kSwitchDevice, m.sdlBtn, isDown);
+        rainfall::input::noteGamepadButton(kSwitchDevice, m.sdlBtn, isDown);
         if (isDown) {
-            rainfall::input::backend_NoteActiveDevice(rainfall::input::Device::Gamepad);
+            rainfall::input::noteActiveDevice(rainfall::input::Device::Gamepad);
             if (!s_prevButtons[m.sdlBtn]) {
-                rainfall::input::backend_NoteGamepadBindingButton(kSwitchDevice, m.sdlBtn);
+                rainfall::input::noteGamepadBindingButton(kSwitchDevice, m.sdlBtn);
             }
         }
         s_prevButtons[m.sdlBtn] = isDown;
@@ -226,11 +229,11 @@ void rainfall::input::processEvent(void* event) {
     for (int ga = 0; ga < 6; ++ga) {
         const float v = axes[ga];
         if (std::fabs(v) > 1e-3f) {
-            rainfall::input::backend_NoteActiveDevice(rainfall::input::Device::Gamepad);
+            rainfall::input::noteActiveDevice(rainfall::input::Device::Gamepad);
         }
-        rainfall::input::backend_NoteGamepadAxis(kSwitchDevice, ga, v);
+        rainfall::input::noteGamepadAxis(kSwitchDevice, ga, v);
         if (std::fabs(v) > 0.6f && std::fabs(s_prevAxes[ga]) <= 0.6f) {
-            rainfall::input::backend_NoteGamepadAxisPoll(kSwitchDevice, ga, v > 0.0f);
+            rainfall::input::noteGamepadAxisPoll(kSwitchDevice, ga, v > 0.0f);
         }
         s_prevAxes[ga] = v;
     }

@@ -16,6 +16,7 @@ IRFTexturePackBackend* createBackendGL();
 } // namespace rainfall::texturepack
 
 
+namespace rainfall::texturepack {
 namespace {
 
 constexpr GLenum kCompressedRgbaS3tcDxt1 = 0x83F1;
@@ -173,6 +174,8 @@ public:
 BackendGL s_backend;
 
 }
+} // namespace rainfall::texturepack
+
 
 namespace rainfall::texturepack {
 IRFTexturePackBackend* createBackendGL()
