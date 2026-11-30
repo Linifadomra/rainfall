@@ -710,7 +710,7 @@ bool dmaEnabled() {
 
 void startDMA() {
     if (!g_audioInitialized || !g_audoutStarted) {
-        rainfall::logging::error("audio", "rfAudioEngineStartDMA called before audio initialization");
+        rainfall::logging::error("audio", "audioengine::startDMA called before audio initialization");
         return;
     }
 

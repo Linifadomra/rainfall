@@ -15,9 +15,7 @@
 #include <cstring>
 #include <cstdint>
 
-extern "C" {
 uint32_t pcEmbeddedBlobByteSize(const void* ptr);
-}
 
 u64 rainfall::texpack::hashImage(const void* imagePtr, u16 width, u16 height, u8 format)
 {
@@ -920,7 +918,7 @@ void texPackSetBackend(IRFTexturePackBackend* backend)
 
 
 void rainfall::texpack::noteTlutData(u32 tlutIdx, const void* data, u32 byteSize,
-                                      const u8* rgba, u16 entries)
+                                     const u8* rgba, u16 entries)
 {
     if (!s_hasPacks && !s_dumpEnabled) {
         return;
@@ -1199,8 +1197,8 @@ const char* rainfall::texpack::getDumpDir()
 }
 
 void rainfall::texpack::dumpTexture(const void* imagePtr, u16 width, u16 height, u8 format,
-                                     u32 tlutIdx, int hasMips, const u8* paletteRGBA,
-                                     u8 paletteFormat, u16 paletteEntries)
+                                    u32 tlutIdx, int hasMips, const u8* paletteRGBA,
+                                    u8 paletteFormat, u16 paletteEntries)
 {
     if (!s_dumpEnabled || !imagePtr || width == 0 || height == 0) {
         return;

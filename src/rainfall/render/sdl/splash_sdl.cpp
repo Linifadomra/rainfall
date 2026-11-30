@@ -103,7 +103,7 @@ rainfall::SplashConfig rainfall::splash::defaultConfig() {
 }
 
 rainfall::PerfResult rainfall::splash::run(SDL_GPUDevice* device, SDL_Window* window,
-                          const rainfall::SplashConfig* config) {
+                                           const rainfall::SplashConfig* config) {
     rainfall::PerfResult result;
     memset(&result, 0, sizeof(result));
     if (!device || !window) return result;
@@ -323,7 +323,7 @@ rainfall::SplashConfig rainfall::splash::defaultConfig() {
 }
 
 rainfall::PerfResult rainfall::splash::run(SDL_GPUDevice* device, SDL_Window* window,
-                          const rainfall::SplashConfig* config) {
+                                           const rainfall::SplashConfig* config) {
     (void)device; (void)window; (void)config;
     rainfall::PerfResult r;
     memset(&r, 0, sizeof(r));

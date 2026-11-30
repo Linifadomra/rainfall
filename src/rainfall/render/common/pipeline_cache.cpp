@@ -39,7 +39,7 @@ u64 rainfall::PipelineCache::hashKey(u64 shaderHash, u8 primType, const rainfall
 }
 
 void* rainfall::PipelineCache::getOrCreate(u64 shaderHash, u8 primType, const rainfall::gpu::RenderState* state,
-                                   const rainfall::shader::Config* shaderConfig) {
+                                           const rainfall::shader::Config* shaderConfig) {
     u64 key = hashKey(shaderHash, primType, state);
     void* cached = nullptr;
     if (find(key, &cached)) return cached;

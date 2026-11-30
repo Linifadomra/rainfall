@@ -2802,7 +2802,7 @@ void pipelineInit(SDL_GPUDevice* device, SDL_GPUTextureFormat swapchainFormat,
         texCb.efbInvalidateRange = rainfall::gpu::efbInvalidateRange;
         g_rfTextureCache.init(texCb, (PaletteEntry*)g_palettes);
     }
-    rainfall::logging::info("sdl", "rfGPUPipelineInit complete");
+    rainfall::logging::info("sdl", "gpu::pipelineInit complete");
 }
 
 void pipelineShutdown() {
@@ -3478,7 +3478,7 @@ static void flushDrawCommandRangeInternal(SDL_GPUCommandBuffer* cmdBuf,
                                                SDL_GPURenderPass* renderPass,
                                                SDL_GPUBuffer* vertexBuffer, FrameData* frame,
                                                u32 startCmd, u32 endCmd) {
-    RF_ZONE_NAMED("rfGPUFlushDrawCommandRange");
+    RF_ZONE_NAMED("gpu::flushDrawCommandRange");
     RF_ZONE_VALUE((uint64_t)(endCmd - startCmd));
     if (!frame || !s_device || !cmdBuf || !renderPass || startCmd >= endCmd)
         return;

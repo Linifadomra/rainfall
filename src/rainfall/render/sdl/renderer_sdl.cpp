@@ -1422,7 +1422,7 @@ static void processFrame(gpu::FrameData* frameData) {
         float pending = s_pendingRenderScale.exchange(-1.0f, std::memory_order_acq_rel);
         if (pending >= 0.0f) rainfall::sdlgpu::applyRenderScaleNow(pending);
     }
-    RF_ZONE_NAMED("rfSDLGPUProcessFrame");
+    RF_ZONE_NAMED("sdlgpu::processFrame");
     if (!frameData) return;
     s_curSlot = (u32)(frameData - s_frameQueue.frames) % gpu::kFrameQueueDepth;
     if (s_vertexBufferSlots[s_curSlot]) s_vertexBuffer = s_vertexBufferSlots[s_curSlot];
@@ -2117,7 +2117,7 @@ bool rendererInit(const backend::InitParams* params) {
 
     if (s_ownsWindow) {
         if (!rainfall::window::initSubsystem()) {
-            rainfall::logging::error("sdl", "rfWindowInitSubsystem failed: %s", SDL_GetError());
+            rainfall::logging::error("sdl", "window::initSubsystem failed: %s", SDL_GetError());
             rainfall::sdlgpu::releaseWindow();
             return false;
         }
@@ -2349,10 +2349,10 @@ bool rendererInit(const backend::InitParams* params) {
     pipelineConfig.callbacks.getRenderWidth = getRenderWidthCallback;
     pipelineConfig.callbacks.getRenderHeight = getRenderHeightCallback;
     pipelineConfig.callbacks.getSceneDepthSnapshot = getSceneDepthSnapshotCallback;
-    rainfall::logging::info("sdl", "rfGPUPipelineInit begin colorFmt=%d depthFmt=%d", (int)s_colorFormat,
+    rainfall::logging::info("sdl", "gpu::pipelineInit begin colorFmt=%d depthFmt=%d", (int)s_colorFormat,
             (int)s_depthFormat);
     rainfall::gpu::pipelineInit(s_gpuDevice, s_colorFormat, s_depthFormat, &pipelineConfig);
-    rainfall::logging::info("sdl", "rfGPUPipelineInit returned");
+    rainfall::logging::info("sdl", "gpu::pipelineInit returned");
 
     recalculateViewport(s_windowWidth, s_windowHeight);
 

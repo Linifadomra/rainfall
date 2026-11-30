@@ -2591,7 +2591,7 @@ bool rainfall::backend::GL::init(const rainfall::backend::InitParams* params) {
 
     if (s_ownsWindow) {
         if (!rainfall::window::initSubsystem()) {
-            rainfall::logging::error("gl", "rfWindowInitSubsystem failed");
+            rainfall::logging::error("gl", "window::initSubsystem failed");
             rainfall::gl::releaseWindow();
             return false;
         }

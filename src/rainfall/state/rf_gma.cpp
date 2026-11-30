@@ -422,7 +422,7 @@ size_t rainfall::gma::highWaterOffset() { return gs.committed; }
 
 void* rainfall::gma::alloc(size_t size, size_t align) {
     if (!g.enabled) return nullptr;
-    if (rainfall::gma::gmaReentryCheck("rfGmaAlloc")) return nullptr;
+    if (rainfall::gma::gmaReentryCheck("gma::alloc")) return nullptr;
     if (align < kAlignment) align = kAlignment;
     if (align & (align - 1)) return nullptr;
 
@@ -495,7 +495,7 @@ int rainfall::gma::blockLooksValid(const void* ptr) {
 
 void rainfall::gma::release(void* ptr) {
     if (!ptr || !g.enabled) return;
-    if (rainfall::gma::gmaReentryCheck("rfGmaFree")) return;
+    if (rainfall::gma::gmaReentryCheck("gma::release")) return;
     std::lock_guard<std::mutex> guard(g.lock);
     if (!rainfall::gma::blockLooksValid(ptr)) {
         static int s_dumped = 0;
@@ -513,7 +513,7 @@ void rainfall::gma::release(void* ptr) {
             rainfall::logging::error("gma", "bad free ptr=%p inArena=%d%s", ptr, inArena ? 1 : 0, detail);
             gmaPrintBacktrace("bad free");
         }
-        gmaReportCorruption("rfGmaFree on a pointer that is not a live block header");
+        gmaReportCorruption("gma::release on a pointer that is not a live block header");
         return;
     }
     Blk* b = payloadBlk(ptr);
@@ -575,7 +575,7 @@ void* rainfall::gma::resize(void* ptr, size_t size) {
 
 int rainfall::gma::validate() {
     if (!g.enabled) return 1;
-    if (rainfall::gma::gmaReentryCheck("rfGmaValidate")) return 1;
+    if (rainfall::gma::gmaReentryCheck("gma::validate")) return 1;
     std::lock_guard<std::mutex> guard(g.lock);
     Blk* b = (Blk*)g.base;
     uint64_t prev = 0;

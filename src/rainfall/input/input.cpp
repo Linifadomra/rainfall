@@ -42,16 +42,4 @@ void tick() {
     rainfall_wpad_update();
 }
 
-bool isKeyHeld(int code) {
-    return rainfall::input::keyHeld(code);
-}
-
-bool isGamepadButtonHeld(int device, int code) {
-    return rainfall::input::gamepadButtonHeld(device, code);
-}
-
-int gamepadDeviceCount() {
-    return rainfall::input::getGamepadDeviceCount();
-}
-
 } // namespace rainfall::input

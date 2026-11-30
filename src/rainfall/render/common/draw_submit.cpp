@@ -283,7 +283,7 @@ void submitDraw(u32 ringOffset, u32 vertCount, u8 sdlPrim) {
 
 void submitDrawWithVertexBuffer(u64 vertexBufferHandle, u32 ringOffset,
                                   u32 vertCount, u8 sdlPrim) {
-    RF_ZONE_NAMED("rfSubmitDrawWithVertexBuffer");
+    RF_ZONE_NAMED("draw::submitDrawWithVertexBuffer");
     RF_ZONE_VALUE((uint64_t)vertCount);
     if (!s_gpuFrameData)
         return;

@@ -1081,7 +1081,7 @@ bool rainfall::backend::Deko3d::init(const rainfall::backend::InitParams* params
     g_rfRenderState.peekZHeight = 0;
 
     if (!rainfall::window::initSubsystem()) {
-        fprintf(stderr, "[deko3d] rfWindowInitSubsystem failed\n");
+        fprintf(stderr, "[deko3d] window::initSubsystem failed\n");
         return false;
     }
 

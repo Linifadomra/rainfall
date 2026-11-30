@@ -2,9 +2,7 @@
 #include "rainfall/render/gx_internal/device.hpp"
 #include "rainfall/render/rf/renderer.h"
 
-#ifdef __cplusplus
 extern "C" {
-#endif
 
 GXRenderModeObj GXNtsc480Int = {
     VI_TVMODE_NTSC_INT, 640, 480, 480, 0, 0, 640, 480, VI_XFBMODE_SF, 0, 0,

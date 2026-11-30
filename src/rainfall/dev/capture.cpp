@@ -64,12 +64,12 @@ void rainfall::dev::captureEndFrame() {
 }
 
 void rainfall::dev::captureRecordDraw(const rainfall::gx::State* state,
-                             const rainfall::shader::Config* shaderConfig,
-                             u64 shaderHash,
-                             u8 primitive, u32 vertexOffset, u32 vertCount,
-                             const rainfall::gpu::RenderState* renderState,
-                             const rainfall::gpu::TexBinding* texBindings, u8 numTexBindings,
-                             const rainfall::gpu::Viewport* viewport) {
+                                      const rainfall::shader::Config* shaderConfig,
+                                      u64 shaderHash,
+                                      u8 primitive, u32 vertexOffset, u32 vertCount,
+                                      const rainfall::gpu::RenderState* renderState,
+                                      const rainfall::gpu::TexBinding* texBindings, u8 numTexBindings,
+                                      const rainfall::gpu::Viewport* viewport) {
     if (!s_capturing || !s_captures) return;
     if (s_captureCount >= s_captureCapacity) return;
 

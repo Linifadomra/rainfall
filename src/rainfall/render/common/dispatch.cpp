@@ -241,7 +241,7 @@ u32 copyPublishedDepthSamples(u32 capacity, u32* px,
 bool rainfall::renderer::init(const rainfall::RendererConfig* config) {
     if (!config) return false;
     if (g_rfBackend) {
-        rainfall::logging::warn("render", "rfRendererInit called twice");
+        rainfall::logging::warn("render", "renderer::init called twice");
         return false;
     }
 
@@ -260,7 +260,7 @@ bool rainfall::renderer::init(const rainfall::RendererConfig* config) {
 
     g_rfBackend = rainfall::backend::backendSelect(config->backendChoice, &params);
     if (!g_rfBackend) {
-        fprintf(stderr, "[rainfall] rfRendererInit backend select failed\n");
+        fprintf(stderr, "[rainfall] renderer::init backend select failed\n");
         fflush(stderr);
         return false;
     }
@@ -293,7 +293,7 @@ void rainfall::renderer::shutdown() {
 }
 
 bool rainfall::renderer::beginFrame() {
-    RF_ZONE_NAMED("rfRendererBeginFrame");
+    RF_ZONE_NAMED("renderer::beginFrame");
     if (!g_rfBackend) return false;
     rainfall::widescreen::update();
     if (!g_rfBackend->beginFrame()) return false;
@@ -306,7 +306,7 @@ bool rainfall::renderer::beginFrame() {
 }
 
 void rainfall::renderer::endFrame() {
-    RF_ZONE_NAMED("rfRendererEndFrame");
+    RF_ZONE_NAMED("renderer::endFrame");
     if (!g_rfBackend) return;
     s_frameRecording.store(false, std::memory_order_release);
     g_rfBackend->endFrame();
@@ -400,7 +400,7 @@ void rainfall::renderer::getStats(u32* drawCount, u32* preMergeCount, u32* verte
 }
 
 void rainfall::renderer::getDebugStats(float* renderFrameMs, float* gameThreadWaitMs,
-                                        u32* gameThreadWaitCount, float* renderThreadWaitMs) {
+                                       u32* gameThreadWaitCount, float* renderThreadWaitMs) {
     if (renderFrameMs)       *renderFrameMs = g_rfRenderState.lastRenderFrameMs;
     if (gameThreadWaitMs)    *gameThreadWaitMs = g_rfRenderState.lastGameThreadWaitMs;
     if (gameThreadWaitCount) *gameThreadWaitCount = g_rfRenderState.lastGameThreadWaitCount;

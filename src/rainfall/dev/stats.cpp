@@ -33,7 +33,7 @@ void rainfall::dev::statsBeginFrame() {
 }
 
 void rainfall::dev::statsEndFrame(u32 preMergeDraws, u32 postMergeDraws, u32 vertexBytes,
-                         u32 uniformBytes, u32 ringCapacity, u32 uniformCapacity) {
+                                  u32 uniformBytes, u32 ringCapacity, u32 uniformCapacity) {
     if (!s_initialized) return;
 
     s_stats.gpuCommands = preMergeDraws;

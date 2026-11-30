@@ -31,7 +31,7 @@ u32    s_serial = 0;
 }
 
 void rainfall::dev::gpuTrackerRecord(rainfall::gpu::ResType type, void* handle, size_t bytes,
-                         const char* file, int line) {
+                                     const char* file, int line) {
     if (!handle) return;
 
     std::lock_guard<std::mutex> lock(s_mutex);

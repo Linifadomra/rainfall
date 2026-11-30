@@ -155,7 +155,7 @@ u32 rainfall::dev::getDrawIndex()   { return s_drawIndex; }
 void rainfall::dev::incrementDrawIndex() { s_drawIndex++; }
 
 void rainfall::dev::logImpl(rainfall::dev::LogCategory cat, rainfall::dev::LogLevel level,
-                  const char* file, u32 line, const char* fmt, ...) {
+                            const char* file, u32 line, const char* fmt, ...) {
     if (!s_initialized) return;
     if (level < s_minLogLevel) return;
     if (cat < rainfall::dev::LogCategory::Count && !s_categoryEnabled[rainfall::toUnderlying(cat)]) return;
@@ -201,7 +201,7 @@ void rainfall::dev::logImpl(rainfall::dev::LogCategory cat, rainfall::dev::LogLe
 }
 
 void rainfall::dev::assertImpl(bool cond, const char* file, u32 line,
-                     const char* func, const char* fmt, ...) {
+                               const char* func, const char* fmt, ...) {
     if (cond) return;
 
     char msg[512];

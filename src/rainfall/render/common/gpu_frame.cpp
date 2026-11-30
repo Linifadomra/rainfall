@@ -76,7 +76,7 @@ void waitIdle() {
         if (std::chrono::steady_clock::now() >= deadline) {
             static unsigned int s_timeoutCount = 0;
             if ((s_timeoutCount++ % 16) == 0) {
-                rainfall::logging::warn("render", "rfRenderThreadWaitIdle TIMED OUT (submitted=%u done=%u); "
+                rainfall::logging::warn("render", "renderthread::waitIdle TIMED OUT (submitted=%u done=%u); "
                         "proceeding while the render thread may still be reading game memory",
                         target, g_rfRenderThreadFramesDone.load(std::memory_order_acquire));
             }

@@ -72,7 +72,7 @@ void rainfall::postprocess::shutdown() {
 void rainfall::postprocess::beginFrame() {}
 
 rainfall::postprocess::EffectID rainfall::postprocess::registerEffect(
-    const rainfall::postprocess::EffectDesc* desc)
+                                                                      const rainfall::postprocess::EffectDesc* desc)
 {
     if (!desc || !desc->hlslSource) return rainfall::postprocess::kEffectInvalid;
     if (!isBackendSupported()) return rainfall::postprocess::kEffectInvalid;

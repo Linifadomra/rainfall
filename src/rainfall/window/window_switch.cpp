@@ -19,14 +19,10 @@ namespace rainfall::window {
 inline constexpr u64 kHeapReserve = (64ull * 1024 * 1024);
 } // namespace rainfall::window
 
-extern "C" std::atomic<bool> g_rfSwitchHasFocus;
-extern "C" std::atomic<bool> g_rfSwitchShouldClose;
 std::atomic<bool> g_rfSwitchHasFocus{true};
 std::atomic<bool> g_rfSwitchShouldClose{false};
 
-#ifdef __cplusplus
 extern "C" {
-#endif
 
 void __libnx_initheap() {
     extern char* fake_heap_start;
@@ -79,9 +75,7 @@ void __libnx_initheap() {
     fake_heap_end   = end;
 }
 
-#ifdef __cplusplus
 }
-#endif
 
 namespace {
 
@@ -259,7 +253,7 @@ void rainfall::window::quitSubsystem() {
 extern "C" void nxOnSwitchAppletPumped(void) __attribute__((weak));
 
 bool rainfall::window::pollEvent(void (*onEvent)(void* event, void* userdata),
-                                  void* userdata) {
+                                 void* userdata) {
     if (onEvent) {
         onEvent(nullptr, userdata);
     }
