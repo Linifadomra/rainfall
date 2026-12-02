@@ -83,7 +83,7 @@ void Device::GetShaderConfig(RFShaderConfig* config, int uniformMtx) {
             continue;
         const RFTexCoordScale& sc = m_submitState.texCoordScales[tc];
         const RFTexObjState& tex = m_submitState.textures[tm];
-        if (sc.hwActive && tex.valid && (sc.scaleS != tex.width || sc.scaleT != tex.height))
+        if (sc.hwActive == 2 && tex.valid && (sc.scaleS != tex.width || sc.scaleT != tex.height))
             config->texCoordManualMask |= (u8)(1u << tc);
     }
     for (int i = 0; i < 8; i++) {
