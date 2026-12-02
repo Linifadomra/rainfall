@@ -28,14 +28,17 @@ x-common: &common
         -DSDLSHADERCROSS_SHARED=OFF \
         -DSDLSHADERCROSS_STATIC=ON \
         -DSDLSHADERCROSS_SPIRVCROSS_SHARED=OFF \
-        -DSDLSHADERCROSS_CLI=OFF \
+        -DSDLSHADERCROSS_CLI=$${CLI:-ON} \
         -DSDLSHADERCROSS_INSTALL=ON \
+        -DCMAKE_INSTALL_RPATH='$$ORIGIN/../lib' \
         -DSDLSHADERCROSS_DXC=$${DXC:-ON} \
         -DCMAKE_PREFIX_PATH="$$roots" \
         -DCMAKE_FIND_ROOT_PATH="$$roots" \
         -DCMAKE_INSTALL_PREFIX=$$p
       cmake --build /build/$$T/shadercross --parallel $$(nproc)
       cmake --install /build/$$T/shadercross
+      mkdir -p $$p/lib
+      find $$SDL/lib $$d \( -name 'libSDL3.so*' -o -name 'libdxcompiler.so*' -o -name 'libdxil.so*' \) -exec cp -a {} $$p/lib/ \; || true
       tar -C $$p -czf /out/SDL3_shadercross-$$T.tar.gz .
   working_dir: /src
   volumes:
@@ -72,7 +75,8 @@ services:
           -DSDLSHADERCROSS_SHARED=OFF \
           -DSDLSHADERCROSS_STATIC=ON \
           -DSDLSHADERCROSS_SPIRVCROSS_SHARED=OFF \
-          -DSDLSHADERCROSS_CLI=OFF \
+          -DSDLSHADERCROSS_CLI=ON \
+          -DCMAKE_INSTALL_RPATH='$$ORIGIN/../lib' \
           -DSDLSHADERCROSS_TESTS=OFF \
           -DSDLSHADERCROSS_WERROR=OFF \
           -DSDLSHADERCROSS_INSTALL=ON \
@@ -80,10 +84,12 @@ services:
           -DCMAKE_INSTALL_PREFIX=$$p
         cmake --build /build/$$T/shadercross --parallel $$(nproc)
         cmake --install /build/$$T/shadercross
+        mkdir -p $$p/lib
+        cp -a $$SDL/lib/libSDL3.so* $$p/lib/
         tar -C $$p -czf /out/SDL3_shadercross-$$T.tar.gz .
   macos-arm64:
     <<: *common
-    environment: { T: macos-arm64, SDL: /opt/sdl3/linux-x64, DXC: "OFF", TC: -DCMAKE_TOOLCHAIN_FILE=/opt/toolchains/arm64-apple-macos.cmake }
+    environment: { T: macos-arm64, SDL: /opt/sdl3/linux-x64, DXC: "OFF", CLI: "OFF", TC: -DCMAKE_TOOLCHAIN_FILE=/opt/toolchains/arm64-apple-macos.cmake }
 
 volumes:
   build:
