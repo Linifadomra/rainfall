@@ -232,7 +232,7 @@ void C_MTXOrtho(Mtx44 m, f32 t, f32 b, f32 l, f32 r, f32 n, f32 f) {
     m[1][1] = 2.0f / (t - b);
     m[1][3] = -(t + b) / (t - b);
     m[2][2] = -1.0f / (f - n);
-    m[2][3] = (rfRendererClipDepthRemapEnabled() ? -f : -n) / (f - n);
+    m[2][3] = (rainfall::renderer::clipDepthRemapEnabled() ? -f : -n) / (f - n);
     m[3][3] = 1.0f;
 }
 

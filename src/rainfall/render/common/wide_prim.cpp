@@ -4,8 +4,8 @@
 #include "rainfall/render/backend.h"
 #include "rainfall/render/rf/renderer.h"
 
-#include <math.h>
-#include <string.h>
+#include <cmath>
+#include <cstring>
 
 namespace rainfall {
 namespace {
@@ -16,7 +16,7 @@ struct Proj {
     bool glClipDepth;
 };
 
-void initProj(const RFGXState& state, Proj* proj) {
+void initProj(const gx::State& state, Proj* proj) {
     const float(*mv)[4] = state.pnMtx[state.currentPnMtx].pos;
     const float(*p)[4] = state.projection;
     for (int r = 0; r < 4; r++) {
@@ -25,8 +25,8 @@ void initProj(const RFGXState& state, Proj* proj) {
         proj->mvp[r][2] = p[r][0] * mv[0][2] + p[r][1] * mv[1][2] + p[r][2] * mv[2][2];
         proj->mvp[r][3] = p[r][0] * mv[0][3] + p[r][1] * mv[1][3] + p[r][2] * mv[2][3] + p[r][3];
     }
-    proj->remapDepth = rfRendererClipDepthRemapEnabled();
-    proj->glClipDepth = (g_rfBackend != nullptr && g_rfBackend->kind == RF_BACKEND_KIND_OPENGL &&
+    proj->remapDepth = rainfall::renderer::clipDepthRemapEnabled();
+    proj->glClipDepth = (g_rfBackend != nullptr && g_rfBackend->kind == backend::Kind::Opengl &&
                          !g_rfBackend->reversedDepth);
 }
 
@@ -48,7 +48,7 @@ bool projectVertex(const Proj& proj, const u8* srcVtx, float ndc[3]) {
 }
 
 void emitProjectedTex(u8* dst, const u8* srcVtx, float x, float y, float z, float ds, float dt) {
-    memcpy(dst, srcVtx, RF_GPU_FIXED_VERTEX_STRIDE);
+    memcpy(dst, srcVtx, gpu::kFixedVertexStride);
     float* fp = (float*)dst;
     fp[0] = x;
     fp[1] = y;
@@ -78,7 +78,7 @@ void lineHalfOffset(float ax, float ay, float bx, float by, float halfWidthPx, f
 
 } // namespace
 
-u32 rfWidenLines(const RFGXState& state, const u8* src, u32 srcCount, bool lineList, float widthPx,
+u32 widenLines(const gx::State& state, const u8* src, u32 srcCount, bool lineList, float widthPx,
                  u8* dst) {
     const u32 segCount = lineList ? (srcCount / 2) : (srcCount >= 2 ? srcCount - 1 : 0);
     if (segCount == 0 || !dst) return 0;
@@ -95,8 +95,8 @@ u32 rfWidenLines(const RFGXState& state, const u8* src, u32 srcCount, bool lineL
     for (u32 i = 0; i < segCount; i++) {
         const u32 a = lineList ? i * 2 : i;
         const u32 b = lineList ? i * 2 + 1 : i + 1;
-        const u8* sa = src + a * RF_GPU_FIXED_VERTEX_STRIDE;
-        const u8* sb = src + b * RF_GPU_FIXED_VERTEX_STRIDE;
+        const u8* sa = src + a * gpu::kFixedVertexStride;
+        const u8* sb = src + b * gpu::kFixedVertexStride;
 
         float na[3], nb[3];
         if (!projectVertex(proj, sa, na) || !projectVertex(proj, sb, nb)) continue;
@@ -104,19 +104,19 @@ u32 rfWidenLines(const RFGXState& state, const u8* src, u32 srcCount, bool lineL
         float ox, oy;
         lineHalfOffset(na[0], na[1], nb[0], nb[1], halfW, vpW, vpH, &ox, &oy);
 
-        u8* p = dst + emitted * RF_GPU_FIXED_VERTEX_STRIDE;
-        emitProjectedTex(p + 0 * RF_GPU_FIXED_VERTEX_STRIDE, sa, na[0] + ox, na[1] + oy, na[2], 0.f, 0.f);
-        emitProjectedTex(p + 1 * RF_GPU_FIXED_VERTEX_STRIDE, sa, na[0] - ox, na[1] - oy, na[2], texS, 0.f);
-        emitProjectedTex(p + 2 * RF_GPU_FIXED_VERTEX_STRIDE, sb, nb[0] - ox, nb[1] - oy, nb[2], texS, 0.f);
-        emitProjectedTex(p + 3 * RF_GPU_FIXED_VERTEX_STRIDE, sa, na[0] + ox, na[1] + oy, na[2], 0.f, 0.f);
-        emitProjectedTex(p + 4 * RF_GPU_FIXED_VERTEX_STRIDE, sb, nb[0] - ox, nb[1] - oy, nb[2], texS, 0.f);
-        emitProjectedTex(p + 5 * RF_GPU_FIXED_VERTEX_STRIDE, sb, nb[0] + ox, nb[1] + oy, nb[2], 0.f, 0.f);
+        u8* p = dst + emitted * gpu::kFixedVertexStride;
+        emitProjectedTex(p + 0 * gpu::kFixedVertexStride, sa, na[0] + ox, na[1] + oy, na[2], 0.f, 0.f);
+        emitProjectedTex(p + 1 * gpu::kFixedVertexStride, sa, na[0] - ox, na[1] - oy, na[2], texS, 0.f);
+        emitProjectedTex(p + 2 * gpu::kFixedVertexStride, sb, nb[0] - ox, nb[1] - oy, nb[2], texS, 0.f);
+        emitProjectedTex(p + 3 * gpu::kFixedVertexStride, sa, na[0] + ox, na[1] + oy, na[2], 0.f, 0.f);
+        emitProjectedTex(p + 4 * gpu::kFixedVertexStride, sb, nb[0] - ox, nb[1] - oy, nb[2], texS, 0.f);
+        emitProjectedTex(p + 5 * gpu::kFixedVertexStride, sb, nb[0] + ox, nb[1] + oy, nb[2], 0.f, 0.f);
         emitted += 6;
     }
     return emitted;
 }
 
-u32 rfWidenPoints(const RFGXState& state, const u8* src, u32 srcCount, float sizePx, u8* dst) {
+u32 widenPoints(const gx::State& state, const u8* src, u32 srcCount, float sizePx, u8* dst) {
     if (srcCount == 0 || !dst) return 0;
 
     Proj proj;
@@ -131,17 +131,17 @@ u32 rfWidenPoints(const RFGXState& state, const u8* src, u32 srcCount, float siz
 
     u32 emitted = 0;
     for (u32 i = 0; i < srcCount; i++) {
-        const u8* sv = src + i * RF_GPU_FIXED_VERTEX_STRIDE;
+        const u8* sv = src + i * gpu::kFixedVertexStride;
         float n[3];
         if (!projectVertex(proj, sv, n)) continue;
 
-        u8* p = dst + emitted * RF_GPU_FIXED_VERTEX_STRIDE;
-        emitProjectedTex(p + 0 * RF_GPU_FIXED_VERTEX_STRIDE, sv, n[0] - ox, n[1] - oy, n[2], 0.f, 0.f);
-        emitProjectedTex(p + 1 * RF_GPU_FIXED_VERTEX_STRIDE, sv, n[0] + ox, n[1] - oy, n[2], tex, 0.f);
-        emitProjectedTex(p + 2 * RF_GPU_FIXED_VERTEX_STRIDE, sv, n[0] + ox, n[1] + oy, n[2], tex, tex);
-        emitProjectedTex(p + 3 * RF_GPU_FIXED_VERTEX_STRIDE, sv, n[0] - ox, n[1] - oy, n[2], 0.f, 0.f);
-        emitProjectedTex(p + 4 * RF_GPU_FIXED_VERTEX_STRIDE, sv, n[0] + ox, n[1] + oy, n[2], tex, tex);
-        emitProjectedTex(p + 5 * RF_GPU_FIXED_VERTEX_STRIDE, sv, n[0] - ox, n[1] + oy, n[2], 0.f, tex);
+        u8* p = dst + emitted * gpu::kFixedVertexStride;
+        emitProjectedTex(p + 0 * gpu::kFixedVertexStride, sv, n[0] - ox, n[1] - oy, n[2], 0.f, 0.f);
+        emitProjectedTex(p + 1 * gpu::kFixedVertexStride, sv, n[0] + ox, n[1] - oy, n[2], tex, 0.f);
+        emitProjectedTex(p + 2 * gpu::kFixedVertexStride, sv, n[0] + ox, n[1] + oy, n[2], tex, tex);
+        emitProjectedTex(p + 3 * gpu::kFixedVertexStride, sv, n[0] - ox, n[1] - oy, n[2], 0.f, 0.f);
+        emitProjectedTex(p + 4 * gpu::kFixedVertexStride, sv, n[0] + ox, n[1] + oy, n[2], tex, tex);
+        emitProjectedTex(p + 5 * gpu::kFixedVertexStride, sv, n[0] - ox, n[1] + oy, n[2], 0.f, tex);
         emitted += 6;
     }
     return emitted;

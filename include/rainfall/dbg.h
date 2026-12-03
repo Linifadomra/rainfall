@@ -1,5 +1,5 @@
 #pragma once
-#include <stdlib.h>
+#include <cstdlib>
 
 #if defined(_MSC_VER)
     #define DEBUG_TRAP() __debugbreak();

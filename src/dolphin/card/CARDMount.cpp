@@ -10,14 +10,14 @@ s32 CARDMount(s32 chan, void* workArea, CARDCallback detachCallback) {
     const card::Result result =
         card::GetBackend().mount(chan);
 
-    return card::TranslateResult(result);
+    return card::translateResult(result);
 }
 
 s32 CARDUnmount(s32 chan) {
     const card::Result result =
         card::GetBackend().unmount(chan);
 
-    return card::TranslateResult(result);
+    return card::translateResult(result);
 }
 
 s32 CARDProbeEx(s32 chan, s32* memSize, s32* sectorSize) {
@@ -27,7 +27,7 @@ s32 CARDProbeEx(s32 chan, s32* memSize, s32* sectorSize) {
         card::GetBackend().probe(chan, info);
 
     if (result != card::Result::Ok)
-        return card::TranslateResult(result);
+        return card::translateResult(result);
 
     if (memSize) *memSize = static_cast<s32>(info.capacityBytes);
     if (sectorSize) *sectorSize = static_cast<s32>(info.sectorSizeBytes);

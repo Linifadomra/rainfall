@@ -2,14 +2,11 @@
 
 #include "dolphin/types.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 struct SDL_GPUDevice;
 struct SDL_Window;
 
-typedef struct RFSplashConfig {
+namespace rainfall {
+struct SplashConfig {
     f32  durationSec;
     f32  fadeInSec;
     f32  fadeOutSec;
@@ -17,20 +14,28 @@ typedef struct RFSplashConfig {
     u8   skipSplash;
     u8   precompileShaders;
     u8   _pad[2];
-} RFSplashConfig;
+};
+} // namespace rainfall
 
-RFSplashConfig rfSplashDefaultConfig(void);
+namespace rainfall::splash {
 
-typedef struct RFPerfResult {
+SplashConfig defaultConfig();
+
+} // namespace rainfall::splash
+
+namespace rainfall {
+struct PerfResult {
     f32  avgFrameTimeMs;
     f32  maxFrameTimeMs;
     u32  totalFrames;
     u32  suggestedScale;
-} RFPerfResult;
+};
+} // namespace rainfall
 
-RFPerfResult rfSplashRun(struct SDL_GPUDevice* device, struct SDL_Window* window,
-                          const RFSplashConfig* config);
+namespace rainfall::splash {
 
-#ifdef __cplusplus
-}
-#endif
+PerfResult run(struct SDL_GPUDevice* device, struct SDL_Window* window,
+                          const SplashConfig* config);
+
+} // namespace rainfall::splash
+

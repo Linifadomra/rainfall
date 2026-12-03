@@ -5,46 +5,30 @@
 
 #include "rainfall/rf_export.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+#include <source_location>
 
-typedef enum RFLogLevel {
-    RF_LOG_DEBUG,
-    RF_LOG_INFO,
-    RF_LOG_WARN,
-    RF_LOG_ERROR,
-    RF_LOG_FATAL
-} RFLogLevel;
+namespace rainfall {
+enum class LogLevel {
+    Debug,
+    Info,
+    Warn,
+    Error,
+    Fatal,
+};
+} // namespace rainfall
 
-#if defined(__GNUC__) || defined(__clang__)
-#define RF_LOG_PRINTF_FMT __attribute__((format(printf, 3, 4)))
-#else
-#define RF_LOG_PRINTF_FMT
-#endif
+namespace rainfall::logging {
 
-RF_EXPORT void       rfLogWrite(RFLogLevel level, const char* tag, const char* fmt, ...)
-    RF_LOG_PRINTF_FMT;
-RF_EXPORT void       rfLogSetMinLevel(RFLogLevel level);
-RF_EXPORT RFLogLevel rfLogGetMinLevel(void);
+[[gnu::format(printf, 3, 4)]] RF_EXPORT void write(rainfall::LogLevel level, const char* tag, const char* fmt, ...);
+[[gnu::format(printf, 2, 3)]] RF_EXPORT void debug(const char* tag, const char* fmt, ...);
+[[gnu::format(printf, 2, 3)]] RF_EXPORT void info(const char* tag, const char* fmt, ...);
+[[gnu::format(printf, 2, 3)]] RF_EXPORT void warn(const char* tag, const char* fmt, ...);
+[[gnu::format(printf, 2, 3)]] RF_EXPORT void error(const char* tag, const char* fmt, ...);
+[[gnu::format(printf, 2, 3)]] RF_EXPORT void fatal(const char* tag, const char* fmt, ...);
+RF_EXPORT void stub(std::source_location where = std::source_location::current());
+RF_EXPORT void setMinLevel(rainfall::LogLevel level);
+RF_EXPORT rainfall::LogLevel getMinLevel();
 
-#define RF_DEBUG(tag, ...) rfLogWrite(RF_LOG_DEBUG, tag, __VA_ARGS__)
-#define RF_INFO(tag, ...)  rfLogWrite(RF_LOG_INFO,  tag, __VA_ARGS__)
-#define RF_WARN(tag, ...)  rfLogWrite(RF_LOG_WARN,  tag, __VA_ARGS__)
-#define RF_ERROR(tag, ...) rfLogWrite(RF_LOG_ERROR, tag, __VA_ARGS__)
-#define RF_FATAL(tag, ...) rfLogWrite(RF_LOG_FATAL, tag, __VA_ARGS__)
-
-#define RF_STUB() \
-    do { \
-        static bool rfStubReported = false; \
-        if (!rfStubReported) { \
-            rfStubReported = true; \
-            rfLogWrite(RF_LOG_WARN, "stub", "%s is a stub PLEASE FIX ME!!!", __func__); \
-        } \
-    } while (0)
-
-#ifdef __cplusplus
-}
-#endif
+} // namespace rainfall::logging
 
 #endif

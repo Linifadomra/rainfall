@@ -3,13 +3,13 @@
 #include "rainfall/render/backend.h"
 #include "rainfall/render/rf/renderer.h"
 #include "rainfall/render/rf/widescreen.h"
-#include <math.h>
+#include <cmath>
 
 namespace rainfall::gx {
 
-void Device::GetDrawVtxUniforms(RFGPUDrawVtxUniforms* du, int uniformMtx) {
+void Device::GetDrawVtxUniforms(gpu::DrawVtxUniforms* du, int uniformMtx) {
     u32 idx = (uniformMtx >= 0) ? (u32)uniformMtx : m_submitState.currentPnMtx;
-    if (idx >= RF_MAX_PNMTX)
+    if (idx >= kPnmtx)
         idx = 0;
     const f32(*mv)[4] = m_submitState.pnMtx[idx].pos;
     memcpy(&du->modelView[0], &mv[0][0], 48);
@@ -20,12 +20,12 @@ void Device::GetDrawVtxUniforms(RFGPUDrawVtxUniforms* du, int uniformMtx) {
     memcpy(du->normalMtx, m_submitState.pnMtx[idx].nrm, sizeof(du->normalMtx));
 }
 
-void Device::GetBoneVtxUniforms(RFGPUBoneVtxUniforms* bu) {
+void Device::GetBoneVtxUniforms(gpu::BoneVtxUniforms* bu) {
     bool hasPnMtx = (m_submitState.vtxDesc[GX_VA_PNMTXIDX] == GX_DIRECT);
     bu->hasBones = hasPnMtx ? 1u : 0u;
     bu->_pad[0] = bu->_pad[1] = bu->_pad[2] = 0u;
     if (hasPnMtx) {
-        for (int i = 0; i < RF_MAX_PNMTX; i++) {
+        for (int i = 0; i < kPnmtx; i++) {
             const f32(*m)[4] = m_submitState.pnMtx[i].pos;
             float* d = bu->boneMtx[i];
             d[0]  = m[0][0]; d[1]  = m[0][1]; d[2]  = m[0][2]; d[3]  = m[0][3];
@@ -40,11 +40,11 @@ void Device::GetBoneVtxUniforms(RFGPUBoneVtxUniforms* bu) {
     }
 }
 
-void Device::GetStateVtxUniformsProjection(RFGPUStateVtxUniforms* su) {
+void Device::GetStateVtxUniformsProjection(gpu::StateVtxUniforms* su) {
     memcpy(su->projection, m_submitState.projection, 64);
-    if (rfRendererClipDepthRemapEnabled()) {
+    if (rainfall::renderer::clipDepthRemapEnabled()) {
         const bool glClipDepth = (g_rfBackend != nullptr &&
-                                  g_rfBackend->kind == RF_BACKEND_KIND_OPENGL &&
+                                  g_rfBackend->kind == backend::Kind::Opengl &&
                                   !g_rfBackend->reversedDepth);
         if (glClipDepth) {
             for (int i = 0; i < 4; i++) {
@@ -56,12 +56,12 @@ void Device::GetStateVtxUniformsProjection(RFGPUStateVtxUniforms* su) {
             }
         }
     }
-    if (rfRendererReversedDepthActive()) {
+    if (rainfall::renderer::reversedDepthActive()) {
         for (int i = 0; i < 4; i++) {
             su->projection[8 + i] = su->projection[12 + i] - su->projection[8 + i];
         }
     }
-    if (rfRendererIsMirrorModeEnabled()) {
+    if (rainfall::renderer::isMirrorModeEnabled()) {
         bool isOrthoUI = (m_submitState.projType == GX_ORTHOGRAPHIC) &&
                          !m_submitState.zMode.enable &&
                          !m_submitState.zMode.updateEnable &&
@@ -77,7 +77,7 @@ void Device::GetStateVtxUniformsProjection(RFGPUStateVtxUniforms* su) {
     }
 }
 
-void Device::GetStateVtxUniformsTexMtx(RFGPUStateVtxUniforms* su) {
+void Device::GetStateVtxUniformsTexMtx(gpu::StateVtxUniforms* su) {
     for (int i = 0; i < 10; i++) {
         if (m_submitState.texMtxValid[i]) {
             memcpy(&su->texMtx[i][0], &m_submitState.texMtx[i][0][0], 48);
@@ -94,7 +94,7 @@ void Device::GetStateVtxUniformsTexMtx(RFGPUStateVtxUniforms* su) {
     }
 
     for (int i = 0; i < 10; i++) {
-        if (i < RF_MAX_PTTEXMTX && m_submitState.ptTexMtxValid[i]) {
+        if (i < kPttexmtx && m_submitState.ptTexMtxValid[i]) {
             memcpy(&su->ptTexMtx[i][0], &m_submitState.ptTexMtx[i][0][0], 48);
             su->ptTexMtx[i][12] = 0;
             su->ptTexMtx[i][13] = 0;
@@ -109,7 +109,7 @@ void Device::GetStateVtxUniformsTexMtx(RFGPUStateVtxUniforms* su) {
     }
 }
 
-void Device::GetStateVtxUniformsLighting(RFGPUStateVtxUniforms* su) {
+void Device::GetStateVtxUniformsLighting(gpu::StateVtxUniforms* su) {
     for (int i = 0; i < 8; i++) {
         const auto& ls = m_submitState.lights[i];
         su->lights[i].pos[0] = ls.posX;
@@ -146,7 +146,7 @@ void Device::GetStateVtxUniformsLighting(RFGPUStateVtxUniforms* su) {
     }
 }
 
-void Device::GetViewportScissor(RFGPUViewport* viewport, RFGPUScissor* scissor) {
+void Device::GetViewportScissor(gpu::Viewport* viewport, gpu::Scissor* scissor) {
     viewport->x = m_submitState.vpLeft;
     viewport->y = m_submitState.vpTop;
     viewport->w = m_submitState.vpWidth;

@@ -22,15 +22,15 @@ public:
     virtual void Tick()                {} // called once per frame, all active channels
 };
 
-void TickAll();
-void RegisterSource(int channel, ISource* source);
+void tickAll();
+void registerSource(int channel, ISource* source);
 
-void SetMaxChannels(int count);
+void setMaxChannels(int count);
 int  GetMaxChannels();
 
 namespace internal {
 
-ISource* GetSource(int channel);
+ISource* getSource(int channel);
 
 } // namespace internal
 

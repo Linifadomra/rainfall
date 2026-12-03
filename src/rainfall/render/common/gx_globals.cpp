@@ -2,9 +2,7 @@
 #include "rainfall/render/gx_internal/device.hpp"
 #include "rainfall/render/rf/renderer.h"
 
-#ifdef __cplusplus
 extern "C" {
-#endif
 
 GXRenderModeObj GXNtsc480Int = {
     VI_TVMODE_NTSC_INT, 640, 480, 480, 0, 0, 640, 480, VI_XFBMODE_SF, 0, 0,
@@ -46,24 +44,24 @@ GXLIB_API GXWGPipe GXWGFifo;
 
 static GXFifoObj s_defaultFifo;
 
-BOOL IsWriteGatherBufferEmpty(void) { return TRUE; }
+BOOL IsWriteGatherBufferEmpty() { return TRUE; }
 
 GXFifoObj* GXInit(void* base, u32 size) {
     (void)base; (void)size;
-    rainfall::gx::GetDevice().InitState();
+    rainfall::gx::getDevice().InitState();
     memset(&s_defaultFifo, 0, sizeof(s_defaultFifo));
     return &s_defaultFifo;
 }
 
-GXFifoObj* GXGetCPUFifo(void) { return &s_defaultFifo; }
-GXFifoObj* GXGetGPFifo(void) { return &s_defaultFifo; }
+GXFifoObj* GXGetCPUFifo() { return &s_defaultFifo; }
+GXFifoObj* GXGetGPFifo() { return &s_defaultFifo; }
 
 static bool s_isDLRecording = false;
 static u8* s_dlPtr = nullptr;
 static u8* s_dlStart = nullptr;
 static u32 s_dlCapacity = 0;
 
-BOOL GXIsDLRecording(void) {
+BOOL GXIsDLRecording() {
     return s_isDLRecording;
 }
 
@@ -74,7 +72,7 @@ void GXBeginDisplayList(void* list, u32 size) {
     s_dlCapacity = size;
 }
 
-u32 GXEndDisplayList(void) {
+u32 GXEndDisplayList() {
     if (!s_isDLRecording) return 0;
     s_isDLRecording = false;
     u32 len = (u32)(s_dlPtr - s_dlStart);
@@ -128,22 +126,28 @@ void GXParam1f32(f32 x) { dlWriteF32(x); }
 void GXParam3f32(f32 x, f32 y, f32 z) { dlWriteF32(x); dlWriteF32(y); dlWriteF32(z); }
 void GXParam4f32(f32 x, f32 y, f32 z, f32 w) { dlWriteF32(x); dlWriteF32(y); dlWriteF32(z); dlWriteF32(w); }
 
-void rfSetDrawSubmitCallback(RFDrawSubmitCallback cb) {
-    rainfall::gx::GetDevice().SetDrawSubmitCallback(cb);
 }
 
-void rfSetGPUFrameData(RFGPUFrameData* frame) {
-    rainfall::gx::GetDevice().SetGPUFrameData(frame);
+namespace rainfall::draw {
+void setDrawSubmitCallback(DrawSubmitCallback cb) {
+    rainfall::gx::getDevice().SetDrawSubmitCallback(cb);
+}
+} // namespace rainfall::draw
+
+
+namespace rainfall::gpu {
+void setGPUFrameData(FrameData* frame) {
+    rainfall::gx::getDevice().SetGPUFrameData(frame);
+}
+} // namespace rainfall::gpu
+
+
+namespace rainfall::gx {
+void setItem3DDrawMode(GXBool enabled) {
+    rainfall::gx::getDevice().SetItem3DDrawMode(enabled);
 }
 
-void rfGXSetItem3DDrawMode(GXBool enabled) {
-    rainfall::gx::GetDevice().SetItem3DDrawMode(enabled);
+GXBool isItem3DDrawMode() {
+    return rainfall::gx::getDevice().IsItem3DDrawMode() ? GX_TRUE : GX_FALSE;
 }
-
-GXBool rfGXIsItem3DDrawMode(void) {
-    return rainfall::gx::GetDevice().IsItem3DDrawMode() ? GX_TRUE : GX_FALSE;
-}
-
-#ifdef __cplusplus
-}
-#endif
+} // namespace rainfall::gx

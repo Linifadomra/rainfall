@@ -7,145 +7,159 @@
 #include "rainfall/render/gpu/gpu.h"
 #include <SDL3/SDL.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
-typedef struct RFGPUPipelineCallbacks {
+namespace rainfall::gpu {
+struct PipelineCallbacks {
     void (*textureTrackValid)(SDL_GPUTexture* tex);
     void (*textureUntrackValid)(SDL_GPUTexture* tex);
-    u32 (*textureGetCacheSize)(void);
-    int (*getRenderWidth)(void);
-    int (*getRenderHeight)(void);
+    u32 (*textureGetCacheSize)();
+    int (*getRenderWidth)();
+    int (*getRenderHeight)();
     void (*efbContentLost)(const void* destPtr);
-    SDL_GPUTexture* (*getSceneDepthSnapshot)(void);
-} RFGPUPipelineCallbacks;
+    SDL_GPUTexture* (*getSceneDepthSnapshot)();
+};
+} // namespace rainfall::gpu
 
-typedef struct RFGPUPipelineConfig {
-    RFGPUPipelineCallbacks callbacks;
+namespace rainfall::gpu {
+struct PipelineConfig {
+    rainfall::gpu::PipelineCallbacks callbacks;
     const char* shaderCacheDir;
-} RFGPUPipelineConfig;
+};
+} // namespace rainfall::gpu
 
-void rfGPUPipelineInit(SDL_GPUDevice* device,
+
+namespace rainfall::gpu {
+void pipelineInit(SDL_GPUDevice* device,
                         SDL_GPUTextureFormat swapchainFormat,
                         SDL_GPUTextureFormat depthFormat,
-                        const RFGPUPipelineConfig* config);
-void rfGPUPipelineShutdown(void);
-void rfGPUPipelineStopBuildThreads(void);
+                        const PipelineConfig* config);
+void pipelineShutdown();
+void pipelineStopBuildThreads();
 
-SDL_GPUDevice* rfGPUGetDevice(void);
+SDL_GPUDevice* getDevice();
 
-SDL_GPUGraphicsPipeline* rfGPUPipelineGetBootstrap(u8 primitiveType);
+SDL_GPUGraphicsPipeline* pipelineGetBootstrap(u8 primitiveType);
 
-void rfGPUPipelineReportFailures(void);
+void pipelineReportFailures();
 
-void rfGPUSetWindowViewport(int x, int y, int w, int h);
-void rfGPUSetGameBase(float w, float h);
+void setWindowViewport(int x, int y, int w, int h);
+void setGameBase(float w, float h);
 
-SDL_GPUShader* rfGPUCompileShaderFromHLSL(SDL_GPUDevice* device, const char* source,
+SDL_GPUShader* compileShaderFromHLSL(SDL_GPUDevice* device, const char* source,
                                            const char* entrypoint, SDL_GPUShaderStage stage,
                                            u32 numUniformBuffers, u32 numSamplers);
 
-SDL_GPUShader* rfGPULoadShaderFromHLSLFile(const char* path, SDL_GPUShaderStage stage,
+SDL_GPUShader* loadShaderFromHLSLFile(const char* path, SDL_GPUShaderStage stage,
                                            u32 numUniformBuffers, u32 numSamplers);
 
-u64 rfGPUHashShaderSource(const char* source);
+u64 hashShaderSource(const char* source);
 
-SDL_GPUShader* rfGPUCreateShaderFromCachedSource(SDL_GPUDevice* device, u64 srcHash,
+SDL_GPUShader* createShaderFromCachedSource(SDL_GPUDevice* device, u64 srcHash,
                                                  const char* entrypoint, SDL_GPUShaderStage stage,
                                                  u32 numUniformBuffers, u32 numSamplers);
 
-void rfGPUSetAsyncPipelineCompileEnabled(int enabled);
-int rfGPUAsyncPipelineCompileEnabled(void);
+void setAsyncPipelineCompileEnabled(int enabled);
+int asyncPipelineCompileEnabled();
 
-void rfGPUShaderPrecompileBegin(void);
-u32 rfGPUShaderPrecompileStep(float budgetMs);
-u32 rfGPUShaderPrecompileRemaining(void);
-u32 rfGPUShaderPrecompileTotal(void);
-u32 rfGPUShaderPrecompileTakeBatch(u64* outHashes, void* outConfigs, u32 maxCount);
-void rfGPUShaderPrecompileProgress(unsigned* outDone, unsigned* outTotal);
-void rfGPUPrecompileArm(void);
-int  rfGPUPrecompilePump(float budgetMs);
+void shaderPrecompileBegin();
+u32 shaderPrecompileStep(float budgetMs);
+u32 shaderPrecompileRemaining();
+u32 shaderPrecompileTotal();
+u32 shaderPrecompileTakeBatch(u64* outHashes, void* outConfigs, u32 maxCount);
+void shaderPrecompileProgress(unsigned* outDone, unsigned* outTotal);
+void precompileArm();
+int  precompilePump(float budgetMs);
 
-u32 rfGPUPipelinePrewarmFromDisk(void);
-u32 rfGPUPipelinePrewarmPump(void);
-u32 rfGPUPipelineSeedImport(const char* seedDir);
-u32 rfGPUShaderSeedImportSDL(const char* seedDir);
+u32 pipelinePrewarmFromDisk();
+u32 pipelinePrewarmPump();
+u32 pipelineSeedImport(const char* seedDir);
+u32 shaderSeedImportSDL(const char* seedDir);
+} // namespace rainfall::gpu
 
-#define RF_PREBUILD_IDLE      0
-#define RF_PREBUILD_RUNNING   1
-#define RF_PREBUILD_COMPLETE  2
-#define RF_PREBUILD_CANCELLED 3
+namespace rainfall::gpu {
+inline constexpr int kIdle = 0;
+inline constexpr int kRunning = 1;
+inline constexpr int kComplete = 2;
+inline constexpr int kCancelled = 3;
+} // namespace rainfall::gpu
 
-void rfGPUShaderPrebuildBegin(const char* seedDir);
-void rfGPUShaderPrebuildCancel(void);
-u32  rfGPUShaderPrebuildStep(float budgetMs);
-u32  rfGPUShaderPrebuildRemaining(void);
-u32  rfGPUShaderPrebuildTotal(void);
-u32  rfGPUShaderPrebuildCompleted(void);
-int  rfGPUShaderPrebuildState(void);
-int  rfGPUShaderPrebuildActive(void);
+namespace rainfall::gpu {
+void shaderPrebuildBegin(const char* seedDir);
+void shaderPrebuildCancel();
+u32  shaderPrebuildStep(float budgetMs);
+u32  shaderPrebuildRemaining();
+u32  shaderPrebuildTotal();
+u32  shaderPrebuildCompleted();
+int  shaderPrebuildState();
+int  shaderPrebuildActive();
 
-void rfGPUSetCustomHLSLSource(const char* source);
-void rfGPUSetCustomHLSLSources(const char* vsSource, const char* fsSource);
-void rfGPUShaderPrecompileCustomHLSLSources(const char* vsSource, const char* fsSource);
-void rfGPUClearPipelineCache(void);
+void setCustomHLSLSource(const char* source);
+void setCustomHLSLSources(const char* vsSource, const char* fsSource);
+void shaderPrecompileCustomHLSLSources(const char* vsSource, const char* fsSource);
+void clearPipelineCache();
 
-const char* rfGPUGetShaderCacheDir(void);
+const char* getShaderCacheDir();
 
-SDL_GPUSampler* rfGPUSamplerGetOrCreate(u8 wrapS, u8 wrapT, u8 minFilter, u8 magFilter,
+SDL_GPUSampler* samplerGetOrCreate(u8 wrapS, u8 wrapT, u8 minFilter, u8 magFilter,
                                          f32 lodBias, u8 maxAniso,
                                          f32 minLOD = 0.0f, f32 maxLOD = 16.0f);
 
-SDL_GPUTexture* rfGPUTextureCreate(u16 width, u16 height, const u8* rgbaData, int numLevels);
-SDL_GPUTexture* rfGPUTextureCreateExplicit(u16 width, u16 height, int numLevels,
+SDL_GPUTexture* textureCreate(u16 width, u16 height, const u8* rgbaData, int numLevels);
+SDL_GPUTexture* textureCreateExplicit(u16 width, u16 height, int numLevels,
                                             const u8* const* mipData);
-void rfGPUTextureDestroy(SDL_GPUTexture* tex);
-void rfGPUTextureDeferRelease(SDL_GPUTexture* tex);
-void rfGPUTextureFlushUploads(void);
+void textureDestroy(SDL_GPUTexture* tex);
+void textureDeferRelease(SDL_GPUTexture* tex);
+void textureFlushUploads();
 
-void rfGPUPrepareDrawCommands(RFGPUFrameData* frame, u32 startCmd, u32 endCmd);
-void rfGPUPrepareAllDrawCommands(RFGPUFrameData* frame);
+void prepareDrawCommands(FrameData* frame, u32 startCmd, u32 endCmd);
+void prepareAllDrawCommands(FrameData* frame);
 
-void rfGPUFlushDrawCommands(SDL_GPUCommandBuffer* cmdBuf, SDL_GPURenderPass* renderPass,
-                             SDL_GPUBuffer* vertexBuffer, RFGPUFrameData* frame);
-void rfGPUFlushDrawCommandRange(SDL_GPUCommandBuffer* cmdBuf, SDL_GPURenderPass* renderPass,
-                                 SDL_GPUBuffer* vertexBuffer, RFGPUFrameData* frame,
+void flushDrawCommands(SDL_GPUCommandBuffer* cmdBuf, SDL_GPURenderPass* renderPass,
+                             SDL_GPUBuffer* vertexBuffer, FrameData* frame);
+void flushDrawCommandRange(SDL_GPUCommandBuffer* cmdBuf, SDL_GPURenderPass* renderPass,
+                                 SDL_GPUBuffer* vertexBuffer, FrameData* frame,
                                  u32 startCmd, u32 endCmd);
 
-u64 rfGPUHashPipelineKey(u64 shaderHash, u8 primType, const RFGPURenderState* state);
+u64 hashPipelineKey(u64 shaderHash, u8 primType, const RenderState* state);
 
-SDL_GPUTexture* rfGPUEFBGetOrCreateTexture(SDL_GPUDevice* device, const void* destPtr,
+SDL_GPUTexture* efbGetOrCreateTexture(SDL_GPUDevice* device, const void* destPtr,
                                             u16 w, u16 h, u8 isDepth);
-void rfGPUEFBGetCopyExtent(u16 w, u16 h, u16* outW, u16* outH);
-SDL_GPUTexture* rfGPUEFBLookupTexture(const void* destPtr, u16 w, u16 h);
-SDL_GPUTexture* rfGPUEFBLookupTextureEx(const void* destPtr, u16 w, u16 h, int* outIsColorCopy);
-void rfGPUEFBMarkContent(const void* destPtr, u8 isDepth);
-int rfGPUEFBIsKnownDest(const void* ptr);
-void rfGPUEFBCopyCleanup(void);
-void rfGPUEFBGetTextureSize(const void* destPtr, u16* w, u16* h);
-void rfGPUEFBFlushDeferredDestroy(void);
-void rfGPUTextureFlushDeferredRelease(void);
-void rfDeferRelease(void (*callback)(void*), void* userdata);
-void rfFlushDeferredReleases(void);
-void rfGPUDeviceLock(void);
-void rfGPUDeviceUnlock(void);
-void rfGPUEFBNoteIsCtf(const void* destPtr, u8 isCtf);
-int  rfGPUEFBIsCtfDest(const void* destPtr);
-int  rfGPUEFBIsColorCopyDest(const void* destPtr);
-int  rfGPUDrawRangeSamplesSceneDepth(const RFGPUFrameData* frame, u32 startCmd, u32 endCmd);
-void rfGPUEFBInvalidateRange(uintptr_t start, uintptr_t end);
-void rfGPUEFBSetContentLostCallback(void (*cb)(const void* destPtr));
+void efbGetCopyExtent(u16 w, u16 h, u16* outW, u16* outH);
+SDL_GPUTexture* efbLookupTexture(const void* destPtr, u16 w, u16 h);
+SDL_GPUTexture* efbLookupTextureEx(const void* destPtr, u16 w, u16 h, int* outIsColorCopy);
+void efbMarkContent(const void* destPtr, u8 isDepth);
+int efbIsKnownDest(const void* ptr);
+void efbCopyCleanup();
+void efbGetTextureSize(const void* destPtr, u16* w, u16* h);
+void efbFlushDeferredDestroy();
+void textureFlushDeferredRelease();
+} // namespace rainfall::gpu
+
+namespace rainfall::deferred {
+void deferRelease(void (*callback)(void*), void* userdata);
+void flushDeferredReleases();
+} // namespace rainfall::deferred
+
+namespace rainfall::gpu {
+void deviceLock();
+void deviceUnlock();
+void efbNoteIsCtf(const void* destPtr, u8 isCtf);
+int  efbIsCtfDest(const void* destPtr);
+int  efbIsColorCopyDest(const void* destPtr);
+void efbInvalidateRange(uintptr_t start, uintptr_t end);
+int  drawRangeSamplesSceneDepth(const FrameData* frame, u32 startCmd, u32 endCmd);
+void efbSetContentLostCallback(void (*cb)(const void* destPtr));
+} // namespace rainfall::gpu
 
 #ifdef __cplusplus
-}
-class RFGPUDeviceScopeLock {
+namespace rainfall::gpu {
+class DeviceScopeLock {
 public:
-    RFGPUDeviceScopeLock() { rfGPUDeviceLock(); }
-    ~RFGPUDeviceScopeLock() { rfGPUDeviceUnlock(); }
-    RFGPUDeviceScopeLock(const RFGPUDeviceScopeLock&) = delete;
-    RFGPUDeviceScopeLock& operator=(const RFGPUDeviceScopeLock&) = delete;
+    DeviceScopeLock() { rainfall::gpu::deviceLock(); }
+    ~DeviceScopeLock() { rainfall::gpu::deviceUnlock(); }
+    DeviceScopeLock(const rainfall::gpu::DeviceScopeLock&) = delete;
+    rainfall::gpu::DeviceScopeLock& operator=(const rainfall::gpu::DeviceScopeLock&) = delete;
 };
+} // namespace rainfall::gpu
 #endif
 
 #endif

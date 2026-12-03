@@ -1,5 +1,9 @@
 #include <dolphin/gx/GXStruct.h>
 #include <dolphin/gx/GXExtra.h>
 
-typedef f32 RFMtx34[3][4];
-typedef f32 RFMtx44[4][4];
+namespace rainfall {
+using Mtx34 = f32[3][4];
+} // namespace rainfall
+namespace rainfall {
+using Mtx44 = f32[4][4];
+} // namespace rainfall

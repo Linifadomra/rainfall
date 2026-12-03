@@ -6,13 +6,16 @@
 #include "dolphin/types.h"
 #include "dolphin/gx/GXEnum.h"
 
-#define RF_SHADER_MAX_TEV_STAGES    16
-#define RF_SHADER_MAX_TEXTURES      8
-#define RF_SHADER_MAX_TEX_COORDS    8
-#define RF_SHADER_MAX_COLORS        2
-#define RF_SHADER_CACHE_SIZE        256
+namespace rainfall::shader {
+inline constexpr int kMaxTevStages = 16;
+inline constexpr int kMaxTextures = 8;
+inline constexpr int kMaxTexCoords = 8;
+inline constexpr int kMaxColors = 2;
+inline constexpr int kCacheSize = 256;
+} // namespace rainfall::shader
 
-typedef struct RFShaderTevColorConfig {
+namespace rainfall::shader {
+struct TevColorConfig {
     u8 a;
     u8 b;
     u8 c;
@@ -22,9 +25,11 @@ typedef struct RFShaderTevColorConfig {
     u8 scale;
     u8 clamp;
     u8 outReg;
-} RFShaderTevColorConfig;
+};
+} // namespace rainfall::shader
 
-typedef struct RFShaderTevAlphaConfig {
+namespace rainfall::shader {
+struct TevAlphaConfig {
     u8 a;
     u8 b;
     u8 c;
@@ -34,11 +39,13 @@ typedef struct RFShaderTevAlphaConfig {
     u8 scale;
     u8 clamp;
     u8 outReg;
-} RFShaderTevAlphaConfig;
+};
+} // namespace rainfall::shader
 
-typedef struct RFShaderTevStageConfig {
-    RFShaderTevColorConfig color;
-    RFShaderTevAlphaConfig alpha;
+namespace rainfall::shader {
+struct TevStageConfig {
+    rainfall::shader::TevColorConfig color;
+    rainfall::shader::TevAlphaConfig alpha;
 
     u8 kcSel;
     u8 kaSel;
@@ -57,56 +64,68 @@ typedef struct RFShaderTevStageConfig {
     u8 indTexWrapS;
     u8 indTexWrapT;
     u8 indTexAddPrev;
-} RFShaderTevStageConfig;
+};
+} // namespace rainfall::shader
 
-typedef struct RFShaderTexGenConfig {
+namespace rainfall::shader {
+struct TexGenConfig {
     u8 type;
     u8 src;
     u8 mtx;
     u8 normalize;
     u8 postMtx;
-} RFShaderTexGenConfig;
+};
+} // namespace rainfall::shader
 
-typedef struct RFShaderColorChanConfig {
+namespace rainfall::shader {
+struct ColorChanConfig {
     u8 lightingEnabled;
     u8 ambSrc;
     u8 matSrc;
     u32 lightMask;
     u8 diffFn;
     u8 attnFn;
-} RFShaderColorChanConfig;
+};
+} // namespace rainfall::shader
 
-typedef struct RFShaderAlphaCompareConfig {
+namespace rainfall::shader {
+struct AlphaCompareConfig {
     u8 comp0;
     u8 ref0;
     u8 op;
     u8 comp1;
     u8 ref1;
-} RFShaderAlphaCompareConfig;
+};
+} // namespace rainfall::shader
 
-typedef struct RFShaderSwapTableEntry {
+namespace rainfall::shader {
+struct SwapTableEntry {
     u8 r;
     u8 g;
     u8 b;
     u8 a;
-} RFShaderSwapTableEntry;
+};
+} // namespace rainfall::shader
 
-#define RF_SHADER_VTX_CLR0 0x1u
-#define RF_SHADER_VTX_CLR1 0x2u
+namespace rainfall::shader {
+inline constexpr u32 kVtxClr0 = 0x1u;
+inline constexpr u32 kVtxClr1 = 0x2u;
+} // namespace rainfall::shader
 
-typedef struct RFShaderConfig {
+namespace rainfall::shader {
+struct Config {
     u8 numTevStages;
-    RFShaderTevStageConfig tevStages[RF_SHADER_MAX_TEV_STAGES];
+    rainfall::shader::TevStageConfig tevStages[kMaxTevStages];
 
     u8 numTexGens;
-    RFShaderTexGenConfig texGens[RF_SHADER_MAX_TEX_COORDS];
+    rainfall::shader::TexGenConfig texGens[kMaxTexCoords];
 
     u8 numColorChans;
-    RFShaderColorChanConfig colorChans[4];
+    rainfall::shader::ColorChanConfig colorChans[4];
 
-    RFShaderSwapTableEntry swapTable[4];
+    rainfall::shader::SwapTableEntry swapTable[4];
 
-    RFShaderAlphaCompareConfig alphaCompare;
+    rainfall::shader::AlphaCompareConfig alphaCompare;
     u8 alphaCompareEnabled;
 
     u8 fogType;
@@ -117,7 +136,7 @@ typedef struct RFShaderConfig {
 
     u32 vtxAttrMask;
 
-    u8 texFormats[RF_SHADER_MAX_TEXTURES];
+    u8 texFormats[kMaxTextures];
     u8 texEnabled;
     u8 texIndexedSampling;
     u8 texIndexedLinear;
@@ -145,15 +164,16 @@ typedef struct RFShaderConfig {
     u8 preTransformedPos;
     u8 useBones;
     u8 texMtxIdxMask;
-} RFShaderConfig;
+};
+} // namespace rainfall::shader
 
 namespace rainfall::shader {
 
-bool hasNormalTexGen(const RFShaderConfig* config);
+bool hasNormalTexGen(const Config* config);
 
-u64 configHash(const RFShaderConfig* config);
+u64 configHash(const Config* config);
 
-int countTexSamplers(const RFShaderConfig* config);
+int countTexSamplers(const Config* config);
 
 }
 

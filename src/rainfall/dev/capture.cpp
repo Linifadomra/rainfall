@@ -4,17 +4,18 @@
 
 #if RAINFALL_DEV_MODE
 
-#include <stdlib.h>
+#include <cstdlib>
 
-typedef struct CapturedDraw {
+namespace rainfall::dev {
+struct CapturedDraw {
     u32 index;
     u8 primitive;
     u32 vertexOffset;
     u32 vertCount;
     u64 shaderHash;
-    RFShaderConfig shaderConfig;
-    RFGPURenderState renderState;
-    RFGPUViewport viewport;
+    rainfall::shader::Config shaderConfig;
+    rainfall::gpu::RenderState renderState;
+    rainfall::gpu::Viewport viewport;
     struct {
         bool valid;
         u16 width, height;
@@ -25,15 +26,17 @@ typedef struct CapturedDraw {
     u8 numTevStages;
     u8 numTexGens;
     u8 cullMode;
-} CapturedDraw;
+};
 
 static CapturedDraw* s_captures = nullptr;
 static u32 s_captureCapacity = 0;
 static u32 s_captureCount = 0;
 static bool s_captureArmed = false;
 static bool s_capturing = false;
+} // namespace rainfall::dev
 
-void rfDevCaptureInit(u32 maxDrawsPerCapture) {
+
+void rainfall::dev::captureInit(u32 maxDrawsPerCapture) {
     if (maxDrawsPerCapture == 0) maxDrawsPerCapture = 8192;
     s_captures = (CapturedDraw*)calloc(maxDrawsPerCapture, sizeof(CapturedDraw));
     s_captureCapacity = maxDrawsPerCapture;
@@ -42,13 +45,13 @@ void rfDevCaptureInit(u32 maxDrawsPerCapture) {
     s_capturing = false;
 }
 
-void rfDevCaptureShutdown(void) {
+void rainfall::dev::captureShutdown() {
     free(s_captures);
     s_captures = nullptr;
     s_captureCapacity = 0;
 }
 
-void rfDevCaptureBeginFrame(void) {
+void rainfall::dev::captureBeginFrame() {
     if (s_captureArmed) {
         s_capturing = true;
         s_captureArmed = false;
@@ -56,20 +59,20 @@ void rfDevCaptureBeginFrame(void) {
     }
 }
 
-void rfDevCaptureEndFrame(void) {
+void rainfall::dev::captureEndFrame() {
     if (!s_capturing) return;
     s_capturing = false;
 
-    RF_LOG(RF_LOG_CAT_CAPTURE, RF_LOG_INFO, "Frame %u captured: %u draws", rfDevGetFrameNumber(), s_captureCount);
+    RF_LOG(rainfall::dev::LogCategory::Capture, rainfall::LogLevel::Info, "Frame %u captured: %u draws", rainfall::dev::getFrameNumber(), s_captureCount);
 }
 
-void rfDevCaptureRecordDraw(const RFGXState* state,
-                             const RFShaderConfig* shaderConfig,
-                             u64 shaderHash,
-                             u8 primitive, u32 vertexOffset, u32 vertCount,
-                             const RFGPURenderState* renderState,
-                             const RFGPUTexBinding* texBindings, u8 numTexBindings,
-                             const RFGPUViewport* viewport) {
+void rainfall::dev::captureRecordDraw(const rainfall::gx::State* state,
+                                      const rainfall::shader::Config* shaderConfig,
+                                      u64 shaderHash,
+                                      u8 primitive, u32 vertexOffset, u32 vertCount,
+                                      const rainfall::gpu::RenderState* renderState,
+                                      const rainfall::gpu::TexBinding* texBindings, u8 numTexBindings,
+                                      const rainfall::gpu::Viewport* viewport) {
     if (!s_capturing || !s_captures) return;
     if (s_captureCount >= s_captureCapacity) return;
 
@@ -98,11 +101,11 @@ void rfDevCaptureRecordDraw(const RFGXState* state,
     s_captureCount++;
 }
 
-void rfDevCaptureTrigger(void) {
+void rainfall::dev::captureTrigger() {
     s_captureArmed = true;
-    RF_LOG(RF_LOG_CAT_CAPTURE, RF_LOG_INFO, "Frame capture armed (will capture next frame)");
+    RF_LOG(rainfall::dev::LogCategory::Capture, rainfall::LogLevel::Info, "Frame capture armed (will capture next frame)");
 }
 
-bool rfDevCaptureIsCapturing(void) { return s_capturing; }
+bool rainfall::dev::captureIsCapturing() { return s_capturing; }
 
 #endif

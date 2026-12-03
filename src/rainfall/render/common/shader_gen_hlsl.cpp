@@ -5,35 +5,42 @@
 #include "shader_gen_common.h"
 #include "shader_gen_dialect.h"
 
-#include <stdio.h>
-#include <stdarg.h>
+#include <cstdio>
+#include <cstdarg>
 #include <sstream>
 #include <string>
 
 #if PLATFORM_ANDROID || PLATFORM_IOS
-#define RF_HLSL_MAX_DRAW_INSTANCES 1
+namespace rainfall::shadergen {
+inline constexpr int kHlslMaxDrawInstances = 1;
+} // namespace rainfall::shadergen
 #else
-#define RF_HLSL_MAX_DRAW_INSTANCES RF_GPU_MAX_DRAW_INSTANCES
+namespace rainfall::shadergen {
+inline constexpr int kHlslMaxDrawInstances = rainfall::gpu::kMaxDrawInstances;
+} // namespace rainfall::shadergen
 #endif
 
-static rainfall::shader::RFShaderGenTarget rfShaderGenMakeHLSLTarget() {
-    rainfall::shader::RFShaderGenTarget target;
+namespace rainfall::shadergen {
+static rainfall::shader::Target makeHLSLTarget() {
+    rainfall::shader::Target target;
 #ifdef __APPLE__
-    target.language = RF_SHADER_LANG_MSL;
+    target.language = rainfall::shader::Lang::Msl;
 #else
-    target.language = RF_SHADER_LANG_HLSL;
+    target.language = rainfall::shader::Lang::Hlsl;
 #endif
     target.explicitBindings = false;
     target.reversedDepth = true;
-    target.maxDrawInstances = RF_HLSL_MAX_DRAW_INSTANCES;
+    target.maxDrawInstances = rainfall::shadergen::kHlslMaxDrawInstances;
     target.velocityMRT = rainfall::gpu::motionVelocityMRTEnabled() != 0;
     return target;
 }
 
-std::string rfShaderGenVertexHLSL(const RFShaderConfig& config) {
-    return rainfall::shader::rfShaderGenVertexShader(config, rfShaderGenMakeHLSLTarget());
+std::string vertexHLSL(const rainfall::shader::Config& config) {
+    return rainfall::shader::vertexShader(config, rainfall::shadergen::makeHLSLTarget());
 }
 
-std::string rfShaderGenFragmentHLSL(const RFShaderConfig& config, int* outNumSamplers) {
-    return rainfall::shader::rfShaderGenFragmentShader(config, rfShaderGenMakeHLSLTarget(), outNumSamplers);
+std::string fragmentHLSL(const rainfall::shader::Config& config, int* outNumSamplers) {
+    return rainfall::shader::fragmentShader(config, rainfall::shadergen::makeHLSLTarget(), outNumSamplers);
 }
+} // namespace rainfall::shadergen
+

@@ -6,40 +6,39 @@
 #include "rainfall/render/texture/texture_cache.h"
 #include "rainfall/render/gx_internal/export.h"
 
-#include "stdbool.h"
-#include <string.h>
-#include <stdlib.h>
-#include <math.h>
+#include <cstring>
+#include <cstdlib>
+#include <cmath>
 
 #define GX_MAX_LIGHTS 8
 #define GX_MAX_PNMTX 20
 #define GX_MAX_PALETTES 32
 
-typedef struct _GXLightState {
+struct GXLightState {
     GXColorF32 color;
     f32 posX, posY, posZ;
     f32 dirX, dirY, dirZ;
     f32 a0, a1, a2;
     f32 k0, k1, k2;
-} GXLightState;
+};
 
-static_assert(sizeof(GXLightState) == sizeof(RFLightState));
-static_assert(offsetof(GXLightState, color) == offsetof(RFLightState, color));
-static_assert(offsetof(GXLightState, posX) == offsetof(RFLightState, posX));
-static_assert(offsetof(GXLightState, dirX) == offsetof(RFLightState, dirX));
-static_assert(offsetof(GXLightState, a0) == offsetof(RFLightState, a0));
-static_assert(offsetof(GXLightState, k0) == offsetof(RFLightState, k0));
+static_assert(sizeof(GXLightState) == sizeof(rainfall::LightState));
+static_assert(offsetof(GXLightState, color) == offsetof(rainfall::LightState, color));
+static_assert(offsetof(GXLightState, posX) == offsetof(rainfall::LightState, posX));
+static_assert(offsetof(GXLightState, dirX) == offsetof(rainfall::LightState, dirX));
+static_assert(offsetof(GXLightState, a0) == offsetof(rainfall::LightState, a0));
+static_assert(offsetof(GXLightState, k0) == offsetof(rainfall::LightState, k0));
 
-typedef struct _GXPaletteEntry {
+struct GXPaletteEntry {
     bool valid;
     u32 format;
     u16 numEntries;
     u8 rgba[16384][4];
-} GXPaletteEntry;
+};
 
-typedef void (*GXDrawSyncCallback)(u16 token);
-typedef GXTexRegion* (*GXTexRegionCallback)(GXTexObj* t_obj, GXTexMapID id);
-typedef GXTlutRegion* (*GXTlutRegionCallback)(u32 idx);
+using GXDrawSyncCallback = void (*)(u16 token);
+using GXTexRegionCallback = GXTexRegion* (*)(GXTexObj* t_obj, GXTexMapID id);
+using GXTlutRegionCallback = GXTlutRegion* (*)(u32 idx);
 
 /* Dolphin GX API functions, defined with C linkage in src/dolphin/gx/GX.cpp. */
 extern "C" {
@@ -48,13 +47,17 @@ GXTexRegionCallback GXSetTexRegionCallback(GXTexRegionCallback f);
 GXTlutRegionCallback GXSetTlutRegionCallback(GXTlutRegionCallback f);
 }
 
-typedef void (*RFDrawSubmitCallback)(u32 vertexOffset, u32 vertexCount, u8 primitiveType);
+namespace rainfall {
+using DrawSubmitCallback = void (*)(u32 vertexOffset, u32 vertexCount, u8 primitiveType);
+} // namespace rainfall
 
-struct RFGPUFrameData;
+namespace rainfall::gpu {
+struct FrameData;
+} // namespace rainfall::gpu
 
-extern RFGXState          g_gxState;
-extern RFGXState          g_gxSubmitState;
-extern RFGPUFrameData*    s_gpuFrameData;
+extern rainfall::gx::State          g_gxState;
+extern rainfall::gx::State          g_gxSubmitState;
+extern rainfall::gpu::FrameData*    s_gpuFrameData;
 extern u32                g_rfGXFrameEpoch;
 extern GXBool             s_nativeEndianArrays;
 extern GXBool             s_immutableArrays;
@@ -62,112 +65,122 @@ extern GXPaletteEntry     g_palettes[GX_MAX_PALETTES];
 GXLIB_API extern GXWGPipe GXWGFifo;
 extern GXBool             __GXinBegin;
 
-void rfDrawSubmitBeginFrame(void);
+namespace rainfall::draw {
+void drawSubmitBeginFrame();
 
-void rfSubmitDraw(u32 ringOffset, u32 vertCount, u8 sdlPrim);
-void rfSubmitDrawWithVertexBuffer(u64 vertexBufferHandle, u32 ringOffset, u32 vertCount,
+void submitDraw(u32 ringOffset, u32 vertCount, u8 sdlPrim);
+void submitDrawWithVertexBuffer(u64 vertexBufferHandle, u32 ringOffset, u32 vertCount,
                               u8 sdlPrim);
-void rfSubmitDrawIndexed(u64 vertexBufferHandle, u32 vertexOffset, u32 vertCount,
+void submitDrawIndexed(u64 vertexBufferHandle, u32 vertexOffset, u32 vertCount,
                          u32 indexByteOffset, u32 indexCount);
+} // namespace rainfall::draw
 
-void rfDLSetFogCoefs(f32 a, f32 b, f32 c);
+namespace rainfall::dl {
+void setFogCoefs(f32 a, f32 b, f32 c);
+} // namespace rainfall::dl
 
-typedef struct RFGXDisplayListTextureBinding {
+namespace rainfall::gx {
+struct DisplayListTextureBinding {
     const void* data;
     u32 tlutName;
-} RFGXDisplayListTextureBinding;
+};
+} // namespace rainfall::gx
 
-typedef int (*RFGXDisplayListTextureResolver)(
-    u32 encodedAddress, void* userData,
-    RFGXDisplayListTextureBinding* outBinding);
-void rfGXSetDisplayListTextureResolver(RFGXDisplayListTextureResolver resolver,
+namespace rainfall::gx {
+using DisplayListTextureResolver = int (*)(u32 encodedAddress, void* userData,
+    rainfall::gx::DisplayListTextureBinding* outBinding);
+} // namespace rainfall::gx
+namespace rainfall::gx {
+void setDisplayListTextureResolver(DisplayListTextureResolver resolver,
                                        void* userData);
-u32 rfGXRegisterDisplayListTexture(const void* data);
-void rfGXReplayDisplayListStateOnly(const void* list, u32 nbytes);
-void rfGXReplayDisplayListStateOnlyEx(RFGXState* state, GXBool nativeEndian,
+u32 registerDisplayListTexture(const void* data);
+void replayDisplayListStateOnly(const void* list, u32 nbytes);
+void replayDisplayListStateOnlyEx(State* state, GXBool nativeEndian,
                                       const void* list, u32 nbytes);
+} // namespace rainfall::gx
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+namespace rainfall::gx {
+GXLIB_API void setItem3DDrawMode(GXBool enabled);
+GXLIB_API GXBool isItem3DDrawMode();
+} // namespace rainfall::gx
 
-GXLIB_API void rfGXSetItem3DDrawMode(GXBool enabled);
-GXLIB_API GXBool rfGXIsItem3DDrawMode(void);
+namespace rainfall::draw {
+GXLIB_API void setDrawSubmitCallback(DrawSubmitCallback cb);
+} // namespace rainfall::draw
 
-GXLIB_API void rfSetDrawSubmitCallback(RFDrawSubmitCallback cb);
-GXLIB_API void rfSetGPUFrameData(RFGPUFrameData* frame);
-
-#ifdef __cplusplus
-}
-#endif
+namespace rainfall::gpu {
+GXLIB_API void setGPUFrameData(FrameData* frame);
+} // namespace rainfall::gpu
 
 #ifndef RF_GX_RECORD_RENDER_COMMANDS
 #define RF_GX_RECORD_RENDER_COMMANDS 0
 #endif
 
-static inline void rfGXCmdWriteOpcode(RFGPURenderCommandOpcode opcode) {
+namespace rainfall::gx {
+static inline void cmdWriteOpcode(rainfall::gpu::RenderCommandOpcode opcode) {
 #if RF_GX_RECORD_RENDER_COMMANDS
     if (!s_gpuFrameData) return;
-    rfGPUFramePushByte(s_gpuFrameData, (u8)opcode);
+    rainfall::gpu::framePushByte(s_gpuFrameData, (u8)opcode);
 #else
     (void)opcode;
 #endif
 }
 
-static inline void rfGXCmdWriteData(const void* data, u32 size) {
+static inline void cmdWriteData(const void* data, u32 size) {
 #if RF_GX_RECORD_RENDER_COMMANDS
     if (!s_gpuFrameData) return;
-    rfGPUFramePushBytes(s_gpuFrameData, data, size);
+    rainfall::gpu::framePushBytes(s_gpuFrameData, data, size);
 #else
     (void)data;
     (void)size;
 #endif
 }
 
-static inline void rfGXCmdWriteU8(u8 value) {
+static inline void cmdWriteU8(u8 value) {
 #if RF_GX_RECORD_RENDER_COMMANDS
     if (!s_gpuFrameData) return;
-    rfGPUFramePushByte(s_gpuFrameData, value);
+    rainfall::gpu::framePushByte(s_gpuFrameData, value);
 #else
     (void)value;
 #endif
 }
 
-static inline void rfGXCmdWriteU16(u16 value) {
+static inline void cmdWriteU16(u16 value) {
 #if RF_GX_RECORD_RENDER_COMMANDS
     if (!s_gpuFrameData) return;
-    rfGPUFramePushBytes(s_gpuFrameData, &value, sizeof(value));
+    rainfall::gpu::framePushBytes(s_gpuFrameData, &value, sizeof(value));
 #else
     (void)value;
 #endif
 }
 
-static inline void rfGXCmdWriteU32(u32 value) {
+static inline void cmdWriteU32(u32 value) {
 #if RF_GX_RECORD_RENDER_COMMANDS
     if (!s_gpuFrameData) return;
-    rfGPUFramePushBytes(s_gpuFrameData, &value, sizeof(value));
+    rainfall::gpu::framePushBytes(s_gpuFrameData, &value, sizeof(value));
 #else
     (void)value;
 #endif
 }
 
-static inline void rfGXCmdWriteS8(s8 value) {
+static inline void cmdWriteS8(s8 value) {
 #if RF_GX_RECORD_RENDER_COMMANDS
     if (!s_gpuFrameData) return;
-    rfGPUFramePushBytes(s_gpuFrameData, &value, sizeof(value));
+    rainfall::gpu::framePushBytes(s_gpuFrameData, &value, sizeof(value));
 #else
     (void)value;
 #endif
 }
 
-static inline void rfGXCmdWriteF32(f32 value) {
+static inline void cmdWriteF32(f32 value) {
 #if RF_GX_RECORD_RENDER_COMMANDS
     if (!s_gpuFrameData) return;
-    rfGPUFramePushBytes(s_gpuFrameData, &value, sizeof(value));
+    rainfall::gpu::framePushBytes(s_gpuFrameData, &value, sizeof(value));
 #else
     (void)value;
 #endif
 }
+} // namespace rainfall::gx
 
 #define GX_NOP              0x00
 #define GX_LOAD_CP_REG      0x08
@@ -187,58 +200,69 @@ static inline void rfGXCmdWriteF32(f32 value) {
 #define GX_DRAW_LINESTRIP_CMD  0xB0
 #define GX_DRAW_POINTS_CMD     0xB8
 
-static inline f32 rfReadBEF32(const u8* p) {
+namespace rainfall::endian {
+static inline f32 readBEF32(const u8* p) {
     u32 v = ((u32)p[0]<<24)|((u32)p[1]<<16)|((u32)p[2]<<8)|p[3];
     f32 r; memcpy(&r, &v, 4); return r;
 }
 
-static inline s16 rfReadBES16(const u8* p) {
+static inline s16 readBES16(const u8* p) {
     return (s16)(((u16)p[0]<<8)|p[1]);
 }
+} // namespace rainfall::endian
 
 #if defined(__GNUC__) || defined(__clang__)
-typedef f32 __attribute__((aligned(1), may_alias)) unaligned_f32;
-typedef s16 __attribute__((aligned(1), may_alias)) unaligned_s16;
-typedef u16 __attribute__((aligned(1), may_alias)) unaligned_u16;
-typedef u32 __attribute__((aligned(1), may_alias)) unaligned_u32;
+using unaligned_f32 = f32 __attribute__((aligned(1), may_alias));
+using unaligned_s16 = s16 __attribute__((aligned(1), may_alias));
+using unaligned_u16 = u16 __attribute__((aligned(1), may_alias));
+using unaligned_u32 = u32 __attribute__((aligned(1), may_alias));
 
-static inline f32 rfReadNativeF32(const u8* p) {
+namespace rainfall::endian {
+static inline f32 readNativeF32(const u8* p) {
     return *(const unaligned_f32*)p;
 }
 
-static inline s16 rfReadNativeS16(const u8* p) {
+static inline s16 readNativeS16(const u8* p) {
     return *(const unaligned_s16*)p;
 }
 
-static inline u16 rfReadNativeU16(const u8* p) {
+static inline u16 readNativeU16(const u8* p) {
     return *(const unaligned_u16*)p;
 }
 
-static inline u32 rfReadNativeU32(const u8* p) {
+static inline u32 readNativeU32(const u8* p) {
     return *(const unaligned_u32*)p;
 }
+} // namespace rainfall::endian
+
 #else
-static inline f32 rfReadNativeF32(const u8* p) {
+namespace rainfall::endian {
+static inline f32 readNativeF32(const u8* p) {
     f32 r; memcpy(&r, p, 4); return r;
 }
 
-static inline s16 rfReadNativeS16(const u8* p) {
+static inline s16 readNativeS16(const u8* p) {
     s16 r; memcpy(&r, p, 2); return r;
 }
 
-static inline u16 rfReadNativeU16(const u8* p) {
+static inline u16 readNativeU16(const u8* p) {
     u16 r; memcpy(&r, p, 2); return r;
 }
 
-static inline u32 rfReadNativeU32(const u8* p) {
+static inline u32 readNativeU32(const u8* p) {
     u32 r; memcpy(&r, p, 4); return r;
 }
+} // namespace rainfall::endian
+
 #endif
 
-static inline f32 rfReadF32(const u8* p, GXBool nativeEndian) {
-    return nativeEndian ? rfReadNativeF32(p) : rfReadBEF32(p);
+namespace rainfall::endian {
+static inline f32 readF32(const u8* p, GXBool nativeEndian) {
+    return nativeEndian ? rainfall::endian::readNativeF32(p) : rainfall::endian::readBEF32(p);
 }
 
-static inline s16 rfReadS16(const u8* p, GXBool nativeEndian) {
-    return nativeEndian ? rfReadNativeS16(p) : rfReadBES16(p);
+static inline s16 readS16(const u8* p, GXBool nativeEndian) {
+    return nativeEndian ? rainfall::endian::readNativeS16(p) : rainfall::endian::readBES16(p);
 }
+} // namespace rainfall::endian
+

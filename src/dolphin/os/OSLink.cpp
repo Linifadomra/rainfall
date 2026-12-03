@@ -26,7 +26,7 @@ BOOL OSLink(OSModuleInfo* newModule, void* bss)
     }
 
     EnqueueHandle(handle);
-    RegisterHandle(newModule, handle);
+    registerHandle(newModule, handle);
 
     OSNotifyLink();
 
@@ -57,7 +57,7 @@ BOOL OSUnlink(OSModuleInfo* oldModule)
     Result r = GetModuleBackend().unload(*handle);
 
     DequeueHandle(handle);
-    UnregisterHandle(oldModule);
+    unregisterHandle(oldModule);
 
     delete handle;
 

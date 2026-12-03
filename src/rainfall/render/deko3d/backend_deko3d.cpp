@@ -1,13 +1,16 @@
 #include "backend_deko3d.h"
 #include "backend_deko3d_internal.h"
 
-RFBackendDeko3d::RFBackendDeko3d() {
-    kind = RF_BACKEND_KIND_DEKO3D;
+rainfall::backend::Deko3d::Deko3d() {
+    kind = rainfall::backend::Kind::Deko3d;
     name = "deko3d";
 }
 
-static RFBackendDeko3d s_deko3dBackend;
+static rainfall::backend::Deko3d s_deko3dBackend;
 
-IRFBackend* rfBackendCreate_Deko3d() {
+namespace rainfall::backend {
+IRFBackend* createDeko3d() {
     return &s_deko3dBackend;
 }
+} // namespace rainfall::backend
+
