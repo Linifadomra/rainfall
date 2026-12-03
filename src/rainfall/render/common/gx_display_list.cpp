@@ -1163,6 +1163,7 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
     RFDLCachedList* captureTarget = s_dlCapture.capturing ? s_dlCapture.target : nullptr;
     u32 captureBaseOffset = s_dlCapture.vertexBaseOffset;
     u32 replayDrawIdx = 0;
+    u8 suWrittenMask = 0;
 
     while (pos < nbytes) {
         u8 cmd = data[pos++];
@@ -1175,6 +1176,16 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                 break;
 
             u32 thisDrawCommandIndex = drawCommandIndex++;
+            if (suWrittenMask) {
+                for (u32 c = 0; c < 8; c++) {
+                    if ((suWrittenMask >> c) & 1u) {
+                        RFTexCoordScale& scDraw = state->texCoordScales[c];
+                        if (scDraw.hwActive == 1)
+                            scDraw.hwActive = 2;
+                    }
+                }
+                suWrittenMask = 0;
+            }
             u16 vertexCount = DL_ReadU16(data + pos);
             pos += 2;
 
@@ -2474,7 +2485,13 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                     sc.scaleT = size;
                 else
                     sc.scaleS = size;
-                sc.hwActive = 1;
+                if (drawCommandIndex > 0) {
+                    sc.hwActive = 2;
+                } else {
+                    if (sc.hwActive == 0)
+                        sc.hwActive = 1;
+                    suWrittenMask |= (u8)(1u << (coord & 7));
+                }
                 setDirty(state, RF_DIRTY_INDIRECT | RF_DIRTY_TEXGEN);
             } else if (bpReg >= 0x28 && bpReg <= 0x2F) {
                 u32 trefIdx = bpReg - 0x28;

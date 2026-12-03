@@ -548,7 +548,7 @@ void Device::GXSetTexCoordScaleManually(GXTexCoordID coord, u8 enable, u16 ss, u
     if (coord >= GX_MAX_TEXCOORD) return;
     m_submitState.texCoordScales[coord].enable = enable ? GX_TRUE : GX_FALSE;
     if (enable) {
-        m_submitState.texCoordScales[coord].hwActive = 1;
+        m_submitState.texCoordScales[coord].hwActive = 2;
         m_submitState.texCoordScales[coord].scaleS = ss;
         m_submitState.texCoordScales[coord].scaleT = ts;
     }
