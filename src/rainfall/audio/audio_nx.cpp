@@ -249,6 +249,8 @@ static u32 g_astDecodeLen = 0;
 static ADPCMState g_astAdpcmL;
 static ADPCMState g_astAdpcmR;
 static Mutex g_astDecodeLock = 0;
+static char g_astPath[512] = {};
+static double g_astPlayedSamples = 0.0;
 } // namespace rainfall::audio
 
 
@@ -449,6 +451,7 @@ void PC_MixAST(s16* output, int numSamples) {
         output[i * 2 + 1] = (s16)mixR;
 
         g_astResamplePos += astStep;
+        g_astPlayedSamples += astStep;
     }
 
     mutexUnlock(&g_astDecodeLock);
@@ -848,6 +851,8 @@ u32 PC_PlayAST(const char* filename, bool loop) {
     }
     g_astFile         = newFile;
     g_astHeader       = newHeader;
+    snprintf(g_astPath, sizeof(g_astPath), "%s", filename);
+    g_astPlayedSamples = 0.0;
     g_astLooping      = loop;
     g_astCurrentBlock = 0;
     g_astDecodePos    = 0;
@@ -880,6 +885,20 @@ void PC_StopAST(u32 token) {
 }
 
 bool PC_IsASTPlaying() { return g_astPlaying; }
+
+bool PC_GetASTPosition(PCASTPosition* out) {
+    if (!out) return false;
+    mutexLock(&g_astDecodeLock);
+    const bool playing = g_astPlaying;
+    if (playing) {
+        out->token         = g_astOwner;
+        out->sampleRate    = g_astHeader.sampleRate;
+        out->playedSamples = (u64)g_astPlayedSamples;
+        snprintf(out->path, sizeof(out->path), "%s", g_astPath);
+    }
+    mutexUnlock(&g_astDecodeLock);
+    return playing;
+}
 
 void PC_SetASTVolume(u32 token, float volume) {
     if (token != 0 && token != g_astOwner) return;

@@ -248,6 +248,19 @@ if(HAS_SHADERCROSS AND RAINFALL_USE_SDL3_GPU)
                     "$<TARGET_FILE:DirectXShaderCompiler::dxil>" "$<TARGET_FILE_DIR:${TARGET_EXE}>"
             )
         endif()
+
+        if(NOT TARGET dxcompiler AND NOT TARGET DirectXShaderCompiler::dxcompiler AND TARGET SDL3_shadercross::vendored::dxcompiler)
+            add_custom_command(TARGET ${TARGET_EXE} POST_BUILD
+                COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                    "$<TARGET_FILE:SDL3_shadercross::vendored::dxcompiler>" "$<TARGET_FILE_DIR:${TARGET_EXE}>"
+            )
+        endif()
+        if(NOT TARGET dxildll AND NOT TARGET DirectXShaderCompiler::dxil AND TARGET SDL3_shadercross::vendored::dxildll)
+            add_custom_command(TARGET ${TARGET_EXE} POST_BUILD
+                COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                    "$<TARGET_FILE:SDL3_shadercross::vendored::dxildll>" "$<TARGET_FILE_DIR:${TARGET_EXE}>"
+            )
+        endif()
     endfunction()
 endif()
 

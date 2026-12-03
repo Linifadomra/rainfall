@@ -12,6 +12,13 @@ enum class BackendKind {
 };
 } // namespace rainfall::audio
 
+struct PCASTPosition {
+    u32  token;
+    u32  sampleRate;
+    u64  playedSamples;
+    char path[512];
+};
+
 namespace rainfall::audio {
 enum class BackendChoice {
     Auto = 0,
@@ -90,6 +97,8 @@ void PC_RemovePCMSource(int handle);
 void PC_SetPCMSourceVolume(int handle, float volume);
 
 int PC_GetQueuedAudioFrames();
+
+bool PC_GetASTPosition(PCASTPosition* out);
 
 #ifdef __cplusplus
 }

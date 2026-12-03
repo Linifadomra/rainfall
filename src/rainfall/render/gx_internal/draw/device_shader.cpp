@@ -83,7 +83,7 @@ void Device::GetShaderConfig(shader::Config* config, int uniformMtx) {
             continue;
         const TexCoordScale& sc = m_submitState.texCoordScales[tc];
         const TexObjState& tex = m_submitState.textures[tm];
-        if (sc.hwActive && tex.valid && (sc.scaleS != tex.width || sc.scaleT != tex.height))
+        if (sc.hwActive == 2 && tex.valid && (sc.scaleS != tex.width || sc.scaleT != tex.height))
             config->texCoordManualMask |= (u8)(1u << tc);
     }
     for (int i = 0; i < 8; i++) {

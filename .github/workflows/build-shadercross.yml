@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [linux-x64, windows-x64, windows-x86, macos-arm64]
+        target: [linux-x64, linux-x86, windows-x64, windows-x86, macos-arm64]
     steps:
       - name: Select build cache
         run: command -v sprint-state >/dev/null && sprint-state select "shadercross-$TARGET" || true
@@ -33,6 +33,12 @@ jobs:
       - run: |
           git submodule update --init --depth 1 external/SDL_shadercross
           git -C external/SDL_shadercross submodule update --init --depth 1 external/SPIRV-Cross
+
+      - name: Fetch vendored DXC sources
+        if: matrix.target == 'linux-x86'
+        run: |
+          git -C external/SDL_shadercross submodule update --init --depth 1 external/SPIRV-Headers external/SPIRV-Tools external/DirectXShaderCompiler
+          git -C external/SDL_shadercross/external/DirectXShaderCompiler submodule update --init --depth 1
 
       - name: Build ${{ matrix.target }}
         working-directory: docker
