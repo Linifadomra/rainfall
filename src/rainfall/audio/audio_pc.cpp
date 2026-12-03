@@ -82,6 +82,7 @@ static void pcm_mix_into(s16* output, int numStereoFrames);
 #if HAS_SDL3
 static SDL_Mutex* g_astDecodeLock = nullptr;
 static SDL_Thread* g_astThread = nullptr;
+static SDL_AudioStream* g_astOutputStream = nullptr;
 static SDL_AtomicInt g_dmaEnabledAtomic;
 static SDL_Mutex* g_audioPumpMutex = nullptr;
 static SDL_Condition* g_audioPumpCond = nullptr;
@@ -393,6 +394,8 @@ static u32 g_astBlockSamples = 0;
 static u32 g_astBlockStartSample = 0;
 static bool g_astLoopPending = false;
 static bool g_astEndPending = false;
+static char g_astPath[512] = {};
+static u64 g_astFramesSubmitted = 0;
 
 static volatile float g_astFadeVolume = 1.0f;
 static volatile int   g_astFadeSamplesRemaining = 0;
@@ -669,6 +672,10 @@ static int SDLCALL astPlaybackThreadProc(void* param) {
     }
     SDL_ResumeAudioStreamDevice(astStream);
 
+    SDL_LockMutex(g_astDecodeLock);
+    g_astOutputStream = astStream;
+    SDL_UnlockMutex(g_astDecodeLock);
+
     bool wasPaused = false;
     bool fadeDone = false;
     while (g_astPlaying && !fadeDone) {
@@ -724,6 +731,10 @@ static int SDLCALL astPlaybackThreadProc(void* param) {
             break;
         }
 
+        SDL_LockMutex(g_astDecodeLock);
+        g_astFramesSubmitted += (u64)frames;
+        SDL_UnlockMutex(g_astDecodeLock);
+
         int maxQueued = spec.freq * spec.channels * (int)sizeof(s16) / 4;
         while (g_astPlaying && SDL_GetAudioStreamQueued(astStream) > maxQueued) {
             SDL_Delay(10);
@@ -733,6 +744,10 @@ static int SDLCALL astPlaybackThreadProc(void* param) {
     while (g_astPlaying && SDL_GetAudioStreamQueued(astStream) > 0) {
         SDL_Delay(10);
     }
+
+    SDL_LockMutex(g_astDecodeLock);
+    g_astOutputStream = nullptr;
+    SDL_UnlockMutex(g_astDecodeLock);
 
     SDL_DestroyAudioStream(astStream);
     g_astPlaying = false;
@@ -795,6 +810,8 @@ u32 PC_PlayAST(const char* filename, bool loop) {
     }
 
     SDL_LockMutex(g_astDecodeLock);
+    snprintf(g_astPath, sizeof(g_astPath), "%s", filename);
+    g_astFramesSubmitted = 0;
     g_astCurrentBlock = 0;
     g_astBlockStartSample = 0;
     g_astLoopPending = false;
@@ -1136,6 +1153,23 @@ bool PC_IsASTPlaying() {
     return g_astPlaying;
 }
 
+bool PC_GetASTPosition(PCASTPosition* out) {
+    if (!out || !g_astPlaying || !g_astDecodeLock) return false;
+
+    SDL_LockMutex(g_astDecodeLock);
+    u64 queuedFrames = 0;
+    if (g_astOutputStream) {
+        int queuedBytes = SDL_GetAudioStreamQueued(g_astOutputStream);
+        if (queuedBytes > 0) queuedFrames = (u64)queuedBytes / (2 * sizeof(s16));
+    }
+    out->token = g_astOwner;
+    out->sampleRate = g_astHeader.sampleRate;
+    out->playedSamples = g_astFramesSubmitted > queuedFrames ? g_astFramesSubmitted - queuedFrames : 0;
+    snprintf(out->path, sizeof(out->path), "%s", g_astPath);
+    SDL_UnlockMutex(g_astDecodeLock);
+    return true;
+}
+
 void PC_MixAST(s16* output, int numSamples) {
     if (!g_astPlaying || !g_astFile || g_astThread || g_astPaused) {
         return;
@@ -1171,6 +1205,7 @@ void PC_MixAST(s16* output, int numSamples) {
         output[outIdx + 1] = (s16)mixR;
 
         g_astDecodePos += astChannels;
+        g_astFramesSubmitted++;
     }
 
     SDL_UnlockMutex(g_astDecodeLock);
