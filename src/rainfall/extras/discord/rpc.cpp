@@ -39,7 +39,7 @@ public:
         Discord_RunCallbacks();
     }
 
-    void setPresence(const RFDiscordPresence* presence)
+    void setPresence(const DiscordPresence* presence)
     {
         if (!mInitialized || !presence) {
             return;
@@ -84,38 +84,43 @@ Client& instance()
 
 } // namespace rainfall::discord
 
+namespace rainfall::discord {
 using namespace rainfall::discord;
+} // namespace rainfall::discord
 
-extern "C" {
 
-void rfDiscordRpc_Init(const char* applicationId)
+
+
+namespace rainfall::discord {
+void init(const char* applicationId)
 {
     instance().init(applicationId);
 }
 
-void rfDiscordRpc_Shutdown(void)
+void shutdown()
 {
     instance().shutdown();
 }
 
-void rfDiscordRpc_Update(void)
+void update()
 {
     instance().update();
 }
 
-void rfDiscordRpc_SetPresence(const RFDiscordPresence* presence)
+void setPresence(const DiscordPresence* presence)
 {
     instance().setPresence(presence);
 }
 
-void rfDiscordRpc_ClearPresence(void)
+void clearPresence()
 {
     instance().clearPresence();
 }
 
-int rfDiscordRpc_IsAvailable(void)
+int isAvailable()
 {
     return 1;
 }
+} // namespace rainfall::discord
 
-} // extern "C"
+

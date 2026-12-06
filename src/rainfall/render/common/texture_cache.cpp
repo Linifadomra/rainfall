@@ -6,14 +6,8 @@
 #include <rainfall/render/gpu/gpu.h>
 #include <rainfall/render/gpu/rf_overflow_log.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
 uint32_t pcEmbeddedBlobByteSize(const void* ptr);
 void pcEmbeddedTexClampDims(const void* ptr, uint8_t format, uint16_t* width, uint16_t* height);
-#ifdef __cplusplus
-}
-#endif
 #include <rainfall/heap_diag.h>
 #include <rainfall/phase.h>
 #include <algorithm>
@@ -21,7 +15,7 @@ void pcEmbeddedTexClampDims(const void* ptr, uint8_t format, uint16_t* width, ui
 #include <cstdlib>
 #include <mutex>
 #include <shared_mutex>
-#include <string.h>
+#include <cstring>
 #include <vector>
 #include <unordered_map>
 #ifdef __APPLE__
@@ -41,9 +35,10 @@ void pcEmbeddedTexClampDims(const void* ptr, uint8_t format, uint16_t* width, ui
 #define XXH_INLINE_ALL
 #include "xxhash.h"
 
-RFTextureCache g_rfTextureCache;
+rainfall::TextureCache g_rfTextureCache;
 
-extern "C" bool rfMemoryIsReadable(const void* ptr, size_t len) {
+namespace rainfall::crash {
+bool memoryIsReadable(const void* ptr, size_t len) {
     if (!ptr || len == 0) return false;
 #if defined(__APPLE__)
     vm_address_t addr = (vm_address_t)ptr;
@@ -105,11 +100,14 @@ extern "C" bool rfMemoryIsReadable(const void* ptr, size_t len) {
     return true;
 #endif
 }
+} // namespace rainfall::crash
 
+
+namespace rainfall::texturecache {
 namespace {
 
 std::unordered_map<uintptr_t, uint32_t, std::hash<uintptr_t>, std::equal_to<uintptr_t>,
-                   RFHostAllocator<std::pair<const uintptr_t, uint32_t> > >
+                   rainfall::HostAllocator<std::pair<const uintptr_t, uint32_t> > >
     s_blobSizes;
 std::mutex s_blobMutex;
 
@@ -145,67 +143,28 @@ inline void downscaleRGBA8(const u8* src, u32 srcWidth, u32 srcHeight,
     }
 }
 
-inline float computeMipAvgDiff(const u8* lhs, const u8* rhs, u32 width, u32 height) {
-    u64 diffSum = 0;
-    const size_t byteCount = static_cast<size_t>(width) * height * 4;
-    for (size_t i = 0; i < byteCount; ++i) {
-        const int diff = static_cast<int>(lhs[i]) - static_cast<int>(rhs[i]);
-        diffSum += static_cast<u64>(diff * diff);
-    }
-    const double sampleCount = static_cast<double>(width) * height * 4.0;
-    return static_cast<float>(std::sqrt(static_cast<double>(diffSum) / sampleCount) / 2.56);
 }
+} // namespace rainfall::texturecache
 
-template <typename MipBuffers>
-bool hasArbitraryMips(u32 width, u32 height, int authoredLevels, const MipBuffers& mipBuffers) {
-    if (authoredLevels < 2) {
-        return false;
-    }
 
-    float totalDiff = 0.0f;
-    thread_local std::vector<u8, RFHostAllocator<u8>> s_tempDownscale;
-    const u8* prevSrc = mipBuffers[0].data();
-    u32 curW = width;
-    u32 curH = height;
-
-    for (int m = 1; m < authoredLevels; m++) {
-        u32 nextW = (width >> m) > 0 ? (width >> m) : 1;
-        u32 nextH = (height >> m) > 0 ? (height >> m) : 1;
-        s_tempDownscale.resize(nextW * nextH * 4);
-        u8* dstDown = s_tempDownscale.data();
-
-        downscaleRGBA8(prevSrc, curW, curH, dstDown, nextW, nextH);
-        totalDiff += computeMipAvgDiff(mipBuffers[m].data(), dstDown, nextW, nextH);
-
-        prevSrc = dstDown;
-        curW = nextW;
-        curH = nextH;
-    }
-
-    const float avgDiff = totalDiff / static_cast<float>(authoredLevels - 1);
-    return avgDiff > 10.0f;
-}
-
-}
-
-extern "C" void pcEmbeddedBlobRegister(const void* ptr, uint32_t byteSize) {
+void pcEmbeddedBlobRegister(const void* ptr, uint32_t byteSize) {
     if (!ptr || byteSize == 0) {
         return;
     }
-    std::lock_guard<std::mutex> lock(s_blobMutex);
-    s_blobSizes[reinterpret_cast<uintptr_t>(ptr)] = byteSize;
+    std::lock_guard<std::mutex> lock(rainfall::texturecache::s_blobMutex);
+    rainfall::texturecache::s_blobSizes[reinterpret_cast<uintptr_t>(ptr)] = byteSize;
 }
 
-extern "C" uint32_t pcEmbeddedBlobByteSize(const void* ptr) {
+uint32_t pcEmbeddedBlobByteSize(const void* ptr) {
     if (!ptr) {
         return 0;
     }
-    std::lock_guard<std::mutex> lock(s_blobMutex);
-    auto it = s_blobSizes.find(reinterpret_cast<uintptr_t>(ptr));
-    return it != s_blobSizes.end() ? it->second : 0;
+    std::lock_guard<std::mutex> lock(rainfall::texturecache::s_blobMutex);
+    auto it = rainfall::texturecache::s_blobSizes.find(reinterpret_cast<uintptr_t>(ptr));
+    return it != rainfall::texturecache::s_blobSizes.end() ? it->second : 0;
 }
 
-extern "C" void pcEmbeddedTexClampDims(const void* ptr, uint8_t format, uint16_t* width, uint16_t* height) {
+void pcEmbeddedTexClampDims(const void* ptr, uint8_t format, uint16_t* width, uint16_t* height) {
     if (!ptr || !width || !height || *width == 0 || *height == 0) {
         return;
     }
@@ -217,7 +176,7 @@ extern "C" void pcEmbeddedTexClampDims(const void* ptr, uint8_t format, uint16_t
 
     u16 w = *width;
     u16 h = *height;
-    if (mipFits(format, w, h, cap)) {
+    if (rainfall::texturecache::mipFits(format, w, h, cap)) {
         return;
     }
 
@@ -226,7 +185,7 @@ extern "C" void pcEmbeddedTexClampDims(const void* ptr, uint8_t format, uint16_t
 
     if (origW == origH) {
         for (u16 d = origW; d >= 1; --d) {
-            if (mipFits(format, d, d, cap)) {
+            if (rainfall::texturecache::mipFits(format, d, d, cap)) {
                 *width = d;
                 *height = d;
                 return;
@@ -240,7 +199,7 @@ extern "C" void pcEmbeddedTexClampDims(const void* ptr, uint8_t format, uint16_t
     w = origW;
     h = origH;
     while (w > 0) {
-        while (h > 0 && !mipFits(format, w, h, cap)) {
+        while (h > 0 && !rainfall::texturecache::mipFits(format, w, h, cap)) {
             --h;
         }
         if (h > 0) {
@@ -256,14 +215,14 @@ extern "C" void pcEmbeddedTexClampDims(const void* ptr, uint8_t format, uint16_t
     *height = 1;
 }
 
-u32 RFTextureCache::gcnEncodedBytesPerBlock(u8 format) {
+u32 rainfall::TextureCache::gcnEncodedBytesPerBlock(u8 format) {
     switch (format) {
         case GX_TF_RGBA8: return 64;
         default: return 32;
     }
 }
 
-u32 RFTextureCache::computeDataHash(const void* data, u16 width, u16 height, u8 format) {
+u32 rainfall::TextureCache::computeDataHash(const void* data, u16 width, u16 height, u8 format) {
     if (!data || width == 0 || height == 0) return 0;
 
     const u8* p = (const u8*)data;
@@ -290,7 +249,7 @@ u32 RFTextureCache::computeDataHash(const void* data, u16 width, u16 height, u8 
     return (u32)(h64 ^ (h64 >> 32));
 }
 
-void RFTextureCache::deferDestroyImpl(SDL_GPUTexture* tex) {
+void rainfall::TextureCache::deferDestroyImpl(SDL_GPUTexture* tex) {
     if (!tex) return;
     void* p = (void*)tex;
     if (m_validTextures.erase(p))
@@ -302,8 +261,8 @@ void RFTextureCache::deferDestroyImpl(SDL_GPUTexture* tex) {
     m_deferredDestroySet.insert(p);
 }
 
-void RFTextureCache::invalidateEntryLocked(
-    RFTextureMap::iterator it) {
+void rainfall::TextureCache::invalidateEntryLocked(
+                                                   rainfall::TextureMap::iterator it) {
     if (it->second.gpuTexture && (it->second.isEFB || it->second.isOverride))
         m_validTextures.erase(it->second.gpuTexture);
     if (it->second.gpuTexture && !it->second.isEFB && !it->second.isOverride)
@@ -312,28 +271,29 @@ void RFTextureCache::invalidateEntryLocked(
     m_pendingErase.insert(it->first);
 }
 
-RFTextureCache::RFTextureCache()
+rainfall::TextureCache::TextureCache()
     : m_callbacks{}, m_palettes(nullptr), m_generation(1) {
 }
 
-RFTextureCache::~RFTextureCache() {
+rainfall::TextureCache::~TextureCache() {
     destroyAll();
 }
 
-size_t RFTextureCache::size() const {
+size_t rainfall::TextureCache::size() const {
     std::shared_lock<std::shared_mutex> lock(m_mutex);
     return m_cache.size();
 }
 
-void RFTextureCache::init(RFTextureCacheCallbacks callbacks, RFPaletteEntry* palettes) {
+void rainfall::TextureCache::init(rainfall::texturecache::Callbacks callbacks, rainfall::PaletteEntry* palettes) {
     std::unique_lock<std::shared_mutex> lock(m_mutex);
     m_callbacks = callbacks;
     m_palettes = palettes;
 }
 
+namespace rainfall::texturecache {
 namespace {
 
-inline void* snapshotGpuTexture(const RFTexture& tex, bool* outIsEFB, u32* outDataHash) {
+inline void* snapshotGpuTexture(const rainfall::Texture& tex, bool* outIsEFB, u32* outDataHash) {
     void* gpu = tex.gpuTexture;
     if (!gpu) return nullptr;
     if (outIsEFB) *outIsEFB = tex.isEFB != 0;
@@ -341,28 +301,30 @@ inline void* snapshotGpuTexture(const RFTexture& tex, bool* outIsEFB, u32* outDa
     return gpu;
 }
 
-inline bool textureEntryMatches(const RFTexture& tex, u16 width, u16 height, u8 format,
+inline bool textureEntryMatches(const rainfall::Texture& tex, u16 width, u16 height, u8 format,
                                 u32 currentHash, u64 paletteHash) {
     return tex.width == width && tex.height == height && tex.format == format &&
            tex.dataHash == currentHash &&
            (!tex.isPaletted || tex.paletteHash == paletteHash);
 }
 
-inline bool textureVariantIdentity(const RFTexture& tex, u16 width, u16 height, u8 format,
+inline bool textureVariantIdentity(const rainfall::Texture& tex, u16 width, u16 height, u8 format,
                                    u8 minFilter) {
     (void)minFilter;
     return tex.width == width && tex.height == height && tex.format == format;
 }
 
-inline uintptr_t entryImageAddr(uintptr_t key, const RFTexture& tex) {
+inline uintptr_t entryImageAddr(uintptr_t key, const rainfall::Texture& tex) {
     if (tex.isPaletted && tex.paletteHash != 0)
         return key ^ (uintptr_t)(tex.paletteHash ^ (tex.paletteHash >> 32));
     return key;
 }
 
 }
+} // namespace rainfall::texturecache
 
-int RFTextureCache::computeMipLevelCount(u16 width, u16 height, u8 minFilter, u8 maxLOD) {
+
+int rainfall::TextureCache::computeMipLevelCount(u16 width, u16 height, u8 minFilter, u8 maxLOD) {
     if (width == 0 || height == 0)
         return 1;
     if (minFilter < 2 || width <= 1 || height <= 1)
@@ -385,7 +347,8 @@ int RFTextureCache::computeMipLevelCount(u16 width, u16 height, u8 minFilter, u8
     return (authoredLevels > 1) ? authoredLevels : maxLevelsForDims;
 }
 
-static const u8* getPaletteRGBA(RFPaletteEntry* palettes, u32 tlutIdx, u8* format, u16* numEntries);
+namespace rainfall::texturecache {
+static const u8* getPaletteRGBA(rainfall::PaletteEntry* palettes, u32 tlutIdx, u8* format, u16* numEntries);
 
 static u64 hashPaletteContent(const u8* rgba, u16 numEntries) {
     if (!rgba || numEntries == 0)
@@ -393,41 +356,43 @@ static u64 hashPaletteContent(const u8* rgba, u16 numEntries) {
     const u32 bytes = (u32)numEntries * 4u;
     return rainfall::gpu::hashBytes64(rgba, bytes, 0x9e3779b97f4a7c15ULL ^ numEntries);
 }
+} // namespace rainfall::texturecache
 
-void* RFTextureCache::getOrDecode(const void* imagePtr, u16 width, u16 height,
-                                   u8 format, u8 wrapS, u8 wrapT,
-                                   u8 minFilter, u8 magFilter, u32 tlutIdx,
-                                   u8 maxLOD, bool* outIsEFB, u32* outDataHash) {
+
+void* rainfall::TextureCache::getOrDecode(const void* imagePtr, u16 width, u16 height,
+                                          u8 format, u8 wrapS, u8 wrapT,
+                                          u8 minFilter, u8 magFilter, u32 tlutIdx,
+                                          u8 maxLOD, bool* outIsEFB, u32* outDataHash) {
     const u8* paletteRGBA = nullptr;
     u8 palFmt = 0;
     u16 palEntries = 0;
     u64 paletteHash = 0;
     if (Rainfall::isTexFormatPaletted(format)) {
-        paletteRGBA = getPaletteRGBA(m_palettes, tlutIdx, &palFmt, &palEntries);
-        paletteHash = hashPaletteContent(paletteRGBA, palEntries);
+        paletteRGBA = rainfall::texturecache::getPaletteRGBA(m_palettes, tlutIdx, &palFmt, &palEntries);
+        paletteHash = rainfall::texturecache::hashPaletteContent(paletteRGBA, palEntries);
     }
     return getOrDecodeImpl(imagePtr, width, height, format, wrapS, wrapT, minFilter, magFilter,
                            paletteRGBA, palFmt, palEntries, paletteHash, tlutIdx,
                            maxLOD, outIsEFB, outDataHash);
 }
 
-void* RFTextureCache::getOrDecodeWithPalette(const void* imagePtr, u16 width, u16 height,
-                                             u8 format, u8 wrapS, u8 wrapT,
-                                             u8 minFilter, u8 magFilter,
-                                             const u8* paletteRGBA, u8 paletteFormat,
-                                             u16 paletteEntries, u64 paletteHash,
-                                             u8 maxLOD, bool* outIsEFB, u32* outDataHash) {
+void* rainfall::TextureCache::getOrDecodeWithPalette(const void* imagePtr, u16 width, u16 height,
+                                                     u8 format, u8 wrapS, u8 wrapT,
+                                                     u8 minFilter, u8 magFilter,
+                                                     const u8* paletteRGBA, u8 paletteFormat,
+                                                     u16 paletteEntries, u64 paletteHash,
+                                                     u8 maxLOD, bool* outIsEFB, u32* outDataHash) {
     return getOrDecodeImpl(imagePtr, width, height, format, wrapS, wrapT, minFilter, magFilter,
                            paletteRGBA, paletteFormat, paletteEntries, paletteHash, 0,
                            maxLOD, outIsEFB, outDataHash);
 }
 
-void* RFTextureCache::getOrDecodeImpl(const void* imagePtr, u16 width, u16 height,
-                                       u8 format, u8 wrapS, u8 wrapT,
-                                       u8 minFilter, u8 magFilter,
-                                       const u8* paletteRGBA, u8 paletteFormat,
-                                       u16 paletteEntries, u64 paletteHash, u32 tlutIdx,
-                                       u8 maxLOD, bool* outIsEFB, u32* outDataHash) {
+void* rainfall::TextureCache::getOrDecodeImpl(const void* imagePtr, u16 width, u16 height,
+                                              u8 format, u8 wrapS, u8 wrapT,
+                                              u8 minFilter, u8 magFilter,
+                                              const u8* paletteRGBA, u8 paletteFormat,
+                                              u16 paletteEntries, u64 paletteHash, u32 tlutIdx,
+                                              u8 maxLOD, bool* outIsEFB, u32* outDataHash) {
     u16 clampW = width;
     u16 clampH = height;
     pcEmbeddedTexClampDims(imagePtr, format, &clampW, &clampH);
@@ -435,7 +400,7 @@ void* RFTextureCache::getOrDecodeImpl(const void* imagePtr, u16 width, u16 heigh
     if (!imagePtr || clampW == 0 || clampH == 0 || clampW > 4096 || clampH > 4096) {
         static std::atomic<u32> s_invalidParamLogs{0};
         if (s_invalidParamLogs.fetch_add(1, std::memory_order_relaxed) < 16) {
-            RF_ERROR("texture", "getOrDecode: invalid params ptr=%p w=%u h=%u fmt=%u",
+            rainfall::logging::error("texture", "getOrDecode: invalid params ptr=%p w=%u h=%u fmt=%u",
                      imagePtr, clampW, clampH, format);
         }
         return nullptr;
@@ -446,10 +411,10 @@ void* RFTextureCache::getOrDecodeImpl(const void* imagePtr, u16 width, u16 heigh
         const u32 blobCap = pcEmbeddedBlobByteSize(imagePtr);
         if (blobCap > 0 && blobCap < probeBytes) probeBytes = blobCap;
     }
-    if (probeBytes == 0 || !rfMemoryIsReadable(imagePtr, probeBytes)) {
+    if (probeBytes == 0 || !rainfall::crash::memoryIsReadable(imagePtr, probeBytes)) {
         static std::atomic<u32> s_unreadableLogs{0};
         if (s_unreadableLogs.fetch_add(1, std::memory_order_relaxed) < 32) {
-            RF_ERROR("texture",
+            rainfall::logging::error("texture",
                      "getOrDecode: UNREADABLE texture data ptr=%p w=%u h=%u fmt=%u need=%u",
                      imagePtr, clampW, clampH, format, probeBytes);
         }
@@ -472,17 +437,17 @@ void* RFTextureCache::getOrDecodeImpl(const void* imagePtr, u16 width, u16 heigh
         if (!isEFBDest) {
             auto range = m_cache.equal_range(key);
             for (auto it = range.first; it != range.second; ++it) {
-                const RFTexture& tex = it->second;
+                const rainfall::Texture& tex = it->second;
                 if (!tex.isEFB && tex.gpuTexture &&
-                    textureVariantIdentity(tex, clampW, clampH, format, minFilter) &&
-                    textureEntryMatches(tex, clampW, clampH, format, currentHash, paletteHash)) {
-                    return snapshotGpuTexture(tex, outIsEFB, outDataHash);
+                    rainfall::texturecache::textureVariantIdentity(tex, clampW, clampH, format, minFilter) &&
+                    rainfall::texturecache::textureEntryMatches(tex, clampW, clampH, format, currentHash, paletteHash)) {
+                    return rainfall::texturecache::snapshotGpuTexture(tex, outIsEFB, outDataHash);
                 }
             }
         }
     }
 
-    RFTextureCacheCallbacks callbacks;
+    rainfall::texturecache::Callbacks callbacks;
     {
         std::unique_lock<std::shared_mutex> lock(m_mutex);
 
@@ -491,9 +456,9 @@ void* RFTextureCache::getOrDecodeImpl(const void* imagePtr, u16 width, u16 heigh
             if (efbTex) {
                 auto efbRange = m_cache.equal_range(key);
                 for (auto efbIt = efbRange.first; efbIt != efbRange.second; ++efbIt) {
-                    if (!textureVariantIdentity(efbIt->second, clampW, clampH, format, minFilter))
+                    if (!rainfall::texturecache::textureVariantIdentity(efbIt->second, clampW, clampH, format, minFilter))
                         continue;
-                    RFTexture& prev = efbIt->second;
+                    rainfall::Texture& prev = efbIt->second;
                     if (prev.gpuTexture && prev.gpuTexture != efbTex) {
                         if (prev.isOverride) {
                             m_validTextures.erase(prev.gpuTexture);
@@ -506,23 +471,23 @@ void* RFTextureCache::getOrDecodeImpl(const void* imagePtr, u16 width, u16 heigh
                     efbIt->second.gpuTexture = efbTex;
                     efbIt->second.isEFB = true;
                     m_validTextures.insert(efbTex);
-                    return snapshotGpuTexture(efbIt->second, outIsEFB, outDataHash);
+                    return rainfall::texturecache::snapshotGpuTexture(efbIt->second, outIsEFB, outDataHash);
                 }
-                RFTexture entry = {};
+                rainfall::Texture entry = {};
                 entry.width = width; entry.height = height; entry.format = format;
                 entry.wrapS = wrapS; entry.wrapT = wrapT;
                 entry.minFilter = minFilter; entry.magFilter = magFilter;
                 entry.gpuTexture = efbTex; entry.isEFB = true;
                 auto inserted = m_cache.emplace(key, entry);
                 m_validTextures.insert(efbTex);
-                return snapshotGpuTexture(inserted->second, outIsEFB, outDataHash);
+                return rainfall::texturecache::snapshotGpuTexture(inserted->second, outIsEFB, outDataHash);
             }
         }
 
         if (isEFBDest) {
             auto staleRange = m_cache.equal_range(key);
             for (auto staleIt = staleRange.first; staleIt != staleRange.second;) {
-                RFTexture& stale = staleIt->second;
+                rainfall::Texture& stale = staleIt->second;
                 if (stale.gpuTexture && stale.isOverride) {
                     m_validTextures.erase(stale.gpuTexture);
                     incrementGeneration();
@@ -538,7 +503,7 @@ void* RFTextureCache::getOrDecodeImpl(const void* imagePtr, u16 width, u16 heigh
         {
             auto stale = m_cache.equal_range(key);
             for (auto cand = stale.first; cand != stale.second;) {
-                RFTexture& old = cand->second;
+                rainfall::Texture& old = cand->second;
                 if (old.isEFB ||
                     (old.width == clampW && old.height == clampH && old.format == format)) {
                     ++cand;
@@ -557,19 +522,19 @@ void* RFTextureCache::getOrDecodeImpl(const void* imagePtr, u16 width, u16 heigh
         auto range = m_cache.equal_range(key);
         auto it = range.second;
         for (auto cand = range.first; cand != range.second; ++cand) {
-            if (textureVariantIdentity(cand->second, clampW, clampH, format, minFilter)) {
+            if (rainfall::texturecache::textureVariantIdentity(cand->second, clampW, clampH, format, minFilter)) {
                 it = cand;
                 break;
             }
         }
         if (it != range.second) {
-            RFTexture& tex = it->second;
+            rainfall::Texture& tex = it->second;
 
             if (tex.isEFB) {
                 m_cache.erase(it);
             } else {
                 bool needsRedecode = !tex.gpuTexture ||
-                    !textureEntryMatches(tex, clampW, clampH, format, currentHash, paletteHash);
+                    !rainfall::texturecache::textureEntryMatches(tex, clampW, clampH, format, currentHash, paletteHash);
 
                 if (!needsRedecode) {
                     if (tex.wrapS != wrapS || tex.wrapT != wrapT ||
@@ -577,7 +542,7 @@ void* RFTextureCache::getOrDecodeImpl(const void* imagePtr, u16 width, u16 heigh
                         tex.wrapS = wrapS; tex.wrapT = wrapT;
                         tex.minFilter = minFilter; tex.magFilter = magFilter;
                     }
-                    return snapshotGpuTexture(tex, outIsEFB, outDataHash);
+                    return rainfall::texturecache::snapshotGpuTexture(tex, outIsEFB, outDataHash);
                 }
 
                 if (tex.gpuTexture && tex.isOverride) {
@@ -593,7 +558,7 @@ void* RFTextureCache::getOrDecodeImpl(const void* imagePtr, u16 width, u16 heigh
         callbacks = m_callbacks;
     }
 
-    RFTexture entry = decodeEntryOutsideLock(imagePtr, clampW, clampH, format,
+    rainfall::Texture entry = decodeEntryOutsideLock(imagePtr, clampW, clampH, format,
                                               wrapS, wrapT, minFilter, magFilter,
                                               paletteRGBA, paletteFormat, paletteEntries,
                                               paletteHash, tlutIdx, maxLOD, callbacks);
@@ -613,20 +578,20 @@ void* RFTextureCache::getOrDecodeImpl(const void* imagePtr, u16 width, u16 heigh
         auto range = m_cache.equal_range(key);
         for (auto cand = range.first; cand != range.second; ++cand) {
             if (cand->second.gpuTexture &&
-                textureVariantIdentity(cand->second, clampW, clampH, format, minFilter)) {
+                rainfall::texturecache::textureVariantIdentity(cand->second, clampW, clampH, format, minFilter)) {
                 if (entry.gpuTexture && !entry.isOverride && callbacks.textureDestroy)
                     callbacks.textureDestroy((SDL_GPUTexture*)entry.gpuTexture);
-                return snapshotGpuTexture(cand->second, outIsEFB, outDataHash);
+                return rainfall::texturecache::snapshotGpuTexture(cand->second, outIsEFB, outDataHash);
             }
         }
         auto it = m_cache.emplace(key, entry);
         if (entry.gpuTexture)
             m_validTextures.insert(entry.gpuTexture);
-        return snapshotGpuTexture(it->second, outIsEFB, outDataHash);
+        return rainfall::texturecache::snapshotGpuTexture(it->second, outIsEFB, outDataHash);
     }
 }
 
-void* RFTextureCache::lookupCached(const void* imagePtr) const {
+void* rainfall::TextureCache::lookupCached(const void* imagePtr) const {
     if (!imagePtr) return nullptr;
     uintptr_t addr = reinterpret_cast<uintptr_t>(imagePtr);
     std::shared_lock<std::shared_mutex> lock(m_mutex);
@@ -636,18 +601,18 @@ void* RFTextureCache::lookupCached(const void* imagePtr) const {
     }
     for (auto it = m_cache.begin(); it != m_cache.end(); ++it) {
         if (it->second.isPaletted && it->second.gpuTexture &&
-            entryImageAddr(it->first, it->second) == addr)
+            rainfall::texturecache::entryImageAddr(it->first, it->second) == addr)
             return it->second.gpuTexture;
     }
     return nullptr;
 }
 
-void RFTextureCache::invalidate(const void* imagePtr) {
+void rainfall::TextureCache::invalidate(const void* imagePtr) {
     uintptr_t key = reinterpret_cast<uintptr_t>(imagePtr);
     std::unique_lock<std::shared_mutex> lock(m_mutex);
     bool invalidated = false;
     for (auto it = m_cache.begin(); it != m_cache.end(); ++it) {
-        if (entryImageAddr(it->first, it->second) == key) {
+        if (rainfall::texturecache::entryImageAddr(it->first, it->second) == key) {
             invalidateEntryLocked(it);
             invalidated = true;
         }
@@ -656,15 +621,15 @@ void RFTextureCache::invalidate(const void* imagePtr) {
         incrementGeneration();
 }
 
-void RFTextureCache::invalidateRange(uintptr_t start, uintptr_t end) {
-    if (s_hostInvalidateRange)
-        s_hostInvalidateRange(start, end);
+void rainfall::TextureCache::invalidateRange(uintptr_t start, uintptr_t end) {
+    if (rainfall::texturecache::s_hostInvalidateRange)
+        rainfall::texturecache::s_hostInvalidateRange(start, end);
     void (*efbInvalidate)(uintptr_t, uintptr_t) = nullptr;
     {
         std::unique_lock<std::shared_mutex> lock(m_mutex);
         bool invalidated = false;
         for (auto it = m_cache.begin(); it != m_cache.end(); ++it) {
-            uintptr_t addr = entryImageAddr(it->first, it->second);
+            uintptr_t addr = rainfall::texturecache::entryImageAddr(it->first, it->second);
             if (addr >= start && addr < end) {
                 invalidateEntryLocked(it);
                 invalidated = true;
@@ -678,9 +643,9 @@ void RFTextureCache::invalidateRange(uintptr_t start, uintptr_t end) {
         efbInvalidate(start, end);
 }
 
-void RFTextureCache::invalidateDecodedAll() {
-    if (s_hostInvalidateRange)
-        s_hostInvalidateRange(0, ~(uintptr_t)0);
+void rainfall::TextureCache::invalidateDecodedAll() {
+    if (rainfall::texturecache::s_hostInvalidateRange)
+        rainfall::texturecache::s_hostInvalidateRange(0, ~(uintptr_t)0);
     std::unique_lock<std::shared_mutex> lock(m_mutex);
     if (m_cache.empty())
         return;
@@ -696,10 +661,10 @@ void RFTextureCache::invalidateDecodedAll() {
     incrementGeneration();
 }
 
-void RFTextureCache::invalidateAll() {
+void rainfall::TextureCache::invalidateAll() {
 }
 
-void RFTextureCache::destroyAll() {
+void rainfall::TextureCache::destroyAll() {
     std::unique_lock<std::shared_mutex> lock(m_mutex);
     if (!m_cache.empty()) {
         for (auto& pair : m_cache) {
@@ -714,9 +679,9 @@ void RFTextureCache::destroyAll() {
     }
 }
 
-void RFTextureCache::flushDeferred() {
+void rainfall::TextureCache::flushDeferred() {
     std::vector<SDL_GPUTexture*> toDestroy;
-    RFTextureCacheCallbacks callbacks;
+    rainfall::texturecache::Callbacks callbacks;
     {
         std::unique_lock<std::shared_mutex> lock(m_mutex);
         for (uintptr_t key : m_pendingErase) {
@@ -753,17 +718,17 @@ void RFTextureCache::flushDeferred() {
     }
 }
 
-int RFTextureCache::isPendingDestroy(void* tex) const {
+int rainfall::TextureCache::isPendingDestroy(void* tex) const {
     std::shared_lock<std::shared_mutex> lock(m_mutex);
     return m_deferredDestroySet.count(tex) ? 1 : 0;
 }
 
-void RFTextureCache::trackValid(void* tex) {
+void rainfall::TextureCache::trackValid(void* tex) {
     std::unique_lock<std::shared_mutex> lock(m_mutex);
     if (tex) m_validTextures.insert(tex);
 }
 
-void RFTextureCache::untrackValid(void* tex) {
+void rainfall::TextureCache::untrackValid(void* tex) {
     std::unique_lock<std::shared_mutex> lock(m_mutex);
     if (tex) {
         m_validTextures.erase(tex);
@@ -771,7 +736,7 @@ void RFTextureCache::untrackValid(void* tex) {
     }
 }
 
-bool RFTextureCache::isValid(void* tex) const {
+bool rainfall::TextureCache::isValid(void* tex) const {
     if (!tex) return false;
 
     struct ValidCache {
@@ -801,8 +766,9 @@ bool RFTextureCache::isValid(void* tex) const {
     return false;
 }
 
-static const u8* getPaletteRGBA(RFPaletteEntry* palettes, u32 tlutIdx, u8* format, u16* numEntries) {
-    if (!palettes || tlutIdx >= RF_MAX_PALETTES || !palettes[tlutIdx].valid)
+namespace rainfall::texturecache {
+static const u8* getPaletteRGBA(rainfall::PaletteEntry* palettes, u32 tlutIdx, u8* format, u16* numEntries) {
+    if (!palettes || tlutIdx >= rainfall::texturecache::kMaxPalettes || !palettes[tlutIdx].valid)
         return nullptr;
     *format = (u8)palettes[tlutIdx].format;
     *numEntries = palettes[tlutIdx].numEntries;
@@ -819,23 +785,25 @@ static u8* getDecodeBuf(u32 needed) {
     }
     return tl_buf;
 }
+} // namespace rainfall::texturecache
 
-RFTexture RFTextureCache::decodeEntryOutsideLock(const void* imagePtr, u16 width, u16 height,
-                                                   u8 format, u8 wrapS, u8 wrapT,
-                                                   u8 minFilter, u8 magFilter,
-                                                   const u8* paletteRGBA, u8 paletteFormat,
-                                                   u16 paletteEntries, u64 paletteHash, u32 tlutIdx,
-                                                   u8 maxLOD,
-                                                   const RFTextureCacheCallbacks& callbacks) const {
-    RFTexture result = {};
 
-    RFPhaseScope phaseScope(RF_PHASE_TEXTURE_DECODE, "texture-decode");
+rainfall::Texture rainfall::TextureCache::decodeEntryOutsideLock(const void* imagePtr, u16 width, u16 height,
+                                                                 u8 format, u8 wrapS, u8 wrapT,
+                                                                 u8 minFilter, u8 magFilter,
+                                                                 const u8* paletteRGBA, u8 paletteFormat,
+                                                                 u16 paletteEntries, u64 paletteHash, u32 tlutIdx,
+                                                                 u8 maxLOD,
+                                                                 const rainfall::texturecache::Callbacks& callbacks) const {
+    rainfall::Texture result = {};
+
+    rainfall::PhaseScope phaseScope(RF_PHASE_TEXTURE_DECODE, "texture-decode");
 
     if (callbacks.textureOverride) {
         u16 ovW = width, ovH = height;
         u32 ovMipLevels = 1;
-        rfTexPackNoteTlutIndex(tlutIdx, format);
-        rfTexPackNotePaletteHash(paletteHash);
+        rainfall::texpack::noteTlutIndex(tlutIdx, format);
+        rainfall::texpack::notePaletteHash(paletteHash);
         void* ovTex = callbacks.textureOverride(imagePtr, width, height, format, &ovW, &ovH, &ovMipLevels);
         if (ovTex) {
             result.gpuTexture = ovTex;
@@ -858,8 +826,8 @@ RFTexture RFTextureCache::decodeEntryOutsideLock(const void* imagePtr, u16 width
     u8 palFmt = paletteFormat;
     u16 palEntries = paletteEntries;
 
-    if (rfTexPackIsDumpEnabled()) {
-        rfTexPackDumpTexture(imagePtr, width, height, format, tlutIdx,
+    if (rainfall::texpack::isDumpEnabled()) {
+        rainfall::texpack::dumpTexture(imagePtr, width, height, format, tlutIdx,
                              (minFilter >= 2 && maxLOD > 0) ? 1 : 0,
                              paletteRGBA, palFmt, palEntries);
     }
@@ -884,7 +852,7 @@ RFTexture RFTextureCache::decodeEntryOutsideLock(const void* imagePtr, u16 width
             u16 mw = (u16)((width >> m) > 0 ? (width >> m) : 1);
             u16 mh = (u16)((height >> m) > 0 ? (height >> m) : 1);
             u32 off = Rainfall::getMipByteOffset(format, width, height, m);
-            if (off >= blobBytes || !mipFits(format, mw, mh, blobBytes - off))
+            if (off >= blobBytes || !rainfall::texturecache::mipFits(format, mw, mh, blobBytes - off))
                 break;
             fitting++;
         }
@@ -897,12 +865,12 @@ RFTexture RFTextureCache::decodeEntryOutsideLock(const void* imagePtr, u16 width
 
     SDL_GPUTexture* gpuTex = nullptr;
     u32 mip0Size = (u32)width * height * 4;
-    u8* rgba = getDecodeBuf(mip0Size);
+    u8* rgba = rainfall::texturecache::getDecodeBuf(mip0Size);
 
     if (numLevels > 1 && callbacks.textureCreateExplicit) {
-        typedef std::vector<u8, RFHostAllocator<u8> > RFHostByteVec;
-        thread_local std::vector<RFHostByteVec, RFHostAllocator<RFHostByteVec> > s_mipBuffers;
-        thread_local std::vector<const u8*, RFHostAllocator<const u8*> > s_mipPtrs;
+        using HostByteVec = std::vector<u8, rainfall::HostAllocator<u8> >;
+        thread_local std::vector<HostByteVec, rainfall::HostAllocator<HostByteVec> > s_mipBuffers;
+        thread_local std::vector<const u8*, rainfall::HostAllocator<const u8*> > s_mipPtrs;
         s_mipBuffers.resize(numLevels);
         s_mipPtrs.resize(numLevels);
 
@@ -923,22 +891,10 @@ RFTexture RFTextureCache::decodeEntryOutsideLock(const void* imagePtr, u16 width
             } else {
                 u32 pw = (width >> (m - 1)) > 0 ? (width >> (m - 1)) : 1;
                 u32 ph = (height >> (m - 1)) > 0 ? (height >> (m - 1)) : 1;
-                downscaleRGBA8(s_mipBuffers[m - 1].data(), pw, ph,
+                rainfall::texturecache::downscaleRGBA8(s_mipBuffers[m - 1].data(), pw, ph,
                                s_mipBuffers[m].data(), mw, mh);
             }
             s_mipPtrs[m] = s_mipBuffers[m].data();
-        }
-
-        // Corrupted mipmaps
-        if (allDecoded && hasArbitraryMips(width, height, authoredLevels, s_mipBuffers)) {
-            for (int m = 1; m < numLevels; m++) {
-                u32 mw = (width >> m) > 0 ? (width >> m) : 1;
-                u32 mh = (height >> m) > 0 ? (height >> m) : 1;
-                u32 pw = (width >> (m - 1)) > 0 ? (width >> (m - 1)) : 1;
-                u32 ph = (height >> (m - 1)) > 0 ? (height >> (m - 1)) : 1;
-                downscaleRGBA8(s_mipBuffers[m - 1].data(), pw, ph,
-                               s_mipBuffers[m].data(), mw, mh);
-            }
         }
 
         if (allDecoded) {
@@ -974,44 +930,47 @@ RFTexture RFTextureCache::decodeEntryOutsideLock(const void* imagePtr, u16 width
     return result;
 }
 
-void RFTextureCache::setOverride(
-    void* (*fn)(const void*, u16, u16, u8, u16*, u16*, u32*)) {
+void rainfall::TextureCache::setOverride(
+                                         void* (*fn)(const void*, u16, u16, u8, u16*, u16*, u32*)) {
     std::unique_lock<std::shared_mutex> lock(m_mutex);
     m_callbacks.textureOverride = fn;
 }
 
-extern "C" {
 
-extern "C" void rfTextureCacheInvalidate(const void* imagePtr) {
+
+namespace rainfall::texturecache {
+void invalidate(const void* imagePtr) {
     if (imagePtr) g_rfTextureCache.invalidate(imagePtr);
 }
 
-void rfTextureCacheInvalidateRange(uintptr_t start, uintptr_t end) {
+void invalidateRange(uintptr_t start, uintptr_t end) {
     g_rfTextureCache.invalidateRange(start, end);
 }
 
-void rfTextureCacheFlushDeferred(void) {
+void flushDeferred() {
 #if RAINFALL_DEV_MODE
-    RFDevGXOverrides* ov = rfDevTweakerGetOverrides();
+    dev::GXOverrides* ov = rainfall::dev::tweakerGetOverrides();
     if (ov && ov->freezeFrame) return;
 #endif
     g_rfTextureCache.flushDeferred();
 }
 
-void rfTextureCacheTrackValid(void* tex) {
+void trackValid(void* tex) {
     g_rfTextureCache.trackValid(tex);
 }
 
-void rfTextureCacheUntrackValid(void* tex) {
+void untrackValid(void* tex) {
     g_rfTextureCache.untrackValid(tex);
 }
 
-u32 rfTextureCacheGetSize(void) {
+u32 getSize() {
     return (u32)g_rfTextureCache.size();
 }
 
-extern "C" size_t rfTextureCacheSize(void) {
+size_t size() {
     return g_rfTextureCache.size();
 }
+} // namespace rainfall::texturecache
 
-}
+
+

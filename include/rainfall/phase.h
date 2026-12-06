@@ -1,10 +1,6 @@
 #ifndef RAINFALL_RF_PHASE_H
 #define RAINFALL_RF_PHASE_H
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 enum {
     RF_PHASE_SHADER_COMPILE = 0,
     RF_PHASE_DXC_COMPILE,
@@ -19,41 +15,43 @@ enum {
 
 extern const char* volatile g_rfPhaseName;
 
-void rfPhaseSet(const char* name);
-const char* rfPhaseCurrent(void);
-const char* rfPhaseStatName(int idx);
-void rfPhaseStatAdd(int idx, double millis);
-void rfPhaseStatSnapshot(int idx, unsigned* outCount, double* outMillis, double* outWorstMillis);
+namespace rainfall::phase {
 
-#ifdef __cplusplus
-}
-#endif
+void set(const char* name);
+const char* current();
+const char* statName(int idx);
+void statAdd(int idx, double millis);
+void statSnapshot(int idx, unsigned* outCount, double* outMillis, double* outWorstMillis);
+
+} // namespace rainfall::phase
 
 #ifdef __cplusplus
 #include <chrono>
 
-struct RFPhaseScope {
+namespace rainfall {
+struct PhaseScope {
     int idx;
     const char* prev;
     std::chrono::steady_clock::time_point t0;
 
-    RFPhaseScope(int statIdx, const char* name)
+    PhaseScope(int statIdx, const char* name)
         : idx(statIdx)
-        , prev(rfPhaseCurrent())
+        , prev(rainfall::phase::current())
         , t0(std::chrono::steady_clock::now())
     {
-        rfPhaseSet(name);
+        rainfall::phase::set(name);
     }
 
-    ~RFPhaseScope()
+    ~PhaseScope()
     {
         const double ms = std::chrono::duration<double, std::milli>(
                               std::chrono::steady_clock::now() - t0)
                               .count();
-        rfPhaseStatAdd(idx, ms);
-        rfPhaseSet(prev);
+        rainfall::phase::statAdd(idx, ms);
+        rainfall::phase::set(prev);
     }
 };
+} // namespace rainfall
 #endif
 
 #endif

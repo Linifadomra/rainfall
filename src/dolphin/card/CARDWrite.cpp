@@ -19,5 +19,5 @@ s32 CARDWrite(CARDFileInfo* fileInfo, const void* addr, s32 length, s32 offset) 
             static_cast<size_t>(offset)
         );
 
-    return card::TranslateResult(result);
+    return card::translateResult(result);
 }

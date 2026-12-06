@@ -7,17 +7,20 @@
 #include <fstream>
 #include <vector>
 
-struct RFAdpcmState {
+namespace rainfall {
+struct AdpcmState {
     s16 coef[8][2];
     s16 yn1, yn2;
 };
+} // namespace rainfall
 
-class RFThpPlayer {
+namespace rainfall {
+class ThpPlayer {
 public:
-    RFThpPlayer();
-    ~RFThpPlayer();
-    RFThpPlayer(const RFThpPlayer&) = delete;
-    RFThpPlayer& operator=(const RFThpPlayer&) = delete;
+    ThpPlayer();
+    ~ThpPlayer();
+    ThpPlayer(const rainfall::ThpPlayer&) = delete;
+    rainfall::ThpPlayer& operator=(const rainfall::ThpPlayer&) = delete;
 
     bool open(const char* path);
     void close();
@@ -68,8 +71,8 @@ private:
     std::vector<u8> mPayload;
     std::vector<u8> mRgba;
 
-    RFAdpcmState mLeft{};
-    RFAdpcmState mRight{};
+    rainfall::AdpcmState mLeft{};
+    rainfall::AdpcmState mRight{};
     std::vector<s16> mLeftScratch;
     std::vector<s16> mRightScratch;
 
@@ -77,11 +80,14 @@ private:
     std::atomic<u32>       mAudioWrite{0};
     std::atomic<u32>       mAudioRead{0};
 };
+} // namespace rainfall
 
-bool RFThpDecodeVideoFrame(const u8* frameData, u32 size,
-                            u8* tileY, u8* tileU, u8* tileV,
-                            s32& outW, s32& outH);
+namespace rainfall::movie {
+bool decodeVideoFrame(const u8* frameData, u32 size,
+                      u8* tileY, u8* tileU, u8* tileV,
+                      s32& outW, s32& outH);
 
-u32 RFThpDecodeAudioFrame(s16* audioBuffer, const u8* audioFrame, s32 flag);
+u32 decodeAudioFrame(s16* audioBuffer, const u8* audioFrame, s32 flag);
+} // namespace rainfall::movie
 
 #endif

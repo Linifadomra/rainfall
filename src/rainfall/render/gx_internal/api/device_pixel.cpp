@@ -3,76 +3,83 @@
 #include "rainfall/render/backend.h"
 #include "rainfall/render/gpu/gpu.h"
 #include "rainfall/render/gpu/rf_overflow_log.h"
+#include "rainfall/render/rf/render.hpp"
 #include "rainfall/render/rf/renderer.h"
 
 namespace rainfall::gx {
 
 void Device::GXSetZMode(GXBool compare_enable, GXCompare func, GXBool update_enable) {
-    rfGXCmdWriteOpcode(RF_GPU_CMD_GX_SET_ZMODE);
-    rfGXCmdWriteU8((u8)compare_enable);
-    rfGXCmdWriteU8((u8)func);
-    rfGXCmdWriteU8((u8)update_enable);
+    rainfall::gx::cmdWriteOpcode(gpu::RenderCommandOpcode::GxSetZmode);
+    rainfall::gx::cmdWriteU8((u8)compare_enable);
+    rainfall::gx::cmdWriteU8((u8)func);
+    rainfall::gx::cmdWriteU8((u8)update_enable);
     m_submitState.zMode.enable = compare_enable;
     m_submitState.zMode.func = func;
     m_submitState.zMode.updateEnable = update_enable;
-    state::setDirty(&m_submitState, RF_DIRTY_ZMODE);
+    state::setDirty(&m_submitState, gx::dirty::Zmode);
 }
 
 void Device::GXSetZCompLoc(GXBool before_tex) {
-    rfGXCmdWriteOpcode(RF_GPU_CMD_GX_SET_ZCOMPLOC);
-    rfGXCmdWriteU8((u8)before_tex);
+    rainfall::gx::cmdWriteOpcode(gpu::RenderCommandOpcode::GxSetZcomploc);
+    rainfall::gx::cmdWriteU8((u8)before_tex);
     m_submitState.zCompLoc = before_tex;
-    state::setDirty(&m_submitState, RF_DIRTY_ZTEX);
+    state::setDirty(&m_submitState, gx::dirty::Ztex);
 }
 
 void Device::GXSetBlendMode(GXBlendMode type, GXBlendFactor src_factor, GXBlendFactor dst_factor, GXLogicOp op) {
-    rfGXCmdWriteOpcode(RF_GPU_CMD_GX_SET_BLEND_MODE);
-    rfGXCmdWriteU8((u8)type);
-    rfGXCmdWriteU8((u8)src_factor);
-    rfGXCmdWriteU8((u8)dst_factor);
-    rfGXCmdWriteU8((u8)op);
+    rainfall::gx::cmdWriteOpcode(gpu::RenderCommandOpcode::GxSetBlendMode);
+    rainfall::gx::cmdWriteU8((u8)type);
+    rainfall::gx::cmdWriteU8((u8)src_factor);
+    rainfall::gx::cmdWriteU8((u8)dst_factor);
+    rainfall::gx::cmdWriteU8((u8)op);
     m_submitState.blend.mode = type;
     m_submitState.blend.srcFactor = src_factor;
     m_submitState.blend.dstFactor = dst_factor;
     m_submitState.blend.logicOp = op;
-    state::setDirty(&m_submitState, RF_DIRTY_BLEND);
+    state::setDirty(&m_submitState, gx::dirty::Blend);
 }
 
 void Device::GXSetColorUpdate(GXBool update_enable) {
-    rfGXCmdWriteOpcode(RF_GPU_CMD_GX_SET_COLOR_UPDATE);
-    rfGXCmdWriteU8((u8)update_enable);
+    rainfall::gx::cmdWriteOpcode(gpu::RenderCommandOpcode::GxSetColorUpdate);
+    rainfall::gx::cmdWriteU8((u8)update_enable);
     m_submitState.colorUpdate = update_enable;
-    state::setDirty(&m_submitState, RF_DIRTY_BLEND);
+    state::setDirty(&m_submitState, gx::dirty::Blend);
 }
 
 void Device::GXSetAlphaUpdate(GXBool update_enable) {
-    rfGXCmdWriteOpcode(RF_GPU_CMD_GX_SET_ALPHA_UPDATE);
-    rfGXCmdWriteU8((u8)update_enable);
+    rainfall::gx::cmdWriteOpcode(gpu::RenderCommandOpcode::GxSetAlphaUpdate);
+    rainfall::gx::cmdWriteU8((u8)update_enable);
     m_submitState.alphaUpdate = update_enable;
-    state::setDirty(&m_submitState, RF_DIRTY_BLEND);
+    state::setDirty(&m_submitState, gx::dirty::Blend);
 }
 
 void Device::GXSetDstAlpha(GXBool enable, u8 alpha) {
-    rfGXCmdWriteOpcode(RF_GPU_CMD_GX_SET_DST_ALPHA);
-    rfGXCmdWriteU8((u8)enable);
-    rfGXCmdWriteU8(alpha);
+    rainfall::gx::cmdWriteOpcode(gpu::RenderCommandOpcode::GxSetDstAlpha);
+    rainfall::gx::cmdWriteU8((u8)enable);
+    rainfall::gx::cmdWriteU8(alpha);
     m_submitState.dstAlphaEnabled = enable;
     m_submitState.dstAlpha = alpha;
-    state::setDirty(&m_submitState, RF_DIRTY_TEV | RF_DIRTY_BLEND);
+    state::setDirty(&m_submitState, gx::dirty::Tev | gx::dirty::Blend);
 }
 
-/* Stubbed on PC */
-void Device::GXSetDither(GXBool dither) { (void)dither; }
-void Device::GXSetPixelFmt(GXPixelFmt pix_fmt, GXZFmt16 z_fmt) { (void)pix_fmt; (void)z_fmt; }
+void Device::GXSetDither(GXBool enable) {
+    m_submitState.pixel.dither = enable;
+}
+
+void Device::GXSetPixelFmt(GXPixelFmt pix_fmt, GXZFmt16 z_fmt) {
+    m_submitState.pixel.fmt = (u8)pix_fmt;
+    m_submitState.pixel.zFmt = (u8)z_fmt;
+    state::setDirty(&m_submitState, gx::dirty::Pixelfmt);
+}
 void Device::GXSetFieldMask(GXBool odd_mask, GXBool even_mask) { (void)odd_mask; (void)even_mask; }
 void Device::GXSetFieldMode(GXBool field_mode, GXBool half_aspect_ratio) { (void)field_mode; (void)half_aspect_ratio; }
 void Device::GXSetCoPlanar(GXBool enable) { (void)enable; }
 
 void Device::GXSetCullMode(GXCullMode mode) {
-    rfGXCmdWriteOpcode(RF_GPU_CMD_GX_SET_CULL_MODE);
-    rfGXCmdWriteU8((u8)mode);
+    rainfall::gx::cmdWriteOpcode(gpu::RenderCommandOpcode::GxSetCullMode);
+    rainfall::gx::cmdWriteU8((u8)mode);
     m_submitState.cullMode = mode;
-    state::setDirty(&m_submitState, RF_DIRTY_CULL);
+    state::setDirty(&m_submitState, gx::dirty::Cull);
 }
 
 GXCullMode Device::GXGetCullMode() {
@@ -89,11 +96,11 @@ void Device::GXSetTexCopySrc(u16 left, u16 top, u16 wd, u16 ht) {
     m_efbCopyParams.srcTop = top;
     m_efbCopyParams.srcWd = wd;
     m_efbCopyParams.srcHt = ht;
-    rfGXCmdWriteOpcode(RF_GPU_CMD_GX_SET_TEX_COPY_SRC);
-    rfGXCmdWriteU16(left);
-    rfGXCmdWriteU16(top);
-    rfGXCmdWriteU16(wd);
-    rfGXCmdWriteU16(ht);
+    rainfall::gx::cmdWriteOpcode(gpu::RenderCommandOpcode::GxSetTexCopySrc);
+    rainfall::gx::cmdWriteU16(left);
+    rainfall::gx::cmdWriteU16(top);
+    rainfall::gx::cmdWriteU16(wd);
+    rainfall::gx::cmdWriteU16(ht);
 }
 
 void Device::GXSetTexCopyDst(u16 wd, u16 ht, GXTexFmt fmt, GXBool mipmap) {
@@ -101,33 +108,33 @@ void Device::GXSetTexCopyDst(u16 wd, u16 ht, GXTexFmt fmt, GXBool mipmap) {
     m_efbCopyParams.dstWd = wd;
     m_efbCopyParams.dstHt = ht;
     m_efbCopyParams.dstFmt = fmt;
-    rfGXCmdWriteOpcode(RF_GPU_CMD_GX_SET_TEX_COPY_DST);
-    rfGXCmdWriteU16(wd);
-    rfGXCmdWriteU16(ht);
-    rfGXCmdWriteU8((u8)fmt);
+    rainfall::gx::cmdWriteOpcode(gpu::RenderCommandOpcode::GxSetTexCopyDst);
+    rainfall::gx::cmdWriteU16(wd);
+    rainfall::gx::cmdWriteU16(ht);
+    rainfall::gx::cmdWriteU8((u8)fmt);
 }
 
 void Device::GXSetDispCopySrc(u16 left, u16 top, u16 wd, u16 ht) {
-    RF_STUB();
+    rainfall::logging::stub();
     (void)left; (void)top; (void)wd; (void)ht;
 }
-void Device::GXSetDispCopyDst(u16 wd, u16 ht) { RF_STUB(); (void)wd; (void)ht; }
-void Device::GXSetDispCopyFrame2Field(GXCopyMode mode) { RF_STUB(); (void)mode; }
-void Device::GXSetCopyClamp(GXClamp clamp) { RF_STUB(); (void)clamp; }
-void Device::GXSetDispCopyYScale(f32 vscale) { RF_STUB(); (void)vscale; }
+void Device::GXSetDispCopyDst(u16 wd, u16 ht) { rainfall::logging::stub(); (void)wd; (void)ht; }
+void Device::GXSetDispCopyFrame2Field(GXCopyMode mode) { rainfall::logging::stub(); (void)mode; }
+void Device::GXSetCopyClamp(GXClamp clamp) { rainfall::logging::stub(); (void)clamp; }
+void Device::GXSetDispCopyYScale(f32 vscale) { rainfall::logging::stub(); (void)vscale; }
 
 void Device::GXSetCopyClear(GXColor clear_clr, u32 clear_z) {
     m_copyClearParams.color = clear_clr;
     m_copyClearParams.z = clear_z;
-    rfGXCmdWriteOpcode(RF_GPU_CMD_GX_SET_COPY_CLEAR);
-    rfGXCmdWriteData(&clear_clr, sizeof(clear_clr));
-    rfGXCmdWriteU32(clear_z);
+    rainfall::gx::cmdWriteOpcode(gpu::RenderCommandOpcode::GxSetCopyClear);
+    rainfall::gx::cmdWriteData(&clear_clr, sizeof(clear_clr));
+    rainfall::gx::cmdWriteU32(clear_z);
     m_submitState.clearColor = clear_clr;
     m_submitState.clearZ = clear_z;
 }
 
-void Device::GXSetDispCopyGamma(GXGamma gamma) { RF_STUB(); (void)gamma; }
-void Device::GXCopyDisp(void* dest, GXBool clear) { RF_STUB(); (void)dest; (void)clear; }
+void Device::GXSetDispCopyGamma(GXGamma gamma) { rainfall::logging::stub(); (void)gamma; }
+void Device::GXCopyDisp(void* dest, GXBool clear) { rainfall::logging::stub(); (void)dest; (void)clear; }
 
 #ifndef _GX_TF_ZTF
 #define _GX_TF_ZTF 0x10
@@ -139,16 +146,16 @@ void Device::GXCopyTex(void* dest, GXBool clear) {
     if (dstWd == 0 || dstHt == 0) return;
     u8 isDepth = (m_efbCopyParams.dstFmt & _GX_TF_ZTF) ? 1 : 0;
     u8 isCtf = (m_efbCopyParams.dstFmt & 0x20) ? 1 : 0;
-    if (m_gpuFrameData->efbCopyCount >= RF_GPU_MAX_EFB_COPIES) {
+    if (m_gpuFrameData->efbCopyCount >= gpu::kMaxEfbCopies) {
         g_rfOverflowStats.efbCopyArrayFull++;
         RF_OVERFLOW_WARN("EFB copy array full: cap=%d (copy dropped, dest texture stale)",
-                         RF_GPU_MAX_EFB_COPIES);
+                         gpu::kMaxEfbCopies);
         return;
     }
-    if (g_rfBackend && g_rfBackend->kind != RF_BACKEND_KIND_OPENGL) {
+    if (g_rfBackend) {
         g_rfBackend->efbGetOrCreate(dest, dstWd, dstHt, isDepth);
     }
-    RFGPUEFBCopyCmd& cmd = m_gpuFrameData->efbCopies[m_gpuFrameData->efbCopyCount++];
+    gpu::EFBCopyCmd& cmd = m_gpuFrameData->efbCopies[m_gpuFrameData->efbCopyCount++];
     cmd.afterCommandIndex = m_gpuFrameData->commandCount;
     cmd.srcX = m_efbCopyParams.srcLeft;
     cmd.srcY = m_efbCopyParams.srcTop;
@@ -165,9 +172,29 @@ void Device::GXCopyTex(void* dest, GXBool clear) {
     cmd.clearG = m_copyClearParams.color.g;
     cmd.clearB = m_copyClearParams.color.b;
     cmd.clearA = m_copyClearParams.color.a;
+    cmd.kind = efb::kCopyKindTexture;
 }
 
-void Device::GXClearBoundingBox(void) { RF_STUB(); }
+void Device::EfbColorSnapshot(u8 kind) {
+    if (!m_gpuFrameData || !rainfall::render::supportsDepthAwareRefraction()) return;
+    if (m_gpuFrameData->efbCopyCount >= gpu::kMaxEfbCopies) {
+        g_rfOverflowStats.efbCopyArrayFull++;
+        return;
+    }
+    gpu::EFBCopyCmd& cmd = m_gpuFrameData->efbCopies[m_gpuFrameData->efbCopyCount++];
+    cmd = gpu::EFBCopyCmd{};
+    cmd.afterCommandIndex = m_gpuFrameData->commandCount;
+    cmd.kind = kind;
+}
+
+void Device::SetForceNoDepthWrite(bool enable) {
+    const u8 value = enable ? 1 : 0;
+    if (m_forceNoDepthWrite == value) return;
+    m_forceNoDepthWrite = value;
+    state::setDirty(&m_submitState, gx::dirty::Zmode);
+}
+
+void Device::GXClearBoundingBox() { rainfall::logging::stub(); }
 void Device::GXReadBoundingBox(u16* left, u16* top, u16* right, u16* bottom) {
     if (left) *left = 0; if (top) *top = 0;
     if (right) *right = (u16)g_rfRenderState.gameWidth;
@@ -176,6 +203,6 @@ void Device::GXReadBoundingBox(u16* left, u16* top, u16* right, u16* bottom) {
 
 u16 Device::GXGetNumXfbLines(u16 efbHeight, f32 yScale) { (void)yScale; return efbHeight; }
 f32 Device::GXGetYScaleFactor(u16 efbHeight, u16 xfbHeight) { return efbHeight == 0 ? 1.0f : (f32)xfbHeight / (f32)efbHeight; }
-void Device::GXAdjustForOverscan(const GXRenderModeObj* rmin, GXRenderModeObj* rmout, u16 hor, u16 ver) { RF_STUB(); (void)rmin; (void)rmout; (void)hor; (void)ver; }
+void Device::GXAdjustForOverscan(const GXRenderModeObj* rmin, GXRenderModeObj* rmout, u16 hor, u16 ver) { rainfall::logging::stub(); (void)rmin; (void)rmout; (void)hor; (void)ver; }
 
 } // namespace rainfall::gx

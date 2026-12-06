@@ -16,7 +16,7 @@ if(APPLE)
     set(CMAKE_OBJCXX_STANDARD 20)
 endif()
 
-option(RAINFALL_BUILD_TESTS "Build test suite" OFF)
+option(RAINFALL_BUILD_PLUVIOMETER "Build the comparison suite" OFF)
 option(RAINFALL_DEV_MODE "Enable development mode (validation, debug overlay, capture, crash dumps)" OFF)
 option(RAINFALL_DEV_IMGUI "Enable development mode ImGUI (REQUIRES DEV_MODE TO TAKE EFFECT)" OFF)
 option(RAINFALL_INCLUDE_GX_API "Include GX API implementations (disable if host provides them)" ON)
@@ -199,9 +199,9 @@ if(HAS_OPENGL)
     target_link_libraries(rainfall PRIVATE OpenGL::GL glad)
 endif()
 
-if(RAINFALL_BUILD_TESTS)
+if(RAINFALL_BUILD_PLUVIOMETER)
     enable_testing()
-    add_subdirectory(test)
+    add_subdirectory(pluviometer pluviometer-obj)
 endif()
 
 if(RAINFALL_USE_INICPP)
@@ -246,6 +246,19 @@ if(HAS_SHADERCROSS AND RAINFALL_USE_SDL3_GPU)
             add_custom_command(TARGET ${TARGET_EXE} POST_BUILD
                 COMMAND ${CMAKE_COMMAND} -E copy_if_different
                     "$<TARGET_FILE:DirectXShaderCompiler::dxil>" "$<TARGET_FILE_DIR:${TARGET_EXE}>"
+            )
+        endif()
+
+        if(NOT TARGET dxcompiler AND NOT TARGET DirectXShaderCompiler::dxcompiler AND TARGET SDL3_shadercross::vendored::dxcompiler)
+            add_custom_command(TARGET ${TARGET_EXE} POST_BUILD
+                COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                    "$<TARGET_FILE:SDL3_shadercross::vendored::dxcompiler>" "$<TARGET_FILE_DIR:${TARGET_EXE}>"
+            )
+        endif()
+        if(NOT TARGET dxildll AND NOT TARGET DirectXShaderCompiler::dxil AND TARGET SDL3_shadercross::vendored::dxildll)
+            add_custom_command(TARGET ${TARGET_EXE} POST_BUILD
+                COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                    "$<TARGET_FILE:SDL3_shadercross::vendored::dxildll>" "$<TARGET_FILE_DIR:${TARGET_EXE}>"
             )
         endif()
     endfunction()

@@ -1,19 +1,19 @@
-set(DISCORD_RPC_PATH "${CMAKE_CURRENT_SOURCE_DIR}/external/discord-rpc")
-set(RAPIDJSON_PATH "${CMAKE_CURRENT_SOURCE_DIR}/external/rapidjson")
+include(FetchContent)
 
-if(NOT EXISTS "${DISCORD_RPC_PATH}/CMakeLists.txt")
-    message(FATAL_ERROR
-        "external/discord-rpc submodule not found. Initialize it with:\n"
-        "  git submodule update --init --recursive"
-    )
-endif()
+FetchContent_Declare(discord_rpc
+    GIT_REPOSITORY https://github.com/discordapp/discord-rpc.git
+    GIT_TAG        963aa9f3e5ce81a4682c6ca3d136cddda614db33
+    SOURCE_SUBDIR  rainfall_no_cmake
+)
+FetchContent_Declare(rapidjson
+    GIT_REPOSITORY https://github.com/Tencent/rapidjson.git
+    GIT_TAG        24b5e7a8b27f42fa16b96fc70aade9106cf7102f
+    SOURCE_SUBDIR  rainfall_no_cmake
+)
+FetchContent_MakeAvailable(discord_rpc rapidjson)
 
-if(NOT EXISTS "${RAPIDJSON_PATH}/include/rapidjson/rapidjson.h")
-    message(FATAL_ERROR
-        "external/rapidjson submodule not found. Initialize it with:\n"
-        "  git submodule update --init --recursive"
-    )
-endif()
+set(DISCORD_RPC_PATH "${discord_rpc_SOURCE_DIR}")
+set(RAPIDJSON_PATH "${rapidjson_SOURCE_DIR}")
 
 set(DISCORD_RPC_SOURCES
     ${DISCORD_RPC_PATH}/src/discord_rpc.cpp

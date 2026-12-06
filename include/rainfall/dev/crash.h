@@ -5,26 +5,26 @@
 
 #include "dolphin/types.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 #if RAINFALL_DEV_MODE
 
-void rfDevCrashHandlerInstall(const char* dumpPath);
-void rfDevCrashHandlerRemove(void);
-void rfDevCrashDumpState(const char* reason);
+namespace rainfall::dev {
+
+void crashHandlerInstall(const char* dumpPath);
+void crashHandlerRemove();
+void crashDumpState(const char* reason);
+
+} // namespace rainfall::dev
 
 #else
 
-static inline void rfDevCrashHandlerInstall(const char* p) { (void)p; }
-static inline void rfDevCrashHandlerRemove(void) {}
-static inline void rfDevCrashDumpState(const char* r) { (void)r; }
+namespace rainfall::dev {
 
-#endif
+static inline void crashHandlerInstall(const char* p) { (void)p; }
+static inline void crashHandlerRemove() {}
+static inline void crashDumpState(const char* r) { (void)r; }
 
-#ifdef __cplusplus
-}
+} // namespace rainfall::dev
+
 #endif
 
 #endif

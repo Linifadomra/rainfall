@@ -1,3 +1,4 @@
+#include "rainfall/utility/enum_utils.h"
 #include "rainfall/dev/core.h"
 #include "rainfall/dev/stats.h"
 #include "rainfall/dev/capture.h"
@@ -11,11 +12,11 @@
 
 #if RAINFALL_DEV_MODE
 
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include <stdarg.h>
-#include <time.h>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <cstdarg>
+#include <ctime>
 
 #ifdef _WIN32
 #include <direct.h>
@@ -25,20 +26,24 @@
 #define RF_DEV_MKDIR(p) mkdir((p), 0777)
 #endif
 
-static RFDevConfig s_config = {};
+namespace rainfall::dev {
+static rainfall::dev::Config s_config = {};
 static bool s_initialized = false;
 static bool s_commonInitialized = false;
 
 static u32 s_frameNumber = 0;
 static u32 s_drawIndex = 0;
 
-static RFDevLogEntry* s_logRing = nullptr;
+static rainfall::dev::LogEntry* s_logRing = nullptr;
 static u32 s_logRingCapacity = 0;
 static u32 s_logRingHead = 0;
 static u32 s_logRingCount = 0;
+} // namespace rainfall::dev
 
-static bool s_categoryEnabled[RF_LOG_CAT_COUNT];
-static RFDevLogLevel s_minLogLevel = RF_LOG_DEBUG;
+
+static bool s_categoryEnabled[rainfall::toUnderlying(rainfall::dev::LogCategory::Count)];
+namespace rainfall::dev {
+static rainfall::dev::LogLevel s_minLogLevel = rainfall::LogLevel::Debug;
 
 static const char* s_catNames[] = {
     "GX", "TEV", "TEXTURE", "PIPELINE", "DRAW",
@@ -48,31 +53,33 @@ static const char* s_catNames[] = {
 static const char* s_levelNames[] = {
     "DEBUG", "INFO", "WARN", "ERROR", "FATAL"
 };
+} // namespace rainfall::dev
 
-void rfDevInit(const RFDevConfig* config) {
+
+void rainfall::dev::init(const rainfall::dev::Config* config) {
     if (s_initialized) return;
     if (config) s_config = *config;
 
     u32 ringSize = s_config.logRingSize > 0 ? s_config.logRingSize : 4096;
-    s_logRing = (RFDevLogEntry*)calloc(ringSize, sizeof(RFDevLogEntry));
+    s_logRing = (rainfall::dev::LogEntry*)calloc(ringSize, sizeof(rainfall::dev::LogEntry));
     s_logRingCapacity = ringSize;
     s_logRingHead = 0;
     s_logRingCount = 0;
 
-    for (int i = 0; i < RF_LOG_CAT_COUNT; i++)
+    for (int i = 0; i < rainfall::toUnderlying(rainfall::dev::LogCategory::Count); i++)
         s_categoryEnabled[i] = true;
 
     s_frameNumber = 0;
     s_drawIndex = 0;
     s_initialized = true;
 
-    RF_INFO("dev", "dev mode initialized (ring=%u entries, validation=%s, capture=%s)",
+    rainfall::logging::info("dev", "dev mode initialized (ring=%u entries, validation=%s, capture=%s)",
             ringSize,
             s_config.enableValidation ? "ON" : "OFF",
             s_config.enableCapture ? "ON" : "OFF");
 }
 
-void rfDevShutdown(void) {
+void rainfall::dev::shutdown() {
     if (!s_initialized) return;
 
     free(s_logRing);
@@ -81,12 +88,12 @@ void rfDevShutdown(void) {
     s_initialized = false;
 }
 
-bool rfDevCommonInit(void) {
+bool rainfall::dev::commonInit() {
     if (s_commonInitialized) return s_config.enableOverlay;
 
     static char devDumpPath[512];
     devDumpPath[0] = '\0';
-    const char* devPref = rfPlatformGetPrefPath("Linifadomra", "Rainfall");
+    const char* devPref = rainfall::platform::getPrefPath("Linifadomra", "Rainfall");
     if (devPref && devPref[0]) {
         snprintf(devDumpPath, sizeof(devDumpPath), "%sdev", devPref);
         RF_DEV_MKDIR(devDumpPath);
@@ -95,9 +102,9 @@ bool rfDevCommonInit(void) {
         RF_DEV_MKDIR(devDumpPath);
     }
     if (devPref)
-        rfPlatformFree(devPref);
+        rainfall::platform::freePath(devPref);
 
-    RFDevConfig devCfg = {};
+    rainfall::dev::Config devCfg = {};
     devCfg.dumpPath = devDumpPath;
     devCfg.enableValidation = false;
     devCfg.enableCapture = true;
@@ -106,61 +113,61 @@ bool rfDevCommonInit(void) {
     devCfg.enableStats = true;
     devCfg.dumpOnValidationError = false;
 
-    rfDevInit(&devCfg);
-    rfDevStatsInit();
-    rfDevCaptureInit(8192);
-    rfDevTweakerInit();
+    rainfall::dev::init(&devCfg);
+    rainfall::dev::statsInit();
+    rainfall::dev::captureInit(8192);
+    rainfall::dev::tweakerInit();
     if (devCfg.enableCrashHandler)
-        rfDevCrashHandlerInstall(devCfg.dumpPath);
-    rfDevConsoleInit();
+        rainfall::dev::crashHandlerInstall(devCfg.dumpPath);
+    rainfall::dev::consoleInit();
 
     s_commonInitialized = true;
     return devCfg.enableOverlay;
 }
 
-void rfDevCommonShutdown(void) {
+void rainfall::dev::commonShutdown() {
     if (!s_commonInitialized) return;
 
-    rfDevConsoleShutdown();
-    rfDevOverlayShutdown();
-    rfDevCrashHandlerRemove();
-    rfDevTweakerShutdown();
-    rfDevCaptureShutdown();
-    rfDevStatsShutdown();
-    rfDevShutdown();
+    rainfall::dev::consoleShutdown();
+    rainfall::dev::overlayShutdown();
+    rainfall::dev::crashHandlerRemove();
+    rainfall::dev::tweakerShutdown();
+    rainfall::dev::captureShutdown();
+    rainfall::dev::statsShutdown();
+    rainfall::dev::shutdown();
 
     s_commonInitialized = false;
 }
 
-void rfDevBeginFrame(void) {
+void rainfall::dev::beginFrame() {
     s_drawIndex = 0;
 }
 
-void rfDevEndFrame(void) {
+void rainfall::dev::endFrame() {
     s_frameNumber++;
 
     if ((s_frameNumber % 300) == 0) {
-        const RFDevStats* st = rfDevStatsGet();
+        const rainfall::dev::Stats* st = rainfall::dev::statsGet();
         if (st) {
-            RF_LOG(RF_LOG_CAT_PERF, RF_LOG_INFO, "F%u: %u draws, %u shaders, VB %.0f%%, UB %.0f%%",
+            RF_LOG(rainfall::dev::LogCategory::Perf, rainfall::LogLevel::Info, "F%u: %u draws, %u shaders, VB %.0f%%, UB %.0f%%",
                    s_frameNumber, st->drawCalls, st->shaderSwitches,
                    st->ringBufferUsagePercent, st->uniformBufferUsagePercent);
         }
     }
 }
 
-u32 rfDevGetFrameNumber(void) { return s_frameNumber; }
-u32 rfDevGetDrawIndex(void)   { return s_drawIndex; }
-void rfDevIncrementDrawIndex(void) { s_drawIndex++; }
+u32 rainfall::dev::getFrameNumber() { return s_frameNumber; }
+u32 rainfall::dev::getDrawIndex()   { return s_drawIndex; }
+void rainfall::dev::incrementDrawIndex() { s_drawIndex++; }
 
-void rfDevLogImpl(RFDevLogCategory cat, RFDevLogLevel level,
-                  const char* file, u32 line, const char* fmt, ...) {
+void rainfall::dev::logImpl(rainfall::dev::LogCategory cat, rainfall::dev::LogLevel level,
+                            const char* file, u32 line, const char* fmt, ...) {
     if (!s_initialized) return;
     if (level < s_minLogLevel) return;
-    if (cat < RF_LOG_CAT_COUNT && !s_categoryEnabled[cat]) return;
+    if (cat < rainfall::dev::LogCategory::Count && !s_categoryEnabled[rainfall::toUnderlying(cat)]) return;
 
     u32 idx = s_logRingHead % s_logRingCapacity;
-    RFDevLogEntry* entry = &s_logRing[idx];
+    rainfall::dev::LogEntry* entry = &s_logRing[idx];
 
     entry->category = cat;
     entry->level = level;
@@ -172,18 +179,18 @@ void rfDevLogImpl(RFDevLogCategory cat, RFDevLogLevel level,
     const char* sep = strrchr(file, '/');
     if (!sep) sep = strrchr(file, '\\');
     if (sep) fileShort = sep + 1;
-    strncpy(entry->file, fileShort, RF_DEV_LOG_FILE_SIZE - 1);
-    entry->file[RF_DEV_LOG_FILE_SIZE - 1] = '\0';
+    strncpy(entry->file, fileShort, rainfall::dev::kLogFileSize - 1);
+    entry->file[rainfall::dev::kLogFileSize - 1] = '\0';
 
     va_list args;
     va_start(args, fmt);
-    vsnprintf(entry->message, RF_DEV_LOG_MSG_SIZE, fmt, args);
+    vsnprintf(entry->message, rainfall::dev::kLogMsgSize, fmt, args);
     va_end(args);
 
     s_logRingHead++;
     if (s_logRingCount < s_logRingCapacity) s_logRingCount++;
 
-    if (level >= RF_LOG_ERROR) {
+    if (level >= rainfall::LogLevel::Error) {
         static u32 s_lastPrintFrame = 0xFFFFFFFF;
         static u32 s_printCountThisFrame = 0;
         if (s_frameNumber != s_lastPrintFrame) {
@@ -191,16 +198,16 @@ void rfDevLogImpl(RFDevLogCategory cat, RFDevLogLevel level,
             s_printCountThisFrame = 0;
         }
         if (s_printCountThisFrame < 10) {
-            const char* catName = (cat < RF_LOG_CAT_COUNT) ? s_catNames[cat] : "???";
-            rfLogWrite(level, catName, "F%u D%u: %s",
+            const char* catName = (cat < rainfall::dev::LogCategory::Count) ? s_catNames[rainfall::toUnderlying(cat)] : "???";
+            rainfall::logging::write(level, catName, "F%u D%u: %s",
                        s_frameNumber, s_drawIndex, entry->message);
             s_printCountThisFrame++;
         }
     }
 }
 
-void rfDevAssertImpl(bool cond, const char* file, u32 line,
-                     const char* func, const char* fmt, ...) {
+void rainfall::dev::assertImpl(bool cond, const char* file, u32 line,
+                               const char* func, const char* fmt, ...) {
     if (cond) return;
 
     char msg[512];
@@ -209,30 +216,30 @@ void rfDevAssertImpl(bool cond, const char* file, u32 line,
     vsnprintf(msg, sizeof(msg), fmt, args);
     va_end(args);
 
-    rfDevLogImpl(RF_LOG_CAT_CRASH, RF_LOG_FATAL, file, line,
+    rainfall::dev::logImpl(rainfall::dev::LogCategory::Crash, rainfall::LogLevel::Fatal, file, line,
                  "ASSERT FAILED in %s: %s", func, msg);
 
-    RF_FATAL("dev", "assertion failed: %s:%u (%s): %s", file, line, func, msg);
+    rainfall::logging::fatal("dev", "assertion failed: %s:%u (%s): %s", file, line, func, msg);
     DEBUG_TRAP();
 }
 
-const RFDevConfig* rfDevGetConfig(void) {
+const rainfall::dev::Config* rainfall::dev::getConfig() {
     return &s_config;
 }
 
-const RFDevLogEntry* rfDevGetLogRing(u32* outCount, u32* outHead) {
+const rainfall::dev::LogEntry* rainfall::dev::getLogRing(u32* outCount, u32* outHead) {
     if (outCount) *outCount = s_logRingCount;
     if (outHead)  *outHead  = s_logRingHead;
     return s_logRing;
 }
 
-void rfDevFlushLogToFile(const char* path) {
+void rainfall::dev::flushLogToFile(const char* path) {
     if (!s_logRing || s_logRingCount == 0) return;
 
     FILE* f = fopen(path, "w");
     if (!f) return;
 
-    time_t now = time(NULL);
+    time_t now = time(nullptr);
     fprintf(f, "=== RAINFALL DEV LOG DUMP ===\n");
     fprintf(f, "Time: %s", ctime(&now));
     fprintf(f, "Frame: %u\n", s_frameNumber);
@@ -241,9 +248,9 @@ void rfDevFlushLogToFile(const char* path) {
     u32 start = (s_logRingCount < s_logRingCapacity) ? 0 : (s_logRingHead % s_logRingCapacity);
     for (u32 i = 0; i < s_logRingCount; i++) {
         u32 idx = (start + i) % s_logRingCapacity;
-        const RFDevLogEntry* e = &s_logRing[idx];
-        const char* catName = (e->category < RF_LOG_CAT_COUNT) ? s_catNames[e->category] : "???";
-        const char* lvlName = (e->level <= RF_LOG_FATAL) ? s_levelNames[e->level] : "???";
+        const rainfall::dev::LogEntry* e = &s_logRing[idx];
+        const char* catName = (e->category < rainfall::dev::LogCategory::Count) ? s_catNames[rainfall::toUnderlying(e->category)] : "???";
+        const char* lvlName = (e->level <= rainfall::LogLevel::Fatal) ? s_levelNames[rainfall::toUnderlying(e->level)] : "???";
         fprintf(f, "[F%05u D%04u] [%-8s] [%-5s] %s:%u: %s\n",
                 e->frameNumber, e->drawCallIndex, catName, lvlName,
                 e->file, e->line, e->message);
@@ -252,15 +259,15 @@ void rfDevFlushLogToFile(const char* path) {
     fclose(f);
 }
 
-void rfDevSetCategoryEnabled(RFDevLogCategory cat, bool enabled) {
-    if (cat < RF_LOG_CAT_COUNT) s_categoryEnabled[cat] = enabled;
+void rainfall::dev::setCategoryEnabled(rainfall::dev::LogCategory cat, bool enabled) {
+    if (cat < rainfall::dev::LogCategory::Count) s_categoryEnabled[rainfall::toUnderlying(cat)] = enabled;
 }
 
-bool rfDevIsCategoryEnabled(RFDevLogCategory cat) {
-    return (cat < RF_LOG_CAT_COUNT) ? s_categoryEnabled[cat] : false;
+bool rainfall::dev::isCategoryEnabled(rainfall::dev::LogCategory cat) {
+    return (cat < rainfall::dev::LogCategory::Count) ? s_categoryEnabled[rainfall::toUnderlying(cat)] : false;
 }
 
-void rfDevSetMinLogLevel(RFDevLogLevel level) {
+void rainfall::dev::setMinLogLevel(rainfall::dev::LogLevel level) {
     s_minLogLevel = level;
 }
 

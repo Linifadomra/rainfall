@@ -1,0 +1,7 @@
+dolphin/build/
+CMakeFiles/
+Makefile
+CTestTestfile.cmake
+cmake_install.cmake
+gxt_all.c
+pluviometer

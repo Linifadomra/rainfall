@@ -1,9 +1,9 @@
 #include "rainfall/state/rf_gma.h"
 #include "rainfall/log.h"
 
-#include <string.h>
-#include <stdlib.h>
-#include <stdio.h>
+#include <cstring>
+#include <cstdlib>
+#include <cstdio>
 #include <mutex>
 
 #if defined(_WIN32)
@@ -19,6 +19,7 @@
 uintptr_t rfGmaBeginAddr = 0;
 uintptr_t rfGmaEndAddr = 0;
 
+namespace rainfall::gma {
 namespace {
 
 const uint64_t kFreeBit = 1u;
@@ -205,17 +206,17 @@ void gmaPrintBacktrace(const char* tag) {
     HANDLE proc = GetCurrentProcess();
     if (!s_symInit) {
         SymSetOptions(SYMOPT_UNDNAME | SYMOPT_DEFERRED_LOADS | SYMOPT_LOAD_LINES);
-        SymInitialize(proc, NULL, TRUE);
+        SymInitialize(proc, nullptr, TRUE);
         s_symInit = true;
     }
     void* frames[32];
-    USHORT n = CaptureStackBackTrace(1, 32, frames, NULL);
+    USHORT n = CaptureStackBackTrace(1, 32, frames, nullptr);
     char buf[sizeof(SYMBOL_INFO) + 256];
     SYMBOL_INFO* sym = (SYMBOL_INFO*)buf;
     memset(buf, 0, sizeof(buf));
     sym->SizeOfStruct = sizeof(SYMBOL_INFO);
     sym->MaxNameLen = 255;
-    RF_ERROR("gma", "%s backtrace:", tag);
+    rainfall::logging::error("gma", "%s backtrace:", tag);
     for (USHORT i = 0; i < n; ++i) {
         DWORD64 disp = 0;
         DWORD lineDisp = 0;
@@ -225,13 +226,13 @@ void gmaPrintBacktrace(const char* tag) {
         DWORD64 addr = (DWORD64)(uintptr_t)frames[i];
         if (SymFromAddr(proc, addr, &disp, sym)) {
             if (SymGetLineFromAddr64(proc, addr, &lineDisp, &line)) {
-                RF_ERROR("gma", "  #%-2d %s+0x%llX (%s:%lu)", i, sym->Name,
+                rainfall::logging::error("gma", "  #%-2d %s+0x%llX (%s:%lu)", i, sym->Name,
                          (unsigned long long)disp, line.FileName, line.LineNumber);
             } else {
-                RF_ERROR("gma", "  #%-2d %s+0x%llX", i, sym->Name, (unsigned long long)disp);
+                rainfall::logging::error("gma", "  #%-2d %s+0x%llX", i, sym->Name, (unsigned long long)disp);
             }
         } else {
-            RF_ERROR("gma", "  #%-2d 0x%016llX", i, (unsigned long long)addr);
+            rainfall::logging::error("gma", "  #%-2d 0x%016llX", i, (unsigned long long)addr);
         }
     }
 #else
@@ -242,7 +243,7 @@ void gmaPrintBacktrace(const char* tag) {
 void gmaReportCorruption(const char* what) {
     static int s_reported = 0;
     if (s_reported++ < 8) {
-        RF_ERROR("gma", "CORRUPTION: %s (used=%zu live=%zu committed=%zu)", what, gs.used,
+        rainfall::logging::error("gma", "CORRUPTION: %s (used=%zu live=%zu committed=%zu)", what, gs.used,
                  gs.live, gs.committed);
     }
 }
@@ -321,10 +322,11 @@ void releaseBlock(Blk* b) {
 }
 
 }
+} // namespace rainfall::gma
 
-extern "C" {
 
-int rfGmaInit(size_t reserveBytes, void* preferredBase) {
+
+int rainfall::gma::init(size_t reserveBytes, void* preferredBase) {
     if (g.enabled) return 1;
     size_t pageSz = osPageSize();
     reserveBytes = alignUp(reserveBytes, kCommitGranule);
@@ -371,7 +373,7 @@ int rfGmaInit(size_t reserveBytes, void* preferredBase) {
     return 1;
 }
 
-void rfGmaShutdown(void) {
+void rainfall::gma::shutdown() {
     if (!g.enabled) return;
     g.enabled = false;
     rfGmaBeginAddr = 0;
@@ -381,46 +383,49 @@ void rfGmaShutdown(void) {
     gs.committed = 0;
 }
 
-int rfGmaIsEnabled(void) { return g.enabled ? 1 : 0; }
+int rainfall::gma::isEnabled() { return g.enabled ? 1 : 0; }
 
-void rfGmaLock(void) {
+void rainfall::gma::lock() {
     if (!g.enabled) return;
     g.lock.lock();
     g.externallyHeld = true;
 }
 
-void rfGmaUnlock(void) {
+void rainfall::gma::unlock() {
     if (!g.enabled) return;
     g.externallyHeld = false;
     g.lock.unlock();
 }
 
-int rfGmaReentryCheck(const char* what) {
+namespace rainfall::gma {
+int gmaReentryCheck(const char* what) {
     if (g.enabled && g.externallyHeld) {
         gmaReportCorruption(what);
-        RF_FATAL("gma", "%s called while the snapshot holds the arena lock. "
+        rainfall::logging::fatal("gma", "%s called while the snapshot holds the arena lock. "
                  "This would deadlock or corrupt a capture.",
                  what);
         return 1;
     }
     return 0;
 }
+} // namespace rainfall::gma
 
-void rfGmaStateRegion(void** base, size_t* size) {
+
+void rainfall::gma::stateRegion(void** base, size_t* size) {
     if (base) *base = &gs;
     if (size) *size = sizeof(gs);
 }
 
-void* rfGmaBase(void) { return g.base; }
-size_t rfGmaReserveSize(void) { return g.reserveSize; }
-size_t rfGmaUsedBytes(void) { return gs.used; }
-size_t rfGmaPeakBytes(void) { return gs.peak; }
-size_t rfGmaLiveBlocks(void) { return gs.live; }
-size_t rfGmaHighWaterOffset(void) { return gs.committed; }
+void* rainfall::gma::base() { return g.base; }
+size_t rainfall::gma::reserveSize() { return g.reserveSize; }
+size_t rainfall::gma::usedBytes() { return gs.used; }
+size_t rainfall::gma::peakBytes() { return gs.peak; }
+size_t rainfall::gma::liveBlocks() { return gs.live; }
+size_t rainfall::gma::highWaterOffset() { return gs.committed; }
 
-void* rfGmaAlloc(size_t size, size_t align) {
+void* rainfall::gma::alloc(size_t size, size_t align) {
     if (!g.enabled) return nullptr;
-    if (rfGmaReentryCheck("rfGmaAlloc")) return nullptr;
+    if (rainfall::gma::gmaReentryCheck("gma::alloc")) return nullptr;
     if (align < kAlignment) align = kAlignment;
     if (align & (align - 1)) return nullptr;
 
@@ -470,13 +475,13 @@ void* rfGmaAlloc(size_t size, size_t align) {
     return blkPayload(b);
 }
 
-void* rfGmaAllocZ(size_t size, size_t align) {
-    void* p = rfGmaAlloc(size, align);
+void* rainfall::gma::allocZ(size_t size, size_t align) {
+    void* p = rainfall::gma::alloc(size, align);
     if (p) memset(p, 0, size);
     return p;
 }
 
-int rfGmaBlockLooksValid(const void* ptr) {
+int rainfall::gma::blockLooksValid(const void* ptr) {
     if (!ptr || !g.enabled) return 0;
     uintptr_t a = (uintptr_t)ptr;
     if (a < (uintptr_t)g.base + kHeaderSize) return 0;
@@ -491,11 +496,11 @@ int rfGmaBlockLooksValid(const void* ptr) {
     return 1;
 }
 
-void rfGmaFree(void* ptr) {
+void rainfall::gma::release(void* ptr) {
     if (!ptr || !g.enabled) return;
-    if (rfGmaReentryCheck("rfGmaFree")) return;
+    if (rainfall::gma::gmaReentryCheck("gma::release")) return;
     std::lock_guard<std::mutex> guard(g.lock);
-    if (!rfGmaBlockLooksValid(ptr)) {
+    if (!rainfall::gma::blockLooksValid(ptr)) {
         static int s_dumped = 0;
         if (s_dumped++ < 8) {
             uint8_t* p = (uint8_t*)ptr;
@@ -508,10 +513,10 @@ void rfGmaFree(void* ptr) {
                          (unsigned long long)(p - g.base), (unsigned long long)blkSize(b),
                          blkFree(b) ? 1 : 0, (unsigned long long)b->prevSize);
             }
-            RF_ERROR("gma", "bad free ptr=%p inArena=%d%s", ptr, inArena ? 1 : 0, detail);
+            rainfall::logging::error("gma", "bad free ptr=%p inArena=%d%s", ptr, inArena ? 1 : 0, detail);
             gmaPrintBacktrace("bad free");
         }
-        gmaReportCorruption("rfGmaFree on a pointer that is not a live block header");
+        gmaReportCorruption("gma::release on a pointer that is not a live block header");
         return;
     }
     Blk* b = payloadBlk(ptr);
@@ -521,16 +526,16 @@ void rfGmaFree(void* ptr) {
     releaseBlock(b);
 }
 
-size_t rfGmaBlockSize(const void* ptr) {
+size_t rainfall::gma::blockSize(const void* ptr) {
     if (!ptr || !g.enabled) return 0;
     const Blk* b = (const Blk*)((const uint8_t*)ptr - kHeaderSize);
     return (size_t)blkSize(b) - kHeaderSize;
 }
 
-void* rfGmaRealloc(void* ptr, size_t size) {
-    if (!ptr) return rfGmaAlloc(size, kAlignment);
+void* rainfall::gma::resize(void* ptr, size_t size) {
+    if (!ptr) return rainfall::gma::alloc(size, kAlignment);
     if (!g.enabled) return nullptr;
-    if (size == 0) { rfGmaFree(ptr); return nullptr; }
+    if (size == 0) { rainfall::gma::release(ptr); return nullptr; }
 
     uint64_t need = (uint64_t)alignUp(size + kHeaderSize, kAlignment);
     if (need < kMinBlock) need = kMinBlock;
@@ -563,17 +568,17 @@ void* rfGmaRealloc(void* ptr, size_t size) {
         }
     }
 
-    size_t oldPayload = rfGmaBlockSize(ptr);
-    void* np = rfGmaAlloc(size, kAlignment);
+    size_t oldPayload = rainfall::gma::blockSize(ptr);
+    void* np = rainfall::gma::alloc(size, kAlignment);
     if (!np) return nullptr;
     memcpy(np, ptr, oldPayload < size ? oldPayload : size);
-    rfGmaFree(ptr);
+    rainfall::gma::release(ptr);
     return np;
 }
 
-int rfGmaValidate(void) {
+int rainfall::gma::validate() {
     if (!g.enabled) return 1;
-    if (rfGmaReentryCheck("rfGmaValidate")) return 1;
+    if (rainfall::gma::gmaReentryCheck("gma::validate")) return 1;
     std::lock_guard<std::mutex> guard(g.lock);
     Blk* b = (Blk*)g.base;
     uint64_t prev = 0;
@@ -602,7 +607,7 @@ int rfGmaValidate(void) {
     return 1;
 }
 
-int rfGmaSelfTest(void) {
+int rainfall::gma::selfTest() {
     if (!g.enabled) return 0;
     enum { kSlots = 512, kIters = 20000 };
     void** slots = (void**)calloc(kSlots, sizeof(void*));
@@ -621,13 +626,13 @@ int rfGmaSelfTest(void) {
             for (size_t k = 0; k < sizes[slot]; ++k) {
                 if (p[k] != (uint8_t)(slot & 0xFF)) { ok = 0; break; }
             }
-            rfGmaFree(slots[slot]);
+            rainfall::gma::release(slots[slot]);
             slots[slot] = nullptr;
             sizes[slot] = 0;
         } else if (slots[slot] && op < 6) {
             rng = rng * 1664525u + 1013904223u;
             size_t ns = 1 + (rng % 8192);
-            void* np = rfGmaRealloc(slots[slot], ns);
+            void* np = rainfall::gma::resize(slots[slot], ns);
             if (!np) { ok = 0; break; }
             size_t keep = sizes[slot] < ns ? sizes[slot] : ns;
             uint8_t* p = (uint8_t*)np;
@@ -638,13 +643,13 @@ int rfGmaSelfTest(void) {
             slots[slot] = np;
             sizes[slot] = ns;
         } else {
-            if (slots[slot]) { rfGmaFree(slots[slot]); slots[slot] = nullptr; sizes[slot] = 0; }
+            if (slots[slot]) { rainfall::gma::release(slots[slot]); slots[slot] = nullptr; sizes[slot] = 0; }
             rng = rng * 1664525u + 1013904223u;
             size_t ns = 1 + (rng % 16384);
             size_t align = kAlignment;
             if ((rng >> 16) % 8 == 0) align = 32;
             if ((rng >> 16) % 16 == 0) align = 64;
-            void* p = rfGmaAlloc(ns, align);
+            void* p = rainfall::gma::alloc(ns, align);
             if (!p) { ok = 0; break; }
             if (((uintptr_t)p & (align - 1)) != 0) { ok = 0; break; }
             memset(p, (uint8_t)(slot & 0xFF), ns);
@@ -652,16 +657,15 @@ int rfGmaSelfTest(void) {
             sizes[slot] = ns;
         }
 
-        if ((i & 0x3FF) == 0 && !rfGmaValidate()) { ok = 0; break; }
+        if ((i & 0x3FF) == 0 && !rainfall::gma::validate()) { ok = 0; break; }
     }
 
     for (int s = 0; s < kSlots; ++s) {
-        if (slots[s]) rfGmaFree(slots[s]);
+        if (slots[s]) rainfall::gma::release(slots[s]);
     }
-    if (ok && !rfGmaValidate()) ok = 0;
+    if (ok && !rainfall::gma::validate()) ok = 0;
     free(slots);
     free(sizes);
     return ok;
 }
 
-}

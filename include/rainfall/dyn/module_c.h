@@ -2,22 +2,18 @@
 #define RAINFALL_DYN_MODULE_C_H
 
 #include "dolphin/os/OSModule.h"
-#include <stddef.h>
+#include <cstddef>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+using rfModuleHandle = void*;
 
-typedef void *rfModuleHandle;
+namespace rainfall::module {
 
-rfModuleHandle rfFindModuleHandle(OSModuleInfo *module);
+rfModuleHandle findModuleHandle(OSModuleInfo *module);
 
-void  *rfHandleGetProlog(rfModuleHandle handle);
-void  *rfHandleGetEpilog(rfModuleHandle handle);
-u32    rfHandleGetBssSize(rfModuleHandle handle);
+void  *handleGetProlog(rfModuleHandle handle);
+void  *handleGetEpilog(rfModuleHandle handle);
+u32    handleGetBssSize(rfModuleHandle handle);
 
-#ifdef __cplusplus
-}
-#endif
+} // namespace rainfall::module
 
 #endif

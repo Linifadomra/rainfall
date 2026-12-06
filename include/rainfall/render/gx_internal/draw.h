@@ -6,11 +6,14 @@
 #include "dolphin/types.h"
 #include "dolphin/gx/GXEnum.h"
 
-#define RF_DRAW_MAX_VERTS      65536
-#define RF_DRAW_MAX_TEXCOORDS  8
-#define RF_DRAW_MAX_COLORS     2
+namespace rainfall::draw {
+inline constexpr int kMaxVerts = 65536;
+inline constexpr int kMaxTexcoords = 8;
+inline constexpr int kMaxColors = 2;
+} // namespace rainfall::draw
 
-typedef struct RFDrawState {
+namespace rainfall {
+struct DrawState {
     GXPrimitive primitive;
     u16 vertexCount;
     GXVtxFmt vertexFormat;
@@ -20,26 +23,28 @@ typedef struct RFDrawState {
 
     f32* positions;
     f32* normals;
-    u8* colors[RF_DRAW_MAX_COLORS];
-    f32* texcoords[RF_DRAW_MAX_TEXCOORDS];
+    u8* colors[draw::kMaxColors];
+    f32* texcoords[draw::kMaxTexcoords];
 
     bool hasPosition;
     bool hasNormal;
-    bool hasColor[RF_DRAW_MAX_COLORS];
-    bool hasTexCoord[RF_DRAW_MAX_TEXCOORDS];
+    bool hasColor[draw::kMaxColors];
+    bool hasTexCoord[draw::kMaxTexcoords];
 
     bool curHasPosition;
     bool curHasNormal;
-    bool curHasColor[RF_DRAW_MAX_COLORS];
-    bool curHasTexCoord[RF_DRAW_MAX_TEXCOORDS];
+    bool curHasColor[draw::kMaxColors];
+    bool curHasTexCoord[draw::kMaxTexcoords];
 
     u8 curTexCoordChannel;
     u8 curColorChannel;
 
     u32 capacity;
-} RFDrawState;
+};
+} // namespace rainfall
 
-typedef struct RFVertexBuffer {
+namespace rainfall {
+struct VertexBuffer {
     u8* data;
     u32 dataSize;
 
@@ -55,16 +60,17 @@ typedef struct RFVertexBuffer {
         bool normalized;
     } layout[16];
     u32 layoutCount;
-} RFVertexBuffer;
+};
+} // namespace rainfall
 
 namespace rainfall::draw {
 
-void init(void);
-void shutdown(void);
-RFDrawState* getState(void);
+void init();
+void shutdown();
+DrawState* getState();
 
 void begin(GXPrimitive prim, GXVtxFmt vtxfmt, u16 nverts);
-void end(void);
+void end();
 
 void position3f32(f32 x, f32 y, f32 z);
 void position3s16(s16 x, s16 y, s16 z, u8 frac);
@@ -82,12 +88,12 @@ void texCoord2s16(s16 s, s16 t, u8 frac);
 void texCoord2u16(u16 s, u16 t, u8 frac);
 void texCoord1f32(f32 s);
 
-void finishVertex(void);
+void finishVertex();
 
-bool vertexBufferBuild(const RFDrawState* state, RFVertexBuffer* vb);
-void vertexBufferFree(RFVertexBuffer* vb);
+bool vertexBufferBuild(const DrawState* state, VertexBuffer* vb);
+void vertexBufferFree(VertexBuffer* vb);
 
-void writeFixedVertex(u8* dst, const RFDrawState* state, u32 v);
+void writeFixedVertex(u8* dst, const DrawState* state, u32 v);
 
 u32 convertQuadsToTriangles(const u8* srcData, u32 vertexSize, u32 quadCount, u8* dstData);
 u32 convertFanToTriangles(const u8* srcData, u32 vertexSize, u32 srcVertCount, u8* dstData);

@@ -10,7 +10,7 @@ s32 CARDFreeBlocks(s32 chan, s32* byteNotUsed, s32* filesNotUsed) {
         card::GetBackend().probe(chan, info);
 
     if (result != card::Result::Ok)
-        return card::TranslateResult(result);
+        return card::translateResult(result);
 
     if (byteNotUsed) *byteNotUsed = static_cast<s32>(info.freeBytes);
     if (filesNotUsed) *filesNotUsed = static_cast<s32>(info.freeFiles);
@@ -34,7 +34,7 @@ s32 CARDGetSectorSize(s32 chan, u32* size) {
         card::GetBackend().probe(chan, info);
 
     if (result != card::Result::Ok)
-        return card::TranslateResult(result);
+        return card::translateResult(result);
 
     *size = static_cast<u32>(info.sectorSizeBytes);
     return CARD_RESULT_READY;

@@ -2,21 +2,24 @@
 
 #if RAINFALL_DEV_MODE
 
-#include <string.h>
+#include <cstring>
 
-static RFDevStats s_stats = {};
+namespace rainfall::dev {
+static rainfall::dev::Stats s_stats = {};
 static bool s_initialized = false;
+} // namespace rainfall::dev
 
-void rfDevStatsInit(void) {
+
+void rainfall::dev::statsInit() {
     memset(&s_stats, 0, sizeof(s_stats));
     s_initialized = true;
 }
 
-void rfDevStatsShutdown(void) {
+void rainfall::dev::statsShutdown() {
     s_initialized = false;
 }
 
-void rfDevStatsBeginFrame(void) {
+void rainfall::dev::statsBeginFrame() {
     if (!s_initialized) return;
 
     s_stats.drawCalls = 0;
@@ -32,8 +35,8 @@ void rfDevStatsBeginFrame(void) {
     s_stats.validationWarnings = 0;
 }
 
-void rfDevStatsEndFrame(u32 preMergeDraws, u32 postMergeDraws, u32 vertexBytes,
-                         u32 uniformBytes, u32 ringCapacity, u32 uniformCapacity) {
+void rainfall::dev::statsEndFrame(u32 preMergeDraws, u32 postMergeDraws, u32 vertexBytes,
+                                  u32 uniformBytes, u32 ringCapacity, u32 uniformCapacity) {
     if (!s_initialized) return;
 
     s_stats.gpuCommands = preMergeDraws;
@@ -44,23 +47,23 @@ void rfDevStatsEndFrame(u32 preMergeDraws, u32 postMergeDraws, u32 vertexBytes,
     s_stats.uniformBufferUsagePercent = uniformCapacity > 0 ? (f32)uniformBytes / (f32)uniformCapacity * 100.0f : 0;
     s_stats.frameNumber++;
 
-    u32 hi = s_stats.historyIndex % RF_DEV_STATS_HISTORY_SIZE;
+    u32 hi = s_stats.historyIndex % rainfall::dev::kStatsHistorySize;
     s_stats.drawCallHistory[hi] = (f32)preMergeDraws;
     s_stats.vertexBytesHistory[hi] = (f32)vertexBytes;
     s_stats.shaderSwitchHistory[hi] = (f32)s_stats.shaderSwitches;
     s_stats.historyIndex++;
 }
 
-void rfDevStatsRecordDraw(void)             { s_stats.drawCalls++; }
-void rfDevStatsRecordShaderSwitch(void)     { s_stats.shaderSwitches++; }
-void rfDevStatsRecordTextureSwitch(void)    { s_stats.textureSwitches++; }
-void rfDevStatsRecordPipelineSwitch(void)   { s_stats.pipelineSwitches++; }
-void rfDevStatsRecordShaderCompile(void)    { s_stats.shadersCompiled++; }
-void rfDevStatsRecordTextureCacheHit(void)  { s_stats.textureCacheHits++; }
-void rfDevStatsRecordTextureCacheMiss(void) { s_stats.textureCacheMisses++; }
-void rfDevStatsRecordValidationError(void)  { s_stats.validationErrors++; }
-void rfDevStatsRecordValidationWarning(void){ s_stats.validationWarnings++; }
+void rainfall::dev::statsRecordDraw()             { s_stats.drawCalls++; }
+void rainfall::dev::statsRecordShaderSwitch()     { s_stats.shaderSwitches++; }
+void rainfall::dev::statsRecordTextureSwitch()    { s_stats.textureSwitches++; }
+void rainfall::dev::statsRecordPipelineSwitch()   { s_stats.pipelineSwitches++; }
+void rainfall::dev::statsRecordShaderCompile()    { s_stats.shadersCompiled++; }
+void rainfall::dev::statsRecordTextureCacheHit()  { s_stats.textureCacheHits++; }
+void rainfall::dev::statsRecordTextureCacheMiss() { s_stats.textureCacheMisses++; }
+void rainfall::dev::statsRecordValidationError()  { s_stats.validationErrors++; }
+void rainfall::dev::statsRecordValidationWarning(){ s_stats.validationWarnings++; }
 
-const RFDevStats* rfDevStatsGet(void) { return &s_stats; }
+const rainfall::dev::Stats* rainfall::dev::statsGet() { return &s_stats; }
 
 #endif

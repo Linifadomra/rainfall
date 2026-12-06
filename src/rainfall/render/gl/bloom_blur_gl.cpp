@@ -1,38 +1,12 @@
 #include "bloom_blur_gl.h"
 
 #include "rainfall/log.h"
+#include "rainfall/render/common/shader_gen_common.h"
 
 #include <glad/glad.h>
 
+namespace rainfall::efb {
 namespace {
-
-const char* kVertexSource =
-    "#version 330 core\n"
-    "void main() {\n"
-    "    vec2 uv = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));\n"
-    "    gl_Position = vec4(uv * 2.0 - 1.0, 0.0, 1.0);\n"
-    "}\n";
-
-const char* kFragmentSource =
-    "#version 330 core\n"
-    "uniform sampler2D uSrc;\n"
-    "uniform int uRadius;\n"
-    "uniform ivec2 uAxis;\n"
-    "out vec4 oColor;\n"
-    "void main() {\n"
-    "    ivec2 size = textureSize(uSrc, 0);\n"
-    "    ivec2 c = ivec2(gl_FragCoord.xy);\n"
-    "    vec4 sum = vec4(0.0);\n"
-    "    float count = 0.0;\n"
-    "    for (int o = -uRadius; o <= uRadius; o++) {\n"
-    "        ivec2 p = c + uAxis * o;\n"
-    "        if (all(greaterThanEqual(p, ivec2(0))) && all(lessThan(p, size))) {\n"
-    "            sum += texelFetch(uSrc, p, 0);\n"
-    "            count += 1.0;\n"
-    "        }\n"
-    "    }\n"
-    "    oColor = sum / max(count, 1.0);\n"
-    "}\n";
 
 GLuint s_program = 0;
 GLuint s_vao = 0;
@@ -55,7 +29,7 @@ GLuint compile(GLenum type, const char* source) {
     if (!ok) {
         char log[512] = {};
         glGetShaderInfoLog(shader, sizeof(log) - 1, nullptr, log);
-        RF_ERROR("bloomblur", "shader compile failed: %s", log);
+        rainfall::logging::error("bloomblur", "shader compile failed: %s", log);
         glDeleteShader(shader);
         return 0;
     }
@@ -67,8 +41,10 @@ bool ensureProgram() {
         return s_program != 0;
     }
 
-    GLuint vs = compile(GL_VERTEX_SHADER, kVertexSource);
-    GLuint fs = compile(GL_FRAGMENT_SHADER, kFragmentSource);
+    std::string vsSource = rainfall::shader::bloomBlurVertex(rainfall::shader::Lang::Glsl);
+    std::string fsSource = rainfall::shader::bloomBlurFragment(rainfall::shader::Lang::Glsl);
+    GLuint vs = compile(GL_VERTEX_SHADER, vsSource.c_str());
+    GLuint fs = compile(GL_FRAGMENT_SHADER, fsSource.c_str());
     if (vs != 0 && fs != 0) {
         s_program = glCreateProgram();
         glAttachShader(s_program, vs);
@@ -125,8 +101,11 @@ void blurPass(GLuint src, GLuint dst, u16 width, u16 height, int radius, bool ho
 }
 
 }
+} // namespace rainfall::efb
 
-void rfEfbBloomBlurGL(unsigned int texture, u16 width, u16 height, int radius) {
+
+namespace rainfall::efb {
+void bloomBlurGL(unsigned int texture, u16 width, u16 height, int radius) {
     if (!ensureProgram()) {
         return;
     }
@@ -153,7 +132,7 @@ void rfEfbBloomBlurGL(unsigned int texture, u16 width, u16 height, int radius) {
     glViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
 }
 
-void rfEfbBloomBlurGLShutdown(void) {
+void bloomBlurGLShutdown() {
     glDeleteTextures(1, &s_temp);
     glDeleteFramebuffers(1, &s_fbo);
     glDeleteVertexArrays(1, &s_vao);
@@ -162,3 +141,5 @@ void rfEfbBloomBlurGLShutdown(void) {
     s_tempWidth = s_tempHeight = 0;
     s_failed = false;
 }
+} // namespace rainfall::efb
+

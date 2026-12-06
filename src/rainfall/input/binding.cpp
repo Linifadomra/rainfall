@@ -3,21 +3,21 @@
 #include <cstdlib>
 #include <cstring>
 
-void RF_FormatBinding(RF_InputBinding b, char* buf, int bufSize) {
+void rainfall::input::formatBinding(rainfall::input::Binding b, char* buf, int bufSize) {
     switch (b.type) {
-        case RF_SRC_KEYBOARD:
+        case rainfall::input::SourceType::Keyboard:
             snprintf(buf, bufSize, "key:%d", b.code);
             break;
-        case RF_SRC_GAMEPAD_BUTTON:
+        case rainfall::input::SourceType::GamepadButton:
             snprintf(buf, bufSize, "btn:%d", b.code);
             break;
-        case RF_SRC_GAMEPAD_AXIS_POS:
+        case rainfall::input::SourceType::GamepadAxisPos:
             snprintf(buf, bufSize, "ax+:%d", b.code);
             break;
-        case RF_SRC_GAMEPAD_AXIS_NEG:
+        case rainfall::input::SourceType::GamepadAxisNeg:
             snprintf(buf, bufSize, "ax-:%d", b.code);
             break;
-        case RF_SRC_MOUSE_BUTTON:
+        case rainfall::input::SourceType::MouseButton:
             snprintf(buf, bufSize, "mouse:%d", b.code);
             break;
         default:
@@ -26,29 +26,29 @@ void RF_FormatBinding(RF_InputBinding b, char* buf, int bufSize) {
     }
 }
 
-bool RF_ParseBinding(const char* str, RF_InputBinding* out) {
+bool rainfall::input::parseBinding(const char* str, rainfall::input::Binding* out) {
     if (strncmp(str, "key:", 4) == 0) {
-        out->type = RF_SRC_KEYBOARD;
+        out->type = rainfall::input::SourceType::Keyboard;
         out->code = atoi(str + 4);
         return true;
     } else if (strncmp(str, "btn:", 4) == 0) {
-        out->type = RF_SRC_GAMEPAD_BUTTON;
+        out->type = rainfall::input::SourceType::GamepadButton;
         out->code = atoi(str + 4);
         return true;
     } else if (strncmp(str, "ax+:", 4) == 0) {
-        out->type = RF_SRC_GAMEPAD_AXIS_POS;
+        out->type = rainfall::input::SourceType::GamepadAxisPos;
         out->code = atoi(str + 4);
         return true;
     } else if (strncmp(str, "ax-:", 4) == 0) {
-        out->type = RF_SRC_GAMEPAD_AXIS_NEG;
+        out->type = rainfall::input::SourceType::GamepadAxisNeg;
         out->code = atoi(str + 4);
         return true;
     } else if (strncmp(str, "mouse:", 6) == 0) {
-        out->type = RF_SRC_MOUSE_BUTTON;
+        out->type = rainfall::input::SourceType::MouseButton;
         out->code = atoi(str + 6);
         return true;
     } else if (strcmp(str, "none") == 0) {
-        out->type = RF_SRC_NONE;
+        out->type = rainfall::input::SourceType::None;
         out->code = 0;
         return true;
     }

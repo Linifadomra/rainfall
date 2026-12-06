@@ -2,7 +2,7 @@
 
 This software incorporates material from third parties, listed below. Rainfall itself is licensed under the MIT License. See [LICENSE](LICENSE).
 
-The GameCube and Wii SDK layers in `src/dolphin` and `src/revolution` are based on code from several decompilation projects, including the [Super Mario Galaxy decompilation](https://github.com/shibbo/Petari), the [Mario Party 4 decompilation](https://github.com/mariopartyrd/marioparty4) and the [Twilight Princess decompilation](https://github.com/zeldaret/tp). The `frsqrte` table in `include/rainfall/platform/pc.h` follows the hardware tests at achurch.org (`cpu-tests/ppc750cl.s`). Nintendo owns the GameCube, Wii and Switch trademarks. Discord, Inc. owns the Discord trademark. Rainfall is not affiliated with or endorsed by either company.
+The GameCube and Wii SDK layers in `src/dolphin` and `src/revolution` are based on code from several decompilation projects, including the [Super Mario Galaxy decompilation](https://github.com/SMGCommunity/Petari), the [Mario Party 4 decompilation](https://github.com/mariopartyrd/marioparty4) and the [Twilight Princess decompilation](https://github.com/zeldaret/tp). The `frsqrte` table in `include/rainfall/platform/pc.h` follows the hardware tests at achurch.org (`cpu-tests/ppc750cl.s`). Nintendo owns the GameCube, Wii and Switch trademarks. Discord, Inc. owns the Discord trademark. Rainfall is not affiliated with or endorsed by either company.
 
 ## Aurora
 

@@ -4,7 +4,7 @@
 
 namespace rainfall::gx {
 
-void Device::GetTexBinding(RFGPUTexBinding* dst, const RFTexObjState* src) {
+void Device::GetTexBinding(gpu::TexBinding* dst, const TexObjState* src) {
     if (!dst)
         return;
     memset(dst, 0, sizeof(*dst));
@@ -22,7 +22,7 @@ void Device::GetTexBinding(RFGPUTexBinding* dst, const RFTexObjState* src) {
     dst->format = (u8)src->format;
     dst->maxAniso = (u8)src->maxAniso;
     dst->tlutIdx = (u16)src->tlutName;
-    dst->paletteSnapshotIdx = RF_GPU_PALETTE_SNAPSHOT_NONE;
+    dst->paletteSnapshotIdx = gpu::kPaletteSnapshotNone;
     if (Rainfall::isTexFormatPaletted((u8)src->format)) {
         u32 slot = src->tlutName;
         if (slot < GX_MAX_PALETTES && g_palettes[slot].valid) {

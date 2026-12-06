@@ -2,26 +2,23 @@
 
 #include "dolphin/types.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+namespace rainfall::audio {
 
-bool rfAudioSDLDeviceOpen(u32 sampleRate, int channels);
-void rfAudioSDLDeviceClose(void);
-bool rfAudioSDLDeviceIsOpen(void);
+bool sdlDeviceOpen(u32 sampleRate, int channels);
+void sdlDeviceClose();
+bool sdlDeviceIsOpen();
 
-bool rfAudioSDLDevicePush(const s16* interleaved, int numFrames);
-int  rfAudioSDLDeviceGetQueuedFrames(void);
+bool sdlDevicePush(const s16* interleaved, int numFrames);
+int  sdlDeviceGetQueuedFrames();
 
-bool rfAudioSDLDeviceClear(void);
-bool rfAudioSDLDeviceDrain(u32 timeoutMs);
+bool sdlDeviceClear();
+bool sdlDeviceDrain(u32 timeoutMs);
 
-bool rfAudioSDLDevicePause(void);
-bool rfAudioSDLDeviceResume(void);
+bool sdlDevicePause();
+bool sdlDeviceResume();
 
-bool rfAudioSDLDeviceSetMuted(bool muted);
-bool rfAudioSDLDeviceGetMuted(void);
+bool sdlDeviceSetMuted(bool muted);
+bool sdlDeviceGetMuted();
 
-#ifdef __cplusplus
-}
-#endif
+} // namespace rainfall::audio
+
