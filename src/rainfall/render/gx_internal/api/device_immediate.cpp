@@ -215,11 +215,11 @@ void Device::ImmFlush() {
 
     const bool isLine  = (m_imm.primitive == GX_LINES || m_imm.primitive == GX_LINESTRIP);
     const bool isPoint = (m_imm.primitive == GX_POINTS);
-    if (isLine && m_submitState.lineWidth6 > 6) {
+    if (isLine) {
         ImmFlushWideLines(srcCount, m_submitState.lineWidth6 / 6.0f);
         return;
     }
-    if (isPoint && m_submitState.pointSize6 > 6) {
+    if (isPoint) {
         ImmFlushWidePoints(srcCount, m_submitState.pointSize6 / 6.0f);
         return;
     }
