@@ -45,6 +45,8 @@ services:
         && { mkdir -p /tmp/runtime-pluv && \
              xvfb-run -a env \
                XDG_RUNTIME_DIR=/tmp/runtime-pluv \
+               MESA_GL_VERSION_OVERRIDE=3.3FC \
+               MESA_GLSL_VERSION_OVERRIDE=330 \
                GXT_WINDOWED=1 GXT_VERBOSE=1 \
                GXT_JSON=/out/results.json GXT_DIFF_DIR=/out \
                /build/pluviometer/pluviometer > /out/table.txt 2>&1; true; }
