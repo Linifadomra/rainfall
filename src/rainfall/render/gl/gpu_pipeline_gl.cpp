@@ -48,6 +48,7 @@ namespace rainfall::gl {
 struct Pipeline {
     GLuint program;
     GLint  samplerUniformLoc[8];
+    GLint  vpTransformLoc = -1;
     GLenum cullFace;
     bool   cullEnabled;
     bool   depthTestEnabled;
@@ -493,6 +494,8 @@ static void initializeSamplerUniforms(Pipeline* pipeline) {
     if (sceneDepthLoc >= 0) glUniform1i(sceneDepthLoc, (GLint)kBindSceneDepthTexture);
     GLint bgCopyLoc = glGetUniformLocation(pipeline->program, "rfBgCopy");
     if (bgCopyLoc >= 0) glUniform1i(bgCopyLoc, (GLint)kBindBgCopyTexture);
+    pipeline->vpTransformLoc = glGetUniformLocation(pipeline->program, "rfViewportTransform");
+    if (pipeline->vpTransformLoc >= 0) glUniform4f(pipeline->vpTransformLoc, 1.0f, 1.0f, 0.0f, 0.0f);
     glUseProgram(0);
 }
 
@@ -1996,6 +1999,7 @@ static const float kGxRasterOffset = 1.0f / 12.0f;
 
 
 namespace rainfall::gl {
+bool hasSubpixelViewport();
 bool setViewportF(float x, float y, float w, float h);
 
 void flushDrawCommandRangeInternal(unsigned int vertexBuffer,
@@ -2032,6 +2036,11 @@ void flushDrawCommandRangeInternal(unsigned int vertexBuffer,
 
     float scaleX = (float)winVpW / s_gameBaseW;
     float scaleY = (float)winVpH / s_gameBaseH;
+    const bool useVpTransformFallback = !rainfall::gl::hasSubpixelViewport();
+    float curVpScaleX = 1.0f;
+    float curVpScaleY = 1.0f;
+    float curVpOffX   = 0.0f;
+    float curVpOffY   = 0.0f;
 
     if (!s_uniformStreamsPrepared) {
         rainfall::gl::prepareUniformStreams(frame, startCmd, endCmd);
@@ -2090,9 +2099,11 @@ void flushDrawCommandRangeInternal(unsigned int vertexBuffer,
             continue;
         }
 
+        bool pipelineSwitched = false;
         if (pipeline != lastPipeline) {
             applyRenderState(pipeline);
             lastPipeline = pipeline;
+            pipelineSwitched = true;
 #if RAINFALL_DEV_MODE
             rainfall::dev::statsRecordPipelineSwitch();
 #endif
@@ -2112,24 +2123,26 @@ void flushDrawCommandRangeInternal(unsigned int vertexBuffer,
             }
         }
 
+        bool vpTransformChanged = false;
         if (!vpSet || !rainfall::gl::viewportEqual(cmd.viewport, lastVp)) {
             if (cmd.viewport.w > 0 && cmd.viewport.h > 0) {
-                const float scaledX = cmd.viewport.x * scaleX;
-                const float scaledY = cmd.viewport.y * scaleY;
-                const float scaledW = cmd.viewport.w * scaleX;
-                const float scaledH = cmd.viewport.h * scaleY;
-                const GLint vLeft   = (GLint)floorf(scaledX + 0.5f);
-                const GLint vTop    = (GLint)floorf(scaledY + 0.5f);
-                const GLint vRight  = (GLint)floorf(scaledX + scaledW + 0.5f);
-                const GLint vBottom = (GLint)floorf(scaledY + scaledH + 0.5f);
-                GLint vx = winVpX + vLeft;
-                GLint vy = winVpY + (GLint)winVpH - vBottom;
-                GLsizei vw = (GLsizei)(vRight - vLeft);
-                GLsizei vh = (GLsizei)(vBottom - vTop);
-                if (!rainfall::gl::setViewportF((float)winVpX + (cmd.viewport.x - kGxRasterOffset) * scaleX,
-                                      (float)(winVpY + (GLint)winVpH) - (cmd.viewport.y - kGxRasterOffset + cmd.viewport.h) * scaleY,
-                                      scaledW, scaledH)) {
-                    glViewport(vx, vy, vw, vh);
+                const float fx = (float)winVpX + (cmd.viewport.x - kGxRasterOffset) * scaleX;
+                const float fy = (float)(winVpY + (GLint)winVpH) - (cmd.viewport.y - kGxRasterOffset + cmd.viewport.h) * scaleY;
+                const float fw = cmd.viewport.w * scaleX;
+                const float fh = cmd.viewport.h * scaleY;
+                if (!rainfall::gl::setViewportF(fx, fy, fw, fh)) {
+                    const GLint ix = (GLint)floorf(fx);
+                    const GLint iy = (GLint)floorf(fy);
+                    const GLint ir = (GLint)ceilf(fx + fw);
+                    const GLint it = (GLint)ceilf(fy + fh);
+                    const GLsizei iw = (ir > ix) ? (GLsizei)(ir - ix) : 1;
+                    const GLsizei ih = (it > iy) ? (GLsizei)(it - iy) : 1;
+                    glViewport(ix, iy, iw, ih);
+                    curVpScaleX = fw / (float)iw;
+                    curVpScaleY = fh / (float)ih;
+                    curVpOffX   = (2.0f * (fx - (float)ix) + (fw - (float)iw)) / (float)iw;
+                    curVpOffY   = (2.0f * (fy - (float)iy) + (fh - (float)ih)) / (float)ih;
+                    vpTransformChanged = true;
                 }
                 if (reversedDepth) {
                     glDepthRange(1.0 - (GLdouble)cmd.viewport.maxDepth,
@@ -2140,9 +2153,20 @@ void flushDrawCommandRangeInternal(unsigned int vertexBuffer,
             } else {
                 glViewport(winVpX, winVpY, winVpW, winVpH);
                 glDepthRange(0.0, 1.0);
+                if (useVpTransformFallback) {
+                    curVpScaleX = 1.0f;
+                    curVpScaleY = 1.0f;
+                    curVpOffX   = 0.0f;
+                    curVpOffY   = 0.0f;
+                    vpTransformChanged = true;
+                }
             }
             lastVp = cmd.viewport;
             vpSet  = true;
+        }
+        if (useVpTransformFallback && (pipelineSwitched || vpTransformChanged) &&
+            pipeline->vpTransformLoc >= 0) {
+            glUniform4f(pipeline->vpTransformLoc, curVpScaleX, curVpScaleY, curVpOffX, curVpOffY);
         }
 
         if (!scSet || !rainfall::gl::scissorEqual(cmd.scissor, lastSc)) {

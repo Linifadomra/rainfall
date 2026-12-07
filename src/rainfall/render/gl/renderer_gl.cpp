@@ -86,6 +86,10 @@ static rainfall::gl::ViewportIndexedfProc s_viewportIndexedf = nullptr;
 
 
 namespace rainfall::gl {
+bool hasSubpixelViewport() {
+    return s_viewportIndexedf != nullptr;
+}
+
 bool setViewportF(float x, float y, float w, float h) {
     if (!s_viewportIndexedf) return false;
     s_viewportIndexedf(0, x, y, w, h);
@@ -2713,7 +2717,14 @@ bool rainfall::backend::GL::init(const rainfall::backend::InitParams* params) {
 
     rainfall::gl::s_viewportIndexedf = nullptr;
     if (!glIsGles && (glMajor > 4 || (glMajor == 4 && glMinor >= 1) || rainfall::gl::hasExtension("GL_ARB_viewport_array"))) {
-        rainfall::gl::s_viewportIndexedf = (rainfall::gl::ViewportIndexedfProc)rainfall::gl::procAddressLoader("glViewportIndexedf");
+        static constexpr GLenum kGLViewportSubpixelBits = 0x825C;
+        GLint vpSubpixelBits = 0;
+        while (glGetError() != GL_NO_ERROR) {
+        }
+        glGetIntegerv(kGLViewportSubpixelBits, &vpSubpixelBits);
+        if (glGetError() == GL_NO_ERROR && vpSubpixelBits > 0) {
+            rainfall::gl::s_viewportIndexedf = (rainfall::gl::ViewportIndexedfProc)rainfall::gl::procAddressLoader("glViewportIndexedf");
+        }
     }
     rainfall::logging::info("gl", "GL version: %s", glVersionStr ? glVersionStr : "(unknown)");
     rainfall::logging::info("gl", "GL renderer: %s", glGetString(GL_RENDERER));

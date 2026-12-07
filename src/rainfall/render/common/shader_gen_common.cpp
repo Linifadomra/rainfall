@@ -267,6 +267,10 @@ std::string vertexShader(const Config& config,
         vs << "RF_DUMMY_BONE_UNIFORMS\n\n";
     }
 
+    if (target.language == Lang::Glsl && !target.explicitBindings) {
+        vs << "uniform vec4 rfViewportTransform;\n\n";
+    }
+
     vs << "RF_UNIFORM(StateUniforms, b1, space1, 1)\n";
     vs << "    RF_MAT4 u_projection;\n";
     vs << "    RF_MAT4 u_texMtx[10];\n";
@@ -660,6 +664,9 @@ std::string vertexShader(const Config& config,
         }
     }
 
+    if (target.language == Lang::Glsl && !target.explicitBindings) {
+        vs << "    RF_OUT_POSITION.xy = RF_OUT_POSITION.xy * rfViewportTransform.xy + rfViewportTransform.zw * RF_OUT_POSITION.w;\n";
+    }
     vs << "RF_VS_MAIN_END\n";
 
     return vs.str();
