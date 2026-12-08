@@ -1850,14 +1850,17 @@ static void executeDepthCopyIA8(const rainfall::gpu::EFBCopyCmd& efb, GLuint des
     glDisable(GL_DEPTH_TEST);
     glDisable(GL_BLEND);
     glDisable(GL_SCISSOR_TEST);
+    glDisable(GL_CULL_FACE);
+    glDisable(GL_STENCIL_TEST);
     glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
     glDepthMask(GL_FALSE);
 
     glUseProgram(s_depthToIA8Program);
     glActiveTexture(GL_TEXTURE0);
+    glBindSampler(0, 0);
     glBindTexture(GL_TEXTURE_2D, s_resolveDepthTex);
     if (s_depthToIA8_uDepthTex >= 0) glUniform1i(s_depthToIA8_uDepthTex, 0);
-    if (s_depthToIA8_uSrcRect  >= 0) glUniform4f(s_depthToIA8_uSrcRect, nl, nb, nw, nh);
+    if (s_depthToIA8_uSrcRect  >= 0) glUniform4f(s_depthToIA8_uSrcRect, nl, nb + nh, nw, -nh);
     if (s_depthToIA8_uDstSize  >= 0) glUniform2f(s_depthToIA8_uDstSize, (float)efb.dstW, (float)efb.dstH);
 
     glBindVertexArray(s_depthToIA8Vao);
