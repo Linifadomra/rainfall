@@ -1,6 +1,7 @@
 #include "rainfall/render/backend.h"
 #include "rainfall/render/gx_internal/internal.h"
 #include "rainfall/render/gpu/viewport_math.h"
+#include "rainfall/render/gpu/peekz_ring.h"
 #include "rainfall/render/common/efb_copy_policy.h"
 #include "rainfall/render/common/efb_poke_z.h"
 #include "rainfall/render/common/efb_frame_split.h"
@@ -305,6 +306,36 @@ static u32    s_peekZWidth     = 0;
 static u32    s_peekZHeight    = 0;
 } // namespace rainfall::gl
 
+namespace rainfall::gl {
+static GLuint s_peekZPbo[rainfall::gpu::kPeekzDlSlots] = {};
+static rainfall::gpu::PeekzRing s_peekZRing = {};
+
+static void peekZDestroyPbos() {
+    for (int i = 0; i < rainfall::gpu::kPeekzDlSlots; i++) {
+        if (s_peekZPbo[i]) {
+            glDeleteBuffers(1, &s_peekZPbo[i]);
+            s_peekZPbo[i] = 0;
+        }
+    }
+    rainfall::gpu::peekzRingReset(s_peekZRing);
+}
+
+static void peekZCreatePbos() {
+    peekZDestroyPbos();
+    glGenBuffers(rainfall::gpu::kPeekzDlSlots, s_peekZPbo);
+    for (int i = 0; i < rainfall::gpu::kPeekzDlSlots; i++) {
+        glBindBuffer(GL_PIXEL_PACK_BUFFER, s_peekZPbo[i]);
+        glBufferData(GL_PIXEL_PACK_BUFFER, rainfall::gpu::kPeekzMax * sizeof(float), nullptr,
+                     GL_STREAM_READ);
+    }
+    glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+}
+
+static int peekZAcquireDlSlot() {
+    const int slot = rainfall::gpu::peekzRingAcquire(s_peekZRing);
+    return slot >= 0 && s_peekZPbo[slot] ? slot : -1;
+}
+} // namespace rainfall::gl
 
 namespace rainfall::gl {
 static void destroyPokeZ();
@@ -1874,21 +1905,61 @@ static void executeDepthCopyIA8(const rainfall::gpu::EFBCopyCmd& efb, GLuint des
     rainfall::gl::invalidateCachedDrawState();
 }
 
+static void peekZResolvePending() {
+    if (!s_cpuDepthBuffer || s_peekZRing.inFlight == 0) return;
+    const bool reversedDepth = rainfall::gl::reversedDepthActive();
+
+    while (s_peekZRing.inFlight > 0) {
+        const int slot = s_peekZRing.read;
+        if (!s_peekZPbo[slot]) {
+            rainfall::gpu::peekzRingPop(s_peekZRing);
+            continue;
+        }
+
+        u32 sparseCount = s_peekZRing.count[slot];
+        if (sparseCount > rainfall::gpu::kPeekzMax) sparseCount = rainfall::gpu::kPeekzMax;
+
+        glBindBuffer(GL_PIXEL_PACK_BUFFER, s_peekZPbo[slot]);
+        void* mapped = glMapBufferRange(GL_PIXEL_PACK_BUFFER, 0,
+                                        (GLsizeiptr)(sparseCount * sizeof(float)),
+                                        GL_MAP_READ_BIT);
+        if (mapped) {
+            float depthSamples[rainfall::gpu::kPeekzMax];
+            const float* src = static_cast<const float*>(mapped);
+            for (u32 i = 0; i < sparseCount; i++) {
+                float depthVal = src[i];
+                if (reversedDepth) depthVal = 1.0f - depthVal;
+                depthSamples[i] = depthVal;
+                s_cpuDepthBuffer[i] = depthVal;
+            }
+            glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
+            rainfall::renderer::publishDepthSamples(sparseCount, s_peekZRing.px[slot], s_peekZRing.py[slot],
+                                          depthSamples);
+        }
+        glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+        rainfall::gpu::peekzRingPop(s_peekZRing);
+    }
+}
+
 static void readBackDepthToCPU(const rainfall::gpu::FrameData* frameData) {
-    if (!s_cpuDepthBuffer) return;
+    if (!s_cpuDepthBuffer || !frameData) return;
+
+    peekZResolvePending();
 
     u32 sparseCount = frameData->peekZRequestCount;
     if (sparseCount == 0) return;
     if (sparseCount > rainfall::gpu::kPeekzMax) sparseCount = rainfall::gpu::kPeekzMax;
-    float depthSamples[rainfall::gpu::kPeekzMax] = {0};
+
+    const int dlSlot = peekZAcquireDlSlot();
+    if (dlSlot < 0) return;
 
     glBindFramebuffer(GL_READ_FRAMEBUFFER, s_resolveFbo);
+    glBindBuffer(GL_PIXEL_PACK_BUFFER, s_peekZPbo[dlSlot]);
 
     float gameW = s_initParams.gameWidth  > 0 ? (float)s_initParams.gameWidth  : 640.0f;
     float gameH = s_initParams.gameHeight > 0 ? (float)s_initParams.gameHeight : 480.0f;
     float scX = (float)s_renderWidth / gameW;
     float scY = (float)s_renderHeight / gameH;
-    const bool reversedDepth = rainfall::gl::reversedDepthActive();
 
     for (u32 i = 0; i < sparseCount; i++) {
         u32 px = (u32)(frameData->peekZRequestX[i] * scX);
@@ -1896,19 +1967,15 @@ static void readBackDepthToCPU(const rainfall::gpu::FrameData* frameData) {
         if (px >= (u32)s_renderWidth) px = s_renderWidth - 1;
         if (py >= (u32)s_renderHeight) py = s_renderHeight - 1;
 
-        u32 glY = s_renderHeight - 1 - py;
-
-        float depthVal = reversedDepth ? 0.0f : 1.0f;
-        glReadPixels(px, glY, 1, 1, GL_DEPTH_COMPONENT, GL_FLOAT, &depthVal);
-        if (reversedDepth) {
-            depthVal = 1.0f - depthVal;
-        }
-        depthSamples[i] = depthVal;
-        s_cpuDepthBuffer[i] = depthVal;
+        const u32 glY = s_renderHeight - 1 - py;
+        glReadPixels(px, glY, 1, 1, GL_DEPTH_COMPONENT, GL_FLOAT,
+                     (void*)(uintptr_t)(i * sizeof(float)));
     }
+
+    glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
-    rainfall::renderer::publishDepthSamples(sparseCount, frameData->peekZRequestX,
-                                  frameData->peekZRequestY, depthSamples);
+    rainfall::gpu::peekzRingStore(s_peekZRing, dlSlot, frameData, sparseCount);
+    rainfall::gpu::peekzRingCommit(s_peekZRing);
 }
 
 static GLuint s_pokeZProgram = 0;
@@ -2290,10 +2357,11 @@ static void applyRenderScale(float scale) {
     free(s_cpuDepthBuffer);
     s_peekZWidth   = (u32)s_renderWidth;
     s_peekZHeight  = (u32)s_renderHeight;
-    s_cpuDepthBuffer = (float*)calloc(64, sizeof(float));
-    for (u32 i = 0; i < 64; i++) {
+    s_cpuDepthBuffer = (float*)calloc(rainfall::gpu::kPeekzMax, sizeof(float));
+    for (u32 i = 0; i < rainfall::gpu::kPeekzMax; i++) {
         s_cpuDepthBuffer[i] = 1.0f;
     }
+    peekZCreatePbos();
     rainfall::renderer::resetDepthCache();
 
     g_rfRenderState.renderWidth    = s_renderWidth;
@@ -2463,6 +2531,7 @@ static void processFrame(gpu::FrameData* frameData) {
 #endif
     rainfall::gl::resolveOffscreen(needDepthResolve);
     rainfall::gl::serviceScreenshot();
+    rainfall::gl::peekZResolvePending();
     if (frameData->peekZRequestCount > 0) {
         readBackDepthToCPU(frameData);
     }
@@ -2735,7 +2804,7 @@ bool rainfall::backend::GL::init(const rainfall::backend::InitParams* params) {
 
     rainfall::gl::s_peekZWidth  = (u32)rainfall::gl::s_renderWidth;
     rainfall::gl::s_peekZHeight = (u32)rainfall::gl::s_renderHeight;
-    rainfall::gl::s_cpuDepthBuffer = (float*)calloc(64, sizeof(float));
+    rainfall::gl::s_cpuDepthBuffer = (float*)calloc(rainfall::gpu::kPeekzMax, sizeof(float));
     if (!rainfall::gl::s_cpuDepthBuffer) {
         rainfall::logging::error("gl", "Failed to allocate CPU depth buffer");
         rainfall::gl::releaseContext();
@@ -2744,9 +2813,10 @@ bool rainfall::backend::GL::init(const rainfall::backend::InitParams* params) {
         rainfall::gl::releaseWindow();
         return false;
     }
-    for (u32 i = 0; i < 64; i++) {
+    for (u32 i = 0; i < rainfall::gpu::kPeekzMax; i++) {
         rainfall::gl::s_cpuDepthBuffer[i] = 1.0f;
     }
+    rainfall::gl::peekZCreatePbos();
     rainfall::renderer::resetDepthCache();
 
     rainfall::gl::createOffscreenTargets();
@@ -2866,6 +2936,7 @@ void rainfall::backend::GL::shutdown() {
             glDeleteBuffers(1, &rainfall::gl::s_indexBufferGL);
             rainfall::gl::s_indexBufferGL = 0;
         }
+        rainfall::gl::peekZDestroyPbos();
         memset(rainfall::gl::s_vertexBuffers, 0, sizeof(rainfall::gl::s_vertexBuffers));
         memset(rainfall::gl::s_vaos, 0, sizeof(rainfall::gl::s_vaos));
         rainfall::gl::s_vertexBuffer = 0;
@@ -2878,6 +2949,8 @@ void rainfall::backend::GL::shutdown() {
         memset(rainfall::gl::s_vaos, 0, sizeof(rainfall::gl::s_vaos));
         rainfall::gl::s_vertexBuffer = 0;
         rainfall::gl::s_vao = 0;
+        memset(rainfall::gl::s_peekZPbo, 0, sizeof(rainfall::gl::s_peekZPbo));
+        rainfall::gpu::peekzRingReset(rainfall::gl::s_peekZRing);
         rainfall::gl::discardPersistentVertexPages();
     }
     if (rainfall::gl::s_cpuDepthBuffer) { free(rainfall::gl::s_cpuDepthBuffer); rainfall::gl::s_cpuDepthBuffer = nullptr; }

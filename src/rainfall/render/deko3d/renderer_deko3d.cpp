@@ -2,6 +2,7 @@
 #include "dolphin/gx.h"
 #include "rainfall/render/gx_internal/internal.h"
 #include "rainfall/render/gpu/gpu.h"
+#include "rainfall/render/gpu/peekz_ring.h"
 #include "rainfall/render/gpu/viewport_math.h"
 #include "rainfall/render/common/efb_copy_policy.h"
 #include "rainfall/render/common/efb_frame_split.h"
@@ -77,8 +78,14 @@ static float* s_cpuDepthBuffer = nullptr;
 static u32 s_peekZWidth = 0;
 static u32 s_peekZHeight = 0;
 
-static DkMemBlock s_depthReadbackMem = nullptr;
-static u32 s_depthReadbackCapacity = 0;
+static DkMemBlock s_depthReadbackMem[rainfall::gpu::kPeekzDlSlots] = {};
+static u32 s_depthReadbackCapacity[rainfall::gpu::kPeekzDlSlots] = {};
+static rainfall::gpu::PeekzRing s_peekZRing = {};
+
+static int peekZAcquireDlSlot() {
+    const int slot = rainfall::gpu::peekzRingAcquire(s_peekZRing);
+    return slot >= 0 && s_depthReadbackMem[slot] ? slot : -1;
+}
 
 static DkFence s_frameFence = {};
 static bool s_frameFenceValid = false;
@@ -352,17 +359,18 @@ static void createDepthToIA8Pipeline() {
         256, DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached, "depth copy uniform");
 }
 
-static void ensureDepthReadbackBuffer(u32 capacityBytes) {
-    if (s_depthReadbackMem && s_depthReadbackCapacity >= capacityBytes) {
+static void ensureDepthReadbackBuffer(int slot, u32 capacityBytes) {
+    if (slot < 0 || slot >= rainfall::gpu::kPeekzDlSlots) return;
+    if (s_depthReadbackMem[slot] && s_depthReadbackCapacity[slot] >= capacityBytes) {
         return;
     }
-    if (s_depthReadbackMem) {
-        deko3dDestroyMemBlock(s_depthReadbackMem);
-        s_depthReadbackMem = nullptr;
+    if (s_depthReadbackMem[slot]) {
+        deko3dDestroyMemBlock(s_depthReadbackMem[slot]);
+        s_depthReadbackMem[slot] = nullptr;
     }
-    s_depthReadbackCapacity = deko3dAlignMemBlockSize(capacityBytes);
-    s_depthReadbackMem = deko3dCreateMemBlock(
-        s_depthReadbackCapacity, DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached,
+    s_depthReadbackCapacity[slot] = deko3dAlignMemBlockSize(capacityBytes);
+    s_depthReadbackMem[slot] = deko3dCreateMemBlock(
+        s_depthReadbackCapacity[slot], DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached,
         "depth readback");
 }
 
@@ -634,30 +642,33 @@ static void executeDepthCopyIA8(const rainfall::gpu::EFBCopyCmd& efb, u32 destTe
     rainfall::deko3d::invalidateRasterStateAfterPass();
 }
 
-static void recordDepthReadbackCopies(DkCmdBuf cmdbuf) {
-    if (!s_cpuDepthBuffer || !s_depthReadbackMem) {
+static void recordDepthReadbackCopies(DkCmdBuf cmdbuf, const rainfall::gpu::FrameData* frameData,
+                                      int slot) {
+    if (!s_cpuDepthBuffer || !frameData || slot < 0 || slot >= rainfall::gpu::kPeekzDlSlots) {
         return;
     }
 
-    u32 sparseCount = g_rfRenderState.peekZSparseCount;
+    u32 sparseCount = frameData->peekZRequestCount;
     if (sparseCount == 0) {
         return;
     }
-    if (sparseCount > 64) {
-        sparseCount = 64;
+    if (sparseCount > rainfall::gpu::kPeekzMax) {
+        sparseCount = rainfall::gpu::kPeekzMax;
     }
 
     const float scX = static_cast<float>(s_renderWidth) / gameBaseWidth();
     const float scY = static_cast<float>(s_renderHeight) / gameBaseHeight();
-    const u32 bytesNeeded = sparseCount * sizeof(float);
-    ensureDepthReadbackBuffer(bytesNeeded);
+    ensureDepthReadbackBuffer(slot, sparseCount * sizeof(float));
+    if (!s_depthReadbackMem[slot]) {
+        return;
+    }
 
     DkImageView srcView;
     dkImageViewDefaults(&srcView, &s_offscreenDepthImage);
 
     for (u32 i = 0; i < sparseCount; i++) {
-        u32 px = static_cast<u32>(g_rfRenderState.peekZSparsePx[i] * scX);
-        u32 pyTop = static_cast<u32>(g_rfRenderState.peekZSparsePyTop[i] * scY);
+        u32 px = static_cast<u32>(frameData->peekZRequestX[i] * scX);
+        u32 pyTop = static_cast<u32>(frameData->peekZRequestY[i] * scY);
         if (px >= static_cast<u32>(s_renderWidth)) {
             px = static_cast<u32>(s_renderWidth) - 1;
         }
@@ -669,27 +680,43 @@ static void recordDepthReadbackCopies(DkCmdBuf cmdbuf) {
         DkImageRect srcRect = rainfall::deko3d::dkImageRect2D(px, py, 1, 1);
 
         DkCopyBuf dst = {};
-        dst.addr = dkMemBlockGetGpuAddr(s_depthReadbackMem) + i * sizeof(float);
+        dst.addr = dkMemBlockGetGpuAddr(s_depthReadbackMem[slot]) + i * sizeof(float);
         dst.rowLength = 1;
         dst.imageHeight = 1;
 
         dkCmdBufCopyImageToBuffer(cmdbuf, &srcView, &srcRect, &dst, 0);
     }
+
+    rainfall::gpu::peekzRingStore(s_peekZRing, slot, frameData, sparseCount);
+    rainfall::gpu::peekzRingCommit(s_peekZRing);
 }
 
-static void resolveDepthReadbackFromCPU() {
-    u32 sparseCount = g_rfRenderState.peekZSparseCount;
-    if (sparseCount == 0 || !s_cpuDepthBuffer || !s_depthReadbackMem) {
+static void resolvePendingDepthReadback() {
+    if (!s_cpuDepthBuffer || s_peekZRing.inFlight == 0) {
         return;
     }
-    if (sparseCount > 64) {
-        sparseCount = 64;
-    }
 
-    float* values = static_cast<float*>(dkMemBlockGetCpuAddr(s_depthReadbackMem));
-    for (u32 i = 0; i < sparseCount; i++) {
-        g_rfRenderState.peekZSparseDepth[i] = values[i];
-        s_cpuDepthBuffer[i] = values[i];
+    while (s_peekZRing.inFlight > 0) {
+        const int slot = s_peekZRing.read;
+        if (!s_depthReadbackMem[slot]) {
+            rainfall::gpu::peekzRingPop(s_peekZRing);
+            continue;
+        }
+
+        u32 sparseCount = s_peekZRing.count[slot];
+        if (sparseCount > rainfall::gpu::kPeekzMax) {
+            sparseCount = rainfall::gpu::kPeekzMax;
+        }
+
+        float* values = static_cast<float*>(dkMemBlockGetCpuAddr(s_depthReadbackMem[slot]));
+        float depth[rainfall::gpu::kPeekzMax];
+        for (u32 i = 0; i < sparseCount; i++) {
+            depth[i] = values[i];
+            s_cpuDepthBuffer[i] = values[i];
+        }
+        rainfall::renderer::publishDepthSamples(sparseCount, s_peekZRing.px[slot],
+                                      s_peekZRing.py[slot], depth);
+        rainfall::gpu::peekzRingPop(s_peekZRing);
     }
 }
 
@@ -753,8 +780,8 @@ static void applyRenderScale(float scale) {
     free(s_cpuDepthBuffer);
     s_peekZWidth = static_cast<u32>(s_renderWidth);
     s_peekZHeight = static_cast<u32>(s_renderHeight);
-    s_cpuDepthBuffer = static_cast<float*>(calloc(64, sizeof(float)));
-    for (u32 i = 0; i < 64; i++) {
+    s_cpuDepthBuffer = static_cast<float*>(calloc(rainfall::gpu::kPeekzMax, sizeof(float)));
+    for (u32 i = 0; i < rainfall::gpu::kPeekzMax; i++) {
         s_cpuDepthBuffer[i] = 1.0f;
         g_rfRenderState.peekZSparseDepth[i] = 1.0f;
     }
@@ -778,6 +805,7 @@ static void processFrame(rainfall::gpu::FrameData* frameData) {
     }
 
     recycleFrameResources();
+    resolvePendingDepthReadback();
 
     refreshWindowViewportFromWindow();
 
@@ -924,9 +952,11 @@ static void processFrame(rainfall::gpu::FrameData* frameData) {
         return;
     }
 
-    const bool needPeekZ = g_rfRenderState.peekZSparseCount > 0;
     dkCmdBufBarrier(deko3dGetCmdBuf(), DkBarrier_Primitives, DkInvalidateFlags_Image);
-    recordDepthReadbackCopies(deko3dGetCmdBuf());
+    const int dlSlot = peekZAcquireDlSlot();
+    if (dlSlot >= 0 && frameData->peekZRequestCount > 0) {
+        recordDepthReadbackCopies(deko3dGetCmdBuf(), frameData, dlSlot);
+    }
     presentOffscreen(deko3dGetCmdBuf(), slot);
     rainfall::deko3d::signalUniformStreamFences(deko3dGetCmdBuf());
     signalFrameFence(deko3dGetCmdBuf());
@@ -944,13 +974,7 @@ static void processFrame(rainfall::gpu::FrameData* frameData) {
 
     dkQueuePresentImage(deko3dGetQueue(), g_swapchain, slot);
 
-    /* PeekZ needs same-frame CPU results; otherwise defer the fence wait + cmd/
-     * staging recycle to the start of the next frame so the GPU can overlap. */
     s_frameResourcesNeedReset = true;
-    if (needPeekZ) {
-        recycleFrameResources();
-        resolveDepthReadbackFromCPU();
-    }
 
     rainfall::texturecache::flushDeferred();
     if (g_rfBackend) {
@@ -1114,18 +1138,21 @@ bool rainfall::backend::Deko3d::init(const rainfall::backend::InitParams* params
 
     s_peekZWidth = static_cast<u32>(s_renderWidth);
     s_peekZHeight = static_cast<u32>(s_renderHeight);
-    s_cpuDepthBuffer = static_cast<float*>(calloc(64, sizeof(float)));
+    s_cpuDepthBuffer = static_cast<float*>(calloc(rainfall::gpu::kPeekzMax, sizeof(float)));
     if (!s_cpuDepthBuffer) {
         fprintf(stderr, "[deko3d] failed to allocate CPU depth buffer\n");
         shutdown();
         return false;
     }
-    for (u32 i = 0; i < 64; i++) {
+    for (u32 i = 0; i < rainfall::gpu::kPeekzMax; i++) {
         s_cpuDepthBuffer[i] = 1.0f;
         g_rfRenderState.peekZSparseDepth[i] = 1.0f;
     }
 
-    ensureDepthReadbackBuffer(64 * sizeof(float));
+    rainfall::gpu::peekzRingReset(s_peekZRing);
+    for (int i = 0; i < rainfall::gpu::kPeekzDlSlots; i++) {
+        ensureDepthReadbackBuffer(i, rainfall::gpu::kPeekzMax * sizeof(float));
+    }
 
     rainfall::frame::init(&s_frameData, rainfall::gpu::kRingBufferSize, rainfall::gpu::kUniformBufferSize,
                    rainfall::gpu::kMaxDrawCommands);
@@ -1186,11 +1213,14 @@ void rainfall::backend::Deko3d::shutdown() {
     destroyDepthToIA8Pipeline();
     destroyOffscreenTargets();
 
-    if (s_depthReadbackMem) {
-        deko3dDestroyMemBlock(s_depthReadbackMem);
-        s_depthReadbackMem = nullptr;
-        s_depthReadbackCapacity = 0;
+    for (int i = 0; i < rainfall::gpu::kPeekzDlSlots; i++) {
+        if (s_depthReadbackMem[i]) {
+            deko3dDestroyMemBlock(s_depthReadbackMem[i]);
+            s_depthReadbackMem[i] = nullptr;
+        }
+        s_depthReadbackCapacity[i] = 0;
     }
+    rainfall::gpu::peekzRingReset(s_peekZRing);
 
     if (s_cpuDepthBuffer) {
         free(s_cpuDepthBuffer);
