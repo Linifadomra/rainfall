@@ -1,6 +1,7 @@
 #include "rainfall/render/backend.h"
 #include "rainfall/render/gx_internal/internal.h"
 #include "rainfall/render/gpu/viewport_math.h"
+#include "rainfall/render/gpu/peekz_ring.h"
 #include "rainfall/render/common/efb_copy_policy.h"
 #include "rainfall/render/common/efb_poke_z.h"
 #include "rainfall/render/common/efb_frame_split.h"
@@ -306,58 +307,33 @@ static u32    s_peekZHeight    = 0;
 } // namespace rainfall::gl
 
 namespace rainfall::gl {
-static constexpr int kPeekZDlSlots = 2;
-static GLuint s_peekZPbo[kPeekZDlSlots] = {};
-static u32    s_peekZCount[kPeekZDlSlots] = {};
-static s16    s_peekZPx[kPeekZDlSlots][rainfall::gpu::kPeekzMax] = {};
-static s16    s_peekZPy[kPeekZDlSlots][rainfall::gpu::kPeekzMax] = {};
-static int    s_peekZWrite = 0;
-static int    s_peekZRead = 0;
-static int    s_peekZInFlight = 0;
-
-static void peekZResetDlRing() {
-    s_peekZWrite = 0;
-    s_peekZRead = 0;
-    s_peekZInFlight = 0;
-}
+static GLuint s_peekZPbo[rainfall::gpu::kPeekzDlSlots] = {};
+static rainfall::gpu::PeekzRing s_peekZRing = {};
 
 static void peekZDestroyPbos() {
-    for (int i = 0; i < kPeekZDlSlots; i++) {
+    for (int i = 0; i < rainfall::gpu::kPeekzDlSlots; i++) {
         if (s_peekZPbo[i]) {
             glDeleteBuffers(1, &s_peekZPbo[i]);
             s_peekZPbo[i] = 0;
         }
-        s_peekZCount[i] = 0;
     }
-    peekZResetDlRing();
+    rainfall::gpu::peekzRingReset(s_peekZRing);
 }
 
 static void peekZCreatePbos() {
     peekZDestroyPbos();
-    glGenBuffers(kPeekZDlSlots, s_peekZPbo);
-    for (int i = 0; i < kPeekZDlSlots; i++) {
+    glGenBuffers(rainfall::gpu::kPeekzDlSlots, s_peekZPbo);
+    for (int i = 0; i < rainfall::gpu::kPeekzDlSlots; i++) {
         glBindBuffer(GL_PIXEL_PACK_BUFFER, s_peekZPbo[i]);
         glBufferData(GL_PIXEL_PACK_BUFFER, rainfall::gpu::kPeekzMax * sizeof(float), nullptr,
                      GL_STREAM_READ);
-        s_peekZCount[i] = 0;
     }
     glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
-    peekZResetDlRing();
 }
 
 static int peekZAcquireDlSlot() {
-    if (s_peekZInFlight >= kPeekZDlSlots || !s_peekZPbo[s_peekZWrite]) return -1;
-    return s_peekZWrite;
-}
-
-static void peekZCommitDlSlot() {
-    s_peekZWrite = (s_peekZWrite + 1) % kPeekZDlSlots;
-    s_peekZInFlight++;
-}
-
-static void peekZPopDlSlot() {
-    s_peekZRead = (s_peekZRead + 1) % kPeekZDlSlots;
-    s_peekZInFlight--;
+    const int slot = rainfall::gpu::peekzRingAcquire(s_peekZRing);
+    return slot >= 0 && s_peekZPbo[slot] ? slot : -1;
 }
 } // namespace rainfall::gl
 
@@ -1927,17 +1903,17 @@ static void executeDepthCopyIA8(const rainfall::gpu::EFBCopyCmd& efb, GLuint des
 }
 
 static void peekZResolvePending() {
-    if (!s_cpuDepthBuffer || s_peekZInFlight == 0) return;
+    if (!s_cpuDepthBuffer || s_peekZRing.inFlight == 0) return;
     const bool reversedDepth = rainfall::gl::reversedDepthActive();
 
-    while (s_peekZInFlight > 0) {
-        const int slot = s_peekZRead;
+    while (s_peekZRing.inFlight > 0) {
+        const int slot = s_peekZRing.read;
         if (!s_peekZPbo[slot]) {
-            peekZPopDlSlot();
+            rainfall::gpu::peekzRingPop(s_peekZRing);
             continue;
         }
 
-        u32 sparseCount = s_peekZCount[slot];
+        u32 sparseCount = s_peekZRing.count[slot];
         if (sparseCount > rainfall::gpu::kPeekzMax) sparseCount = rainfall::gpu::kPeekzMax;
 
         glBindBuffer(GL_PIXEL_PACK_BUFFER, s_peekZPbo[slot]);
@@ -1954,12 +1930,11 @@ static void peekZResolvePending() {
                 s_cpuDepthBuffer[i] = depthVal;
             }
             glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
-            rainfall::renderer::publishDepthSamples(sparseCount, s_peekZPx[slot], s_peekZPy[slot],
+            rainfall::renderer::publishDepthSamples(sparseCount, s_peekZRing.px[slot], s_peekZRing.py[slot],
                                           depthSamples);
         }
         glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
-        s_peekZCount[slot] = 0;
-        peekZPopDlSlot();
+        rainfall::gpu::peekzRingPop(s_peekZRing);
     }
 }
 
@@ -1992,14 +1967,12 @@ static void readBackDepthToCPU(const rainfall::gpu::FrameData* frameData) {
         const u32 glY = s_renderHeight - 1 - py;
         glReadPixels(px, glY, 1, 1, GL_DEPTH_COMPONENT, GL_FLOAT,
                      (void*)(uintptr_t)(i * sizeof(float)));
-        s_peekZPx[dlSlot][i] = frameData->peekZRequestX[i];
-        s_peekZPy[dlSlot][i] = frameData->peekZRequestY[i];
     }
 
     glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
-    s_peekZCount[dlSlot] = sparseCount;
-    peekZCommitDlSlot();
+    rainfall::gpu::peekzRingStore(s_peekZRing, dlSlot, frameData, sparseCount);
+    rainfall::gpu::peekzRingCommit(s_peekZRing);
 }
 
 static GLuint s_pokeZProgram = 0;
@@ -2555,6 +2528,7 @@ static void processFrame(gpu::FrameData* frameData) {
 #endif
     rainfall::gl::resolveOffscreen(needDepthResolve);
     rainfall::gl::serviceScreenshot();
+    rainfall::gl::peekZResolvePending();
     if (frameData->peekZRequestCount > 0) {
         readBackDepthToCPU(frameData);
     }
@@ -2973,8 +2947,7 @@ void rainfall::backend::GL::shutdown() {
         rainfall::gl::s_vertexBuffer = 0;
         rainfall::gl::s_vao = 0;
         memset(rainfall::gl::s_peekZPbo, 0, sizeof(rainfall::gl::s_peekZPbo));
-        memset(rainfall::gl::s_peekZCount, 0, sizeof(rainfall::gl::s_peekZCount));
-        rainfall::gl::peekZResetDlRing();
+        rainfall::gpu::peekzRingReset(rainfall::gl::s_peekZRing);
         rainfall::gl::discardPersistentVertexPages();
     }
     if (rainfall::gl::s_cpuDepthBuffer) { free(rainfall::gl::s_cpuDepthBuffer); rainfall::gl::s_cpuDepthBuffer = nullptr; }
