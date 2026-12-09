@@ -1765,7 +1765,7 @@ static bool texBindingArrayEqual(const TexBinding* a, const TexBinding* b, u8 co
 
 
 namespace rainfall::gl {
-static void prepareTexBinding(const gpu::FrameData* frame, gpu::TexBinding* binding) {
+static void prepareTexBinding(const gpu::FrameData* frame, gpu::TexBinding* binding, f32 drawLodBias) {
     if (!binding) return;
 
     const int isCtf = binding->sourceData && rainfall::gl::efbIsCtfDest(binding->sourceData);
@@ -1773,10 +1773,10 @@ static void prepareTexBinding(const gpu::FrameData* frame, gpu::TexBinding* bind
         !isCtf && !binding->texture && binding->sourceData && binding->width > 0 && g_rfBackend &&
         g_rfBackend->efbIsKnownDest(binding->sourceData);
     int gw = g_rfRenderState.gameWidth > 0 ? g_rfRenderState.gameWidth : 640;
-    f32 effectiveLodBias = binding->lodBias;
+    f32 effectiveLodBias = binding->lodBias + drawLodBias;
     u8 effectiveMinFilter = binding->minFilter;
     u8 effectiveMagFilter = binding->magFilter;
-    rainfall::efb::applyTexSamplerPolicy(applySmallEfbLod, binding->width, gw, binding->lodBias,
+    rainfall::efb::applyTexSamplerPolicy(applySmallEfbLod, binding->width, gw, binding->lodBias + drawLodBias,
                                binding->minFilter, binding->magFilter, &effectiveLodBias,
                                &effectiveMinFilter, &effectiveMagFilter);
 
@@ -1938,6 +1938,13 @@ void prepareUniformStreamsForFrame(gpu::FrameData* frame) {
 static void prepareDrawResources(gpu::FrameData* frame, u32 startCmd, u32 endCmd) {
     if (!frame || startCmd >= endCmd) return;
 
+    const int gameWidth = g_rfRenderState.gameWidth;
+    const int renderWidth = g_rfRenderState.renderWidth;
+    f32 resolutionLodBias = 0.0f;
+    if (gameWidth > 0 && renderWidth > gameWidth) {
+        resolutionLodBias = log2f((float)renderWidth / (float)gameWidth);
+    }
+
     for (u32 i = startCmd; i < endCmd; i++) {
         gpu::DrawCommand& cmd = frame->commands[i];
         if (cmd.vertexCount == 0) continue;
@@ -1957,10 +1964,16 @@ static void prepareDrawResources(gpu::FrameData* frame, u32 startCmd, u32 endCmd
             continue;
         }
 
+        const bool isGlowBlend = (cmd.renderState.blendMode == GX_BM_BLEND &&
+                                  cmd.renderState.srcFactor == GX_BL_SRCALPHA &&
+                                  cmd.renderState.dstFactor == GX_BL_ONE &&
+                                  cmd.renderState.depthWrite == 0);
+        const f32 drawLodBias = isGlowBlend ? resolutionLodBias : 0.0f;
+
         gpu::TexBinding* texBindings =
             (gpu::TexBinding*)(frame->texBindingsPool + cmd.texBindingsOffset);
         for (u8 t = 0; t < cmd.numTexBindings; t++)
-            rainfall::gl::prepareTexBinding(frame, &texBindings[t]);
+            rainfall::gl::prepareTexBinding(frame, &texBindings[t], drawLodBias);
     }
 
     if (rainfall::gl::textureHasPendingUploads())
