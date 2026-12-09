@@ -706,7 +706,7 @@ std::string bloomBlurPreamble(Lang language, bool fragment) {
                "#define RF_BLUR_FS_MAIN void main() {\n"
                "#define RF_BLUR_FS_END }\n"
                "#define RF_BLUR_POS ivec2(gl_FragCoord.xy)\n"
-               "#define RF_BLUR_TEX_DIMS(w, h) { ivec2 _sz = textureSize(uSrc, 0); w = (uint)_sz.x; h = (uint)_sz.y; }\n"
+               "#define RF_BLUR_TEX_DIMS(w, h) { ivec2 _sz = textureSize(uSrc, 0); w = uint(_sz.x); h = uint(_sz.y); }\n"
                "#define RF_BLUR_RADIUS uRadius\n"
                "#define RF_BLUR_AXIS uAxis\n"
                "#define RF_BLUR_LOAD(p) texelFetch(uSrc, p, 0)\n"
