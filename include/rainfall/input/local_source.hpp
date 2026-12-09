@@ -18,13 +18,15 @@ public:
 
     bool IsActionHeld(int action) const;
 
-    void SetBindings(RF_InputBinding* bindings, int actionCount, int slotCount = RF_GC_BINDING_SLOTS);
-    void SetActionPadTable(const RF_ActionBinding* table, int count);
+    void SetBindings(rainfall::input::Binding* bindings, int actionCount, int slotCount = rainfall::input::kGcBindingSlots);
+    void SetActionPadTable(const rainfall::input::ActionBinding* table, int count);
     void SetDeadzones(float left, float right);
     void SetMouseSensitivity(float sensitivity);
     void SetVirtualNotches(bool enabled);
     void SetVirtualNotchIntensity(float intensity);
     void SetGyroMirror(bool mirror);
+    void SetMainStickInvert(bool invertX, bool invertY);
+    void SetCStickInvert(bool invertX, bool invertY);
 
     void SetGamepadDevice(int deviceIndex); // RF_NO_GAMEPAD_DEVICE to disable
     void SetKeyboardEnabled(bool enabled);
@@ -33,17 +35,17 @@ public:
     void UnlockMouse();
     bool IsMouseLocked() const;
 
-    RFInputLocalState m_state;
-    RFRumbleState     m_rumble;
+    rainfall::InputLocalState m_state;
+    rainfall::RumbleState     m_rumble;
 };
 
-LocalSource* GetLocalSource(int channel);
+LocalSource* getLocalSource(int channel);
 
-LocalSource* GetLocalSource();
+LocalSource* getLocalSource();
 
-void InitLocalSources();
+void initLocalSources();
 
-void UpdateGamepadAssignments();
+void updateGamepadAssignments();
 
 
 } // namespace rainfall::pad

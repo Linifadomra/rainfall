@@ -9,5 +9,5 @@ s32 CARDCheck(s32 chan) {
     const card::Result result =
         card::GetBackend().probe(chan, info);
 
-    return card::TranslateResult(result);
+    return card::translateResult(result);
 }

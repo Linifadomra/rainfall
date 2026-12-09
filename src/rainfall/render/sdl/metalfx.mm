@@ -8,9 +8,11 @@
 #include "rainfall/log.h"
 
 #include <SDL3/SDL.h>
-#include <math.h>
-#include <stdio.h>
-#include <string.h>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+
+namespace rainfall::metalfx {
 
 #define RF_MFX_MAX_TEXTURE_SAMPLERS_PER_STAGE 16
 #define RF_MFX_MAX_STORAGE_TEXTURES_PER_STAGE 8
@@ -97,6 +99,8 @@ static bool s_hasCurrMtx = false;
 static bool s_hasPrevMtx = false;
 static bool s_matricesDirty = false;
 
+} // namespace rainfall::metalfx
+
 @interface RFMetalFXState : NSObject
 @property (nonatomic, strong) id<MTLDevice> device;
 @property (nonatomic, strong) id<MTLFXTemporalScaler> temporal;
@@ -124,14 +128,16 @@ static bool s_matricesDirty = false;
 @implementation RFMetalFXState
 @end
 
+namespace rainfall::metalfx {
+
 static RFMetalFXState* s_state = nil;
 static SDL_GPUDevice* s_sdlDevice = nullptr;
 
-static void RFMFXCopy16(float* dst, const float* src) {
+static void copy16(float* dst, const float* src) {
     memcpy(dst, src, 16 * sizeof(float));
 }
 
-static void RFMFXTranspose16(float* dstColMajor, const float* srcRowMajor) {
+static void transpose16(float* dstColMajor, const float* srcRowMajor) {
     for (int r = 0; r < 4; r++) {
         for (int c = 0; c < 4; c++) {
             dstColMajor[c * 4 + r] = srcRowMajor[r * 4 + c];
@@ -139,7 +145,7 @@ static void RFMFXTranspose16(float* dstColMajor, const float* srcRowMajor) {
     }
 }
 
-static bool RFMFXInvert4x4(float* out, const float* m) {
+static bool invert4x4(float* out, const float* m) {
     float inv[16];
     inv[0] = m[5]*m[10]*m[15] - m[5]*m[11]*m[14] - m[9]*m[6]*m[15] + m[9]*m[7]*m[14] + m[13]*m[6]*m[11] - m[13]*m[7]*m[10];
     inv[4] = -m[4]*m[10]*m[15] + m[4]*m[11]*m[14] + m[8]*m[6]*m[15] - m[8]*m[7]*m[14] - m[12]*m[6]*m[11] + m[12]*m[7]*m[10];
@@ -165,28 +171,28 @@ static bool RFMFXInvert4x4(float* out, const float* m) {
     return true;
 }
 
-static float RFMFXEyeDelta(void) {
+static float eyeDelta(void) {
     float dx = s_currEye[0] - s_prevEye[0];
     float dy = s_currEye[1] - s_prevEye[1];
     float dz = s_currEye[2] - s_prevEye[2];
     return sqrtf(dx * dx + dy * dy + dz * dz);
 }
 
-void RF_MetalFXSetProjViewMtx(const float projViewRowMajor[16]) {
+void setProjViewMtx(const float projViewRowMajor[16]) {
     if (!projViewRowMajor) return;
     if (s_hasCurrMtx) {
-        RFMFXCopy16(s_prevProjView, s_currProjView);
+        copy16(s_prevProjView, s_currProjView);
         s_hasPrevMtx = true;
     }
-    RFMFXCopy16(s_currProjView, projViewRowMajor);
+    copy16(s_currProjView, projViewRowMajor);
     s_hasCurrMtx = true;
-    if (!RFMFXInvert4x4(s_invCurrProjView, s_currProjView)) {
+    if (!invert4x4(s_invCurrProjView, s_currProjView)) {
         s_hasPrevMtx = false;
     }
     s_matricesDirty = true;
 }
 
-void RF_MetalFXSetCameraEye(float x, float y, float z) {
+void setCameraEye(float x, float y, float z) {
     if (s_hasCurrMtx) {
         s_prevEye[0] = s_currEye[0];
         s_prevEye[1] = s_currEye[1];
@@ -197,14 +203,14 @@ void RF_MetalFXSetCameraEye(float x, float y, float z) {
     s_currEye[2] = z;
 }
 
-static id<MTLTexture> RFMFXGetMetalTexture(SDL_GPUTexture* texture) {
+static id<MTLTexture> getMetalTexture(SDL_GPUTexture* texture) {
     if (!texture) return nil;
     RFMFXMetalTextureContainer* container = (RFMFXMetalTextureContainer*)texture;
     if (!container->activeTexture || !container->activeTexture->handle) return nil;
     return (id<MTLTexture>)container->activeTexture->handle;
 }
 
-static id<MTLCommandBuffer> RFMFXGetMetalCommandBuffer(SDL_GPUCommandBuffer* commandBuffer) {
+static id<MTLCommandBuffer> getMetalCommandBuffer(SDL_GPUCommandBuffer* commandBuffer) {
     if (!commandBuffer) return nil;
     RFMFXMetalCommandBuffer* mcb = (RFMFXMetalCommandBuffer*)commandBuffer;
     id handle = mcb->handle;
@@ -212,7 +218,7 @@ static id<MTLCommandBuffer> RFMFXGetMetalCommandBuffer(SDL_GPUCommandBuffer* com
     return (id<MTLCommandBuffer>)handle;
 }
 
-static id<MTLDevice> RFMFXGetMetalDevice(SDL_GPUCommandBuffer* commandBuffer) {
+static id<MTLDevice> getMetalDevice(SDL_GPUCommandBuffer* commandBuffer) {
     if (!commandBuffer) return nil;
     RFMFXMetalCommandBuffer* mcb = (RFMFXMetalCommandBuffer*)commandBuffer;
     if (!mcb->renderer) return nil;
@@ -222,13 +228,13 @@ static id<MTLDevice> RFMFXGetMetalDevice(SDL_GPUCommandBuffer* commandBuffer) {
     return (id<MTLDevice>)device;
 }
 
-static bool RFMFXDriverIsMetal(SDL_GPUDevice* device) {
+static bool driverIsMetal(SDL_GPUDevice* device) {
     if (!device) return false;
     const char* driver = SDL_GetGPUDeviceDriver(device);
     return driver && strcmp(driver, "metal") == 0;
 }
 
-static id<MTLTexture> RFMFXCreateTexture(id<MTLDevice> device,
+static id<MTLTexture> createTexture(id<MTLDevice> device,
                                          NSUInteger width,
                                          NSUInteger height,
                                          MTLPixelFormat format,
@@ -242,7 +248,7 @@ static id<MTLTexture> RFMFXCreateTexture(id<MTLDevice> device,
     return [device newTextureWithDescriptor:desc];
 }
 
-static void RFMFXClearTexture(id<MTLCommandBuffer> cmd,
+static void clearTexture(id<MTLCommandBuffer> cmd,
                               id<MTLTexture> texture,
                               MTLClearColor clearColor) {
     if (!cmd || !texture) return;
@@ -255,7 +261,7 @@ static void RFMFXClearTexture(id<MTLCommandBuffer> cmd,
     [enc endEncoding];
 }
 
-static bool RFMFXEnsureBlitPipeline(RFMetalFXState* state, MTLPixelFormat destFormat) {
+static bool ensureBlitPipeline(RFMetalFXState* state, MTLPixelFormat destFormat) {
     if (state.blitPipeline && state.outputFormat == destFormat) return true;
 
     NSError* error = nil;
@@ -278,7 +284,7 @@ static bool RFMFXEnsureBlitPipeline(RFMetalFXState* state, MTLPixelFormat destFo
 
     id<MTLLibrary> lib = [state.device newLibraryWithSource:src options:nil error:&error];
     if (!lib) {
-        RF_ERROR("metalfx", "MetalFX blit library failed: %s",
+        rainfall::logging::error("metalfx", "MetalFX blit library failed: %s",
                  error ? [[error localizedDescription] UTF8String] : "unknown");
         return false;
     }
@@ -289,7 +295,7 @@ static bool RFMFXEnsureBlitPipeline(RFMetalFXState* state, MTLPixelFormat destFo
     pdesc.colorAttachments[0].pixelFormat = destFormat;
     state.blitPipeline = [state.device newRenderPipelineStateWithDescriptor:pdesc error:&error];
     if (!state.blitPipeline) {
-        RF_ERROR("metalfx", "MetalFX blit PSO failed: %s",
+        rainfall::logging::error("metalfx", "MetalFX blit PSO failed: %s",
                  error ? [[error localizedDescription] UTF8String] : "unknown");
         return false;
     }
@@ -306,7 +312,7 @@ static bool RFMFXEnsureBlitPipeline(RFMetalFXState* state, MTLPixelFormat destFo
     return true;
 }
 
-static bool RFMFXEnsureMotionPipeline(RFMetalFXState* state) {
+static bool ensureMotionPipeline(RFMetalFXState* state) {
     if (state.motionPipeline) return true;
 
     NSError* error = nil;
@@ -349,7 +355,7 @@ static bool RFMFXEnsureMotionPipeline(RFMetalFXState* state) {
 
     id<MTLLibrary> lib = [state.device newLibraryWithSource:src options:nil error:&error];
     if (!lib) {
-        RF_ERROR("metalfx", "MetalFX motion library failed: %s",
+        rainfall::logging::error("metalfx", "MetalFX motion library failed: %s",
                  error ? [[error localizedDescription] UTF8String] : "unknown");
         return false;
     }
@@ -360,7 +366,7 @@ static bool RFMFXEnsureMotionPipeline(RFMetalFXState* state) {
     pdesc.colorAttachments[0].pixelFormat = MTLPixelFormatRG16Float;
     state.motionPipeline = [state.device newRenderPipelineStateWithDescriptor:pdesc error:&error];
     if (!state.motionPipeline) {
-        RF_ERROR("metalfx", "MetalFX motion PSO failed: %s",
+        rainfall::logging::error("metalfx", "MetalFX motion PSO failed: %s",
                  error ? [[error localizedDescription] UTF8String] : "unknown");
         return false;
     }
@@ -376,12 +382,12 @@ static bool RFMFXEnsureMotionPipeline(RFMetalFXState* state) {
     return true;
 }
 
-static bool RFMFXBlitToDest(RFMetalFXState* state,
+static bool blitToDest(RFMetalFXState* state,
                             id<MTLCommandBuffer> cmd,
                             id<MTLTexture> src,
                             id<MTLTexture> dest,
                             Uint32 dstX, Uint32 dstY, Uint32 dstW, Uint32 dstH) {
-    if (!RFMFXEnsureBlitPipeline(state, dest.pixelFormat)) return false;
+    if (!ensureBlitPipeline(state, dest.pixelFormat)) return false;
 
     MTLRenderPassDescriptor* rp = [MTLRenderPassDescriptor renderPassDescriptor];
     rp.colorAttachments[0].texture = dest;
@@ -400,29 +406,29 @@ static bool RFMFXBlitToDest(RFMetalFXState* state,
     return true;
 }
 
-static bool RFMFXEncodeMotionVectors(RFMetalFXState* state,
+static bool encodeMotionVectors(RFMetalFXState* state,
                                      id<MTLCommandBuffer> cmd,
                                      id<MTLTexture> depthTex,
                                      NSUInteger width,
                                      NSUInteger height) {
     if (!s_hasCurrMtx || !s_hasPrevMtx) {
-        RFMFXClearTexture(cmd, state.motionTexture, MTLClearColorMake(0, 0, 0, 0));
+        clearTexture(cmd, state.motionTexture, MTLClearColorMake(0, 0, 0, 0));
         return false;
     }
-    if (!RFMFXEnsureMotionPipeline(state)) {
-        RFMFXClearTexture(cmd, state.motionTexture, MTLClearColorMake(0, 0, 0, 0));
+    if (!ensureMotionPipeline(state)) {
+        clearTexture(cmd, state.motionTexture, MTLClearColorMake(0, 0, 0, 0));
         return false;
     }
 
-    if (RFMFXEyeDelta() > 50.0f) {
-        RFMFXClearTexture(cmd, state.motionTexture, MTLClearColorMake(0, 0, 0, 0));
+    if (eyeDelta() > 50.0f) {
+        clearTexture(cmd, state.motionTexture, MTLClearColorMake(0, 0, 0, 0));
         state.needsReset = YES;
         return false;
     }
 
     RFMFXMotionUniforms uniforms = {};
-    RFMFXTranspose16(uniforms.invCurrColMajor, s_invCurrProjView);
-    RFMFXTranspose16(uniforms.prevColMajor, s_prevProjView);
+    transpose16(uniforms.invCurrColMajor, s_invCurrProjView);
+    transpose16(uniforms.prevColMajor, s_prevProjView);
     uniforms.resolution[0] = (float)width;
     uniforms.resolution[1] = (float)height;
 
@@ -442,7 +448,7 @@ static bool RFMFXEncodeMotionVectors(RFMetalFXState* state,
     return true;
 }
 
-static bool RFMFXEnsureMotionTexture(RFMetalFXState* state,
+static bool ensureMotionTexture(RFMetalFXState* state,
                                      id<MTLCommandBuffer> cmd,
                                      NSUInteger width,
                                      NSUInteger height,
@@ -453,16 +459,16 @@ static bool RFMFXEnsureMotionTexture(RFMetalFXState* state,
         return true;
     }
 
-    state.motionTexture = RFMFXCreateTexture(state.device, width, height,
+    state.motionTexture = createTexture(state.device, width, height,
                                              MTLPixelFormatRG16Float,
                                              usage | MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead);
     if (!state.motionTexture) return false;
-    RFMFXClearTexture(cmd, state.motionTexture, MTLClearColorMake(0, 0, 0, 0));
+    clearTexture(cmd, state.motionTexture, MTLClearColorMake(0, 0, 0, 0));
     state.needsReset = YES;
     return true;
 }
 
-static bool RFMFXEnsureOutputTexture(RFMetalFXState* state,
+static bool ensureOutputTexture(RFMetalFXState* state,
                                      NSUInteger width,
                                      NSUInteger height,
                                      MTLPixelFormat format,
@@ -473,12 +479,12 @@ static bool RFMFXEnsureOutputTexture(RFMetalFXState* state,
         state.outputTexture.pixelFormat == format) {
         return true;
     }
-    state.outputTexture = RFMFXCreateTexture(state.device, width, height, format,
+    state.outputTexture = createTexture(state.device, width, height, format,
                                              usage | MTLTextureUsageShaderRead | MTLTextureUsageRenderTarget);
     return state.outputTexture != nil;
 }
 
-static bool RFMFXRebuildTemporal(RFMetalFXState* state,
+static bool rebuildTemporal(RFMetalFXState* state,
                                  MTLPixelFormat colorFmt,
                                  MTLPixelFormat depthFmt,
                                  NSUInteger inW, NSUInteger inH,
@@ -531,7 +537,7 @@ static bool RFMFXRebuildTemporal(RFMetalFXState* state,
     return true;
 }
 
-static bool RFMFXRebuildSpatial(RFMetalFXState* state,
+static bool rebuildSpatial(RFMetalFXState* state,
                                 MTLPixelFormat colorFmt,
                                 NSUInteger inW, NSUInteger inH,
                                 NSUInteger outW, NSUInteger outH) {
@@ -557,7 +563,7 @@ static bool RFMFXRebuildSpatial(RFMetalFXState* state,
     return true;
 }
 
-static RFMetalFXState* RFMFXGetState(id<MTLDevice> device) {
+static RFMetalFXState* getState(id<MTLDevice> device) {
     if (s_state && s_state.device == device) return s_state;
     s_state = [[RFMetalFXState alloc] init];
     s_state.device = device;
@@ -571,13 +577,13 @@ static RFMetalFXState* RFMFXGetState(id<MTLDevice> device) {
     return s_state;
 }
 
-bool RF_MetalFXIsSupported(SDL_GPUDevice* device) {
-    if (!RFMFXDriverIsMetal(device)) return false;
+bool isSupported(SDL_GPUDevice* device) {
+    if (!driverIsMetal(device)) return false;
     if (@available(macOS 13.0, iOS 16.0, *)) return true;
     return false;
 }
 
-void RF_MetalFXShutdown(void) {
+void shutdown(void) {
     s_state = nil;
     s_sdlDevice = nullptr;
     s_hasCurrMtx = false;
@@ -585,7 +591,7 @@ void RF_MetalFXShutdown(void) {
     s_matricesDirty = false;
 }
 
-bool RF_MetalFXUpscale(
+bool upscale(
     SDL_GPUDevice* device,
     SDL_GPUCommandBuffer* commandBuffer,
     SDL_GPUTexture* color, Uint32 colorW, Uint32 colorH,
@@ -595,16 +601,16 @@ bool RF_MetalFXUpscale(
 {
     if (@available(macOS 13.0, iOS 16.0, *)) {
         if (!device || !commandBuffer || !color || !dest) return false;
-        if (!RFMFXDriverIsMetal(device)) return false;
+        if (!driverIsMetal(device)) return false;
         if (colorW == 0 || colorH == 0 || dstW == 0 || dstH == 0) return false;
         if (colorW >= dstW && colorH >= dstH) return false;
 
-        id<MTLCommandBuffer> mtlCmd = RFMFXGetMetalCommandBuffer(commandBuffer);
-        id<MTLDevice> mtlDevice = RFMFXGetMetalDevice(commandBuffer);
-        id<MTLTexture> colorTex = RFMFXGetMetalTexture(color);
-        id<MTLTexture> destTex = RFMFXGetMetalTexture(dest);
-        id<MTLTexture> depthTex = depth ? RFMFXGetMetalTexture(depth) : nil;
-        id<MTLTexture> motionTex = motion ? RFMFXGetMetalTexture(motion) : nil;
+        id<MTLCommandBuffer> mtlCmd = getMetalCommandBuffer(commandBuffer);
+        id<MTLDevice> mtlDevice = getMetalDevice(commandBuffer);
+        id<MTLTexture> colorTex = getMetalTexture(color);
+        id<MTLTexture> destTex = getMetalTexture(dest);
+        id<MTLTexture> depthTex = depth ? getMetalTexture(depth) : nil;
+        id<MTLTexture> motionTex = motion ? getMetalTexture(motion) : nil;
 
         if (!mtlCmd || !mtlDevice || !colorTex || !destTex) return false;
 
@@ -613,7 +619,7 @@ bool RF_MetalFXUpscale(
              depthTex.pixelFormat == MTLPixelFormatDepth32Float_Stencil8 ||
              depthTex.pixelFormat == MTLPixelFormatDepth16Unorm);
 
-        RFMetalFXState* state = RFMFXGetState(mtlDevice);
+        RFMetalFXState* state = getState(mtlDevice);
         s_sdlDevice = device;
 
         const bool wantTemporal = state.preferTemporal && depthOk;
@@ -627,7 +633,7 @@ bool RF_MetalFXUpscale(
         if (wantTemporal && !state.temporalUnavailable) {
             if (!state.temporal || sizeChanged || state.depthFormat != depthTex.pixelFormat) {
                 state.temporal = nil;
-                if (!RFMFXRebuildTemporal(state, colorTex.pixelFormat, depthTex.pixelFormat,
+                if (!rebuildTemporal(state, colorTex.pixelFormat, depthTex.pixelFormat,
                                           colorW, colorH, dstW, dstH)) {
                     state.temporalUnavailable = YES;
                 }
@@ -636,7 +642,7 @@ bool RF_MetalFXUpscale(
 
         if ((!wantTemporal || !state.temporal) && (!state.spatial || sizeChanged)) {
             state.spatial = nil;
-            if (!RFMFXRebuildSpatial(state, colorTex.pixelFormat, colorW, colorH, dstW, dstH)) {
+            if (!rebuildSpatial(state, colorTex.pixelFormat, colorW, colorH, dstW, dstH)) {
                 return false;
             }
         }
@@ -653,11 +659,11 @@ bool RF_MetalFXUpscale(
                 mvTex = motionTex;
                 wroteMotion = true;
             } else {
-                if (!RFMFXEnsureMotionTexture(state, mtlCmd, colorW, colorH,
+                if (!ensureMotionTexture(state, mtlCmd, colorW, colorH,
                                               state.temporal.motionTextureUsage)) {
                     return false;
                 }
-                wroteMotion = RFMFXEncodeMotionVectors(state, mtlCmd, depthTex, colorW, colorH);
+                wroteMotion = encodeMotionVectors(state, mtlCmd, depthTex, colorW, colorH);
                 mvTex = state.motionTexture;
             }
 
@@ -668,7 +674,7 @@ bool RF_MetalFXUpscale(
             if (directOutput) {
                 targetOutput = destTex;
             } else {
-                if (!RFMFXEnsureOutputTexture(state, dstW, dstH, colorTex.pixelFormat,
+                if (!ensureOutputTexture(state, dstW, dstH, colorTex.pixelFormat,
                                               state.temporal.outputTextureUsage)) {
                     return false;
                 }
@@ -691,7 +697,7 @@ bool RF_MetalFXUpscale(
             [state.temporal encodeToCommandBuffer:mtlCmd];
 
             if (!directOutput) {
-                if (!RFMFXBlitToDest(state, mtlCmd, state.outputTexture, destTex,
+                if (!blitToDest(state, mtlCmd, state.outputTexture, destTex,
                                      dstX, dstY, dstW, dstH)) {
                     return false;
                 }
@@ -699,12 +705,12 @@ bool RF_MetalFXUpscale(
 
             if (!state.announced) {
                 state.announced = YES;
-                RF_INFO("metalfx", "MetalFX temporal active %ux%u -> %ux%u",
+                rainfall::logging::info("metalfx", "MetalFX temporal active %ux%u -> %ux%u",
                         colorW, colorH, dstW, dstH);
             }
             if (wroteMotion && !state.announcedMotion) {
                 state.announcedMotion = YES;
-                RF_INFO("metalfx", "MetalFX %s motion vectors enabled",
+                rainfall::logging::info("metalfx", "MetalFX %s motion vectors enabled",
                         useExternalMotion ? "per-draw" : "camera");
             }
             return true;
@@ -718,7 +724,7 @@ bool RF_MetalFXUpscale(
             if (directOutput) {
                 targetOutput = destTex;
             } else {
-                if (!RFMFXEnsureOutputTexture(state, dstW, dstH, colorTex.pixelFormat,
+                if (!ensureOutputTexture(state, dstW, dstH, colorTex.pixelFormat,
                                               state.spatial.outputTextureUsage)) {
                     return false;
                 }
@@ -732,7 +738,7 @@ bool RF_MetalFXUpscale(
             [state.spatial encodeToCommandBuffer:mtlCmd];
 
             if (!directOutput) {
-                if (!RFMFXBlitToDest(state, mtlCmd, state.outputTexture, destTex,
+                if (!blitToDest(state, mtlCmd, state.outputTexture, destTex,
                                      dstX, dstY, dstW, dstH)) {
                     return false;
                 }
@@ -740,7 +746,7 @@ bool RF_MetalFXUpscale(
 
             if (!state.announced) {
                 state.announced = YES;
-                RF_INFO("metalfx", "MetalFX spatial active %ux%u -> %ux%u",
+                rainfall::logging::info("metalfx", "MetalFX spatial active %ux%u -> %ux%u",
                         colorW, colorH, dstW, dstH);
             }
             return true;
@@ -751,7 +757,7 @@ bool RF_MetalFXUpscale(
     return false;
 }
 
-bool SDL_RF_MetalFXSpatial(
+bool spatial(
     SDL_GPUCommandBuffer* commandBuffer,
     SDL_GPUTexture* source, Uint32 srcW, Uint32 srcH,
     SDL_GPUTexture* dest, Uint32 dstX, Uint32 dstY, Uint32 dstW, Uint32 dstH)
@@ -761,8 +767,10 @@ bool SDL_RF_MetalFXSpatial(
         RFMFXMetalCommandBuffer* mcb = (RFMFXMetalCommandBuffer*)commandBuffer;
         device = mcb->common.device;
     }
-    return RF_MetalFXUpscale(device, commandBuffer, source, srcW, srcH,
+    return upscale(device, commandBuffer, source, srcW, srcH,
                              nullptr, nullptr, dest, dstX, dstY, dstW, dstH);
 }
+
+} // namespace rainfall::metalfx
 
 #endif

@@ -13,7 +13,7 @@ s32 CARDGetSerialNo(s32 chan, u64* serialNo) {
         card::GetBackend().probe(chan, info);
 
     if (result != card::Result::Ok)
-        return card::TranslateResult(result);
+        return card::translateResult(result);
 
     *serialNo = info.serialNumber;
     return CARD_RESULT_READY;

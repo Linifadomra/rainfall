@@ -110,11 +110,11 @@ Result SearchHandle(
     return Result::NotFound;
 }
 
-void RegisterHandle(OSModuleInfo *module, Handle *handle) {
+void registerHandle(OSModuleInfo *module, Handle *handle) {
     g_handles[module->id] = handle;
 }
 
-void UnregisterHandle(OSModuleInfo *module) {
+void unregisterHandle(OSModuleInfo *module) {
     g_handles.erase(module->id);
 }
 

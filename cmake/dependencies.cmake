@@ -29,15 +29,25 @@ if(NOT TARGET SDL3::SDL3)
 endif()
 
 if(RAINFALL_USE_SDL3_GPU)
+    option(RAINFALL_ENABLE_SHADERCROSS "Enable ShaderCross" ON)
+    if(NOT RAINFALL_ENABLE_SHADERCROSS)
+        set(HAS_SHADERCROSS FALSE)
+    else()
     set(SHADERCROSS_PATH "${CMAKE_CURRENT_SOURCE_DIR}/external/SDL_shadercross")
     if(NOT TARGET SDL3_shadercross::SDL3_shadercross-static AND NOT TARGET SDL3_shadercross::SDL3_shadercross)
         find_package(SDL3_shadercross CONFIG QUIET)
     endif()
 
+    option(RAINFALL_SHADERCROSS_CLI "Also build shadercross CLI" OFF)
+    option(RAINFALL_SHADERCROSS_FROM_SOURCE "Build SDL_shadercross from the submodule instead of using the prebuilt release" OFF)
+    if(NOT TARGET SDL3_shadercross::SDL3_shadercross-static AND NOT TARGET SDL3_shadercross::SDL3_shadercross AND NOT RAINFALL_SHADERCROSS_FROM_SOURCE)
+        include("${CMAKE_CURRENT_LIST_DIR}/fetch_shadercross.cmake")
+    endif()
+
     if(TARGET SDL3_shadercross::SDL3_shadercross-static OR TARGET SDL3_shadercross::SDL3_shadercross)
         set(HAS_SHADERCROSS TRUE)
         set(SHADERCROSS_VENDORED_BUILD FALSE)
-        message(STATUS "SDL_shadercross: using pre-built (parent or find_package)")
+        message(STATUS "SDL_shadercross: using pre-built (parent, find_package or release)")
     elseif(EXISTS "${SHADERCROSS_PATH}/CMakeLists.txt")
         message(STATUS "SDL_shadercross: building from submodule")
 
@@ -96,6 +106,7 @@ if(RAINFALL_USE_SDL3_GPU)
             "SDL_shadercross not found. Install via vcpkg, or initialize submodules:\n"
             "  git submodule update --init --recursive"
         )
+    endif()
     endif()
 endif()
 

@@ -11,27 +11,27 @@ ISource* s_sources[PAD_MAX_CONTROLLERS] = {};
 
 } // anon namespace
 
-void SetMaxChannels(int count) {
+void setMaxChannels(int count) {
     s_maxChannels = (count < 0) ? 0 : (count > PAD_MAX_CONTROLLERS ? PAD_MAX_CONTROLLERS : count);
 }
 int GetMaxChannels() { return s_maxChannels; }
 
-void RegisterSource(int channel, ISource* source) {
+void registerSource(int channel, ISource* source) {
     if (channel < 0 || channel >= PAD_MAX_CONTROLLERS) return;
     s_sources[channel] = source;
 }
 
 namespace internal {
-ISource* GetSource(int channel) {
+ISource* getSource(int channel) {
     if (s_sources[channel]) return s_sources[channel];
-    if (channel == 0) return GetLocalSource();
+    if (channel == 0) return getLocalSource();
     return nullptr; // unplugged unless a host claims it
 }
 } // namespace internal
 
-void TickAll() {
+void tickAll() {
     for (int i = 0; i < GetMaxChannels(); i++) {
-        if (ISource* src = internal::GetSource(i)) src->Tick();
+        if (ISource* src = internal::getSource(i)) src->Tick();
     }
 }
 

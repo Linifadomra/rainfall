@@ -1,6 +1,7 @@
 #include "rainfall/input/action.h"
 #include "rainfall/input/hooks.h"
 
+namespace rainfall::input {
 namespace {
 struct ActionInfo {
     const char* name;
@@ -61,28 +62,30 @@ constexpr ActionInfo kWiiActions[WII_ACTION_COUNT] = {
     { "Rewind",         "rewind"  },
 };
 
-const ActionInfo* find(RF_Profile profile, int action) {
-    if (action < 0 || action >= RF_ProfileActionCount(profile)) {
+const ActionInfo* find(rainfall::input::Profile profile, int action) {
+    if (action < 0 || action >= rainfall::input::profileActionCount(profile)) {
         return nullptr;
     }
-    return profile == RF_PROFILE_WII ? &kWiiActions[action] : &kGameCubeActions[action];
+    return profile == rainfall::input::Profile::Wii ? &kWiiActions[action] : &kGameCubeActions[action];
 }
+}
+} // namespace rainfall::input
+
+
+int rainfall::input::profileActionCount(rainfall::input::Profile profile) {
+    return profile == rainfall::input::Profile::Wii ? WII_ACTION_COUNT : GC_ACTION_COUNT;
 }
 
-int RF_ProfileActionCount(RF_Profile profile) {
-    return profile == RF_PROFILE_WII ? WII_ACTION_COUNT : GC_ACTION_COUNT;
+int rainfall::input::profileBindingSlots(rainfall::input::Profile profile) {
+    return profile == rainfall::input::Profile::Wii ? rainfall::input::kWiiBindingSlots : rainfall::input::kGcBindingSlots;
 }
 
-int RF_ProfileBindingSlots(RF_Profile profile) {
-    return profile == RF_PROFILE_WII ? RF_WII_BINDING_SLOTS : RF_GC_BINDING_SLOTS;
-}
-
-const char* RF_ActionName(RF_Profile profile, int action) {
+const char* rainfall::input::actionName(rainfall::input::Profile profile, int action) {
     const ActionInfo* info = find(profile, action);
     return info ? info->name : "???";
 }
 
-const char* RF_ActionKey(RF_Profile profile, int action) {
+const char* rainfall::input::actionKey(rainfall::input::Profile profile, int action) {
     const ActionInfo* info = find(profile, action);
     return info ? info->key : "";
 }

@@ -5,45 +5,47 @@
 
 #include "dolphin/types.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
-typedef struct RFCpuAllocSiteEntry {
+namespace rainfall {
+struct CpuAllocSiteEntry {
     const char* file;
     int         line;
     size_t      count;
     size_t      bytes;
-} RFCpuAllocSiteEntry;
+};
+} // namespace rainfall
 
 #if RAINFALL_DEV_MODE
 
-void rfCpuTrackerRecord(void* ptr, size_t bytes, const char* file, int line);
-void rfCpuTrackerRemove(void* ptr);
+namespace rainfall::dev {
 
-size_t rfCpuTrackerGetLiveCount(void);
-size_t rfCpuTrackerGetLiveBytes(void);
-size_t rfCpuTrackerCollectBySite(RFCpuAllocSiteEntry* out, size_t maxEntries);
+void cpuTrackerRecord(void* ptr, size_t bytes, const char* file, int line);
+void cpuTrackerRemove(void* ptr);
 
-#define RF_CPU_TRACK(ptr, bytes) rfCpuTrackerRecord((void*)(ptr), (size_t)(bytes), __FILE__, __LINE__)
-#define RF_CPU_UNTRACK(ptr)      rfCpuTrackerRemove((void*)(ptr))
+size_t cpuTrackerGetLiveCount();
+size_t cpuTrackerGetLiveBytes();
+size_t cpuTrackerCollectBySite(rainfall::CpuAllocSiteEntry* out, size_t maxEntries);
+
+#define RF_CPU_TRACK(ptr, bytes) cpuTrackerRecord((void*)(ptr), (size_t)(bytes), __FILE__, __LINE__)
+#define RF_CPU_UNTRACK(ptr)      cpuTrackerRemove((void*)(ptr))
+
+} // namespace rainfall::dev
 
 #else
 
-static inline void rfCpuTrackerRecord(void* ptr, size_t bytes, const char* file, int line) {
+namespace rainfall::dev {
+
+static inline void cpuTrackerRecord(void* ptr, size_t bytes, const char* file, int line) {
     (void)ptr; (void)bytes; (void)file; (void)line;
 }
-static inline void rfCpuTrackerRemove(void* ptr) {
+static inline void cpuTrackerRemove(void* ptr) {
     (void)ptr;
 }
 
 #define RF_CPU_TRACK(ptr, bytes) ((void)0)
 #define RF_CPU_UNTRACK(ptr)      ((void)0)
 
-#endif
+} // namespace rainfall::dev
 
-#ifdef __cplusplus
-}
 #endif
 
 #endif

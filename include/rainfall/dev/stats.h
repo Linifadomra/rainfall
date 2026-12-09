@@ -5,13 +5,12 @@
 
 #include "dolphin/types.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+namespace rainfall::dev {
+inline constexpr int kStatsHistorySize = 120;
+} // namespace rainfall::dev
 
-#define RF_DEV_STATS_HISTORY_SIZE 120
-
-typedef struct RFDevStats {
+namespace rainfall::dev {
+struct Stats {
     u32 drawCalls;
     u32 gpuCommands;
     u32 gpuCommandsMerged;
@@ -40,49 +39,54 @@ typedef struct RFDevStats {
     u32 frameNumber;
 
     u32 historyIndex;
-    f32 drawCallHistory[RF_DEV_STATS_HISTORY_SIZE];
-    f32 vertexBytesHistory[RF_DEV_STATS_HISTORY_SIZE];
-    f32 shaderSwitchHistory[RF_DEV_STATS_HISTORY_SIZE];
-} RFDevStats;
+    f32 drawCallHistory[kStatsHistorySize];
+    f32 vertexBytesHistory[kStatsHistorySize];
+    f32 shaderSwitchHistory[kStatsHistorySize];
+};
+} // namespace rainfall::dev
 
 #if RAINFALL_DEV_MODE
 
-void rfDevStatsInit(void);
-void rfDevStatsShutdown(void);
-void rfDevStatsBeginFrame(void);
-void rfDevStatsEndFrame(u32 preMergeDraws, u32 postMergeDraws, u32 vertexBytes,
+namespace rainfall::dev {
+
+void statsInit();
+void statsShutdown();
+void statsBeginFrame();
+void statsEndFrame(u32 preMergeDraws, u32 postMergeDraws, u32 vertexBytes,
                          u32 uniformBytes, u32 ringCapacity, u32 uniformCapacity);
 
-void rfDevStatsRecordDraw(void);
-void rfDevStatsRecordShaderSwitch(void);
-void rfDevStatsRecordTextureSwitch(void);
-void rfDevStatsRecordPipelineSwitch(void);
-void rfDevStatsRecordShaderCompile(void);
-void rfDevStatsRecordTextureCacheHit(void);
-void rfDevStatsRecordTextureCacheMiss(void);
-void rfDevStatsRecordValidationError(void);
-void rfDevStatsRecordValidationWarning(void);
+void statsRecordDraw();
+void statsRecordShaderSwitch();
+void statsRecordTextureSwitch();
+void statsRecordPipelineSwitch();
+void statsRecordShaderCompile();
+void statsRecordTextureCacheHit();
+void statsRecordTextureCacheMiss();
+void statsRecordValidationError();
+void statsRecordValidationWarning();
 
-const RFDevStats* rfDevStatsGet(void);
+const rainfall::dev::Stats* statsGet();
+
+} // namespace rainfall::dev
 
 #else
 
-static inline void rfDevStatsInit(void) {}
-static inline void rfDevStatsShutdown(void) {}
-static inline void rfDevStatsBeginFrame(void) {}
-static inline void rfDevStatsEndFrame(u32 a, u32 b, u32 c, u32 d, u32 e, u32 f) {
+namespace rainfall::dev {
+
+static inline void statsInit() {}
+static inline void statsShutdown() {}
+static inline void statsBeginFrame() {}
+static inline void statsEndFrame(u32 a, u32 b, u32 c, u32 d, u32 e, u32 f) {
     (void)a; (void)b; (void)c; (void)d; (void)e; (void)f;
 }
-static inline void rfDevStatsRecordDraw(void) {}
-static inline void rfDevStatsRecordShaderSwitch(void) {}
-static inline void rfDevStatsRecordTextureSwitch(void) {}
-static inline void rfDevStatsRecordPipelineSwitch(void) {}
-static inline void rfDevStatsRecordShaderCompile(void) {}
+static inline void statsRecordDraw() {}
+static inline void statsRecordShaderSwitch() {}
+static inline void statsRecordTextureSwitch() {}
+static inline void statsRecordPipelineSwitch() {}
+static inline void statsRecordShaderCompile() {}
 
-#endif
+} // namespace rainfall::dev
 
-#ifdef __cplusplus
-}
 #endif
 
 #endif

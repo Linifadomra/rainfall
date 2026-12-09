@@ -2,38 +2,10 @@
 
 #include "rainfall/log.h"
 #include "rainfall/render/gpu/gpu_pipeline.h"
+#include "rainfall/render/common/shader_gen_common.h"
 
+namespace rainfall::efb {
 namespace {
-
-const char* kVertexSource =
-    "struct VSOut { float4 pos : SV_Position; };\n"
-    "VSOut VSMain(uint id : SV_VertexID) {\n"
-    "    VSOut o;\n"
-    "    float2 uv = float2((id << 1) & 2, id & 2);\n"
-    "    o.pos = float4(uv * 2.0 - 1.0, 0.0, 1.0);\n"
-    "    return o;\n"
-    "}\n";
-
-const char* kFragmentSource =
-    "cbuffer Params : register(b0, space3) { float4 params; };\n"
-    "Texture2D<float4> src : register(t0, space2);\n"
-    "SamplerState srcSamp : register(s0, space2);\n"
-    "float4 PSMain(float4 pos : SV_Position) : SV_Target0 {\n"
-    "    uint w, h;\n"
-    "    src.GetDimensions(w, h);\n"
-    "    int2 c = int2(pos.xy);\n"
-    "    int2 axis = params.y > 0.5 ? int2(1, 0) : int2(0, 1);\n"
-    "    float4 sum = 0.0;\n"
-    "    float count = 0.0;\n"
-    "    [loop] for (int o = -(int)params.x; o <= (int)params.x; o++) {\n"
-    "        int2 p = c + axis * o;\n"
-    "        if (all(p >= 0) && p.x < (int)w && p.y < (int)h) {\n"
-    "            sum += src.Load(int3(p, 0));\n"
-    "            count += 1.0;\n"
-    "        }\n"
-    "    }\n"
-    "    return sum / max(count, 1.0);\n"
-    "}\n";
 
 SDL_GPUDevice* s_device = nullptr;
 SDL_GPUTextureFormat s_format = SDL_GPU_TEXTUREFORMAT_INVALID;
@@ -54,12 +26,19 @@ bool ensurePipeline(SDL_GPUDevice* device, SDL_GPUTextureFormat format) {
         return false;
     }
 
-    rfEfbBloomBlurSDL3Shutdown();
+    rainfall::efb::bloomBlurSDL3Shutdown();
     s_device = device;
     s_format = format;
 
-    s_vs = rfGPUCompileShaderFromHLSL(device, kVertexSource, "VSMain", SDL_GPU_SHADERSTAGE_VERTEX, 0, 0);
-    s_fs = rfGPUCompileShaderFromHLSL(device, kFragmentSource, "PSMain", SDL_GPU_SHADERSTAGE_FRAGMENT, 1, 1);
+#ifdef __APPLE__
+    const rainfall::shader::Lang blurLang = rainfall::shader::Lang::Msl;
+#else
+    const rainfall::shader::Lang blurLang = rainfall::shader::Lang::Hlsl;
+#endif
+    std::string vsSource = rainfall::shader::bloomBlurVertex(blurLang);
+    std::string fsSource = rainfall::shader::bloomBlurFragment(blurLang);
+    s_vs = rainfall::gpu::compileShaderFromHLSL(device, vsSource.c_str(), "VSMain", SDL_GPU_SHADERSTAGE_VERTEX, 0, 0);
+    s_fs = rainfall::gpu::compileShaderFromHLSL(device, fsSource.c_str(), "PSMain", SDL_GPU_SHADERSTAGE_FRAGMENT, 1, 1);
 
     SDL_GPUColorTargetDescription target = {};
     target.format = format;
@@ -77,8 +56,8 @@ bool ensurePipeline(SDL_GPUDevice* device, SDL_GPUTextureFormat format) {
     s_sampler = SDL_CreateGPUSampler(device, &sampler);
 
     if (s_pipeline == nullptr || s_sampler == nullptr) {
-        RF_ERROR("bloomblur", "pipeline setup failed: %s", SDL_GetError());
-        rfEfbBloomBlurSDL3Shutdown();
+        rainfall::logging::error("bloomblur", "pipeline setup failed: %s", SDL_GetError());
+        rainfall::efb::bloomBlurSDL3Shutdown();
         s_failed = true;
         return false;
     }
@@ -127,8 +106,11 @@ void blurPass(SDL_GPUCommandBuffer* cmdBuf, SDL_GPUTexture* src, SDL_GPUTexture*
 }
 
 }
+} // namespace rainfall::efb
 
-void rfEfbBloomBlurSDL3(SDL_GPUDevice* device, SDL_GPUCommandBuffer* cmdBuf, SDL_GPUTextureFormat format, SDL_GPUTexture* tex, u16 width,
+
+namespace rainfall::efb {
+void bloomBlurSDL3(SDL_GPUDevice* device, SDL_GPUCommandBuffer* cmdBuf, SDL_GPUTextureFormat format, SDL_GPUTexture* tex, u16 width,
                         u16 height, int radius) {
     if (!ensurePipeline(device, format)) {
         return;
@@ -141,7 +123,7 @@ void rfEfbBloomBlurSDL3(SDL_GPUDevice* device, SDL_GPUCommandBuffer* cmdBuf, SDL
     }
 }
 
-void rfEfbBloomBlurSDL3Shutdown(void) {
+void bloomBlurSDL3Shutdown() {
     if (s_device != nullptr) {
         if (s_temp != nullptr) SDL_ReleaseGPUTexture(s_device, s_temp);
         if (s_pipeline != nullptr) SDL_ReleaseGPUGraphicsPipeline(s_device, s_pipeline);
@@ -157,3 +139,5 @@ void rfEfbBloomBlurSDL3Shutdown(void) {
     s_device = nullptr;
     s_tempWidth = s_tempHeight = 0;
 }
+} // namespace rainfall::efb
+

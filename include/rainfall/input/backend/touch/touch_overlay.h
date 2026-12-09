@@ -1,10 +1,6 @@
 #ifndef RAINFALL_TOUCH_OVERLAY_H
 #define RAINFALL_TOUCH_OVERLAY_H
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 enum TouchControlId {
     TOUCH_CTRL_LSTICK = 0,
     TOUCH_CTRL_CSTICK,
@@ -28,23 +24,23 @@ struct TouchOverlay_ControlRect {
     int controlId;
 };
 
-void TouchOverlay_Install(void);
-void TouchOverlay_Shutdown(void);
-void TouchOverlay_SetVisible(bool visible);
-void TouchOverlay_ResetState(void);
-void TouchOverlay_SetScreenSize(float w, float h, float safeL, float safeT, float safeR, float safeB);
+namespace rainfall::touchOverlay {
 
-void TouchOverlay_OnTouchDown(int touchId, float x, float y);
-void TouchOverlay_OnTouchMove(int touchId, float x, float y);
-void TouchOverlay_OnTouchUp(int touchId);
+void install();
+void shutdown();
+void setVisible(bool visible);
+void resetState();
+void setScreenSize(float w, float h, float safeL, float safeT, float safeR, float safeB);
 
-void TouchOverlay_FeedGyro(float rx, float ry, float dt);
+void onTouchDown(int touchId, float x, float y);
+void onTouchMove(int touchId, float x, float y);
+void onTouchUp(int touchId);
 
-int  TouchOverlay_GetControlCount(void);
-void TouchOverlay_GetControlRect(int idx, struct TouchOverlay_ControlRect* out);
+void feedGyro(float rx, float ry, float dt);
 
-#ifdef __cplusplus
-}
-#endif
+int  getControlCount();
+void getControlRect(int idx, struct TouchOverlay_ControlRect* out);
+
+} // namespace rainfall::touchOverlay
 
 #endif

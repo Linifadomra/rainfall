@@ -1,3 +1,4 @@
+#include "rainfall/utility/enum_utils.h"
 #include "rainfall/render/rf_host_alloc.h"
 #include "rainfall/dev/gpu_tracker.h"
 
@@ -10,11 +11,12 @@
 #include <utility>
 #include <vector>
 
+namespace rainfall::dev {
 namespace {
 
 struct GpuAllocEntry {
     size_t       bytes;
-    RFGpuResType type;
+    rainfall::gpu::ResType type;
     const char*  file;
     int          line;
     u32          serial;
@@ -22,15 +24,17 @@ struct GpuAllocEntry {
 
 std::mutex s_mutex;
 std::unordered_map<void*, GpuAllocEntry, std::hash<void*>, std::equal_to<void*>,
-                   RFHostAllocator<std::pair<void* const, GpuAllocEntry> > >
+                   rainfall::HostAllocator<std::pair<void* const, GpuAllocEntry> > >
     s_live;
 size_t s_liveBytes = 0;
 u32    s_serial = 0;
 
 }
+} // namespace rainfall::dev
 
-void rfGpuTrackerRecord(RFGpuResType type, void* handle, size_t bytes,
-                         const char* file, int line) {
+
+void rainfall::dev::gpuTrackerRecord(rainfall::gpu::ResType type, void* handle, size_t bytes,
+                                     const char* file, int line) {
     if (!handle) return;
 
     std::lock_guard<std::mutex> lock(s_mutex);
@@ -39,7 +43,7 @@ void rfGpuTrackerRecord(RFGpuResType type, void* handle, size_t bytes,
     s_liveBytes += bytes;
 }
 
-bool rfGpuTrackerRemove(RFGpuResType type, void* handle) {
+bool rainfall::dev::gpuTrackerRemove(rainfall::gpu::ResType type, void* handle) {
     if (!handle) return false;
 
     std::lock_guard<std::mutex> lock(s_mutex);
@@ -53,36 +57,36 @@ bool rfGpuTrackerRemove(RFGpuResType type, void* handle) {
     return true;
 }
 
-size_t rfGpuTrackerGetLiveCount(void) {
+size_t rainfall::dev::gpuTrackerGetLiveCount() {
     std::lock_guard<std::mutex> lock(s_mutex);
     return s_live.size();
 }
 
-size_t rfGpuTrackerGetLiveBytes(void) {
+size_t rainfall::dev::gpuTrackerGetLiveBytes() {
     std::lock_guard<std::mutex> lock(s_mutex);
     return s_liveBytes;
 }
 
-u32 rfGpuTrackerGetTotalSerial(void) {
+u32 rainfall::dev::gpuTrackerGetTotalSerial() {
     std::lock_guard<std::mutex> lock(s_mutex);
     return s_serial;
 }
 
-size_t rfGpuTrackerCollectByType(RFGpuResTypeEntry* out, size_t maxEntries) {
+size_t rainfall::dev::gpuTrackerCollectByType(rainfall::gpu::ResTypeEntry* out, size_t maxEntries) {
     std::lock_guard<std::mutex> lock(s_mutex);
 
-    RFGpuResTypeEntry totals[RF_GPU_RES_COUNT] = {};
-    for (int i = 0; i < RF_GPU_RES_COUNT; ++i) {
-        totals[i].type = (RFGpuResType)i;
+    rainfall::gpu::ResTypeEntry totals[rainfall::toUnderlying(rainfall::gpu::ResType::Count)] = {};
+    for (int i = 0; i < rainfall::toUnderlying(rainfall::gpu::ResType::Count); ++i) {
+        totals[i].type = (rainfall::gpu::ResType)i;
     }
 
     for (const auto& kv : s_live) {
-        totals[kv.second.type].count += 1;
-        totals[kv.second.type].bytes += kv.second.bytes;
+        totals[rainfall::toUnderlying(kv.second.type)].count += 1;
+        totals[rainfall::toUnderlying(kv.second.type)].bytes += kv.second.bytes;
     }
 
     size_t n = 0;
-    for (int i = 0; i < RF_GPU_RES_COUNT && n < maxEntries; ++i) {
+    for (int i = 0; i < rainfall::toUnderlying(rainfall::gpu::ResType::Count) && n < maxEntries; ++i) {
         if (totals[i].count > 0) {
             out[n++] = totals[i];
         }
@@ -90,10 +94,10 @@ size_t rfGpuTrackerCollectByType(RFGpuResTypeEntry* out, size_t maxEntries) {
     return n;
 }
 
-size_t rfGpuTrackerCollectBySite(RFGpuResSiteEntry* out, size_t maxEntries) {
+size_t rainfall::dev::gpuTrackerCollectBySite(rainfall::gpu::ResSiteEntry* out, size_t maxEntries) {
     std::lock_guard<std::mutex> lock(s_mutex);
 
-    std::unordered_map<uint64_t, RFGpuResSiteEntry> bySite;
+    std::unordered_map<uint64_t, rainfall::gpu::ResSiteEntry> bySite;
     bySite.reserve(64);
 
     for (const auto& kv : s_live) {
@@ -102,7 +106,7 @@ size_t rfGpuTrackerCollectBySite(RFGpuResSiteEntry* out, size_t maxEntries) {
 
         auto it = bySite.find(key);
         if (it == bySite.end()) {
-            RFGpuResSiteEntry entry{};
+            rainfall::gpu::ResSiteEntry entry{};
             entry.file = e.file;
             entry.line = e.line;
             entry.type = e.type;
@@ -115,10 +119,10 @@ size_t rfGpuTrackerCollectBySite(RFGpuResSiteEntry* out, size_t maxEntries) {
         }
     }
 
-    std::vector<RFGpuResSiteEntry> sorted;
+    std::vector<rainfall::gpu::ResSiteEntry> sorted;
     sorted.reserve(bySite.size());
     for (auto& kv : bySite) sorted.push_back(kv.second);
-    std::sort(sorted.begin(), sorted.end(), [](const RFGpuResSiteEntry& a, const RFGpuResSiteEntry& b) {
+    std::sort(sorted.begin(), sorted.end(), [](const rainfall::gpu::ResSiteEntry& a, const rainfall::gpu::ResSiteEntry& b) {
         return a.bytes > b.bytes;
     });
 
@@ -127,7 +131,7 @@ size_t rfGpuTrackerCollectBySite(RFGpuResSiteEntry* out, size_t maxEntries) {
     return n;
 }
 
-size_t rfGpuTrackerCollectLargest(RFGpuResSummary* out, size_t maxEntries) {
+size_t rainfall::dev::gpuTrackerCollectLargest(rainfall::gpu::ResSummary* out, size_t maxEntries) {
     std::lock_guard<std::mutex> lock(s_mutex);
 
     std::vector<std::pair<void*, GpuAllocEntry>> sorted(s_live.begin(), s_live.end());
@@ -138,21 +142,21 @@ size_t rfGpuTrackerCollectLargest(RFGpuResSummary* out, size_t maxEntries) {
     size_t n = std::min(maxEntries, sorted.size());
     for (size_t i = 0; i < n; ++i) {
         const auto& kv = sorted[i];
-        out[i] = RFGpuResSummary{kv.first, kv.second.bytes, kv.second.type,
+        out[i] = rainfall::gpu::ResSummary{kv.first, kv.second.bytes, kv.second.type,
                                   kv.second.file, kv.second.line, kv.second.serial};
     }
     return n;
 }
 
-const char* rfGpuTrackerTypeName(RFGpuResType type) {
+const char* rainfall::dev::gpuTrackerTypeName(rainfall::gpu::ResType type) {
     switch (type) {
-    case RF_GPU_RES_TEXTURE:         return "Texture";
-    case RF_GPU_RES_BUFFER:          return "Buffer";
-    case RF_GPU_RES_TRANSFER_BUFFER: return "TransferBuffer";
-    case RF_GPU_RES_PIPELINE:        return "Pipeline";
-    case RF_GPU_RES_SHADER:          return "Shader";
-    case RF_GPU_RES_SAMPLER:         return "Sampler";
-    case RF_GPU_RES_FENCE:           return "Fence";
+    case rainfall::gpu::ResType::Texture:         return "Texture";
+    case rainfall::gpu::ResType::Buffer:          return "Buffer";
+    case rainfall::gpu::ResType::TransferBuffer: return "TransferBuffer";
+    case rainfall::gpu::ResType::Pipeline:        return "Pipeline";
+    case rainfall::gpu::ResType::Shader:          return "Shader";
+    case rainfall::gpu::ResType::Sampler:         return "Sampler";
+    case rainfall::gpu::ResType::Fence:           return "Fence";
     default:                         return "?";
     }
 }

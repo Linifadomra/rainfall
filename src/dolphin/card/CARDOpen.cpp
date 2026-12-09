@@ -28,7 +28,7 @@ s32 CARDOpen(
 
     if (result != card::Result::Ok) {
         card::FreeFileSlot(fileNo);
-        return card::TranslateResult(result);
+        return card::translateResult(result);
     }
 
     fileInfo->chan = chan;
@@ -53,7 +53,7 @@ s32 CARDClose(CARDFileInfo* fileInfo) {
     card::FreeFileSlot(fileInfo->fileNo);
 
     if (result != card::Result::Ok)
-        return card::TranslateResult(result);
+        return card::translateResult(result);
 
     return CARD_RESULT_READY;
 }
@@ -74,5 +74,5 @@ s32 CARDRead(CARDFileInfo* fileInfo, void* buf, s32 length, s32 offset) {
             static_cast<size_t>(offset)
         );
 
-    return card::TranslateResult(result);
+    return card::translateResult(result);
 }

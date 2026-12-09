@@ -6,31 +6,31 @@ extern "C" {
 
 void AIInit(u8* stack) {
     (void)stack;
-    rfAudioEngineInit();
+    rainfall::audioengine::init();
 }
 
 void AIReset() {
-    rfAudioEngineReset();
+    rainfall::audioengine::reset();
 }
 
 AIDCallback AIRegisterDMACallback(AIDCallback callback) {
-    return rfAudioEngineSetDMACallback(callback);
+    return rainfall::audioengine::setDMACallback(callback);
 }
 
 void AIInitDMA(uintptr_t start_addr, u32 length) {
-    rfAudioEngineSetDMATarget(start_addr, length);
+    rainfall::audioengine::setDMATarget(start_addr, length);
 }
 
 BOOL AIGetDMAEnableFlag(void) {
-    return rfAudioEngineDMAEnabled() ? TRUE : FALSE;
+    return rainfall::audioengine::dmaEnabled() ? TRUE : FALSE;
 }
 
 void AIStartDMA(void) {
-    rfAudioEngineStartDMA();
+    rainfall::audioengine::startDMA();
 }
 
 void AIStopDMA(void) {
-    rfAudioEngineStopDMA();
+    rainfall::audioengine::stopDMA();
 }
 
 u32 AIGetDMABytesLeft(void) {
@@ -38,23 +38,23 @@ u32 AIGetDMABytesLeft(void) {
 }
 
 uintptr_t AIGetDMAStartAddr(void) {
-    return rfAudioEngineGetDMAStartAddr();
+    return rainfall::audioengine::getDMAStartAddr();
 }
 
 u32 AIGetDMALength(void) {
-    return rfAudioEngineGetDMALength();
+    return rainfall::audioengine::getDMALength();
 }
 
 BOOL AICheckInit(void) {
-    return rfAudioEngineIsInitialized() ? TRUE : FALSE;
+    return rainfall::audioengine::isInitialized() ? TRUE : FALSE;
 }
 
 void AISetDSPSampleRate(u32 rate) {
-    rfAudioEngineSetSampleRate(rate);
+    rainfall::audioengine::setSampleRate(rate);
 }
 
 u32 AIGetDSPSampleRate(void) {
-    return rfAudioEngineGetSampleRate();
+    return rainfall::audioengine::getSampleRate();
 }
 
 AISCallback AIRegisterStreamCallback(AISCallback callback) {

@@ -1,8 +1,11 @@
 set(RAINFALL_COMMON_RENDER_SOURCES
     src/rainfall/render/common/shader_config_hash.cpp
+    src/rainfall/render/common/shader_gen_common.cpp
+    src/rainfall/render/common/shader_gen_dialect.cpp
     src/rainfall/render/common/shader_gen_glsl.cpp
     src/rainfall/render/common/shader_gen_hlsl.cpp
     src/rainfall/render/common/efb_dest_table.cpp
+    src/rainfall/render/common/efb_poke_z.cpp
     src/rainfall/render/common/gx_state.cpp
     src/rainfall/render/common/gx_draw.cpp
     src/rainfall/render/common/gpu_frame.cpp
@@ -24,6 +27,7 @@ if(RAINFALL_INCLUDE_GX_API)
     list(APPEND RAINFALL_COMMON_RENDER_SOURCES
         src/rainfall/render/common/gx_globals.cpp
         src/rainfall/render/common/gx_display_list.cpp
+        src/rainfall/render/common/wide_prim.cpp
         src/rainfall/render/common/draw_submit.cpp
         src/rainfall/render/common/gf.cpp
         src/rainfall/render/gx_internal/device.cpp
@@ -46,6 +50,7 @@ endif()
 set(RAINFALL_SDLGPU_RENDER_SOURCES
     src/rainfall/render/sdl/backend_sdlgpu.cpp
     src/rainfall/render/sdl/bloom_blur_sdl.cpp
+    src/rainfall/render/sdl/efb_poke_z_sdl.cpp
     src/rainfall/render/sdl/gpu_pipeline_sdl.cpp
     src/rainfall/render/sdl/gpu_shader_sdl.cpp
     src/rainfall/render/sdl/renderer_sdl.cpp

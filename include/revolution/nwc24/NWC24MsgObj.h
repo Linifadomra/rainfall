@@ -8,12 +8,14 @@
 extern "C" {
 #endif
 
-typedef struct RFLCharData RFLCharData;
+namespace rainfall {
+struct LCharData;
+} // namespace rainfall
 
 NWC24Err NWC24InitMsgObj(NWC24MsgObj* pMsg, NWC24MsgType type);
 NWC24Err NWC24SetMsgToId(NWC24MsgObj* pMsg, NWC24UserId userId);
 NWC24Err NWC24SetMsgText(NWC24MsgObj* pMsg, const char* pText, u32 len, NWC24Charset charset, NWC24Encoding encoding);
-NWC24Err NWC24SetMsgFaceData(NWC24MsgObj* pMsg, const RFLCharData* pData);
+NWC24Err NWC24SetMsgFaceData(NWC24MsgObj* pMsg, const rainfall::LCharData* pData);
 NWC24Err NWC24SetMsgAttached(NWC24MsgObj* pMsg, const char* data, u32 size, NWC24MIMEType type);
 NWC24Err NWC24SetMsgTag(NWC24MsgObj* pMsg, u16 tag);
 NWC24Err NWC24SetMsgLedPattern(NWC24MsgObj* pMsg, u16 pattern);

@@ -2,7 +2,7 @@
 #define INPUT_MOUSE_H
 #include "rainfall/input/backend/input_backend.h"
 
-typedef unsigned long mouseButton;
+using mouseButton = unsigned long;
 
 struct MouseTransform {
     float offsetX, offsetY;
@@ -41,13 +41,11 @@ struct interface_mouse_state {
 #define MOUSE_SCROLL_LEFT ((mouseButton)1 << 9)
 #define MOUSE_SCROLL_RIGHT ((mouseButton)1 << 10)
 
-#define RF_MOUSE_BUTTON_LEFT   1
-#define RF_MOUSE_BUTTON_MIDDLE 2
-#define RF_MOUSE_BUTTON_RIGHT  3
-
-#ifdef __cplusplus
-extern "C" {
-#endif
+namespace rainfall::input {
+inline constexpr int kMouseButtonLeft = 1;
+inline constexpr int kMouseButtonMiddle = 2;
+inline constexpr int kMouseButtonRight = 3;
+} // namespace rainfall::input
 
 const interface_mouse_state* mouseGetState();
 
@@ -77,9 +75,5 @@ void mouseUpdateTransform(int vx, int vy, int vw, int vh);
 void mouseUpdatePosWithTransform(float x, float y);
 
 void mousePollInputs();
-
-#ifdef __cplusplus
-}
-#endif
 
 #endif

@@ -6,14 +6,15 @@
 #include <cstdlib>
 #include <new>
 
+namespace rainfall {
 template <typename T>
-struct RFHostAllocator {
+struct HostAllocator {
     using value_type = T;
 
-    RFHostAllocator() noexcept { }
+    HostAllocator() noexcept { }
 
     template <typename U>
-    RFHostAllocator(const RFHostAllocator<U>&) noexcept { }
+    HostAllocator(const rainfall::HostAllocator<U>&) noexcept { }
 
     T* allocate(std::size_t count)
     {
@@ -27,11 +28,12 @@ struct RFHostAllocator {
     void deallocate(T* ptr, std::size_t) noexcept { std::free(ptr); }
 
     template <typename U>
-    bool operator==(const RFHostAllocator<U>&) const noexcept { return true; }
+    bool operator==(const rainfall::HostAllocator<U>&) const noexcept { return true; }
 
     template <typename U>
-    bool operator!=(const RFHostAllocator<U>&) const noexcept { return false; }
+    bool operator!=(const rainfall::HostAllocator<U>&) const noexcept { return false; }
 };
+} // namespace rainfall
 
 #endif
 

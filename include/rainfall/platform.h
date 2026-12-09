@@ -4,22 +4,19 @@
 
 #include "dolphin/types.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+namespace rainfall::platform {
 
-const char* rfPlatformGetBasePath(void);
-const char* rfPlatformGetPrefPath(const char* org, const char* app);
-void rfPlatformFree(const char* path);
+void setDataDir(const char* dir);
+const char* getBasePath();
+const char* getPrefPath(const char* org, const char* app);
+void freePath(const char* path);
 
-u64 rfPlatformGetPerformanceCounter(void);
-u64 rfPlatformGetPerformanceFrequency(void);
-u64 rfPlatformGetTicks(void);
-u64 rfPlatformGetTicksNS(void);
-void rfPlatformDelayNS(u64 nanoseconds);
+u64 getPerformanceCounter();
+u64 getPerformanceFrequency();
+u64 getTicks();
+u64 getTicksNS();
+void delayNS(u64 nanoseconds);
 
-#ifdef __cplusplus
-}
-#endif
+} // namespace rainfall::platform
 
 #endif

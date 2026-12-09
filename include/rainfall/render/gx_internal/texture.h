@@ -35,9 +35,9 @@ void decodeC8(const u8* src, u8* dst, u16 width, u16 height,
 void decodeC14X2(const u8* src, u8* dst, u16 width, u16 height,
                  const u8* palette, u8 palFmt, u16 palEntries);
 
-void decodePalette_IA8(const u8* src, u8* dst, u16 count);
-void decodePalette_RGB565(const u8* src, u8* dst, u16 count);
-void decodePalette_RGB5A3(const u8* src, u8* dst, u16 count);
+void decodePaletteIA8(const u8* src, u8* dst, u16 count);
+void decodePaletteRGB565(const u8* src, u8* dst, u16 count);
+void decodePaletteRGB5A3(const u8* src, u8* dst, u16 count);
 
 void decodeRGB5A3Color(u16 color, u8* r, u8* g, u8* b, u8* a);
 

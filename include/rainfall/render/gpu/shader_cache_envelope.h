@@ -9,13 +9,17 @@
 #include <string>
 #include <unordered_map>
 
-std::string rfShaderCacheGetTargetHookTag(const std::string& source, const std::string& defaultTag);
+namespace rainfall::shadercache {
+std::string getTargetHookTag(const std::string& source, const std::string& defaultTag);
+} // namespace rainfall::shadercache
 
+
+namespace rainfall::shader {
 template <typename Entry>
-class RFShaderCacheEnvelope {
+class CacheEnvelope {
 public:
     using Map = std::unordered_map<u64, Entry, std::hash<u64>, std::equal_to<u64>,
-                                   RFHostAllocator<std::pair<const u64, Entry> > >;
+                                   rainfall::HostAllocator<std::pair<const u64, Entry> > >;
 
     Map& cache() { return m_cache; }
     const Map& cache() const { return m_cache; }
@@ -48,8 +52,9 @@ public:
 private:
     Map m_cache;
     std::unordered_map<u64, Map, std::hash<u64>, std::equal_to<u64>,
-                       RFHostAllocator<std::pair<const u64, Map> > > m_multiCaches;
+                       rainfall::HostAllocator<std::pair<const u64, Map> > > m_multiCaches;
     u64 m_currentSourceHash = 0;
 };
+} // namespace rainfall::shader
 
 #endif

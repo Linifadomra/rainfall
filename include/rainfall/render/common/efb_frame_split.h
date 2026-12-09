@@ -2,17 +2,17 @@
 
 #include "rainfall/render/gpu/gpu.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
 
-#define RF_EFB_SPLIT_NONE 0xFFFFFFFFu
+namespace rainfall::efb {
+inline constexpr u32 kSplitNone = 0xFFFFFFFFu;
+} // namespace rainfall::efb
 
-static inline u32 rfEfbSplitFindNext(const RFGPUEFBCopyCmd* copies, u32 copyCount,
+namespace rainfall::efb {
+static inline u32 splitFindNext(const gpu::EFBCopyCmd* copies, u32 copyCount,
                                      u32 commandCount, u32 cmdStart, u32 efbIdx,
                                      u32* outCurEfb) {
     u32 cmdEnd = commandCount;
-    u32 curEfb = RF_EFB_SPLIT_NONE;
+    u32 curEfb = kSplitNone;
     if (copies) {
         for (u32 e = efbIdx; e < copyCount; e++) {
             u32 efbAt = copies[e].afterCommandIndex;
@@ -20,7 +20,7 @@ static inline u32 rfEfbSplitFindNext(const RFGPUEFBCopyCmd* copies, u32 copyCoun
                 efbAt = commandCount;
             if (efbAt < cmdStart)
                 continue;
-            if (efbAt < cmdEnd || (curEfb == RF_EFB_SPLIT_NONE && efbAt == cmdEnd)) {
+            if (efbAt < cmdEnd || (curEfb == kSplitNone && efbAt == cmdEnd)) {
                 cmdEnd = efbAt;
                 curEfb = e;
             }
@@ -30,7 +30,6 @@ static inline u32 rfEfbSplitFindNext(const RFGPUEFBCopyCmd* copies, u32 copyCoun
         *outCurEfb = curEfb;
     return cmdEnd;
 }
+} // namespace rainfall::efb
 
-#ifdef __cplusplus
-}
-#endif
+

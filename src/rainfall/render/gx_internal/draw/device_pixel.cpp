@@ -5,7 +5,7 @@
 
 namespace rainfall::gx {
 
-void Device::GetRenderState(RFGPURenderState* out) {
+void Device::GetRenderState(gpu::RenderState* out) {
     out->blendMode = (u8)m_submitState.blend.mode;
     out->srcFactor = (u8)m_submitState.blend.srcFactor;
     out->dstFactor = (u8)m_submitState.blend.dstFactor;
@@ -13,9 +13,11 @@ void Device::GetRenderState(RFGPURenderState* out) {
     out->depthTest = m_submitState.zMode.enable ? 1 : 0;
     out->depthFunc = (u8)m_submitState.zMode.func;
     out->depthWrite = m_submitState.zMode.updateEnable ? 1 : 0;
+    if (m_forceNoDepthWrite)
+        out->depthWrite = 0;
 
     u8 cullMode = (u8)m_submitState.cullMode;
-    if (rfRendererIsMirrorModeEnabled()) {
+    if (rainfall::renderer::isMirrorModeEnabled()) {
         // Mirroring reverses winding order, so FRONT/BACK culling must swap for flipped draws.
         bool isFlipped = IsItem3DDrawMode();
         if (m_submitState.projType == GX_ORTHOGRAPHIC && !m_submitState.zMode.enable) {
