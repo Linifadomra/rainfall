@@ -1,23 +1,24 @@
 #include "rainfall/render/common/efb_dest_table.h"
 
-#include <string.h>
+#include <cstring>
 
-static void efbDestroyHandle(RFEfbDestTable* table, RFEfbTexHandle handle, RFEfbDestroyMode mode) {
-    if (!table || handle == RF_EFB_TEX_NULL || !table->ops.destroy)
+namespace rainfall::efb {
+static void efbDestroyHandle(rainfall::efb::DestTable* table, rainfall::efb::TexHandle handle, rainfall::efb::DestroyMode mode) {
+    if (!table || handle == rainfall::efb::kTexNull || !table->ops.destroy)
         return;
     table->ops.destroy(handle, mode, table->ops.ctx);
 }
 
-static void efbNotifyLost(RFEfbDestTable* table, const void* destPtr) {
+static void efbNotifyLost(rainfall::efb::DestTable* table, const void* destPtr) {
     if (!table || !destPtr || !table->ops.onContentLost)
         return;
     table->ops.onContentLost(destPtr, table->ops.ctx);
 }
 
-static void efbClearSlotMeta(RFEfbDestSlot* slot) {
+static void efbClearSlotMeta(rainfall::efb::DestSlot* slot) {
     slot->destPtr = nullptr;
-    slot->texture = RF_EFB_TEX_NULL;
-    slot->prevTexture = RF_EFB_TEX_NULL;
+    slot->texture = rainfall::efb::kTexNull;
+    slot->prevTexture = rainfall::efb::kTexNull;
     slot->width = 0;
     slot->height = 0;
     slot->logicalW = 0;
@@ -26,7 +27,7 @@ static void efbClearSlotMeta(RFEfbDestSlot* slot) {
     slot->lastUsedFrame = 0;
 }
 
-static int efbFindEvictionSlot(RFEfbDestTable* table) {
+static int efbFindEvictionSlot(rainfall::efb::DestTable* table) {
     const u32 curFrame = table->currentFrame;
 
     if (table->preferColdEviction) {
@@ -37,7 +38,7 @@ static int efbFindEvictionSlot(RFEfbDestTable* table) {
         int oldestIdx = -1;
         u32 oldestFrame = curFrame;
         for (int i = 0; i < table->count; i++) {
-            if (table->entries[i].lastUsedFrame + RF_GPU_FRAME_QUEUE_DEPTH >= curFrame)
+            if (table->entries[i].lastUsedFrame + rainfall::gpu::kFrameQueueDepth >= curFrame)
                 continue;
             if (table->entries[i].lastUsedFrame < oldestFrame) {
                 oldestFrame = table->entries[i].lastUsedFrame;
@@ -67,8 +68,11 @@ static int efbFindEvictionSlot(RFEfbDestTable* table) {
     }
     return oldestIdx;
 }
+} // namespace rainfall::efb
 
-void rfEfbDestTableInit(RFEfbDestTable* table, const RFEfbDestTableOps* ops, u8 keepPrevOnResize,
+
+namespace rainfall::efb {
+void destTableInit(DestTable* table, const DestTableOps* ops, u8 keepPrevOnResize,
                         u8 preferColdEviction) {
     if (!table)
         return;
@@ -79,13 +83,13 @@ void rfEfbDestTableInit(RFEfbDestTable* table, const RFEfbDestTableOps* ops, u8 
     table->preferColdEviction = preferColdEviction ? 1 : 0;
 }
 
-RFEfbTexHandle rfEfbDestTableGetOrCreate(RFEfbDestTable* table, const void* destPtr, u16 logicalW,
+TexHandle destTableGetOrCreate(DestTable* table, const void* destPtr, u16 logicalW,
                                          u16 logicalH, u16 uw, u16 uh, u8 isDepth) {
     if (!table || !table->ops.create)
-        return RF_EFB_TEX_NULL;
+        return kTexNull;
 
     for (int i = 0; i < table->count; i++) {
-        RFEfbDestSlot* slot = &table->entries[i];
+        DestSlot* slot = &table->entries[i];
         if (slot->destPtr != destPtr || slot->isDepth != isDepth)
             continue;
 
@@ -97,25 +101,25 @@ RFEfbTexHandle rfEfbDestTableGetOrCreate(RFEfbDestTable* table, const void* dest
         }
 
         if (table->keepPrevOnResize) {
-            if (slot->prevTexture != RF_EFB_TEX_NULL) {
-                efbDestroyHandle(table, slot->prevTexture, RF_EFB_DESTROY_DEFER);
-                slot->prevTexture = RF_EFB_TEX_NULL;
+            if (slot->prevTexture != kTexNull) {
+                efbDestroyHandle(table, slot->prevTexture, DestroyMode::Defer);
+                slot->prevTexture = kTexNull;
             }
-            if (slot->hasContent && slot->texture != RF_EFB_TEX_NULL) {
+            if (slot->hasContent && slot->texture != kTexNull) {
                 slot->prevTexture = slot->texture;
             } else {
-                efbDestroyHandle(table, slot->texture, RF_EFB_DESTROY_DEFER);
+                efbDestroyHandle(table, slot->texture, DestroyMode::Defer);
             }
         } else {
-            efbDestroyHandle(table, slot->texture, RF_EFB_DESTROY_DEFER);
-            slot->prevTexture = RF_EFB_TEX_NULL;
+            efbDestroyHandle(table, slot->texture, DestroyMode::Defer);
+            slot->prevTexture = kTexNull;
         }
 
-        RFEfbTexHandle created = table->ops.create(uw, uh, isDepth, table->ops.ctx);
+        TexHandle created = table->ops.create(uw, uh, isDepth, table->ops.ctx);
         slot->texture = created;
         slot->hasContent = 0;
-        slot->width = created != RF_EFB_TEX_NULL ? uw : 0;
-        slot->height = created != RF_EFB_TEX_NULL ? uh : 0;
+        slot->width = created != kTexNull ? uw : 0;
+        slot->height = created != kTexNull ? uh : 0;
         slot->logicalW = logicalW;
         slot->logicalH = logicalH;
         slot->lastUsedFrame = table->currentFrame;
@@ -123,15 +127,15 @@ RFEfbTexHandle rfEfbDestTableGetOrCreate(RFEfbDestTable* table, const void* dest
     }
 
     int idx;
-    if (table->count >= RF_GPU_MAX_EFB_COPIES) {
+    if (table->count >= gpu::kMaxEfbCopies) {
         idx = efbFindEvictionSlot(table);
         if (idx < 0)
-            return RF_EFB_TEX_NULL;
-        RFEfbDestSlot* slot = &table->entries[idx];
+            return kTexNull;
+        DestSlot* slot = &table->entries[idx];
         if (slot->destPtr && slot->destPtr != destPtr)
             efbNotifyLost(table, slot->destPtr);
-        efbDestroyHandle(table, slot->texture, RF_EFB_DESTROY_DEFER);
-        efbDestroyHandle(table, slot->prevTexture, RF_EFB_DESTROY_DEFER);
+        efbDestroyHandle(table, slot->texture, DestroyMode::Defer);
+        efbDestroyHandle(table, slot->prevTexture, DestroyMode::Defer);
         efbClearSlotMeta(slot);
         slot->isCtf = 0;
     } else {
@@ -139,14 +143,14 @@ RFEfbTexHandle rfEfbDestTableGetOrCreate(RFEfbDestTable* table, const void* dest
         memset(&table->entries[idx], 0, sizeof(table->entries[idx]));
     }
 
-    RFEfbTexHandle created = table->ops.create(uw, uh, isDepth, table->ops.ctx);
-    RFEfbDestSlot* slot = &table->entries[idx];
+    TexHandle created = table->ops.create(uw, uh, isDepth, table->ops.ctx);
+    DestSlot* slot = &table->entries[idx];
     slot->destPtr = destPtr;
     slot->texture = created;
-    slot->prevTexture = RF_EFB_TEX_NULL;
+    slot->prevTexture = kTexNull;
     slot->hasContent = 0;
-    slot->width = created != RF_EFB_TEX_NULL ? uw : 0;
-    slot->height = created != RF_EFB_TEX_NULL ? uh : 0;
+    slot->width = created != kTexNull ? uw : 0;
+    slot->height = created != kTexNull ? uh : 0;
     slot->logicalW = logicalW;
     slot->logicalH = logicalH;
     slot->isDepth = isDepth;
@@ -155,17 +159,17 @@ RFEfbTexHandle rfEfbDestTableGetOrCreate(RFEfbDestTable* table, const void* dest
     return created;
 }
 
-RFEfbTexHandle rfEfbDestTableLookupEx(RFEfbDestTable* table, const void* destPtr, u16 w, u16 h,
+TexHandle destTableLookupEx(DestTable* table, const void* destPtr, u16 w, u16 h,
                                       int* outIsColorCopy) {
     if (outIsColorCopy)
         *outIsColorCopy = 0;
     if (!table || !destPtr)
-        return RF_EFB_TEX_NULL;
+        return kTexNull;
 
-    RFEfbDestSlot* found = nullptr;
+    DestSlot* found = nullptr;
     for (int i = 0; i < table->count; i++) {
-        RFEfbDestSlot* slot = &table->entries[i];
-        if (slot->destPtr == destPtr && slot->texture != RF_EFB_TEX_NULL && slot->width == w &&
+        DestSlot* slot = &table->entries[i];
+        if (slot->destPtr == destPtr && slot->texture != kTexNull && slot->width == w &&
             slot->height == h) {
             found = slot;
             break;
@@ -173,26 +177,26 @@ RFEfbTexHandle rfEfbDestTableLookupEx(RFEfbDestTable* table, const void* destPtr
     }
     if (!found) {
         for (int i = 0; i < table->count; i++) {
-            RFEfbDestSlot* slot = &table->entries[i];
-            if (slot->destPtr == destPtr && slot->texture != RF_EFB_TEX_NULL && !slot->isDepth) {
+            DestSlot* slot = &table->entries[i];
+            if (slot->destPtr == destPtr && slot->texture != kTexNull && !slot->isDepth) {
                 found = slot;
                 break;
             }
         }
     }
     if (!found)
-        return RF_EFB_TEX_NULL;
+        return kTexNull;
     found->lastUsedFrame = table->currentFrame;
     if (outIsColorCopy)
         *outIsColorCopy = (!found->isDepth && !found->isCtf) ? 1 : 0;
     return found->texture;
 }
 
-RFEfbTexHandle rfEfbDestTableLookup(RFEfbDestTable* table, const void* destPtr, u16 w, u16 h) {
-    return rfEfbDestTableLookupEx(table, destPtr, w, h, nullptr);
+TexHandle destTableLookup(DestTable* table, const void* destPtr, u16 w, u16 h) {
+    return rainfall::efb::destTableLookupEx(table, destPtr, w, h, nullptr);
 }
 
-void rfEfbDestTableNoteIsCtf(RFEfbDestTable* table, const void* destPtr, u8 isCtf) {
+void destTableNoteIsCtf(DestTable* table, const void* destPtr, u8 isCtf) {
     if (!table)
         return;
     for (int i = 0; i < table->count; i++) {
@@ -203,7 +207,7 @@ void rfEfbDestTableNoteIsCtf(RFEfbDestTable* table, const void* destPtr, u8 isCt
     }
 }
 
-int rfEfbDestTableIsCtfDest(const RFEfbDestTable* table, const void* destPtr) {
+int destTableIsCtfDest(const DestTable* table, const void* destPtr) {
     if (!table)
         return 0;
     for (int i = 0; i < table->count; i++) {
@@ -213,7 +217,7 @@ int rfEfbDestTableIsCtfDest(const RFEfbDestTable* table, const void* destPtr) {
     return 0;
 }
 
-int rfEfbDestTableQuery(const RFEfbDestTable* table, const void* destPtr, int* outIsColorCopy) {
+int destTableQuery(const DestTable* table, const void* destPtr, int* outIsColorCopy) {
     if (outIsColorCopy)
         *outIsColorCopy = 0;
     if (!table)
@@ -229,49 +233,49 @@ int rfEfbDestTableQuery(const RFEfbDestTable* table, const void* destPtr, int* o
     return 0;
 }
 
-int rfEfbDestTableIsColorCopy(const RFEfbDestTable* table, const void* destPtr) {
+int destTableIsColorCopy(const DestTable* table, const void* destPtr) {
     int isColor = 0;
-    return rfEfbDestTableQuery(table, destPtr, &isColor) ? isColor : 0;
+    return rainfall::efb::destTableQuery(table, destPtr, &isColor) ? isColor : 0;
 }
 
-int rfEfbDestTableIsKnownDest(const RFEfbDestTable* table, const void* destPtr) {
-    return rfEfbDestTableQuery(table, destPtr, nullptr);
+int destTableIsKnownDest(const DestTable* table, const void* destPtr) {
+    return rainfall::efb::destTableQuery(table, destPtr, nullptr);
 }
 
-void rfEfbDestTableInvalidateRange(RFEfbDestTable* table, uintptr_t start, uintptr_t end) {
+void destTableInvalidateRange(DestTable* table, uintptr_t start, uintptr_t end) {
     if (!table)
         return;
     for (int i = 0; i < table->count; i++) {
-        RFEfbDestSlot* slot = &table->entries[i];
+        DestSlot* slot = &table->entries[i];
         uintptr_t p = (uintptr_t)slot->destPtr;
         if (p < start || p >= end)
             continue;
         if (slot->destPtr)
             efbNotifyLost(table, slot->destPtr);
-        efbDestroyHandle(table, slot->texture, RF_EFB_DESTROY_DEFER);
-        efbDestroyHandle(table, slot->prevTexture, RF_EFB_DESTROY_DEFER);
+        efbDestroyHandle(table, slot->texture, DestroyMode::Defer);
+        efbDestroyHandle(table, slot->prevTexture, DestroyMode::Defer);
         efbClearSlotMeta(slot);
     }
 }
 
-void rfEfbDestTableMarkContent(RFEfbDestTable* table, const void* destPtr, u8 isDepth) {
+void destTableMarkContent(DestTable* table, const void* destPtr, u8 isDepth) {
     if (!table || !destPtr || !table->keepPrevOnResize)
         return;
     for (int i = 0; i < table->count; i++) {
-        RFEfbDestSlot* slot = &table->entries[i];
+        DestSlot* slot = &table->entries[i];
         if (slot->destPtr != destPtr || slot->isDepth != isDepth ||
-            slot->texture == RF_EFB_TEX_NULL)
+            slot->texture == kTexNull)
             continue;
         slot->hasContent = 1;
-        if (slot->prevTexture != RF_EFB_TEX_NULL) {
-            efbDestroyHandle(table, slot->prevTexture, RF_EFB_DESTROY_DEFER);
-            slot->prevTexture = RF_EFB_TEX_NULL;
+        if (slot->prevTexture != kTexNull) {
+            efbDestroyHandle(table, slot->prevTexture, DestroyMode::Defer);
+            slot->prevTexture = kTexNull;
         }
         break;
     }
 }
 
-void rfEfbDestTableGetTextureSize(const RFEfbDestTable* table, const void* destPtr, u16* w,
+void destTableGetTextureSize(const DestTable* table, const void* destPtr, u16* w,
                                   u16* h) {
     if (w)
         *w = 0;
@@ -290,22 +294,24 @@ void rfEfbDestTableGetTextureSize(const RFEfbDestTable* table, const void* destP
     }
 }
 
-void rfEfbDestTableCleanup(RFEfbDestTable* table) {
+void destTableCleanup(DestTable* table) {
     if (!table)
         return;
     for (int i = 0; i < table->count; i++) {
-        RFEfbDestSlot* slot = &table->entries[i];
+        DestSlot* slot = &table->entries[i];
         if (slot->destPtr)
             efbNotifyLost(table, slot->destPtr);
-        efbDestroyHandle(table, slot->texture, RF_EFB_DESTROY_NOW);
-        efbDestroyHandle(table, slot->prevTexture, RF_EFB_DESTROY_NOW);
+        efbDestroyHandle(table, slot->texture, DestroyMode::Now);
+        efbDestroyHandle(table, slot->prevTexture, DestroyMode::Now);
         efbClearSlotMeta(slot);
     }
     table->count = 0;
     table->currentFrame = 0;
 }
 
-void rfEfbDestTableAdvanceFrame(RFEfbDestTable* table) {
+void destTableAdvanceFrame(DestTable* table) {
     if (table)
         table->currentFrame++;
 }
+} // namespace rainfall::efb
+

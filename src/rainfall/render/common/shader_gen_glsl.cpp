@@ -6,43 +6,44 @@
 #include "shader_gen_common.h"
 #include "shader_gen_dialect.h"
 
-#include <stdarg.h>
+#include <cstdarg>
 #include <sstream>
 #include <string>
 
-static int rfShaderGenResolveMaxDrawInstances(const RFShaderGenOptions& options) {
-    return options.maxDrawInstances > 0 ? options.maxDrawInstances : RF_SHADER_GEN_MAX_DRAW_INSTANCES;
+namespace rainfall::shadergen {
+static int resolveMaxDrawInstances(const Options& options) {
+    return options.maxDrawInstances > 0 ? options.maxDrawInstances : kMaxDrawInstances;
 }
 
-static rainfall::shader::RFShaderGenTarget rfShaderGenMakeGLSLTarget(const RFShaderGenOptions& options) {
-    rainfall::shader::RFShaderGenTarget target;
-    target.language = RF_SHADER_LANG_GLSL;
+static rainfall::shader::Target makeGLSLTarget(const Options& options) {
+    rainfall::shader::Target target;
+    target.language = shader::Lang::Glsl;
     target.explicitBindings = options.explicitBindings;
     target.reversedDepth = options.reversedDepth;
-    target.maxDrawInstances = rfShaderGenResolveMaxDrawInstances(options);
+    target.maxDrawInstances = rainfall::shadergen::resolveMaxDrawInstances(options);
     target.velocityMRT = false;
     return target;
 }
 
 /* ── Vertex shader generator ─────────────────────────────────────────── */
 
-std::string rfShaderGenVertexGLSL(const RFShaderConfig& config, const RFShaderGenOptions& options) {
+std::string vertexGLSL(const shader::Config& config, const Options& options) {
     std::string source = options.glslVersionPrefix;
     source += "\n";
-    source += rainfall::shader::rfShaderGenVertexShader(config, rfShaderGenMakeGLSLTarget(options));
+    source += rainfall::shader::vertexShader(config, rainfall::shadergen::makeGLSLTarget(options));
     return source;
 }
 
 /* ── Fragment shader generator ───────────────────────────────────────── */
-std::string rfShaderGenFragmentGLSL(const RFShaderConfig& config, const RFShaderGenOptions& options, int* outNumSamplers) {
+std::string fragmentGLSL(const shader::Config& config, const Options& options, int* outNumSamplers) {
     std::string source = options.glslVersionPrefix;
     source += "\n";
-    source += rainfall::shader::rfShaderGenFragmentShader(config, rfShaderGenMakeGLSLTarget(options),
+    source += rainfall::shader::fragmentShader(config, rainfall::shadergen::makeGLSLTarget(options),
                                                           outNumSamplers);
     return source;
 }
 
-extern "C" u64 rfShaderGenFnv1aHashBytes(const void* data, size_t len) {
+u64 fnv1aHashBytes(const void* data, size_t len) {
     const u8* bytes = (const u8*)data;
     u64 hash = 0xcbf29ce484222325ULL;
     for (size_t i = 0; i < len; i++) {
@@ -51,3 +52,5 @@ extern "C" u64 rfShaderGenFnv1aHashBytes(const void* data, size_t len) {
     }
     return hash;
 }
+} // namespace rainfall::shadergen
+

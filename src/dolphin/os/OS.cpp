@@ -22,8 +22,8 @@ static std::mutex& getMutexTableLock_PC() {
 }
 
 #ifdef _WIN32
-RFMutexTable& getMutexTable_PC() {
-    static RFMutexTable table;
+rainfall::MutexTable& getMutexTable_PC() {
+    static rainfall::MutexTable table;
     return table;
 }
 
@@ -43,8 +43,8 @@ void registerMutex_PC(OSMutex* mutex, CRITICAL_SECTION* cs) {
 }
 #else
 
-RFMutexTable& getMutexTable_PC() {
-    static RFMutexTable table;
+rainfall::MutexTable& getMutexTable_PC() {
+    static rainfall::MutexTable table;
     return table;
 }
 
@@ -62,8 +62,8 @@ void registerMutex_PC(OSMutex* mutex, pthread_mutex_t* pm) {
     getMutexTable_PC()[mutex] = pm;
 }
 
-RFCondTable& getCondTable_PC() {
-    static RFCondTable table;
+rainfall::CondTable& getCondTable_PC() {
+    static rainfall::CondTable table;
     return table;
 }
 

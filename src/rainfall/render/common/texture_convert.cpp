@@ -2,8 +2,9 @@
 #include <dolphin/types.h>
 #include <dolphin/gx/GXEnum.h>
 #include <rainfall/render/gx_internal/texture.h>
-#include <string.h>
+#include <cstring>
 
+namespace rainfall::texture {
 static inline u8 expand4to8(u8 val) {
     return (val << 4) | val;
 }
@@ -23,20 +24,22 @@ static inline u8 expand6to8(u8 val) {
 static inline u16 readBE16(const u8* data) {
     return (u16)((data[0] << 8) | data[1]);
 }
+} // namespace rainfall::texture
+
 
 namespace Rainfall {
 
 void decodeRGB5A3Color(u16 color, u8* r, u8* g, u8* b, u8* a) {
     if (color & 0x8000) {
-        *r = expand5to8((color >> 10) & 0x1F);
-        *g = expand5to8((color >> 5) & 0x1F);
-        *b = expand5to8(color & 0x1F);
+        *r = rainfall::texture::expand5to8((color >> 10) & 0x1F);
+        *g = rainfall::texture::expand5to8((color >> 5) & 0x1F);
+        *b = rainfall::texture::expand5to8(color & 0x1F);
         *a = 255;
     } else {
-        *a = expand3to8((color >> 12) & 0x07);
-        *r = expand4to8((color >> 8) & 0x0F);
-        *g = expand4to8((color >> 4) & 0x0F);
-        *b = expand4to8(color & 0x0F);
+        *a = rainfall::texture::expand3to8((color >> 12) & 0x07);
+        *r = rainfall::texture::expand4to8((color >> 8) & 0x0F);
+        *g = rainfall::texture::expand4to8((color >> 4) & 0x0F);
+        *b = rainfall::texture::expand4to8(color & 0x0F);
     }
 }
 
@@ -50,8 +53,8 @@ void decodeI4(const u8* src, u8* dst, u16 width, u16 height) {
             for (u32 py = 0; py < 8; py++) {
                 for (u32 px = 0; px < 8; px += 2) {
                     u8 byte = src[srcIdx++];
-                    u8 i0 = expand4to8((byte >> 4) & 0x0F);
-                    u8 i1 = expand4to8(byte & 0x0F);
+                    u8 i0 = rainfall::texture::expand4to8((byte >> 4) & 0x0F);
+                    u8 i1 = rainfall::texture::expand4to8(byte & 0x0F);
 
                     u32 dstX0 = tx * 8 + px;
                     u32 dstX1 = tx * 8 + px + 1;
@@ -105,8 +108,8 @@ void decodeIA4(const u8* src, u8* dst, u16 width, u16 height) {
             for (u32 py = 0; py < 4; py++) {
                 for (u32 px = 0; px < 8; px++) {
                     u8 byte = src[srcIdx++];
-                    u8 alpha = expand4to8((byte >> 4) & 0x0F);
-                    u8 intensity = expand4to8(byte & 0x0F);
+                    u8 alpha = rainfall::texture::expand4to8((byte >> 4) & 0x0F);
+                    u8 intensity = rainfall::texture::expand4to8(byte & 0x0F);
 
                     u32 dstX = tx * 8 + px;
                     u32 dstY = ty * 4 + py;
@@ -155,7 +158,7 @@ void decodeRGB565(const u8* src, u8* dst, u16 width, u16 height) {
         for (u32 tx = 0; tx < tileW; tx++) {
             for (u32 py = 0; py < 4; py++) {
                 for (u32 px = 0; px < 4; px++) {
-                    u16 color = readBE16(src + srcIdx);
+                    u16 color = rainfall::texture::readBE16(src + srcIdx);
                     srcIdx += 2;
 
                     u32 dstX = tx * 4 + px;
@@ -163,9 +166,9 @@ void decodeRGB565(const u8* src, u8* dst, u16 width, u16 height) {
 
                     if (dstX < width && dstY < height) {
                         u32 dstIdx = (dstY * width + dstX) * 4;
-                        *(u32*)(dst + dstIdx) = (u32)expand5to8((color >> 11) & 0x1F)
-                            | ((u32)expand6to8((color >> 5) & 0x3F) << 8)
-                            | ((u32)expand5to8(color & 0x1F) << 16)
+                        *(u32*)(dst + dstIdx) = (u32)rainfall::texture::expand5to8((color >> 11) & 0x1F)
+                            | ((u32)rainfall::texture::expand6to8((color >> 5) & 0x3F) << 8)
+                            | ((u32)rainfall::texture::expand5to8(color & 0x1F) << 16)
                             | 0xFF000000u;
                     }
                 }
@@ -183,7 +186,7 @@ void decodeRGB5A3(const u8* src, u8* dst, u16 width, u16 height) {
         for (u32 tx = 0; tx < tileW; tx++) {
             for (u32 py = 0; py < 4; py++) {
                 for (u32 px = 0; px < 4; px++) {
-                    u16 color = readBE16(src + srcIdx);
+                    u16 color = rainfall::texture::readBE16(src + srcIdx);
                     srcIdx += 2;
 
                     u32 dstX = tx * 4 + px;
@@ -238,18 +241,18 @@ void decodeRGBA8(const u8* src, u8* dst, u16 width, u16 height) {
 }
 
 static void decodeCMPRBlock(const u8* src, u8* dst, u32 dstStride, u32 dstX, u32 dstY, u32 maxW, u32 maxH) {
-    u16 c0 = readBE16(src);
-    u16 c1 = readBE16(src + 2);
+    u16 c0 = rainfall::texture::readBE16(src);
+    u16 c1 = rainfall::texture::readBE16(src + 2);
 
     u8 palette[4][4];
-    palette[0][0] = expand5to8((c0 >> 11) & 0x1F);
-    palette[0][1] = expand6to8((c0 >> 5) & 0x3F);
-    palette[0][2] = expand5to8(c0 & 0x1F);
+    palette[0][0] = rainfall::texture::expand5to8((c0 >> 11) & 0x1F);
+    palette[0][1] = rainfall::texture::expand6to8((c0 >> 5) & 0x3F);
+    palette[0][2] = rainfall::texture::expand5to8(c0 & 0x1F);
     palette[0][3] = 255;
 
-    palette[1][0] = expand5to8((c1 >> 11) & 0x1F);
-    palette[1][1] = expand6to8((c1 >> 5) & 0x3F);
-    palette[1][2] = expand5to8(c1 & 0x1F);
+    palette[1][0] = rainfall::texture::expand5to8((c1 >> 11) & 0x1F);
+    palette[1][1] = rainfall::texture::expand6to8((c1 >> 5) & 0x3F);
+    palette[1][2] = rainfall::texture::expand5to8(c1 & 0x1F);
     palette[1][3] = 255;
 
     if (c0 > c1) {
@@ -310,7 +313,7 @@ void decodeCMPR(const u8* src, u8* dst, u16 width, u16 height) {
     }
 }
 
-void decodePalette_IA8(const u8* src, u8* dst, u16 count) {
+void decodePaletteIA8(const u8* src, u8* dst, u16 count) {
     for (u32 i = 0; i < count; i++) {
         u8 intensity = src[i * 2 + 1];
         u8 alpha = src[i * 2];
@@ -321,19 +324,19 @@ void decodePalette_IA8(const u8* src, u8* dst, u16 count) {
     }
 }
 
-void decodePalette_RGB565(const u8* src, u8* dst, u16 count) {
+void decodePaletteRGB565(const u8* src, u8* dst, u16 count) {
     for (u32 i = 0; i < count; i++) {
-        u16 color = readBE16(src + i * 2);
-        dst[i * 4 + 0] = expand5to8((color >> 11) & 0x1F);
-        dst[i * 4 + 1] = expand6to8((color >> 5) & 0x3F);
-        dst[i * 4 + 2] = expand5to8(color & 0x1F);
+        u16 color = rainfall::texture::readBE16(src + i * 2);
+        dst[i * 4 + 0] = rainfall::texture::expand5to8((color >> 11) & 0x1F);
+        dst[i * 4 + 1] = rainfall::texture::expand6to8((color >> 5) & 0x3F);
+        dst[i * 4 + 2] = rainfall::texture::expand5to8(color & 0x1F);
         dst[i * 4 + 3] = 255;
     }
 }
 
-void decodePalette_RGB5A3(const u8* src, u8* dst, u16 count) {
+void decodePaletteRGB5A3(const u8* src, u8* dst, u16 count) {
     for (u32 i = 0; i < count; i++) {
-        u16 color = readBE16(src + i * 2);
+        u16 color = rainfall::texture::readBE16(src + i * 2);
         decodeRGB5A3Color(color,
             &dst[i * 4 + 0], &dst[i * 4 + 1],
             &dst[i * 4 + 2], &dst[i * 4 + 3]);
@@ -439,7 +442,7 @@ void decodeC14X2(const u8* src, u8* dst, u16 width, u16 height,
         for (u32 tx = 0; tx < tileW; tx++) {
             for (u32 py = 0; py < 4; py++) {
                 for (u32 px = 0; px < 4; px++) {
-                    u16 idx = readBE16(src + srcIdx) & 0x3FFF;
+                    u16 idx = rainfall::texture::readBE16(src + srcIdx) & 0x3FFF;
                     srcIdx += 2;
 
                     u32 dstX = tx * 4 + px;
@@ -465,7 +468,7 @@ void decodeC14X2(const u8* src, u8* dst, u16 width, u16 height,
 bool decodeTexture(const u8* src, u8* dst, u16 width, u16 height,
                    u8 format, const u8* palette, u8 palFmt, u16 palEntries) {
     if (!src || !dst || width == 0 || height == 0 || width > 4096 || height > 4096) {
-        RF_ERROR("texture", "decodeTexture: invalid params src=%p dst=%p w=%u h=%u fmt=%u",
+        rainfall::logging::error("texture", "decodeTexture: invalid params src=%p dst=%p w=%u h=%u fmt=%u",
                  (const void*)src, (void*)dst, width, height, format);
         return false;
     }

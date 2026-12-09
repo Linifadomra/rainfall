@@ -15,11 +15,9 @@
 #include <cstring>
 #include <cstdint>
 
-extern "C" {
 uint32_t pcEmbeddedBlobByteSize(const void* ptr);
-}
 
-extern "C" u64 rfTexPackHashImage(const void* imagePtr, u16 width, u16 height, u8 format)
+u64 rainfall::texpack::hashImage(const void* imagePtr, u16 width, u16 height, u8 format)
 {
     if (!imagePtr || width == 0 || height == 0) {
         return 0;
@@ -64,8 +62,11 @@ extern "C" u64 rfTexPackHashImage(const void* imagePtr, u16 width, u16 height, u
 
 namespace fs = std::filesystem;
 
-typedef std::basic_string<char, std::char_traits<char>, RFHostAllocator<char> > RFPackString;
+namespace rainfall {
+using PackString = std::basic_string<char, std::char_traits<char>, rainfall::HostAllocator<char> >;
+} // namespace rainfall
 
+namespace rainfall::texpack {
 namespace {
 
 #if HAS_SDL3
@@ -136,22 +137,20 @@ struct PackKeyHash {
 };
 
 struct PackEntry {
-    RFPackString filePath;
-    std::map<u32, RFPackString, std::less<u32>,
-             RFHostAllocator<std::pair<const u32, RFPackString> > > mipPaths;
+    rainfall::PackString filePath;
+    std::map<u32, rainfall::PackString, std::less<u32>,
+             rainfall::HostAllocator<std::pair<const u32, rainfall::PackString> > > mipPaths;
 };
 
-typedef std::unordered_map<PackKey, PackEntry, PackKeyHash, std::equal_to<PackKey>,
-                           RFHostAllocator<std::pair<const PackKey, PackEntry> > >
-    PackIndex;
+using PackIndex = std::unordered_map<PackKey, PackEntry, PackKeyHash, std::equal_to<PackKey>,
+                           rainfall::HostAllocator<std::pair<const PackKey, PackEntry> > >;
 
-typedef std::unordered_map<u64, PackKey, std::hash<u64>, std::equal_to<u64>,
-                           RFHostAllocator<std::pair<const u64, PackKey> > >
-    UniqueByTexHashMap;
+using UniqueByTexHashMap = std::unordered_map<u64, PackKey, std::hash<u64>, std::equal_to<u64>,
+                           rainfall::HostAllocator<std::pair<const u64, PackKey> > >;
 
 struct TexturePack {
-    RFPackString name;
-    RFPackString rootPath;
+    rainfall::PackString name;
+    rainfall::PackString rootPath;
     int priority;
     bool enabled;
     PackIndex index;
@@ -169,7 +168,7 @@ struct DDSImage {
     u16 levelWidth[16];
     u16 levelHeight[16];
     u32 levelCount;
-    RFPackTexFormat gpuFormat;
+    rainfall::texpack::TexFormat gpuFormat;
     bool valid;
 };
 
@@ -177,16 +176,16 @@ std::recursive_mutex s_mutex;
 
 IRFTexturePackBackend* s_backend = nullptr;
 
-std::vector<TexturePack, RFHostAllocator<TexturePack> > s_packs;
-std::vector<RFPackString, RFHostAllocator<RFPackString> > s_packOrder;
-std::vector<RFPackString, RFHostAllocator<RFPackString> > s_disabledPacks;
+std::vector<TexturePack, rainfall::HostAllocator<TexturePack> > s_packs;
+std::vector<rainfall::PackString, rainfall::HostAllocator<rainfall::PackString> > s_packOrder;
+std::vector<rainfall::PackString, rainfall::HostAllocator<rainfall::PackString> > s_disabledPacks;
 std::unordered_map<PackKey, GPUEntry, PackKeyHash, std::equal_to<PackKey>,
-                   RFHostAllocator<std::pair<const PackKey, GPUEntry> > >
+                   rainfall::HostAllocator<std::pair<const PackKey, GPUEntry> > >
     s_gpuCache;
-std::unordered_set<u64, std::hash<u64>, std::equal_to<u64>, RFHostAllocator<u64> > s_dumped;
+std::unordered_set<u64, std::hash<u64>, std::equal_to<u64>, rainfall::HostAllocator<u64> > s_dumped;
 
-RFPackString s_rootDir;
-RFPackString s_dumpDir;
+rainfall::PackString s_rootDir;
+rainfall::PackString s_dumpDir;
 
 bool s_initialized  = false;
 bool s_enabled      = true;
@@ -195,7 +194,7 @@ volatile bool s_hasPacks = false;
 u32  s_overrideHits = 0;
 u32  s_unsupportedWarned = 0;
 
-u64 s_tlutRawHash[RF_MAX_PALETTES] = { 0 };
+u64 s_tlutRawHash[rainfall::texturecache::kMaxPalettes] = { 0 };
 std::mutex s_tlutMutex;
 std::unordered_map<u64, u64> s_rawHashByPaletteContent;
 thread_local u64 t_currentPaletteHash = 0;
@@ -203,20 +202,20 @@ thread_local u64 t_currentPaletteHash = 0;
 thread_local u32 t_currentTlutIdx = 0;
 thread_local u8  t_currentFormat  = 0xFF;
 
-u32 blockBytesFor(RFPackTexFormat fmt)
+u32 blockBytesFor(rainfall::texpack::TexFormat fmt)
 {
     switch (fmt) {
-    case RF_PACKTEX_BC1:
-    case RF_PACKTEX_BC1_SRGB:
+    case rainfall::texpack::TexFormat::Bc1:
+    case rainfall::texpack::TexFormat::Bc1Srgb:
         return 8;
-    case RF_PACKTEX_RGBA8:
+    case rainfall::texpack::TexFormat::Rgba8:
         return 0;
     default:
         return 16;
     }
 }
 
-u32 levelByteSize(RFPackTexFormat fmt, u32 w, u32 h)
+u32 levelByteSize(rainfall::texpack::TexFormat fmt, u32 w, u32 h)
 {
     const u32 bb = blockBytesFor(fmt);
     if (bb == 0) {
@@ -277,7 +276,7 @@ DDSImage parseDDS(u8* fileData, u32 fileSize)
         if (!bgra && !rgba) {
             return r;
         }
-        r.gpuFormat = RF_PACKTEX_RGBA8;
+        r.gpuFormat = rainfall::texpack::TexFormat::Rgba8;
 
         u32 total = 0;
         u32 mw = width, mh = height;
@@ -298,26 +297,26 @@ DDSImage parseDDS(u8* fileData, u32 fileSize)
             }
         }
     } else if (fourCC == 0x31545844u) {
-        r.gpuFormat = RF_PACKTEX_BC1;
+        r.gpuFormat = rainfall::texpack::TexFormat::Bc1;
     } else if (fourCC == 0x33545844u) {
-        r.gpuFormat = RF_PACKTEX_BC2;
+        r.gpuFormat = rainfall::texpack::TexFormat::Bc2;
     } else if (fourCC == 0x35545844u) {
-        r.gpuFormat = RF_PACKTEX_BC3;
+        r.gpuFormat = rainfall::texpack::TexFormat::Bc3;
     } else if (fourCC == 0x30315844u) {
         if (fileSize < 148) {
             return r;
         }
         dataOffset = 148;
         switch (readLE32(fileData + 128)) {
-        case 71: r.gpuFormat = RF_PACKTEX_BC1; break;
-        case 72: r.gpuFormat = RF_PACKTEX_BC1_SRGB; break;
-        case 74: r.gpuFormat = RF_PACKTEX_BC2; break;
-        case 75: r.gpuFormat = RF_PACKTEX_BC2_SRGB; break;
-        case 77: r.gpuFormat = RF_PACKTEX_BC3; break;
-        case 78: r.gpuFormat = RF_PACKTEX_BC3_SRGB; break;
-        case 98: r.gpuFormat = RF_PACKTEX_BC7; break;
-        case 99: r.gpuFormat = RF_PACKTEX_BC7_SRGB; break;
-        case 87: r.gpuFormat = RF_PACKTEX_RGBA8; break;
+        case 71: r.gpuFormat = rainfall::texpack::TexFormat::Bc1; break;
+        case 72: r.gpuFormat = rainfall::texpack::TexFormat::Bc1Srgb; break;
+        case 74: r.gpuFormat = rainfall::texpack::TexFormat::Bc2; break;
+        case 75: r.gpuFormat = rainfall::texpack::TexFormat::Bc2Srgb; break;
+        case 77: r.gpuFormat = rainfall::texpack::TexFormat::Bc3; break;
+        case 78: r.gpuFormat = rainfall::texpack::TexFormat::Bc3Srgb; break;
+        case 98: r.gpuFormat = rainfall::texpack::TexFormat::Bc7; break;
+        case 99: r.gpuFormat = rainfall::texpack::TexFormat::Bc7Srgb; break;
+        case 87: r.gpuFormat = rainfall::texpack::TexFormat::Rgba8; break;
         default: return r;
         }
     } else {
@@ -349,7 +348,7 @@ DDSImage parseDDS(u8* fileData, u32 fileSize)
     return r;
 }
 
-void* uploadLevels(RFPackTexFormat fmt, u32 levelCount,
+void* uploadLevels(rainfall::texpack::TexFormat fmt, u32 levelCount,
                    const u8* const* data, const u32* sizes,
                    const u16* widths, const u16* heights,
                    bool wantGeneratedMips, u32* outMipLevels)
@@ -365,7 +364,7 @@ void* uploadLevels(RFPackTexFormat fmt, u32 levelCount,
     if (!backend->supportsFormat(fmt)) {
         if (s_unsupportedWarned < 4) {
             s_unsupportedWarned++;
-            RF_WARN("texpack", "GPU does not support texture format %d, skipping override",
+            rainfall::logging::warn("texpack", "GPU does not support texture format %d, skipping override",
                     (int)fmt);
         }
         return nullptr;
@@ -401,7 +400,7 @@ void* uploadLevels(RFPackTexFormat fmt, u32 levelCount,
     if (usableLevels < levelCount) {
         if (s_unsupportedWarned < 8) {
             s_unsupportedWarned++;
-            RF_WARN("texpack", "mip chain for %ux%u breaks at level %u "
+            rainfall::logging::warn("texpack", "mip chain for %ux%u breaks at level %u "
                     "(got %ux%u); using %u level(s)",
                     (unsigned)widths[0], (unsigned)heights[0], (unsigned)usableLevels,
                     (unsigned)widths[usableLevels], (unsigned)heights[usableLevels],
@@ -423,7 +422,7 @@ void* uploadLevels(RFPackTexFormat fmt, u32 levelCount,
     const bool canGenerate = wantGeneratedMips && levelCount == 1 && genLevels > 1 &&
                              backend->canGenerateMips(fmt);
 
-    RFPackTexUpload upload = {};
+    rainfall::PackTexUpload upload = {};
     upload.format      = fmt;
     upload.levelCount  = levelCount;
     upload.levelData   = data;
@@ -560,9 +559,9 @@ bool loadPackFromDir(TexturePack& pack, const fs::path& dirPath)
         u64 hash;
         u64 tlutHash;
         u32 mipIdx;
-        RFPackString path;
+        rainfall::PackString path;
     };
-    std::vector<PendingMip, RFHostAllocator<PendingMip> > pendingMips;
+    std::vector<PendingMip, rainfall::HostAllocator<PendingMip> > pendingMips;
 
     std::vector<fs::path> files;
     std::error_code ec;
@@ -637,13 +636,13 @@ bool loadPackFromDir(TexturePack& pack, const fs::path& dirPath)
     }
 
     if (!pack.index.empty()) {
-        RF_INFO("texpack", "loaded '%s': %u textures (%u mip files linked)",
+        rainfall::logging::info("texpack", "loaded '%s': %u textures (%u mip files linked)",
                 pack.name.c_str(), (unsigned)pack.index.size(), (unsigned)mipsLinked);
     }
     return !pack.index.empty();
 }
 
-void releaseGpuCacheLocked(void)
+void releaseGpuCacheLocked()
 {
     for (auto& kv : s_gpuCache) {
         if (kv.second.texture && s_backend) {
@@ -653,13 +652,13 @@ void releaseGpuCacheLocked(void)
     s_gpuCache.clear();
 }
 
-int packOrder(const RFPackString& name)
+int packOrder(const rainfall::PackString& name)
 {
     const auto found = std::find(s_packOrder.begin(), s_packOrder.end(), name);
     return (int)(found - s_packOrder.begin());
 }
 
-bool packDisabled(const RFPackString& name)
+bool packDisabled(const rainfall::PackString& name)
 {
     return std::find(s_disabledPacks.begin(), s_disabledPacks.end(), name) != s_disabledPacks.end();
 }
@@ -725,7 +724,7 @@ void* loadImageFile(const char* path, u32* outMipLevels, u16* outW, u16* outH)
             const u32 size   = (u32)w * (u32)h * 4u;
             const u16 width  = (u16)w;
             const u16 height = (u16)h;
-            tex = uploadLevels(RF_PACKTEX_RGBA8, 1, &data, &size, &width,
+            tex = uploadLevels(rainfall::texpack::TexFormat::Rgba8, 1, &data, &size, &width,
                                &height, true, outMipLevels);
             if (tex) {
                 if (outW) *outW = width;
@@ -751,13 +750,13 @@ void* buildOverrideTexture(const PackEntry& entry, u32* outMipLevels, u16* outW,
         return loadImageFile(entry.filePath.c_str(), outMipLevels, outW, outH);
     }
 
-    std::vector<void*, RFHostAllocator<void*> > blobs;
-    std::vector<const u8*, RFHostAllocator<const u8*> > data;
-    std::vector<u32, RFHostAllocator<u32> > sizes;
-    std::vector<u16, RFHostAllocator<u16> > widths;
-    std::vector<u16, RFHostAllocator<u16> > heights;
+    std::vector<void*, rainfall::HostAllocator<void*> > blobs;
+    std::vector<const u8*, rainfall::HostAllocator<const u8*> > data;
+    std::vector<u32, rainfall::HostAllocator<u32> > sizes;
+    std::vector<u16, rainfall::HostAllocator<u16> > widths;
+    std::vector<u16, rainfall::HostAllocator<u16> > heights;
 
-    RFPackTexFormat fmt = RF_PACKTEX_INVALID;
+    rainfall::texpack::TexFormat fmt = rainfall::texpack::TexFormat::Invalid;
     bool ok                  = true;
 
     auto appendFile = [&](const char* path) -> bool {
@@ -771,7 +770,7 @@ void* buildOverrideTexture(const PackEntry& entry, u32* outMipLevels, u16* outW,
         if (!dds.valid) {
             return false;
         }
-        if (fmt == RF_PACKTEX_INVALID) {
+        if (fmt == rainfall::texpack::TexFormat::Invalid) {
             fmt = dds.gpuFormat;
         } else if (fmt != dds.gpuFormat) {
             return false;
@@ -828,14 +827,14 @@ void* overrideCallback(const void* imagePtr, u16 width, u16 height, u8 format,
         return nullptr;
     }
 
-    const u64 texHash = rfTexPackHashImage(imagePtr, width, height, format);
+    const u64 texHash = rainfall::texpack::hashImage(imagePtr, width, height, format);
     if (texHash == 0) {
         return nullptr;
     }
 
     u64 tlutHash = 0;
     if (Rainfall::isTexFormatPaletted(format) && t_currentFormat == format &&
-        t_currentTlutIdx < RF_MAX_PALETTES) {
+        t_currentTlutIdx < rainfall::texturecache::kMaxPalettes) {
         std::lock_guard<std::mutex> tlutLock(s_tlutMutex);
         auto byContent = s_rawHashByPaletteContent.find(t_currentPaletteHash);
         tlutHash = (t_currentPaletteHash != 0 && byContent != s_rawHashByPaletteContent.end())
@@ -888,12 +887,12 @@ void* overrideCallback(const void* imagePtr, u16 width, u16 height, u8 format,
 
         s_overrideHits++;
         if (s_overrideHits <= 20) {
-            RF_INFO("texpack", "override #%u: %016llx/%016llx %ux%u fmt=%u -> %ux%u mips=%u",
+            rainfall::logging::info("texpack", "override #%u: %016llx/%016llx %ux%u fmt=%u -> %ux%u mips=%u",
                     (unsigned)s_overrideHits, (unsigned long long)texHash,
                     (unsigned long long)tlutHash, (unsigned)width, (unsigned)height,
                     (unsigned)format, (unsigned)newW, (unsigned)newH, (unsigned)mipLevels);
         } else if (s_overrideHits == 21) {
-            RF_WARN("texpack", "(suppressing further override logs)");
+            rainfall::logging::warn("texpack", "(suppressing further override logs)");
         }
         return tex;
     }
@@ -902,27 +901,32 @@ void* overrideCallback(const void* imagePtr, u16 width, u16 height, u8 format,
 }
 
 }
+} // namespace rainfall::texpack
 
-void rfTexPackSetBackend(IRFTexturePackBackend* backend)
+
+namespace rainfall::texturepack {
+void texPackSetBackend(IRFTexturePackBackend* backend)
 {
-    std::lock_guard<std::recursive_mutex> lock(s_mutex);
-    if (s_backend == backend) {
+    std::lock_guard<std::recursive_mutex> lock(rainfall::texpack::s_mutex);
+    if (rainfall::texpack::s_backend == backend) {
         return;
     }
-    if (s_backend) {
+    if (rainfall::texpack::s_backend) {
         g_rfTextureCache.invalidateRange(0, UINTPTR_MAX);
-        releaseGpuCacheLocked();
+        rainfall::texpack::releaseGpuCacheLocked();
     }
-    s_backend = backend;
+    rainfall::texpack::s_backend = backend;
 }
+} // namespace rainfall::texturepack
 
-extern "C" void rfTexPackNoteTlutData(u32 tlutIdx, const void* data, u32 byteSize,
-                                      const u8* rgba, u16 entries)
+
+void rainfall::texpack::noteTlutData(u32 tlutIdx, const void* data, u32 byteSize,
+                                     const u8* rgba, u16 entries)
 {
     if (!s_hasPacks && !s_dumpEnabled) {
         return;
     }
-    if (tlutIdx >= RF_MAX_PALETTES || !data || byteSize == 0) {
+    if (tlutIdx >= rainfall::texturecache::kMaxPalettes || !data || byteSize == 0) {
         return;
     }
     const u64 rawHash = (u64)XXH64(data, (size_t)byteSize, 0);
@@ -944,18 +948,18 @@ extern "C" void rfTexPackNoteTlutData(u32 tlutIdx, const void* data, u32 byteSiz
     }
 }
 
-extern "C" void rfTexPackNotePaletteHash(u64 paletteContentHash)
+void rainfall::texpack::notePaletteHash(u64 paletteContentHash)
 {
     t_currentPaletteHash = paletteContentHash;
 }
 
-extern "C" void rfTexPackNoteTlutIndex(u32 tlutIdx, u8 format)
+void rainfall::texpack::noteTlutIndex(u32 tlutIdx, u8 format)
 {
     t_currentTlutIdx = tlutIdx;
     t_currentFormat  = format;
 }
 
-extern "C" void rfTexPackRescan(void)
+void rainfall::texpack::rescan()
 {
     std::lock_guard<std::recursive_mutex> lock(s_mutex);
     if (!s_initialized) {
@@ -970,11 +974,11 @@ extern "C" void rfTexPackRescan(void)
     std::error_code ec;
     const fs::path root(s_rootDir.c_str());
     if (!fs::exists(root, ec) || !fs::is_directory(root, ec)) {
-        RF_WARN("texpack", "no texture pack directory at %s", s_rootDir.c_str());
+        rainfall::logging::warn("texpack", "no texture pack directory at %s", s_rootDir.c_str());
         return;
     }
 
-    std::vector<TexturePack, RFHostAllocator<TexturePack> > found;
+    std::vector<TexturePack, rainfall::HostAllocator<TexturePack> > found;
     for (const auto& entry : fs::directory_iterator(root, ec)) {
         if (ec) {
             break;
@@ -998,21 +1002,21 @@ extern "C" void rfTexPackRescan(void)
         total += (u32)p.index.size();
     }
     s_hasPacks = !s_packs.empty();
-    RF_INFO("texpack", "%u pack(s), %u texture(s) indexed from %s%s", (unsigned)s_packs.size(),
+    rainfall::logging::info("texpack", "%u pack(s), %u texture(s) indexed from %s%s", (unsigned)s_packs.size(),
             (unsigned)total, s_rootDir.c_str(),
             s_hasPacks ? "" : " (override path disabled, no hashing performed)");
 }
 
-extern "C" void rfTexPackInit(const char* baseDir)
+void rainfall::texpack::init(const char* baseDir)
 {
     std::lock_guard<std::recursive_mutex> lock(s_mutex);
 
-    RFPackString base;
+    rainfall::PackString base;
     if (baseDir && baseDir[0]) {
         base = baseDir;
-    } else if (const char* platformBase = rfPlatformGetBasePath()) {
+    } else if (const char* platformBase = rainfall::platform::getBasePath()) {
         base = platformBase;
-        rfPlatformFree(platformBase);
+        rainfall::platform::freePath(platformBase);
     } else {
         base = ".";
     }
@@ -1021,12 +1025,12 @@ extern "C" void rfTexPackInit(const char* baseDir)
     }
 
     s_rootDir = base;
-    s_rootDir += RF_TEXPACK_DIR_NAME;
+    s_rootDir += rainfall::texpack::kDirName;
     s_rootDir += "/";
-    s_rootDir += RF_TEXPACK_SUBDIR;
+    s_rootDir += rainfall::texpack::kSubdir;
 
     s_dumpDir = base;
-    s_dumpDir += RF_TEXPACK_DUMP_DIR;
+    s_dumpDir += rainfall::texpack::kDumpDir;
     s_dumpDir += "/textures";
 
     std::error_code ec;
@@ -1036,15 +1040,15 @@ extern "C" void rfTexPackInit(const char* baseDir)
     s_initialized = true;
     s_enabled     = true;
 
-    rfTexPackRescan();
+    rainfall::texpack::rescan();
     g_rfTextureCache.setOverride(overrideCallback);
 }
 
-extern "C" void rfTexPackInitCustom(const char* packDir, const char* dumpDir)
+void rainfall::texpack::initCustom(const char* packDir, const char* dumpDir)
 {
     std::lock_guard<std::recursive_mutex> lock(s_mutex);
     if (s_initialized) {
-        RF_WARN("texpack", "already initialized");
+        rainfall::logging::warn("texpack", "already initialized");
         return;
     }
 
@@ -1063,11 +1067,11 @@ extern "C" void rfTexPackInitCustom(const char* packDir, const char* dumpDir)
     s_initialized = true;
     s_enabled     = true;
 
-    rfTexPackRescan();
+    rainfall::texpack::rescan();
     g_rfTextureCache.setOverride(overrideCallback);
 }
 
-extern "C" void rfTexPackShutdown(void)
+void rainfall::texpack::shutdown()
 {
     std::lock_guard<std::recursive_mutex> lock(s_mutex);
     g_rfTextureCache.setOverride(nullptr);
@@ -1079,13 +1083,13 @@ extern "C" void rfTexPackShutdown(void)
     s_initialized = false;
 }
 
-extern "C" u32 rfTexPackGetPackCount(void)
+u32 rainfall::texpack::getPackCount()
 {
     std::lock_guard<std::recursive_mutex> lock(s_mutex);
     return (u32)s_packs.size();
 }
 
-extern "C" u32 rfTexPackGetTextureCount(void)
+u32 rainfall::texpack::getTextureCount()
 {
     std::lock_guard<std::recursive_mutex> lock(s_mutex);
     u32 total = 0;
@@ -1095,7 +1099,7 @@ extern "C" u32 rfTexPackGetTextureCount(void)
     return total;
 }
 
-extern "C" const char* rfTexPackGetPackName(u32 index)
+const char* rainfall::texpack::getPackName(u32 index)
 {
     std::lock_guard<std::recursive_mutex> lock(s_mutex);
     if (index >= s_packs.size()) {
@@ -1104,12 +1108,12 @@ extern "C" const char* rfTexPackGetPackName(u32 index)
     return s_packs[index].name.c_str();
 }
 
-extern "C" const char* rfTexPackGetRootDir(void)
+const char* rainfall::texpack::getRootDir()
 {
     return s_rootDir.c_str();
 }
 
-extern "C" void rfTexPackSetEnabled(int enabled)
+void rainfall::texpack::setEnabled(int enabled)
 {
     std::lock_guard<std::recursive_mutex> lock(s_mutex);
     if (s_enabled == (enabled != 0)) {
@@ -1119,7 +1123,7 @@ extern "C" void rfTexPackSetEnabled(int enabled)
     g_rfTextureCache.invalidateRange(0, UINTPTR_MAX);
 }
 
-extern "C" int rfTexPackIsEnabled(void)
+int rainfall::texpack::isEnabled()
 {
     return s_enabled ? 1 : 0;
 }
@@ -1133,7 +1137,7 @@ void setPackEnabled(const char* name, bool enabled)
         return;
     }
 
-    const RFPackString key(name);
+    const PackString key(name);
     const auto found = std::find(s_disabledPacks.begin(), s_disabledPacks.end(), key);
     const bool disabled = found != s_disabledPacks.end();
     if (disabled != enabled) {
@@ -1170,46 +1174,46 @@ void setPackOrder(const char* const* names, u32 count)
 
 }
 
-extern "C" void rfTexPackSetDumpEnabled(int enabled)
+void rainfall::texpack::setDumpEnabled(int enabled)
 {
     std::lock_guard<std::recursive_mutex> lock(s_mutex);
     if (enabled && s_dumpDir.empty()) {
-        RF_WARN("texpack", "no dump directory configured, cannot enable dumping");
+        rainfall::logging::warn("texpack", "no dump directory configured, cannot enable dumping");
         return;
     }
     if (enabled) {
         std::error_code ec;
         fs::create_directories(fs::path(s_dumpDir.c_str()), ec);
-        RF_INFO("texpack", "texture dumping enabled, writing to %s", s_dumpDir.c_str());
+        rainfall::logging::info("texpack", "texture dumping enabled, writing to %s", s_dumpDir.c_str());
     }
     s_dumpEnabled = (enabled != 0);
 }
 
-extern "C" int rfTexPackIsDumpEnabled(void)
+int rainfall::texpack::isDumpEnabled()
 {
     return s_dumpEnabled ? 1 : 0;
 }
 
-extern "C" const char* rfTexPackGetDumpDir(void)
+const char* rainfall::texpack::getDumpDir()
 {
     return s_dumpDir.c_str();
 }
 
-extern "C" void rfTexPackDumpTexture(const void* imagePtr, u16 width, u16 height, u8 format,
-                                     u32 tlutIdx, int hasMips, const u8* paletteRGBA,
-                                     u8 paletteFormat, u16 paletteEntries)
+void rainfall::texpack::dumpTexture(const void* imagePtr, u16 width, u16 height, u8 format,
+                                    u32 tlutIdx, int hasMips, const u8* paletteRGBA,
+                                    u8 paletteFormat, u16 paletteEntries)
 {
     if (!s_dumpEnabled || !imagePtr || width == 0 || height == 0) {
         return;
     }
 
-    const u64 texHash = rfTexPackHashImage(imagePtr, width, height, format);
+    const u64 texHash = rainfall::texpack::hashImage(imagePtr, width, height, format);
     if (texHash == 0) {
         return;
     }
 
     u64 tlutHash = 0;
-    if (Rainfall::isTexFormatPaletted(format) && tlutIdx < RF_MAX_PALETTES) {
+    if (Rainfall::isTexFormatPaletted(format) && tlutIdx < rainfall::texturecache::kMaxPalettes) {
         std::lock_guard<std::mutex> tlutLock(s_tlutMutex);
         tlutHash = s_tlutRawHash[tlutIdx];
         if (paletteRGBA && paletteEntries > 0) {

@@ -6,40 +6,44 @@
 #include "dolphin/types.h"
 #include "rainfall/render/gx_internal/state.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+namespace rainfall::dev {
+inline constexpr int kValidateMaxMessages = 32;
+inline constexpr int kValidateMsgSize = 256;
+} // namespace rainfall::dev
 
-#define RF_VALIDATE_MAX_MESSAGES 32
-#define RF_VALIDATE_MSG_SIZE     256
-
-typedef struct RFDevValidationResult {
+namespace rainfall::dev {
+struct ValidationResult {
     u32 errorCount;
     u32 warningCount;
-    char errors[RF_VALIDATE_MAX_MESSAGES][RF_VALIDATE_MSG_SIZE];
-    char warnings[RF_VALIDATE_MAX_MESSAGES][RF_VALIDATE_MSG_SIZE];
-} RFDevValidationResult;
+    char errors[kValidateMaxMessages][kValidateMsgSize];
+    char warnings[kValidateMaxMessages][kValidateMsgSize];
+};
+} // namespace rainfall::dev
 
 #if RAINFALL_DEV_MODE
 
-RFDevValidationResult rfDevValidateDrawState(const RFGXState* state, u32 drawIndex);
+namespace rainfall::dev {
 
-bool rfDevIsGarbageU32(u32 val);
-bool rfDevIsGarbageF32(f32 val);
-bool rfDevIsGarbagePtr(const void* ptr);
-bool rfDevIsGarbageMtx34(const f32 mtx[3][4]);
-bool rfDevIsGarbageMtx44(const f32 mtx[4][4]);
+rainfall::dev::ValidationResult validateDrawState(const rainfall::gx::State* state, u32 drawIndex);
+
+bool isGarbageU32(u32 val);
+bool isGarbageF32(f32 val);
+bool isGarbagePtr(const void* ptr);
+bool isGarbageMtx34(const f32 mtx[3][4]);
+bool isGarbageMtx44(const f32 mtx[4][4]);
+
+} // namespace rainfall::dev
 
 #else
 
-static inline bool rfDevIsGarbageU32(u32 val) { (void)val; return false; }
-static inline bool rfDevIsGarbageF32(f32 val) { (void)val; return false; }
-static inline bool rfDevIsGarbagePtr(const void* ptr) { (void)ptr; return false; }
+namespace rainfall::dev {
 
-#endif
+static inline bool isGarbageU32(u32 val) { (void)val; return false; }
+static inline bool isGarbageF32(f32 val) { (void)val; return false; }
+static inline bool isGarbagePtr(const void* ptr) { (void)ptr; return false; }
 
-#ifdef __cplusplus
-}
+} // namespace rainfall::dev
+
 #endif
 
 #endif

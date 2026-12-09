@@ -8,23 +8,23 @@
 namespace rainfall::render {
 
 void setMirrored(bool val) {
-    rfRendererSetMirrorMode(val);
+    rainfall::renderer::setMirrorMode(val);
 }
 
 bool isMirrored() {
-    return rfRendererIsMirrorModeEnabled();
+    return rainfall::renderer::isMirrorModeEnabled();
 }
 
 void setItem3DDrawMode(bool val) {
-    rfGXSetItem3DDrawMode(val ? GX_TRUE : GX_FALSE);
+    rainfall::gx::setItem3DDrawMode(val ? GX_TRUE : GX_FALSE);
 }
 
 bool isItem3DDrawMode() {
-    return rfGXIsItem3DDrawMode() != GX_FALSE;
+    return rainfall::gx::isItem3DDrawMode() != GX_FALSE;
 }
 
 void setEfbCopyFallback(const void* dest, const void* fallbackDest) {
-    rainfall::gx::SetEfbCopyFallback(dest, fallbackDest);
+    rainfall::gx::setEfbCopyFallback(dest, fallbackDest);
 }
 
 static std::atomic<bool> s_depthAwareRefraction{false};
@@ -43,15 +43,15 @@ bool supportsDepthAwareRefraction() {
 }
 
 void saveEfbColor() {
-    rainfall::gx::GetDevice().EfbColorSnapshot(RF_EFB_COPY_KIND_SAVE_COLOR);
+    rainfall::gx::getDevice().EfbColorSnapshot(efb::kCopyKindSaveColor);
 }
 
 void restoreEfbColor() {
-    rainfall::gx::GetDevice().EfbColorSnapshot(RF_EFB_COPY_KIND_RESTORE_COLOR);
+    rainfall::gx::getDevice().EfbColorSnapshot(efb::kCopyKindRestoreColor);
 }
 
 void setForceNoDepthWrite(bool val) {
-    rainfall::gx::GetDevice().SetForceNoDepthWrite(val);
+    rainfall::gx::getDevice().SetForceNoDepthWrite(val);
 }
 
 } // namespace rainfall::render

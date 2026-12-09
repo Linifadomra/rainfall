@@ -110,7 +110,7 @@ target_link_libraries(your_game PRIVATE rainfall)
 
 ## Renderer Config
 
-Create an `RFRendererConfig`, fill in what you need, and pass it to `rfRendererInit`. It returns `false` if the renderer could not start.
+Create an `RFRendererConfig`, fill in what you need, and pass it to `rainfall::renderer::init`. It returns `false` if the renderer could not start.
 
 ```cpp
 #include "rainfall/render/rf/renderer.h"
@@ -133,7 +133,7 @@ config.getClearColor = [](float* r, float* g, float* b, float* a) {
 };
 config.onEvent = MyEventHandler;
 
-if (!rfRendererInit(&config)) {
+if (!rainfall::renderer::init(&config)) {
     exit(1);
 }
 ```
@@ -167,25 +167,25 @@ Set `backendChoice` to one of these.
 
 ## Settings You Can Change at Runtime
 
-Call these after `rfRendererInit`.
+Call these after `rainfall::renderer::init`.
 
 | Function | What it does |
 |---|---|
-| `rfRendererSetVSync(bool)` | Turns vsync on or off. |
-| `rfRendererSetRenderScale(float)` | Changes the render scale. |
-| `rfRendererSetBloomBlur(bool)` | Turns on bloom blur. |
-| `rfRendererSetMirrorMode(bool)` | Mirrors the image. |
-| `rfRendererSetWindowMode(int)` | Switches between windowed, borderless and fullscreen. |
-| `rfRendererSetGameAspectRatio(float)` | Sets the aspect ratio of the game image. |
-| `rfRendererSetClipDepthRemapEnabled(int)` | Turns the clip depth remap on or off. |
-| `rfRendererSetPixelFormatEmulation(bool)` | Turns pixel format emulation on or off. |
+| `rainfall::renderer::setVSync(bool)` | Turns vsync on or off. |
+| `rainfall::renderer::setRenderScale(float)` | Changes the render scale. |
+| `rainfall::renderer::setBloomBlur(bool)` | Turns on bloom blur. |
+| `rainfall::renderer::setMirrorMode(bool)` | Mirrors the image. |
+| `rainfall::renderer::setWindowMode(int)` | Switches between windowed, borderless and fullscreen. |
+| `rainfall::renderer::setGameAspectRatio(float)` | Sets the aspect ratio of the game image. |
+| `rainfall::renderer::setClipDepthRemapEnabled(int)` | Turns the clip depth remap on or off. |
+| `rainfall::renderer::setPixelFormatEmulation(bool)` | Turns pixel format emulation on or off. |
 
 ## Bloom Blur
 
 Rainfall can blur the game's bloom to look way better at higher resolutions. It is off by default. Turn it on with:
 
 ```cpp
-rfRendererSetBloomBlur(true);
+rainfall::renderer::setBloomBlur(true);
 ```
 
 ## Pixel Format Emulation
@@ -195,27 +195,27 @@ The console draws into a framebuffer with a reduced color depth. When a game cal
 Rainfall ignores that setting by default. Turn the emulation on to get the console's rounding. Turn it on with:
 
 ```cpp
-rfRendererSetPixelFormatEmulation(true);
+rainfall::renderer::setPixelFormatEmulation(true);
 ```
 
 
 # Part 3: The Frame Loop
 
-Game code calls GX the way it does on console. Rainfall collects those calls between `rfRendererBeginFrame` and `rfRendererEndFrame`, and draws them on a render thread.
+Game code calls GX the way it does on console. Rainfall collects those calls between `rainfall::renderer::beginFrame` and `rainfall::renderer::endFrame`, and draws them on a render thread.
 
 ```cpp
-while (rfRendererProcessEvents()) {
-    rfRendererBeginFrame();
+while (rainfall::renderer::processEvents()) {
+    rainfall::renderer::beginFrame();
 
     // Run one game tick and draw. Your games GX calls go here.
 
-    rfRendererEndFrame();
+    rainfall::renderer::endFrame();
 }
 
-rfRendererShutdown();
+rainfall::renderer::shutdown();
 ```
 
-The loop ends when `rfRendererProcessEvents` returns `false`.
+The loop ends when `rainfall::renderer::processEvents` returns `false`.
 
 # Part 4: Input
 
@@ -225,7 +225,7 @@ Send each SDL event to Rainfall from your `onEvent` callback.
 #include "rainfall/input/backend/input_backend.h"
 
 void MyEventHandler(void* event) {
-    rfInputProcessEvent(event);
+    rainfall::input::processEvent(event);
 }
 ```
 
@@ -235,13 +235,13 @@ After the renderer starts, set up the controllers. Then tick them once per game 
 #include "rainfall/input/gamepad.h"
 #include "rainfall/input/local_source.hpp"
 
-rfGamepadInitAttached();
-rainfall::pad::InitLocalSources();
-rainfall::pad::UpdateGamepadAssignments();
+rainfall::input::gamepadInitAttached();
+rainfall::pad::initLocalSources();
+rainfall::pad::updateGamepadAssignments();
 
 // Every game tick:
-rainfall::pad::TickAll();
-rainfall::pad::UpdateGamepadAssignments();
+rainfall::pad::tickAll();
+rainfall::pad::updateGamepadAssignments();
 ```
 
 Game code then reads the pads through the normal PAD functions.
@@ -347,13 +347,13 @@ rainfall::card::SetBackend(&s_backend);
 
 # Part 7: Dev Tools
 
-Build with `RAINFALL_DEV_MODE` and `RAINFALL_DEV_IMGUI` to get the validation, debug overlay, capture and crash dump tools. The headers are in `rainfall/dev`. For example, `rfDevOverlaySetFpsCounterVisible` shows or hides the FPS counter.
+Build with `RAINFALL_DEV_MODE` and `RAINFALL_DEV_IMGUI` to get the validation, debug overlay, capture and crash dump tools. The headers are in `rainfall/dev`. For example, `rainfall::dev::overlaySetFpsCounterVisible` shows or hides the FPS counter.
 
 ```cpp
 #include "rainfall/dev/overlay.h"
 
 #if RAINFALL_DEV_MODE
-rfDevOverlaySetFpsCounterVisible(true);
+rainfall::dev::overlaySetFpsCounterVisible(true);
 #endif
 ```
 

@@ -18,13 +18,13 @@ f32 Device::ImmTexScale() {
 }
 
 u8* Device::ImmCurVtx() {
-    if (!m_imm.inBegin || !m_imm.buffer || m_imm.currentVertex >= m_imm.vertexCount) return NULL;
-    if ((m_imm.currentVertex + 1) * RF_GPU_FIXED_VERTEX_STRIDE > m_imm.capacity) return NULL;
-    return m_imm.buffer + m_imm.currentVertex * RF_GPU_FIXED_VERTEX_STRIDE;
+    if (!m_imm.inBegin || !m_imm.buffer || m_imm.currentVertex >= m_imm.vertexCount) return nullptr;
+    if ((m_imm.currentVertex + 1) * rainfall::gpu::kFixedVertexStride > m_imm.capacity) return nullptr;
+    return m_imm.buffer + m_imm.currentVertex * rainfall::gpu::kFixedVertexStride;
 }
 
 u8 Device::ImmCalcAttrsPerVertex() {
-    RFGXState* st = &m_submitState;
+    rainfall::gx::State* st = &m_submitState;
     u8 count = 0;
     if (st->vtxDesc[GX_VA_PNMTXIDX] != GX_NONE) count++;
     if (st->vtxDesc[GX_VA_POS] != GX_NONE) count++;
@@ -38,17 +38,17 @@ u8 Device::ImmCalcAttrsPerVertex() {
     return count;
 }
 
-static void submitPreTransformed(RFGXState& state, u32 offset, u32 count) {
+static void submitPreTransformed(rainfall::gx::State& state, u32 offset, u32 count) {
     state.usePreTransformedPos = 1;
-    state::setDirty(&state, RF_DIRTY_TEV);
-    rfSubmitDraw(offset, count, 0);
+    state::setDirty(&state, rainfall::gx::dirty::Tev);
+    rainfall::draw::submitDraw(offset, count, 0);
     state.usePreTransformedPos = 0;
-    state::setDirty(&state, RF_DIRTY_TEV);
+    state::setDirty(&state, rainfall::gx::dirty::Tev);
 }
 
 void Device::ImmFlushWideLines(u32 srcCount, float widthPx) {
     const bool isList = (m_imm.primitive == GX_LINES);
-    const u32 outCount = rainfall::rfWidenLineOutCount(srcCount, isList);
+    const u32 outCount = rainfall::widenLineOutCount(srcCount, isList);
     if (outCount == 0) return;
 
     u32 offset = 0;
@@ -56,7 +56,7 @@ void Device::ImmFlushWideLines(u32 srcCount, float widthPx) {
     if (!dst) return;
 
     const u32 emitted =
-        rainfall::rfWidenLines(m_submitState, m_imm.buffer, srcCount, isList, widthPx, dst);
+        rainfall::widenLines(m_submitState, m_imm.buffer, srcCount, isList, widthPx, dst);
     if (emitted == 0) {
         rainfall::frame::trimVertices(m_gpuFrameData, outCount, 0);
         return;
@@ -68,14 +68,14 @@ void Device::ImmFlushWideLines(u32 srcCount, float widthPx) {
 }
 
 void Device::ImmFlushWidePoints(u32 srcCount, float widthPx) {
-    const u32 outCount = rainfall::rfWidenPointOutCount(srcCount);
+    const u32 outCount = rainfall::widenPointOutCount(srcCount);
     if (outCount == 0) return;
 
     u32 offset = 0;
     u8* dst = rainfall::frame::allocVertices(m_gpuFrameData, outCount, &offset);
     if (!dst) return;
 
-    const u32 emitted = rainfall::rfWidenPoints(m_submitState, m_imm.buffer, srcCount, widthPx, dst);
+    const u32 emitted = rainfall::widenPoints(m_submitState, m_imm.buffer, srcCount, widthPx, dst);
     if (emitted == 0) {
         rainfall::frame::trimVertices(m_gpuFrameData, outCount, 0);
         return;
@@ -117,25 +117,25 @@ void Device::ImmFlush() {
         u32 dv = 0;
         for (u32 q = 0; q < quadCount; q++) {
             u32 v0 = q * 4, v1 = q * 4 + 1, v2 = q * 4 + 2, v3 = q * 4 + 3;
-            memcpy(dst + (dv++) * RF_GPU_FIXED_VERTEX_STRIDE, m_imm.buffer + v0 * RF_GPU_FIXED_VERTEX_STRIDE, RF_GPU_FIXED_VERTEX_STRIDE);
-            memcpy(dst + (dv++) * RF_GPU_FIXED_VERTEX_STRIDE, m_imm.buffer + v1 * RF_GPU_FIXED_VERTEX_STRIDE, RF_GPU_FIXED_VERTEX_STRIDE);
-            memcpy(dst + (dv++) * RF_GPU_FIXED_VERTEX_STRIDE, m_imm.buffer + v2 * RF_GPU_FIXED_VERTEX_STRIDE, RF_GPU_FIXED_VERTEX_STRIDE);
-            memcpy(dst + (dv++) * RF_GPU_FIXED_VERTEX_STRIDE, m_imm.buffer + v0 * RF_GPU_FIXED_VERTEX_STRIDE, RF_GPU_FIXED_VERTEX_STRIDE);
-            memcpy(dst + (dv++) * RF_GPU_FIXED_VERTEX_STRIDE, m_imm.buffer + v2 * RF_GPU_FIXED_VERTEX_STRIDE, RF_GPU_FIXED_VERTEX_STRIDE);
-            memcpy(dst + (dv++) * RF_GPU_FIXED_VERTEX_STRIDE, m_imm.buffer + v3 * RF_GPU_FIXED_VERTEX_STRIDE, RF_GPU_FIXED_VERTEX_STRIDE);
+            memcpy(dst + (dv++) * rainfall::gpu::kFixedVertexStride, m_imm.buffer + v0 * rainfall::gpu::kFixedVertexStride, rainfall::gpu::kFixedVertexStride);
+            memcpy(dst + (dv++) * rainfall::gpu::kFixedVertexStride, m_imm.buffer + v1 * rainfall::gpu::kFixedVertexStride, rainfall::gpu::kFixedVertexStride);
+            memcpy(dst + (dv++) * rainfall::gpu::kFixedVertexStride, m_imm.buffer + v2 * rainfall::gpu::kFixedVertexStride, rainfall::gpu::kFixedVertexStride);
+            memcpy(dst + (dv++) * rainfall::gpu::kFixedVertexStride, m_imm.buffer + v0 * rainfall::gpu::kFixedVertexStride, rainfall::gpu::kFixedVertexStride);
+            memcpy(dst + (dv++) * rainfall::gpu::kFixedVertexStride, m_imm.buffer + v2 * rainfall::gpu::kFixedVertexStride, rainfall::gpu::kFixedVertexStride);
+            memcpy(dst + (dv++) * rainfall::gpu::kFixedVertexStride, m_imm.buffer + v3 * rainfall::gpu::kFixedVertexStride, rainfall::gpu::kFixedVertexStride);
         }
     } else if (m_imm.needsFanConvert) {
         u32 dv = 0;
         for (u32 i = 2; i < srcCount; i++) {
-            memcpy(dst + (dv++) * RF_GPU_FIXED_VERTEX_STRIDE, m_imm.buffer, RF_GPU_FIXED_VERTEX_STRIDE);
-            memcpy(dst + (dv++) * RF_GPU_FIXED_VERTEX_STRIDE, m_imm.buffer + (i - 1) * RF_GPU_FIXED_VERTEX_STRIDE, RF_GPU_FIXED_VERTEX_STRIDE);
-            memcpy(dst + (dv++) * RF_GPU_FIXED_VERTEX_STRIDE, m_imm.buffer + i * RF_GPU_FIXED_VERTEX_STRIDE, RF_GPU_FIXED_VERTEX_STRIDE);
+            memcpy(dst + (dv++) * rainfall::gpu::kFixedVertexStride, m_imm.buffer, rainfall::gpu::kFixedVertexStride);
+            memcpy(dst + (dv++) * rainfall::gpu::kFixedVertexStride, m_imm.buffer + (i - 1) * rainfall::gpu::kFixedVertexStride, rainfall::gpu::kFixedVertexStride);
+            memcpy(dst + (dv++) * rainfall::gpu::kFixedVertexStride, m_imm.buffer + i * rainfall::gpu::kFixedVertexStride, rainfall::gpu::kFixedVertexStride);
         }
     } else {
-        memcpy(dst, m_imm.buffer, srcCount * RF_GPU_FIXED_VERTEX_STRIDE);
+        memcpy(dst, m_imm.buffer, srcCount * rainfall::gpu::kFixedVertexStride);
     }
 
-    rfSubmitDraw(offset, outCount, m_imm.sdlPrim);
+    rainfall::draw::submitDraw(offset, outCount, m_imm.sdlPrim);
 }
 
 void Device::ImmAttrWritten() {
@@ -164,7 +164,7 @@ void Device::GXBegin(GXPrimitive type, GXVtxFmt vtxfmt, u16 nverts) {
         m_imm.inBegin = false;
         return;
     }
-    u32 needed = (u32)nverts * RF_GPU_FIXED_VERTEX_STRIDE;
+    u32 needed = (u32)nverts * rainfall::gpu::kFixedVertexStride;
     if (needed > m_imm.capacity) {
         u32 newCap = m_imm.capacity ? m_imm.capacity : 8192;
         while (newCap < needed) newCap *= 2;
@@ -222,7 +222,7 @@ void Device::GXBegin(GXPrimitive type, GXVtxFmt vtxfmt, u16 nverts) {
     m_inBegin = GX_TRUE;
 }
 
-void Device::GXEnd(void) {
+void Device::GXEnd() {
     if (!m_imm.inBegin) return;
     m_imm.inBegin = false;
     m_inBegin = GX_FALSE;
@@ -231,7 +231,7 @@ void Device::GXEnd(void) {
 
 namespace {
 
-f32 ImmPosFracScale(const RFGXState& state, u8 vtxFmt) {
+f32 immPosFracScale(const rainfall::gx::State& state, u8 vtxFmt) {
     if (vtxFmt >= GX_MAX_VTXFMT)
         return 1.0f;
     const u8 frac = state.vtxFmts[vtxFmt].attrs[GX_VA_POS].frac;
@@ -254,43 +254,43 @@ void Device::GXPosition3f32(f32 x, f32 y, f32 z) {
 }
 void Device::GXPosition3u8(u8 x, u8 y, u8 z) {
     if (GXIsDLRecording()) { GXParam1u8(x); GXParam1u8(y); GXParam1u8(z); return; }
-    const f32 s = ImmPosFracScale(m_submitState, m_imm.vtxFmt);
+    const f32 s = immPosFracScale(m_submitState, m_imm.vtxFmt);
     GXPosition3f32((f32)x * s, (f32)y * s, (f32)z * s);
 }
 void Device::GXPosition3s8(s8 x, s8 y, s8 z) {
     if (GXIsDLRecording()) { GXParam1s8(x); GXParam1s8(y); GXParam1s8(z); return; }
-    const f32 s = ImmPosFracScale(m_submitState, m_imm.vtxFmt);
+    const f32 s = immPosFracScale(m_submitState, m_imm.vtxFmt);
     GXPosition3f32((f32)x * s, (f32)y * s, (f32)z * s);
 }
 void Device::GXPosition3u16(u16 x, u16 y, u16 z) {
     if (GXIsDLRecording()) { GXParam1u16(x); GXParam1u16(y); GXParam1u16(z); return; }
-    const f32 s = ImmPosFracScale(m_submitState, m_imm.vtxFmt);
+    const f32 s = immPosFracScale(m_submitState, m_imm.vtxFmt);
     GXPosition3f32((f32)x * s, (f32)y * s, (f32)z * s);
 }
 void Device::GXPosition3s16(s16 x, s16 y, s16 z) {
     if (GXIsDLRecording()) { GXParam1s16(x); GXParam1s16(y); GXParam1s16(z); return; }
-    const f32 s = ImmPosFracScale(m_submitState, m_imm.vtxFmt);
+    const f32 s = immPosFracScale(m_submitState, m_imm.vtxFmt);
     GXPosition3f32((f32)x * s, (f32)y * s, (f32)z * s);
 }
 void Device::GXPosition2f32(f32 x, f32 y) { GXPosition3f32(x, y, 0.0f); }
 void Device::GXPosition2u8(u8 x, u8 y) {
     if (GXIsDLRecording()) { GXParam1u8(x); GXParam1u8(y); return; }
-    const f32 s = ImmPosFracScale(m_submitState, m_imm.vtxFmt);
+    const f32 s = immPosFracScale(m_submitState, m_imm.vtxFmt);
     GXPosition3f32((f32)x * s, (f32)y * s, 0.0f);
 }
 void Device::GXPosition2s8(s8 x, s8 y) {
     if (GXIsDLRecording()) { GXParam1s8(x); GXParam1s8(y); return; }
-    const f32 s = ImmPosFracScale(m_submitState, m_imm.vtxFmt);
+    const f32 s = immPosFracScale(m_submitState, m_imm.vtxFmt);
     GXPosition3f32((f32)x * s, (f32)y * s, 0.0f);
 }
 void Device::GXPosition2u16(u16 x, u16 y) {
     if (GXIsDLRecording()) { GXParam1u16(x); GXParam1u16(y); return; }
-    const f32 s = ImmPosFracScale(m_submitState, m_imm.vtxFmt);
+    const f32 s = immPosFracScale(m_submitState, m_imm.vtxFmt);
     GXPosition3f32((f32)x * s, (f32)y * s, 0.0f);
 }
 void Device::GXPosition2s16(s16 x, s16 y) {
     if (GXIsDLRecording()) { GXParam1s16(x); GXParam1s16(y); return; }
-    const f32 s = ImmPosFracScale(m_submitState, m_imm.vtxFmt);
+    const f32 s = immPosFracScale(m_submitState, m_imm.vtxFmt);
     GXPosition3f32((f32)x * s, (f32)y * s, 0.0f);
 }
 
@@ -305,12 +305,12 @@ void Device::GXPosition1x8(u8 idx) {
     GXCompCnt cnt = m_submitState.vtxFmts[m_imm.vtxFmt].attrs[GX_VA_POS].cnt;
     f32 x = 0, y = 0, z = 0;
     if (ct == GX_F32) {
-        x = rfReadF32(p, m_submitState.vtxArrays[GX_VA_POS].nativeEndian); y = rfReadF32(p+4, m_submitState.vtxArrays[GX_VA_POS].nativeEndian);
-        if (cnt == GX_POS_XYZ) z = rfReadF32(p+8, m_submitState.vtxArrays[GX_VA_POS].nativeEndian);
+        x = rainfall::endian::readF32(p, m_submitState.vtxArrays[GX_VA_POS].nativeEndian); y = rainfall::endian::readF32(p+4, m_submitState.vtxArrays[GX_VA_POS].nativeEndian);
+        if (cnt == GX_POS_XYZ) z = rainfall::endian::readF32(p+8, m_submitState.vtxArrays[GX_VA_POS].nativeEndian);
     } else if (ct == GX_S16) {
         f32 scale = (f32)(1 << frac);
-        x = (f32)rfReadS16(p, m_submitState.vtxArrays[GX_VA_POS].nativeEndian) / scale; y = (f32)rfReadS16(p+2, m_submitState.vtxArrays[GX_VA_POS].nativeEndian) / scale;
-        if (cnt == GX_POS_XYZ) z = (f32)rfReadS16(p+4, m_submitState.vtxArrays[GX_VA_POS].nativeEndian) / scale;
+        x = (f32)rainfall::endian::readS16(p, m_submitState.vtxArrays[GX_VA_POS].nativeEndian) / scale; y = (f32)rainfall::endian::readS16(p+2, m_submitState.vtxArrays[GX_VA_POS].nativeEndian) / scale;
+        if (cnt == GX_POS_XYZ) z = (f32)rainfall::endian::readS16(p+4, m_submitState.vtxArrays[GX_VA_POS].nativeEndian) / scale;
     } else if (ct == GX_S8) {
         f32 scale = (frac > 0) ? (f32)(1 << frac) : 1.0f;
         x = (f32)(s8)p[0] / scale; y = (f32)(s8)p[1] / scale;
@@ -329,12 +329,12 @@ void Device::GXPosition1x16(u16 idx) {
     GXCompCnt cnt = m_submitState.vtxFmts[m_imm.vtxFmt].attrs[GX_VA_POS].cnt;
     f32 x = 0, y = 0, z = 0;
     if (ct == GX_F32) {
-        x = rfReadF32(p, m_submitState.vtxArrays[GX_VA_POS].nativeEndian); y = rfReadF32(p+4, m_submitState.vtxArrays[GX_VA_POS].nativeEndian);
-        if (cnt == GX_POS_XYZ) z = rfReadF32(p+8, m_submitState.vtxArrays[GX_VA_POS].nativeEndian);
+        x = rainfall::endian::readF32(p, m_submitState.vtxArrays[GX_VA_POS].nativeEndian); y = rainfall::endian::readF32(p+4, m_submitState.vtxArrays[GX_VA_POS].nativeEndian);
+        if (cnt == GX_POS_XYZ) z = rainfall::endian::readF32(p+8, m_submitState.vtxArrays[GX_VA_POS].nativeEndian);
     } else if (ct == GX_S16) {
         f32 scale = (f32)(1 << frac);
-        x = (f32)rfReadS16(p, m_submitState.vtxArrays[GX_VA_POS].nativeEndian) / scale; y = (f32)rfReadS16(p+2, m_submitState.vtxArrays[GX_VA_POS].nativeEndian) / scale;
-        if (cnt == GX_POS_XYZ) z = (f32)rfReadS16(p+4, m_submitState.vtxArrays[GX_VA_POS].nativeEndian) / scale;
+        x = (f32)rainfall::endian::readS16(p, m_submitState.vtxArrays[GX_VA_POS].nativeEndian) / scale; y = (f32)rainfall::endian::readS16(p+2, m_submitState.vtxArrays[GX_VA_POS].nativeEndian) / scale;
+        if (cnt == GX_POS_XYZ) z = (f32)rainfall::endian::readS16(p+4, m_submitState.vtxArrays[GX_VA_POS].nativeEndian) / scale;
     } else if (ct == GX_S8) {
         f32 scale = (frac > 0) ? (f32)(1 << frac) : 1.0f;
         x = (f32)(s8)p[0] / scale; y = (f32)(s8)p[1] / scale;
@@ -345,13 +345,13 @@ void Device::GXPosition1x16(u16 idx) {
 
 namespace {
 
-void ImmReadNrmFromPtr(const u8* p, GXCompType ct, u8 nf, GXBool nativeEndian, f32* ox, f32* oy, f32* oz) {
+void immReadNrmFromPtr(const u8* p, GXCompType ct, u8 nf, GXBool nativeEndian, f32* ox, f32* oy, f32* oz) {
     if (ct == GX_S8) { *ox = (f32)(s8)p[0]/64.0f; *oy = (f32)(s8)p[1]/64.0f; *oz = (f32)(s8)p[2]/64.0f; }
     else if (ct == GX_S16) {
         f32 scale = (nf > 0) ? (f32)(1 << nf) : 16384.0f;
-        *ox = (f32)rfReadS16(p, nativeEndian)/scale; *oy = (f32)rfReadS16(p+2, nativeEndian)/scale; *oz = (f32)rfReadS16(p+4, nativeEndian)/scale;
+        *ox = (f32)rainfall::endian::readS16(p, nativeEndian)/scale; *oy = (f32)rainfall::endian::readS16(p+2, nativeEndian)/scale; *oz = (f32)rainfall::endian::readS16(p+4, nativeEndian)/scale;
     } else {
-        *ox = rfReadF32(p, nativeEndian); *oy = rfReadF32(p+4, nativeEndian); *oz = rfReadF32(p+8, nativeEndian);
+        *ox = rainfall::endian::readF32(p, nativeEndian); *oy = rainfall::endian::readF32(p+4, nativeEndian); *oz = rainfall::endian::readF32(p+8, nativeEndian);
     }
 }
 
@@ -382,7 +382,7 @@ void Device::GXNormal1x8(u8 idx) {
     GXCompType ct = m_submitState.vtxFmts[m_imm.vtxFmt].attrs[GX_VA_NRM].type;
     u8 nf = m_submitState.vtxFmts[m_imm.vtxFmt].attrs[GX_VA_NRM].frac;
     f32 x = 0, y = 0, z = 0;
-    ImmReadNrmFromPtr(p, ct, nf, m_submitState.vtxArrays[GX_VA_NRM].nativeEndian, &x, &y, &z);
+    immReadNrmFromPtr(p, ct, nf, m_submitState.vtxArrays[GX_VA_NRM].nativeEndian, &x, &y, &z);
     u8* v = ImmCurVtx();
     if (v) {
         float* nfp = (float*)(v + 12);
@@ -399,7 +399,7 @@ void Device::GXNormal1x16(u16 idx) {
     GXCompType ct = m_submitState.vtxFmts[m_imm.vtxFmt].attrs[GX_VA_NRM].type;
     u8 nf = m_submitState.vtxFmts[m_imm.vtxFmt].attrs[GX_VA_NRM].frac;
     f32 x = 0, y = 0, z = 0;
-    ImmReadNrmFromPtr(p, ct, nf, m_submitState.vtxArrays[GX_VA_NRM].nativeEndian, &x, &y, &z);
+    immReadNrmFromPtr(p, ct, nf, m_submitState.vtxArrays[GX_VA_NRM].nativeEndian, &x, &y, &z);
     u8* v = ImmCurVtx();
     if (v) {
         float* nfp = (float*)(v + 12);
@@ -408,7 +408,7 @@ void Device::GXNormal1x16(u16 idx) {
     ImmAttrWritten();
 }
 
-static bool ImmColorOpaqueAlpha(const RFGXState& st, u8 vtxFmt, u8 ch) {
+static bool immColorOpaqueAlpha(const rainfall::gx::State& st, u8 vtxFmt, u8 ch) {
     if (vtxFmt >= GX_MAX_VTXFMT) return false;
     const auto& attr = st.vtxFmts[vtxFmt].attrs[GX_VA_CLR0 + ch];
     return attr.cnt == GX_CLR_RGB || attr.type == GX_RGBX8;
@@ -420,7 +420,7 @@ void Device::GXColor4u8(u8 r, u8 g, u8 b, u8 a) {
     if (!v) return;
     u8 ch = m_imm.curColorChannel;
     if (ch > 1) ch = 1;
-    if (ImmColorOpaqueAlpha(m_submitState, m_imm.vtxFmt, ch))
+    if (immColorOpaqueAlpha(m_submitState, m_imm.vtxFmt, ch))
         a = 255;
     u32 off = (ch == 0) ? 24 : 28;
     v[off] = r; v[off+1] = g; v[off+2] = b; v[off+3] = a;
@@ -523,11 +523,11 @@ void Device::GXTexCoord1x8(u8 idx) {
     f32 scale = (frac > 0) ? (f32)(1 << frac) : 1.0f;
     f32 u = 0, v = 0;
     if (ct == GX_F32) {
-        u = rfReadF32(p, m_submitState.vtxArrays[GX_VA_TEX0 + ch].nativeEndian);
-        if (cnt == GX_TEX_ST) v = rfReadF32(p+4, m_submitState.vtxArrays[GX_VA_TEX0 + ch].nativeEndian);
+        u = rainfall::endian::readF32(p, m_submitState.vtxArrays[GX_VA_TEX0 + ch].nativeEndian);
+        if (cnt == GX_TEX_ST) v = rainfall::endian::readF32(p+4, m_submitState.vtxArrays[GX_VA_TEX0 + ch].nativeEndian);
     } else if (ct == GX_S16 || ct == GX_U16) {
-        u = (f32)rfReadS16(p, m_submitState.vtxArrays[GX_VA_TEX0 + ch].nativeEndian) / scale;
-        if (cnt == GX_TEX_ST) v = (f32)rfReadS16(p+2, m_submitState.vtxArrays[GX_VA_TEX0 + ch].nativeEndian) / scale;
+        u = (f32)rainfall::endian::readS16(p, m_submitState.vtxArrays[GX_VA_TEX0 + ch].nativeEndian) / scale;
+        if (cnt == GX_TEX_ST) v = (f32)rainfall::endian::readS16(p+2, m_submitState.vtxArrays[GX_VA_TEX0 + ch].nativeEndian) / scale;
     } else {
         u = (f32)(s8)p[0] / scale;
         if (cnt == GX_TEX_ST) v = (f32)(s8)p[1] / scale;
@@ -548,11 +548,11 @@ void Device::GXTexCoord1x16(u16 idx) {
     f32 scale = (frac > 0) ? (f32)(1 << frac) : 1.0f;
     f32 u = 0, v = 0;
     if (ct == GX_F32) {
-        u = rfReadF32(p, m_submitState.vtxArrays[GX_VA_TEX0 + ch].nativeEndian);
-        if (cnt == GX_TEX_ST) v = rfReadF32(p+4, m_submitState.vtxArrays[GX_VA_TEX0 + ch].nativeEndian);
+        u = rainfall::endian::readF32(p, m_submitState.vtxArrays[GX_VA_TEX0 + ch].nativeEndian);
+        if (cnt == GX_TEX_ST) v = rainfall::endian::readF32(p+4, m_submitState.vtxArrays[GX_VA_TEX0 + ch].nativeEndian);
     } else if (ct == GX_S16 || ct == GX_U16) {
-        u = (f32)rfReadS16(p, m_submitState.vtxArrays[GX_VA_TEX0 + ch].nativeEndian) / scale;
-        if (cnt == GX_TEX_ST) v = (f32)rfReadS16(p+2, m_submitState.vtxArrays[GX_VA_TEX0 + ch].nativeEndian) / scale;
+        u = (f32)rainfall::endian::readS16(p, m_submitState.vtxArrays[GX_VA_TEX0 + ch].nativeEndian) / scale;
+        if (cnt == GX_TEX_ST) v = (f32)rainfall::endian::readS16(p+2, m_submitState.vtxArrays[GX_VA_TEX0 + ch].nativeEndian) / scale;
     } else {
         u = (f32)(s8)p[0] / scale;
         if (cnt == GX_TEX_ST) v = (f32)(s8)p[1] / scale;
@@ -563,7 +563,7 @@ void Device::GXTexCoord1x16(u16 idx) {
 void Device::GXMatrixIndex1u8(u8 x) {
     if (GXIsDLRecording()) { GXParam1u8(x); return; }
     u8 slot = x / 3;
-    if (x % 3 != 0 || slot >= RF_MAX_PNMTX)
+    if (x % 3 != 0 || slot >= rainfall::gx::kPnmtx)
         slot = 0;
     m_imm.curMatrixIndex = slot;
     u8* v = ImmCurVtx();

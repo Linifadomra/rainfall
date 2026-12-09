@@ -1,48 +1,51 @@
 #pragma once
 
-#include <stddef.h>
+#include <cstddef>
 
 #include "dolphin/types.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+namespace rainfall::ja {
+struct Seq;
+} // namespace rainfall::ja
 
-typedef struct RFJASeq RFJASeq;
+namespace rainfall::ja {
+using WaveArchiveFn = const unsigned char* (*)(void* user, const char* name, size_t* outSize);
+} // namespace rainfall::ja
 
-typedef const unsigned char* (*RFJAWaveArchiveFn)(void* user, const char* name, size_t* outSize);
-
-typedef struct RFJASeqConfig {
+namespace rainfall::ja {
+struct SeqConfig {
 	const unsigned char* seqData;
 	size_t seqSize;
 	const unsigned char* bankData;
 	size_t bankSize;
-	RFJAWaveArchiveFn waveArchive;
+	rainfall::ja::WaveArchiveFn waveArchive;
 	void* user;
 	int sampleRate;
 	int maxVoices;
 	size_t waveCacheBytes;
-} RFJASeqConfig;
+};
+} // namespace rainfall::ja
 
-RFJASeq* rfJASeqCreate(const RFJASeqConfig* config);
-void rfJASeqDestroy(RFJASeq* seq);
+namespace rainfall::jaseq {
 
-int rfJASeqStart(RFJASeq* seq, unsigned int seqOffset, unsigned int seqLength, int bankNumber);
+ja::Seq* create(const ja::SeqConfig* config);
+void destroy(ja::Seq* seq);
 
-int rfJASeqPrefetchBank(RFJASeq* seq, int bankNumber);
-void rfJASeqStop(RFJASeq* seq);
-int rfJASeqIsPlaying(const RFJASeq* seq);
+int start(ja::Seq* seq, unsigned int seqOffset, unsigned int seqLength, int bankNumber);
 
-void rfJASeqSetVolume(RFJASeq* seq, float volume);
-void rfJASeqSetTempoScale(RFJASeq* seq, float scale);
-void rfJASeqWritePort(RFJASeq* seq, int port, unsigned short value);
+int prefetchBank(ja::Seq* seq, int bankNumber);
+void stop(ja::Seq* seq);
+int isPlaying(const ja::Seq* seq);
 
-int rfJASeqRender(RFJASeq* seq, s16* out, int numStereoFrames);
+void setVolume(ja::Seq* seq, float volume);
+void setTempoScale(ja::Seq* seq, float scale);
+void writePort(ja::Seq* seq, int port, unsigned short value);
 
-int rfJASeqActiveVoices(const RFJASeq* seq);
-int rfJASeqNotesPlayed(const RFJASeq* seq);
-int rfJASeqNotesDropped(const RFJASeq* seq);
+int render(ja::Seq* seq, s16* out, int numStereoFrames);
 
-#ifdef __cplusplus
-}
-#endif
+int activeVoices(const ja::Seq* seq);
+int notesPlayed(const ja::Seq* seq);
+int notesDropped(const ja::Seq* seq);
+
+} // namespace rainfall::jaseq
+

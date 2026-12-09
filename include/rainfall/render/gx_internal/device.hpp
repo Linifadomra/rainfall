@@ -2,16 +2,36 @@
 
 #include "rainfall/render/gx_internal/internal.h"
 
-struct RFGPURenderState;
-struct RFShaderConfig;
-struct RFGPUFragUniforms;
-struct RFGPUDrawVtxUniforms;
-struct RFGPUBoneVtxUniforms;
-struct RFGPUStateVtxUniforms;
-struct RFGPUTexBinding;
-struct RFTexObjState;
-struct RFGPUViewport;
-struct RFGPUScissor;
+namespace rainfall::gpu {
+struct RenderState;
+} // namespace rainfall::gpu
+namespace rainfall::shader {
+struct Config;
+} // namespace rainfall::shader
+namespace rainfall::gpu {
+struct FragUniforms;
+} // namespace rainfall::gpu
+namespace rainfall::gpu {
+struct DrawVtxUniforms;
+} // namespace rainfall::gpu
+namespace rainfall::gpu {
+struct BoneVtxUniforms;
+} // namespace rainfall::gpu
+namespace rainfall::gpu {
+struct StateVtxUniforms;
+} // namespace rainfall::gpu
+namespace rainfall::gpu {
+struct TexBinding;
+} // namespace rainfall::gpu
+namespace rainfall {
+struct TexObjState;
+} // namespace rainfall
+namespace rainfall::gpu {
+struct Viewport;
+} // namespace rainfall::gpu
+namespace rainfall::gpu {
+struct Scissor;
+} // namespace rainfall::gpu
 
 namespace rainfall::gx {
 
@@ -19,17 +39,17 @@ class Device {
 public:
     ~Device();
 
-    void GetRenderState(RFGPURenderState* out);
-    void GetShaderConfig(RFShaderConfig* out, int uniformMtx);
-    void GetFragUniforms(RFGPUFragUniforms* out, u32 dirty, bool dlFogCoefValid, f32 dlFogA, f32 dlFogB, f32 dlFogC);
-    void GetDrawVtxUniforms(RFGPUDrawVtxUniforms* out, int uniformMtx);
-    void GetBoneVtxUniforms(RFGPUBoneVtxUniforms* out);
-    void GetStateVtxUniformsProjection(RFGPUStateVtxUniforms* out);
-    void GetStateVtxUniformsTexMtx(RFGPUStateVtxUniforms* out);
-    void GetStateVtxUniformsLighting(RFGPUStateVtxUniforms* out);
-    void GetTexBinding(RFGPUTexBinding* out, const RFTexObjState* src);
+    void GetRenderState(gpu::RenderState* out);
+    void GetShaderConfig(shader::Config* out, int uniformMtx);
+    void GetFragUniforms(gpu::FragUniforms* out, u32 dirty, bool dlFogCoefValid, f32 dlFogA, f32 dlFogB, f32 dlFogC);
+    void GetDrawVtxUniforms(gpu::DrawVtxUniforms* out, int uniformMtx);
+    void GetBoneVtxUniforms(gpu::BoneVtxUniforms* out);
+    void GetStateVtxUniformsProjection(gpu::StateVtxUniforms* out);
+    void GetStateVtxUniformsTexMtx(gpu::StateVtxUniforms* out);
+    void GetStateVtxUniformsLighting(gpu::StateVtxUniforms* out);
+    void GetTexBinding(gpu::TexBinding* out, const TexObjState* src);
     void RefreshTexCoordScaleRegs();
-    void GetViewportScissor(RFGPUViewport* viewport, RFGPUScissor* scissor);
+    void GetViewportScissor(gpu::Viewport* viewport, gpu::Scissor* scissor);
 
     void GXSetZMode(GXBool compare_enable, GXCompare func, GXBool update_enable);
     void GXSetZCompLoc(GXBool before_tex);
@@ -58,7 +78,7 @@ public:
     void GXCopyTex(void* dest, GXBool clear);
     void EfbColorSnapshot(u8 kind);
     void SetForceNoDepthWrite(bool enable);
-    void GXClearBoundingBox(void);
+    void GXClearBoundingBox();
     void GXReadBoundingBox(u16* left, u16* top, u16* right, u16* bottom);
     u16  GXGetNumXfbLines(u16 efbHeight, f32 yScale);
     f32  GXGetYScaleFactor(u16 efbHeight, u16 xfbHeight);
@@ -66,13 +86,13 @@ public:
 
     void GXSetVtxDesc(GXAttr attr, GXAttrType type);
     void GXSetVtxDescv(const GXVtxDescList* attrPtr);
-    void GXClearVtxDesc(void);
+    void GXClearVtxDesc();
     void GXSetVtxAttrFmt(GXVtxFmt vtxfmt, GXAttr attr, GXCompCnt cnt, GXCompType type, u8 frac);
     void GXSetVtxAttrFmtv(GXVtxFmt vtxfmt, const GXVtxAttrFmtList* list);
     void GXSetArray(GXAttr attr, const void* data, u8 stride);
     void GXSetArrayNativeEndian_PC(GXBool native);
     void GXSetArrayImmutable_PC(GXBool immutable);
-    void GXInvalidateVtxCache(void);
+    void GXInvalidateVtxCache();
     void GXSetTexCoordGen2(GXTexCoordID dst_coord, GXTexGenType func, GXTexGenSrc src_param, u32 mtx, GXBool normalize, u32 pt_texmtx);
     void GXSetNumTexGens(u8 nTexGens);
     void GXSetLineWidth(u8 width, GXTexOffset texOffsets);
@@ -134,7 +154,7 @@ public:
     void GXSetTevKAlphaSel(GXTevStageID stage, GXTevKAlphaSel sel);
     void GXSetTevSwapMode(GXTevStageID stage, GXTevSwapSel ras_sel, GXTevSwapSel tex_sel);
     void GXSetTevSwapModeTable(GXTevSwapSel table, GXTevColorChan red, GXTevColorChan green, GXTevColorChan blue, GXTevColorChan alpha);
-    void GXSetTevClampMode(void);
+    void GXSetTevClampMode();
     void GXSetTevOrder(GXTevStageID stage, GXTexCoordID coord, GXTexMapID map, GXChannelID color);
     void GXSetNumTevStages(u8 nStages);
     void GXSetAlphaCompare(GXCompare comp0, u8 ref0, GXAlphaOp op, GXCompare comp1, u8 ref1);
@@ -184,7 +204,7 @@ public:
     void GXInitTexPreLoadRegion(GXTexRegion* region, u32 tmem_even, u32 size_even, u32 tmem_odd, u32 size_odd);
     void GXInitTlutRegion(GXTlutRegion* region, u32 tmem_addr, GXTlutSize tlut_size);
     void GXInvalidateTexRegion(GXTexRegion* region);
-    void GXInvalidateTexAll(void);
+    void GXInvalidateTexAll();
     GXTexRegionCallback GXSetTexRegionCallback(GXTexRegionCallback f);
     GXTlutRegionCallback GXSetTlutRegionCallback(GXTlutRegionCallback f);
     void GXPreLoadEntireTexture(GXTexObj* tex_obj, GXTexRegion* region);
@@ -193,7 +213,7 @@ public:
     void GXSetTexCoordBias(GXTexCoordID coord, u8 s_enable, u8 t_enable);
 
     void GXBegin(GXPrimitive type, GXVtxFmt vtxfmt, u16 nverts);
-    void GXEnd(void);
+    void GXEnd();
     void GXPosition3f32(f32 x, f32 y, f32 z);
     void GXPosition3u8(u8 x, u8 y, u8 z);
     void GXPosition3s8(s8 x, s8 y, s8 z);
@@ -232,17 +252,17 @@ public:
     void GXMatrixIndex1u8(u8 x);
 
     void GXSetMisc(GXMiscToken token, u32 val);
-    void GXFlush(void);
-    void GXResetWriteGatherPipe(void);
-    void GXAbortFrame(void);
+    void GXFlush();
+    void GXResetWriteGatherPipe();
+    void GXAbortFrame();
     void GXSetDrawSync(u16 token);
-    u16  GXReadDrawSync(void);
-    void GXSetDrawDone(void);
-    void GXWaitDrawDone(void);
-    void GXDrawDone(void);
-    void GXPixModeSync(void);
-    void GXTexModeSync(void);
-    void __GXAbortWaitPECopyDone(void);
+    u16  GXReadDrawSync();
+    void GXSetDrawDone();
+    void GXWaitDrawDone();
+    void GXDrawDone();
+    void GXPixModeSync();
+    void GXTexModeSync();
+    void __GXAbortWaitPECopyDone();
     GXDrawSyncCallback GXSetDrawSyncCallback(GXDrawSyncCallback cb);
     GXDrawDoneCallback GXSetDrawDoneCallback(GXDrawDoneCallback cb);
     void GXInitFifoBase(GXFifoObj* fifo, void* base, u32 size);
@@ -260,14 +280,14 @@ public:
     void GXGetFifoLimits(const GXFifoObj* fifo, u32* hi, u32* lo);
     GXBreakPtCallback GXSetBreakPtCallback(GXBreakPtCallback cb);
     void GXEnableBreakPt(void* break_pt);
-    void GXDisableBreakPt(void);
-    OSThread* GXSetCurrentGXThread(void);
-    OSThread* GXGetCurrentGXThread(void);
-    u32  GXGetOverflowCount(void);
-    u32  GXResetOverflowCount(void);
+    void GXDisableBreakPt();
+    OSThread* GXSetCurrentGXThread();
+    OSThread* GXGetCurrentGXThread();
+    u32  GXGetOverflowCount();
+    u32  GXResetOverflowCount();
     volatile void* GXRedirectWriteGatherPipe(void* ptr);
-    void GXRestoreWriteGatherPipe(void);
-    void __GXCalculateVLim(void);
+    void GXRestoreWriteGatherPipe();
+    void __GXCalculateVLim();
 
     void GXPeekZ(u16 x, u16 y, u32* z);
     void GXPokeZ(u16 x, u16 y, u32 z);
@@ -283,27 +303,27 @@ public:
 
     void GXSetGPMetric(GXPerf0 perf0, GXPerf1 perf1);
     void GXReadGPMetric(u32* cnt0, u32* cnt1);
-    void GXClearGPMetric(void);
-    u32  GXReadGP0Metric(void);
-    u32  GXReadGP1Metric(void);
+    void GXClearGPMetric();
+    u32  GXReadGP0Metric();
+    u32  GXReadGP1Metric();
     void GXReadMemMetric(u32* cp_req, u32* tc_req, u32* cpu_rd_req, u32* cpu_wr_req, u32* dsp_req, u32* io_req, u32* vi_req, u32* pe_req, u32* rf_req, u32* fi_req);
-    void GXClearMemMetric(void);
+    void GXClearMemMetric();
     void GXReadPixMetric(u32* top_pixels_in, u32* top_pixels_out, u32* bot_pixels_in, u32* bot_pixels_out, u32* clr_pixels_in, u32* copy_clks);
-    void GXClearPixMetric(void);
+    void GXClearPixMetric();
     void GXSetVCacheMetric(GXVCachePerf attr);
     void GXReadVCacheMetric(u32* check, u32* miss, u32* stall);
-    void GXClearVCacheMetric(void);
-    void GXInitXfRasMetric(void);
+    void GXClearVCacheMetric();
+    void GXInitXfRasMetric();
     void GXReadXfRasMetric(u32* xf_wait_in, u32* xf_wait_out, u32* ras_busy, u32* clocks);
-    u32  GXReadClksPerVtx(void);
+    u32  GXReadClksPerVtx();
 
     void GXDrawCylinder(u8 numEdges);
     void GXDrawTorus(f32 rc, u8 numc, u8 numt);
     void GXDrawSphere(u8 numMajor, u8 numMinor);
-    void GXDrawCube(void);
-    void GXDrawDodeca(void);
-    void GXDrawOctahedron(void);
-    void GXDrawIcosahedron(void);
+    void GXDrawCube();
+    void GXDrawDodeca();
+    void GXDrawOctahedron();
+    void GXDrawIcosahedron();
     void GXDrawSphere1(u8 depth);
     u32  GXGenNormalTable(u8 depth, f32* table);
 
@@ -363,32 +383,32 @@ private:
     void ImmFlushWideLines(u32 srcCount, float widthPx);
     void ImmFlushWidePoints(u32 srcCount, float widthPx);
 
-    RFGXState m_state{};
-    RFGXState m_submitState{};
+    gx::State m_state{};
+    gx::State m_submitState{};
     GXBool m_nativeEndianArrays = GX_FALSE;
     GXBool m_immutableArrays = GX_FALSE;
     GXBool m_inBegin = GX_FALSE;
-    RFGPUFrameData* m_gpuFrameData = nullptr;
+    gpu::FrameData* m_gpuFrameData = nullptr;
     u32 m_frameEpoch = 0;
-    RFDrawSubmitCallback m_drawSubmitCb = nullptr;
+    DrawSubmitCallback m_drawSubmitCb = nullptr;
     GXBool m_item3DDrawMode = GX_FALSE;
 
 public:
-    RFGXState* State() { return &m_state; }
-    RFGXState* SubmitState() { return &m_submitState; }
-    RFGPUFrameData* GPUFrameData() { return m_gpuFrameData; }
-    void SetGPUFrameData(RFGPUFrameData* frame);
+    gx::State* State() { return &m_state; }
+    gx::State* SubmitState() { return &m_submitState; }
+    gpu::FrameData* GPUFrameData() { return m_gpuFrameData; }
+    void SetGPUFrameData(gpu::FrameData* frame);
     u32 FrameEpoch() { return m_frameEpoch; }
-    void SetDrawSubmitCallback(RFDrawSubmitCallback cb) { m_drawSubmitCb = cb; }
+    void SetDrawSubmitCallback(DrawSubmitCallback cb) { m_drawSubmitCb = cb; }
     bool IsItem3DDrawMode() { return m_item3DDrawMode != GX_FALSE; }
     void SetItem3DDrawMode(GXBool enabled) { m_item3DDrawMode = enabled; }
     void InitState();
 };
 
-Device& GetDevice();
+Device& getDevice();
 
-void SetEfbCopyFallback(const void* source, const void* fallback);
-const void* GetEfbCopyFallbackSource();
-const void* GetEfbCopyFallback();
+void setEfbCopyFallback(const void* source, const void* fallback);
+const void* getEfbCopyFallbackSource();
+const void* getEfbCopyFallback();
 
 } // namespace rainfall::gx

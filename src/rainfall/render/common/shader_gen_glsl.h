@@ -4,27 +4,31 @@
 #include "rainfall/render/gx_internal/shader.h"
 #include "dolphin/types.h"
 
-#include <stddef.h>
+#include <cstddef>
 #include <string>
 
-#define RF_SHADER_GEN_MAX_DRAW_INSTANCES RF_GPU_MAX_DRAW_INSTANCES
+namespace rainfall::shadergen {
+inline constexpr int kMaxDrawInstances = rainfall::gpu::kMaxDrawInstances;
+} // namespace rainfall::shadergen
 
 #include "shader_gen_common.h"
 
-struct RFShaderGenOptions {
+namespace rainfall::shadergen {
+struct Options {
     const char* glslVersionPrefix;
     bool explicitBindings;
     int maxDrawInstances;
     bool reversedDepth;
 };
+} // namespace rainfall::shadergen
 
-std::string rfShaderGenVertexGLSL(const RFShaderConfig& config, const RFShaderGenOptions& options);
-std::string rfShaderGenFragmentGLSL(const RFShaderConfig& config, const RFShaderGenOptions& options, int* outNumSamplers);
+namespace rainfall::shadergen {
+std::string vertexGLSL(const shader::Config& config, const Options& options);
+std::string fragmentGLSL(const shader::Config& config, const Options& options, int* outNumSamplers);
+} // namespace rainfall::shadergen
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-u64 rfShaderGenFnv1aHashBytes(const void* data, size_t len);
-#ifdef __cplusplus
-}
-#endif
+
+namespace rainfall::shadergen {
+u64 fnv1aHashBytes(const void* data, size_t len);
+} // namespace rainfall::shadergen
+

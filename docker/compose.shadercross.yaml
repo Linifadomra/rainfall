@@ -28,14 +28,20 @@ x-common: &common
         -DSDLSHADERCROSS_SHARED=OFF \
         -DSDLSHADERCROSS_STATIC=ON \
         -DSDLSHADERCROSS_SPIRVCROSS_SHARED=OFF \
-        -DSDLSHADERCROSS_CLI=OFF \
+        -DSDLSHADERCROSS_CLI=$${CLI:-ON} \
         -DSDLSHADERCROSS_INSTALL=ON \
+        -DCMAKE_INSTALL_RPATH='$$ORIGIN:$$ORIGIN/../lib' \
         -DSDLSHADERCROSS_DXC=$${DXC:-ON} \
         -DCMAKE_PREFIX_PATH="$$roots" \
         -DCMAKE_FIND_ROOT_PATH="$$roots" \
         -DCMAKE_INSTALL_PREFIX=$$p
       cmake --build /build/$$T/shadercross --parallel $$(nproc)
       cmake --install /build/$$T/shadercross
+      case $$T in linux-*)
+        mkdir -p $$p/bin $$p/lib
+        find $$SDL/lib -name 'libSDL3.so*' -exec cp -a {} $$p/bin/ \;
+        find $$d \( -name 'libdxcompiler.so*' -o -name 'libdxil.so*' \) -exec cp -a {} $$p/lib/ \;
+      esac
       tar -C $$p -czf /out/SDL3_shadercross-$$T.tar.gz .
   working_dir: /src
   volumes:
@@ -54,9 +60,39 @@ services:
   windows-x86:
     <<: *common
     environment: { T: windows-x86, SDL: /opt/sdl3/windows-x86, TC: -DCMAKE_TOOLCHAIN_FILE=/opt/toolchains/i686-w64-mingw32.cmake }
+  linux-x86:
+    <<: *common
+    environment: { T: linux-x86, SDL: /opt/sdl3/linux-x86, TC: -DCMAKE_TOOLCHAIN_FILE=/opt/toolchains/i686-linux-gnu.cmake }
+    command:
+      - bash
+      - -c
+      - |
+        set -e
+        p=/build/$$T/prefix
+        cmake -E rm -rf $$p
+        cmake -S . -B /build/$$T/shadercross -G Ninja $$TC \
+          -DCMAKE_BUILD_TYPE=Release \
+          -DSDLSHADERCROSS_VENDORED=ON \
+          -DSDLSHADERCROSS_DXC=ON \
+          -DSDLSHADERCROSS_DXC_VENDORED=ON \
+          -DSDLSHADERCROSS_SHARED=OFF \
+          -DSDLSHADERCROSS_STATIC=ON \
+          -DSDLSHADERCROSS_SPIRVCROSS_SHARED=OFF \
+          -DSDLSHADERCROSS_CLI=ON \
+          -DCMAKE_INSTALL_RPATH='$$ORIGIN:$$ORIGIN/../lib' \
+          -DSDLSHADERCROSS_TESTS=OFF \
+          -DSDLSHADERCROSS_WERROR=OFF \
+          -DSDLSHADERCROSS_INSTALL=ON \
+          -DCMAKE_PREFIX_PATH=$$SDL \
+          -DCMAKE_INSTALL_PREFIX=$$p
+        cmake --build /build/$$T/shadercross --parallel $$(nproc)
+        cmake --install /build/$$T/shadercross
+        mkdir -p $$p/bin
+        cp -a $$SDL/lib/libSDL3.so* $$p/bin/
+        tar -C $$p -czf /out/SDL3_shadercross-$$T.tar.gz .
   macos-arm64:
     <<: *common
-    environment: { T: macos-arm64, SDL: /opt/sdl3/linux-x64, DXC: "OFF", TC: -DCMAKE_TOOLCHAIN_FILE=/opt/toolchains/arm64-apple-macos.cmake }
+    environment: { T: macos-arm64, SDL: /opt/sdl3/linux-x64, DXC: "OFF", CLI: "OFF", TC: -DCMAKE_TOOLCHAIN_FILE=/opt/toolchains/arm64-apple-macos.cmake }
 
 volumes:
   build:

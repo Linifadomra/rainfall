@@ -4,9 +4,10 @@
 #include "rainfall/render/common/efb_poke_z.h"
 #include "rainfall/render/gpu/gpu_pipeline.h"
 
-#include <stdlib.h>
-#include <string.h>
+#include <cstdlib>
+#include <cstring>
 
+namespace rainfall::efb {
 namespace {
 
 const char* kVertexSource =
@@ -112,24 +113,26 @@ bool ensureUploadResources(u32 width, u32 height) {
     return true;
 }
 
-} // namespace
+}
+} // namespace rainfall::efb
 
-void rfEfbPokeZSDLInit(SDL_GPUDevice* device, SDL_GPUTextureFormat colorFormat,
+namespace rainfall::efb {
+void pokeZSDLInit(SDL_GPUDevice* device, SDL_GPUTextureFormat colorFormat,
                        SDL_GPUTextureFormat depthFormat) {
-    rfEfbPokeZSDLShutdown();
+    rainfall::efb::pokeZSDLShutdown();
     if (!device)
         return;
 
     s_device = device;
     s_colorFormat = colorFormat;
     s_depthFormat = depthFormat;
-    s_vertexShader = rfGPUCompileShaderFromHLSL(device, kVertexSource, "VSMain",
+    s_vertexShader = rainfall::gpu::compileShaderFromHLSL(device, kVertexSource, "VSMain",
                                                 SDL_GPU_SHADERSTAGE_VERTEX, 0, 0);
-    s_fragmentShader = rfGPUCompileShaderFromHLSL(device, kFragmentSource, "PSMain",
+    s_fragmentShader = rainfall::gpu::compileShaderFromHLSL(device, kFragmentSource, "PSMain",
                                                   SDL_GPU_SHADERSTAGE_FRAGMENT, 1, 1);
     if (!s_vertexShader || !s_fragmentShader) {
-        RF_ERROR("sdl", "poke-Z shader compile failed");
-        rfEfbPokeZSDLShutdown();
+        rainfall::logging::error("sdl", "poke-Z shader compile failed");
+        rainfall::efb::pokeZSDLShutdown();
         return;
     }
 
@@ -146,21 +149,21 @@ void rfEfbPokeZSDLInit(SDL_GPUDevice* device, SDL_GPUTextureFormat colorFormat,
     s_sampler = SDL_CreateGPUSampler(device, &samplerInfo);
 
     if (!s_pipeline || !s_pipelineMrt || !s_sampler) {
-        RF_ERROR("sdl", "poke-Z pipeline failed: %s", SDL_GetError());
-        rfEfbPokeZSDLShutdown();
+        rainfall::logging::error("sdl", "poke-Z pipeline failed: %s", SDL_GetError());
+        rainfall::efb::pokeZSDLShutdown();
         return;
     }
 
     namespace efb = rainfall::render::efb;
     s_dirtyZ24 = (u32*)malloc((size_t)efb::kPokeZWidth * efb::kPokeZHeight * sizeof(u32));
     if (!s_dirtyZ24) {
-        rfEfbPokeZSDLShutdown();
+        rainfall::efb::pokeZSDLShutdown();
         return;
     }
     efb::pokeZInit();
 }
 
-void rfEfbPokeZSDLShutdown(void) {
+void pokeZSDLShutdown() {
     if (s_device) {
         if (s_pipeline) SDL_ReleaseGPUGraphicsPipeline(s_device, s_pipeline);
         if (s_pipelineMrt) SDL_ReleaseGPUGraphicsPipeline(s_device, s_pipelineMrt);
@@ -187,7 +190,7 @@ void rfEfbPokeZSDLShutdown(void) {
     rainfall::render::efb::pokeZShutdown();
 }
 
-bool rfEfbPokeZSDLPrepare(SDL_GPUCommandBuffer* cmdBuf, bool willClearDepth,
+bool pokeZSDLPrepare(SDL_GPUCommandBuffer* cmdBuf, bool willClearDepth,
                           int renderWidth, int renderHeight, int gameWidth, int gameHeight) {
     namespace efb = rainfall::render::efb;
     s_pending = false;
@@ -245,7 +248,7 @@ bool rfEfbPokeZSDLPrepare(SDL_GPUCommandBuffer* cmdBuf, bool willClearDepth,
     return true;
 }
 
-void rfEfbPokeZSDLApply(SDL_GPUCommandBuffer* cmdBuf, SDL_GPURenderPass* renderPass,
+void pokeZSDLApply(SDL_GPUCommandBuffer* cmdBuf, SDL_GPURenderPass* renderPass,
                         u32 numColorTargets, int renderWidth, int renderHeight) {
     if (!s_pending || !renderPass || !cmdBuf || !s_uploadTexture || !s_sampler)
         return;
@@ -287,3 +290,5 @@ void rfEfbPokeZSDLApply(SDL_GPUCommandBuffer* cmdBuf, SDL_GPURenderPass* renderP
     SDL_SetGPUScissor(renderPass, &fullScissor);
     s_pending = false;
 }
+} // namespace rainfall::efb
+

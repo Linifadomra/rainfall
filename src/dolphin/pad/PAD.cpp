@@ -10,7 +10,8 @@ static PADStatus g_padStatus[PAD_MAX_CONTROLLERS];
 static BOOL g_padInitialized = FALSE;
 static u32 s_padSpec         = PAD_SPEC_5;
 
-static s8 rfPadStickToS8(f32 value)
+namespace rainfall::pad {
+static s8 stickToS8(f32 value)
 {
     f32 scaled = value * 127.0f;
     if (scaled > 127.0f) {
@@ -22,7 +23,7 @@ static s8 rfPadStickToS8(f32 value)
     return (s8)scaled;
 }
 
-static s8 rfPadClampStick(s8 value)
+static s8 clampStick(s8 value)
 {
     if (value > 127) {
         return 127;
@@ -33,19 +34,21 @@ static s8 rfPadClampStick(s8 value)
     return value;
 }
 
-static void rfPadWriteStatus(PADStatus* out, const rainfall::pad::Status& s)
+static void writeStatus(PADStatus* out, const rainfall::pad::Status& s)
 {
     out->button       = s.button;
-    out->stickX       = rfPadStickToS8(s.stickX);
-    out->stickY       = rfPadStickToS8(s.stickY);
-    out->substickX    = rfPadStickToS8(s.substickX);
-    out->substickY    = rfPadStickToS8(s.substickY);
+    out->stickX       = rainfall::pad::stickToS8(s.stickX);
+    out->stickY       = rainfall::pad::stickToS8(s.stickY);
+    out->substickX    = rainfall::pad::stickToS8(s.substickX);
+    out->substickY    = rainfall::pad::stickToS8(s.substickY);
     out->triggerLeft  = s.triggerL;
     out->triggerRight = s.triggerR;
     out->analogA      = s.analogA;
     out->analogB      = s.analogB;
     out->err          = PAD_ERR_NONE;
 }
+} // namespace rainfall::pad
+
 
 BOOL PADInit(void)
 {
@@ -77,11 +80,11 @@ void PADRead(PADStatus* status)
             continue;
         }
 
-        rainfall::pad::ISource* src = rainfall::pad::internal::GetSource(i);
+        rainfall::pad::ISource* src = rainfall::pad::internal::getSource(i);
         if (src && src->IsConnected()) {
             rainfall::pad::Status s{};
             src->Read(&s);
-            rfPadWriteStatus(&status[i], s);
+            rainfall::pad::writeStatus(&status[i], s);
             mask |= (PAD_CHAN0_BIT >> i);
         } else {
             status[i].err = PAD_ERR_NO_CONTROLLER;
@@ -136,27 +139,27 @@ float pcRumbleGetStrength(void)
     return s_rumbleStrength;
 }
 
-void pcRumbleStart(RFRumbleState& state, int device)
+void pcRumbleStart(rainfall::RumbleState& state, int device)
 {
-    if (!rfGamepadIsConnected(device) || s_rumbleStrength <= 0.0f) {
+    if (!rainfall::input::gamepadIsConnected(device) || s_rumbleStrength <= 0.0f) {
         return;
     }
     const uint16_t magnitude = (uint16_t)(0xFFFF * s_rumbleStrength);
-    rfGamepadRumble(device, magnitude, magnitude, kRumbleDurationMs);
-    state.startTime   = rfPlatformGetTicks();
+    rainfall::input::gamepadRumble(device, magnitude, magnitude, kRumbleDurationMs);
+    state.startTime   = rainfall::platform::getTicks();
     state.on          = true;
     state.stopPending = false;
 }
 
-void pcRumbleStopSoft(RFRumbleState& state, int device)
+void pcRumbleStopSoft(rainfall::RumbleState& state, int device)
 {
     if (!state.on) {
         return;
     }
-    uint64_t now = rfPlatformGetTicks();
+    uint64_t now = rainfall::platform::getTicks();
     if (now - state.startTime >= kRumbleMinPulseMs) {
-        if (rfGamepadIsConnected(device)) {
-            rfGamepadStopRumble(device);
+        if (rainfall::input::gamepadIsConnected(device)) {
+            rainfall::input::gamepadStopRumble(device);
         }
         state.on          = false;
         state.stopPending = false;
@@ -165,24 +168,24 @@ void pcRumbleStopSoft(RFRumbleState& state, int device)
     }
 }
 
-void pcRumbleStopHard(RFRumbleState& state, int device)
+void pcRumbleStopHard(rainfall::RumbleState& state, int device)
 {
-    if (rfGamepadIsConnected(device)) {
-        rfGamepadStopRumble(device);
+    if (rainfall::input::gamepadIsConnected(device)) {
+        rainfall::input::gamepadStopRumble(device);
     }
     state.on          = false;
     state.stopPending = false;
     state.startTime   = 0;
 }
 
-void pcRumbleTick(RFRumbleState& state, int device)
+void pcRumbleTick(rainfall::RumbleState& state, int device)
 {
     if (!state.on || !state.stopPending) {
         return;
     }
-    if (rfPlatformGetTicks() - state.startTime >= kRumbleMinPulseMs) {
-        if (rfGamepadIsConnected(device)) {
-            rfGamepadStopRumble(device);
+    if (rainfall::platform::getTicks() - state.startTime >= kRumbleMinPulseMs) {
+        if (rainfall::input::gamepadIsConnected(device)) {
+            rainfall::input::gamepadStopRumble(device);
         }
         state.on          = false;
         state.stopPending = false;
@@ -191,7 +194,7 @@ void pcRumbleTick(RFRumbleState& state, int device)
 
 void PADControlMotor(s32 chan, u32 command)
 {
-    rainfall::pad::ISource* src = rainfall::pad::internal::GetSource(chan);
+    rainfall::pad::ISource* src = rainfall::pad::internal::getSource(chan);
     if (src) {
         src->SetMotor(command);
     }
@@ -199,21 +202,21 @@ void PADControlMotor(s32 chan, u32 command)
 
 extern "C" void PC_RumbleStart(void)
 {
-    if (auto* src = rainfall::pad::internal::GetSource(0)) {
+    if (auto* src = rainfall::pad::internal::getSource(0)) {
         src->SetMotor(PAD_MOTOR_RUMBLE);
     }
 }
 
 extern "C" void PC_RumbleStop(void)
 {
-    if (auto* src = rainfall::pad::internal::GetSource(0)) {
+    if (auto* src = rainfall::pad::internal::getSource(0)) {
         src->SetMotor(PAD_MOTOR_STOP);
     }
 }
 
 extern "C" void PC_RumbleTick(void)
 {
-    rainfall::pad::TickAll();
+    rainfall::pad::tickAll();
 }
 
 void PADControlAllMotors(const u32* commands)
@@ -262,10 +265,10 @@ void PADClamp(PADStatus* status)
             continue;
         }
 
-        status[i].stickX    = rfPadClampStick(status[i].stickX);
-        status[i].stickY    = rfPadClampStick(status[i].stickY);
-        status[i].substickX = rfPadClampStick(status[i].substickX);
-        status[i].substickY = rfPadClampStick(status[i].substickY);
+        status[i].stickX    = rainfall::pad::clampStick(status[i].stickX);
+        status[i].stickY    = rainfall::pad::clampStick(status[i].stickY);
+        status[i].substickX = rainfall::pad::clampStick(status[i].substickX);
+        status[i].substickY = rainfall::pad::clampStick(status[i].substickY);
     }
 }
 

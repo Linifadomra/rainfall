@@ -4,6 +4,7 @@
 #if !defined(RAINFALL_SWITCH_BUILD)
 #include <SDL3/SDL_mouse.h>
 #endif
+namespace rainfall::input {
 static interface_mouse_state g_mouse;
 static interface_mouse_state g_prevMouse;
 
@@ -11,49 +12,51 @@ static void computeButtonUpdate() {
     g_mouse.pressed = (g_mouse.buttons & ~g_prevMouse.buttons);
     g_mouse.released = (~g_mouse.buttons & g_prevMouse.buttons);
 }
+} // namespace rainfall::input
+
 
 void mouseInit() {
-    memset(&g_mouse, 0, sizeof(g_mouse));
-    memset(&g_prevMouse, 0, sizeof(g_prevMouse));
+    memset(&rainfall::input::g_mouse, 0, sizeof(rainfall::input::g_mouse));
+    memset(&rainfall::input::g_prevMouse, 0, sizeof(rainfall::input::g_prevMouse));
 }
 
 void mouseUpdateStates() {
-    computeButtonUpdate();
-    g_prevMouse = g_mouse;
+    rainfall::input::computeButtonUpdate();
+    rainfall::input::g_prevMouse = rainfall::input::g_mouse;
 
-    g_mouse.dx = 0.0f;
-    g_mouse.dy = 0.0f;
-    g_mouse.scrollY = 0.0f;
+    rainfall::input::g_mouse.dx = 0.0f;
+    rainfall::input::g_mouse.dy = 0.0f;
+    rainfall::input::g_mouse.scrollY = 0.0f;
 
-    g_mouse.buttons &= ~(MOUSE_SCROLL_UP | MOUSE_SCROLL_DOWN);
+    rainfall::input::g_mouse.buttons &= ~(MOUSE_SCROLL_UP | MOUSE_SCROLL_DOWN);
 }
 
 void mouseSetPosition(float x, float y) {
-    g_mouse.x = x;
-    g_mouse.y = y;
+    rainfall::input::g_mouse.x = x;
+    rainfall::input::g_mouse.y = y;
 }
 
 void mouseSetDelta(float dx, float dy) {
-    g_mouse.dx = dx;
-    g_mouse.dy = dy;
+    rainfall::input::g_mouse.dx = dx;
+    rainfall::input::g_mouse.dy = dy;
 }
 
 void mouseSetScroll(float sy) {
-    g_mouse.scrollY += sy;
+    rainfall::input::g_mouse.scrollY += sy;
 
     if (sy > 0)
-        g_mouse.buttons |= MOUSE_SCROLL_UP;
+        rainfall::input::g_mouse.buttons |= MOUSE_SCROLL_UP;
     if (sy < 0)
-        g_mouse.buttons |= MOUSE_SCROLL_DOWN;
+        rainfall::input::g_mouse.buttons |= MOUSE_SCROLL_DOWN;
 }
 
 mouseButton mapButton(int button) {
     switch (button) {
-    case RF_MOUSE_BUTTON_LEFT:
+    case rainfall::input::kMouseButtonLeft:
         return MOUSE_LEFT;
-    case RF_MOUSE_BUTTON_RIGHT:
+    case rainfall::input::kMouseButtonRight:
         return MOUSE_RIGHT;
-    case RF_MOUSE_BUTTON_MIDDLE:
+    case rainfall::input::kMouseButtonMiddle:
         return MOUSE_MIDDLE;
     default:
         return 0;
@@ -61,43 +64,43 @@ mouseButton mapButton(int button) {
 }
 
 void mouseSetButtons(mouseButton buttons) {
-    g_mouse.buttons = buttons;
+    rainfall::input::g_mouse.buttons = buttons;
 }
 
 mouseButton mouseGetButtons() {
-    return g_mouse.buttons;
+    return rainfall::input::g_mouse.buttons;
 }
 
 const interface_mouse_state* mouseGetState() {
-    return &g_mouse;
+    return &rainfall::input::g_mouse;
 }
 
 bool mouseGetDown(mouseButton button) {
-    return (g_mouse.buttons & button) != 0;
+    return (rainfall::input::g_mouse.buttons & button) != 0;
 }
 
 bool mouseGetPressed(mouseButton button) {
-    return (g_mouse.pressed & button) != 0;
+    return (rainfall::input::g_mouse.pressed & button) != 0;
 }
 
 bool mouseGetReleased(mouseButton button) {
-    return (g_mouse.released & button) != 0;
+    return (rainfall::input::g_mouse.released & button) != 0;
 }
 
 float mouseGetX() {
-    return g_mouse.x;
+    return rainfall::input::g_mouse.x;
 }
 
 float mouseGetY() {
-    return g_mouse.y;
+    return rainfall::input::g_mouse.y;
 }
 
 float mouseGetDeltaX() {
-    return g_mouse.dx;
+    return rainfall::input::g_mouse.dx;
 }
 
 float mouseGetDeltaY() {
-    return g_mouse.dy;
+    return rainfall::input::g_mouse.dy;
 }
 
 void mouseUpdateTransform(int vx, int vy,
@@ -125,27 +128,27 @@ void mouseUpdateTransform(int vx, int vy,
     t.scaleX = targetW / renderW;
     t.scaleY = targetH / renderH;
 
-    g_mouse.mouseTransform = t;
+    rainfall::input::g_mouse.mouseTransform = t;
 }
 
 void mouseSetTransform(const MouseTransform* transform) {
     if (transform)
-        g_mouse.mouseTransform = *transform;
+        rainfall::input::g_mouse.mouseTransform = *transform;
 }
 
 void mouseUpdatePosWithTransform(float x, float y)
 {
-    float vx = g_mouse.mouseTransform.offsetX;
-    float vy = g_mouse.mouseTransform.offsetY;
+    float vx = rainfall::input::g_mouse.mouseTransform.offsetX;
+    float vy = rainfall::input::g_mouse.mouseTransform.offsetY;
 
-    float sx = g_mouse.mouseTransform.scaleX;
-    float sy = g_mouse.mouseTransform.scaleY;
+    float sx = rainfall::input::g_mouse.mouseTransform.scaleX;
+    float sy = rainfall::input::g_mouse.mouseTransform.scaleY;
 
     float newX = ((x - vx) - 32.0f) * sx;
     float newY = ((y - vy) - 32.0f) * sy;
 
-    g_mouse.x = newX;
-    g_mouse.y = newY;
+    rainfall::input::g_mouse.x = newX;
+    rainfall::input::g_mouse.y = newY;
 }
 
 void mousePollInputs() {
@@ -158,16 +161,16 @@ void mousePollInputs() {
 #endif
 }
 
-void rfInputGetMouseDelta(float* dx, float* dy) {
+void rainfall::input::getMouseDelta(float* dx, float* dy) {
     *dx = mouseGetDeltaX();
     *dy = mouseGetDeltaY();
 }
 
-void rfInputGetMousePosition(float* x, float* y) {
+void rainfall::input::getMousePosition(float* x, float* y) {
     *x = mouseGetX();
     *y = mouseGetY();
 }
 
-bool rfInputIsMouseButtonDown(int button) {
+bool rainfall::input::isMouseButtonDown(int button) {
     return mouseGetDown(mapButton(button));
 }

@@ -2,7 +2,7 @@
 
 #include "dolphin/types.h"
 
-#include <math.h>
+#include <cmath>
 
 namespace rainfall::render::vtx {
 

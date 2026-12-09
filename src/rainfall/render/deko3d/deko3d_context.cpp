@@ -26,12 +26,12 @@ constexpr u32 kCmdMemSize = 128u * 1024u;
 constexpr u32 kCmdMemGrowChunk = 256u * 1024u;
 constexpr u32 kMaxCmdMemBlocks = 4u;
 #endif
-constexpr u32 kVertexMemSize = RF_GPU_RING_BUFFER_SIZE;
-constexpr u32 kIndexMemSize = RF_GPU_RING_BUFFER_SIZE / 4u;
-constexpr u32 kDrawUniformMemSize = RF_DEKO3D_DRAW_UNIFORM_STREAM_SIZE;
-constexpr u32 kFrameUniformMemSize = RF_DEKO3D_FRAME_UNIFORM_STREAM_SIZE;
-constexpr u32 kMaxImageDescriptors = RF_DEKO3D_MAX_IMAGE_DESCRIPTORS;
-constexpr u32 kMaxSamplerDescriptors = RF_DEKO3D_MAX_SAMPLER_DESCRIPTORS;
+constexpr u32 kVertexMemSize = rainfall::gpu::kRingBufferSize;
+constexpr u32 kIndexMemSize = rainfall::gpu::kRingBufferSize / 4u;
+constexpr u32 kDrawUniformMemSize = rainfall::deko::kDrawUniformStreamSize;
+constexpr u32 kFrameUniformMemSize = rainfall::deko::kFrameUniformStreamSize;
+constexpr u32 kMaxImageDescriptors = rainfall::deko::kMaxImageDescriptors;
+constexpr u32 kMaxSamplerDescriptors = rainfall::deko::kMaxSamplerDescriptors;
 
 static DkDevice g_device;
 static DkQueue g_queue;
@@ -43,7 +43,7 @@ static u32 g_cmdbufExtraMemCount = 0;
 static DkMemBlock g_codeMemBlock;
 static uint32_t g_codeMemOffset = 0;
 
-static DkMemBlock g_uniformMemBlocks[RF_DEKO3D_UNIFORM_STREAM_COUNT];
+static DkMemBlock g_uniformMemBlocks[rainfall::deko::UniformStream::Count];
 static DkMemBlock g_vertexMemBlock;
 static DkMemBlock g_indexMemBlock;
 static DkMemBlock g_descriptorMemBlock;
@@ -156,7 +156,7 @@ static void cmdBufAddMemCallback(void* /*userData*/, DkCmdBuf cmdbuf, size_t min
     dkCmdBufAddMemory(cmdbuf, mem, 0, size);
 }
 
-static void destroyCmdBufExtraMemBlocks(void) {
+static void destroyCmdBufExtraMemBlocks() {
     for (u32 i = 0; i < g_cmdbufExtraMemCount; i++) {
         if (g_cmdbufExtraMemBlocks[i]) {
             destroyMemBlock(g_cmdbufExtraMemBlocks[i]);
@@ -221,7 +221,7 @@ static void gpuSlabRelease(GpuSlab& slab, u32 offset, u32 size) {
 
 /* First-fit carve honouring `alignment`; returns false when nothing fits. */
 static bool gpuSlabCarve(GpuSlab& slab, u32 slabIndex, u32 size, u32 alignment,
-                         RFDeko3dGpuMem* out) {
+                         rainfall::deko::GpuMem* out) {
     for (size_t i = 0; i < slab.freeList.size(); i++) {
         const u32 rangeOffset = slab.freeList[i].offset;
         const u32 rangeSize = slab.freeList[i].size;
@@ -270,7 +270,7 @@ DkMemBlock deko3dCreateMemBlock(u32 size, u32 flags, const char* label) {
 
 void deko3dDestroyMemBlock(DkMemBlock block) { destroyMemBlock(block); }
 
-static void gpuMemZeroIfImage(const RFDeko3dGpuMem* mem, u32 flags) {
+static void gpuMemZeroIfImage(const rainfall::deko::GpuMem* mem, u32 flags) {
     if (!(flags & DkMemBlockFlags_Image) || !mem || !mem->block) {
         return;
     }
@@ -281,11 +281,11 @@ static void gpuMemZeroIfImage(const RFDeko3dGpuMem* mem, u32 flags) {
     memset(static_cast<u8*>(base) + mem->offset, 0, mem->size);
 }
 
-bool deko3dGpuMemAlloc(RFDeko3dGpuMem* out, u32 size, u32 alignment, u32 flags) {
+bool deko3dGpuMemAlloc(rainfall::deko::GpuMem* out, u32 size, u32 alignment, u32 flags) {
     if (!out) {
         return false;
     }
-    *out = RFDeko3dGpuMem RF_DEKO3D_GPU_MEM_EMPTY;
+    *out = rainfall::deko::GpuMem RF_DEKO3D_GPU_MEM_EMPTY;
     if (!g_device || size == 0) {
         return false;
     }
@@ -349,7 +349,7 @@ bool deko3dGpuMemAlloc(RFDeko3dGpuMem* out, u32 size, u32 alignment, u32 flags) 
     return true;
 }
 
-void deko3dGpuMemFree(RFDeko3dGpuMem* mem) {
+void deko3dGpuMemFree(rainfall::deko::GpuMem* mem) {
     if (!mem || !mem->block) {
         return;
     }
@@ -372,10 +372,10 @@ void deko3dGpuMemFree(RFDeko3dGpuMem* mem) {
         }
     }
 
-    *mem = RFDeko3dGpuMem RF_DEKO3D_GPU_MEM_EMPTY;
+    *mem = rainfall::deko::GpuMem RF_DEKO3D_GPU_MEM_EMPTY;
 }
 
-void deko3dGpuMemFreeAll(void) {
+void deko3dGpuMemFreeAll() {
     std::lock_guard<std::mutex> lock(g_gpuMemMutex);
     for (u32 i = 0; i < g_gpuSlabCount; i++) {
         if (g_gpuSlabs[i].block) {
@@ -394,7 +394,7 @@ void deko3dGpuMemFreeAll(void) {
     g_gpuDedicatedBytes = 0;
 }
 
-void deko3dContextInit(void) {
+void deko3dContextInit() {
     if (g_ready) {
         return;
     }
@@ -425,23 +425,23 @@ void deko3dContextInit(void) {
     g_indexMemBlock = createMemBlock(g_device, kIndexMemSize,
                                      DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached,
                                      "index ring");
-    g_uniformMemBlocks[RF_DEKO3D_UNIFORM_STREAM_DRAW] =
+    g_uniformMemBlocks[rainfall::deko::UniformStream::Draw] =
         createMemBlock(g_device, kDrawUniformMemSize,
                        DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached,
                        "draw uniforms");
-    g_uniformMemBlocks[RF_DEKO3D_UNIFORM_STREAM_STATE] =
+    g_uniformMemBlocks[rainfall::deko::UniformStream::State] =
         createMemBlock(g_device, kFrameUniformMemSize,
                        DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached,
                        "state uniforms");
-    g_uniformMemBlocks[RF_DEKO3D_UNIFORM_STREAM_BONE] =
+    g_uniformMemBlocks[rainfall::deko::UniformStream::Bone] =
         createMemBlock(g_device, kFrameUniformMemSize,
                        DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached,
                        "bone uniforms");
-    g_uniformMemBlocks[RF_DEKO3D_UNIFORM_STREAM_FRAG] =
+    g_uniformMemBlocks[rainfall::deko::UniformStream::Frag] =
         createMemBlock(g_device, kFrameUniformMemSize,
                        DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached,
                        "frag uniforms");
-    g_uniformMemBlocks[RF_DEKO3D_UNIFORM_STREAM_FRAG_PALETTE] =
+    g_uniformMemBlocks[rainfall::deko::UniformStream::FragPalette] =
         createMemBlock(g_device, kFrameUniformMemSize,
                        DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached,
                        "palette uniforms");
@@ -458,7 +458,7 @@ void deko3dContextInit(void) {
         deko3dContextShutdown();
         return;
     }
-    for (u32 i = 0; i < RF_DEKO3D_UNIFORM_STREAM_COUNT; i++) {
+    for (u32 i = 0; i < rainfall::deko::UniformStream::Count; i++) {
         if (!g_uniformMemBlocks[i]) {
             fprintf(stderr, "[deko3d] failed to allocate uniform stream %u\n", i);
             deko3dContextShutdown();
@@ -499,7 +499,7 @@ void deko3dContextInit(void) {
     g_ready = true;
 }
 
-void deko3dContextShutdown(void) {
+void deko3dContextShutdown() {
     if (!g_ready && !g_device) {
         return;
     }
@@ -524,7 +524,7 @@ void deko3dContextShutdown(void) {
         destroyMemBlock(g_codeMemBlock);
         g_codeMemBlock = nullptr;
     }
-    for (u32 i = 0; i < RF_DEKO3D_UNIFORM_STREAM_COUNT; i++) {
+    for (u32 i = 0; i < rainfall::deko::UniformStream::Count; i++) {
         if (g_uniformMemBlocks[i]) {
             destroyMemBlock(g_uniformMemBlocks[i]);
             g_uniformMemBlocks[i] = nullptr;
@@ -551,23 +551,23 @@ void deko3dContextShutdown(void) {
     g_ready = false;
 }
 
-bool deko3dContextIsReady(void) {
+bool deko3dContextIsReady() {
     return g_ready;
 }
 
-DkDevice deko3dGetDevice(void) {
+DkDevice deko3dGetDevice() {
     return g_device;
 }
 
-DkQueue deko3dGetQueue(void) {
+DkQueue deko3dGetQueue() {
     return g_queue;
 }
 
-DkCmdBuf deko3dGetCmdBuf(void) {
+DkCmdBuf deko3dGetCmdBuf() {
     return g_cmdbuf;
 }
 
-void deko3dResetCmdBuf(void) {
+void deko3dResetCmdBuf() {
     if (!g_cmdbuf || !g_cmdbufMemBlock) {
         return;
     }
@@ -590,41 +590,41 @@ void deko3dResetCmdBuf(void) {
     }
 }
 
-DkMemBlock deko3dGetCodeMemBlock(void) {
+DkMemBlock deko3dGetCodeMemBlock() {
     return g_codeMemBlock;
 }
 
-uint32_t* deko3dGetCodeMemOffsetPtr(void) {
+uint32_t* deko3dGetCodeMemOffsetPtr() {
     return &g_codeMemOffset;
 }
 
-DkMemBlock deko3dGetUniformMemBlock(RFDeko3dUniformStream stream) {
-    if (stream >= RF_DEKO3D_UNIFORM_STREAM_COUNT) {
+DkMemBlock deko3dGetUniformMemBlock(rainfall::deko::UniformStream stream) {
+    if (stream >= rainfall::deko::UniformStream::Count) {
         return nullptr;
     }
     return g_uniformMemBlocks[stream];
 }
 
-DkMemBlock deko3dGetVertexMemBlock(void) {
+DkMemBlock deko3dGetVertexMemBlock() {
     return g_vertexMemBlock;
 }
 
-DkMemBlock deko3dGetIndexMemBlock(void) {
+DkMemBlock deko3dGetIndexMemBlock() {
     return g_indexMemBlock;
 }
 
-DkMemBlock deko3dGetDescriptorMemBlock(void) {
+DkMemBlock deko3dGetDescriptorMemBlock() {
     return g_descriptorMemBlock;
 }
 
-DkGpuAddr deko3dGetImageDescriptorSetAddr(void) {
+DkGpuAddr deko3dGetImageDescriptorSetAddr() {
     if (!g_descriptorMemBlock) {
         return DK_GPU_ADDR_INVALID;
     }
     return dkMemBlockGetGpuAddr(g_descriptorMemBlock);
 }
 
-DkGpuAddr deko3dGetSamplerDescriptorSetAddr(void) {
+DkGpuAddr deko3dGetSamplerDescriptorSetAddr() {
     if (!g_descriptorMemBlock) {
         return DK_GPU_ADDR_INVALID;
     }
@@ -632,10 +632,10 @@ DkGpuAddr deko3dGetSamplerDescriptorSetAddr(void) {
            static_cast<DkGpuAddr>(kMaxImageDescriptors * sizeof(DkImageDescriptor));
 }
 
-uint32_t deko3dGetImageDescriptorCount(void) {
+uint32_t deko3dGetImageDescriptorCount() {
     return kMaxImageDescriptors;
 }
 
-uint32_t deko3dGetSamplerDescriptorCount(void) {
+uint32_t deko3dGetSamplerDescriptorCount() {
     return kMaxSamplerDescriptors;
 }

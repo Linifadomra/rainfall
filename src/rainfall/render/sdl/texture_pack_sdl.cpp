@@ -8,29 +8,33 @@
 #include <cstring>
 #include <vector>
 
-IRFTexturePackBackend* rfTexturePackBackendCreate_SDL3();
+namespace rainfall::texturepack {
+IRFTexturePackBackend* createBackendSDL3();
+} // namespace rainfall::texturepack
 
+
+namespace rainfall::texturepack {
 namespace {
 
-SDL_GPUTextureFormat toSDLFormat(RFPackTexFormat fmt)
+SDL_GPUTextureFormat toSDLFormat(rainfall::texpack::TexFormat fmt)
 {
     switch (fmt) {
-    case RF_PACKTEX_RGBA8:     return SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
-    case RF_PACKTEX_BC1:       return SDL_GPU_TEXTUREFORMAT_BC1_RGBA_UNORM;
-    case RF_PACKTEX_BC1_SRGB:  return SDL_GPU_TEXTUREFORMAT_BC1_RGBA_UNORM_SRGB;
-    case RF_PACKTEX_BC2:       return SDL_GPU_TEXTUREFORMAT_BC2_RGBA_UNORM;
-    case RF_PACKTEX_BC2_SRGB:  return SDL_GPU_TEXTUREFORMAT_BC2_RGBA_UNORM_SRGB;
-    case RF_PACKTEX_BC3:       return SDL_GPU_TEXTUREFORMAT_BC3_RGBA_UNORM;
-    case RF_PACKTEX_BC3_SRGB:  return SDL_GPU_TEXTUREFORMAT_BC3_RGBA_UNORM_SRGB;
-    case RF_PACKTEX_BC7:       return SDL_GPU_TEXTUREFORMAT_BC7_RGBA_UNORM;
-    case RF_PACKTEX_BC7_SRGB:  return SDL_GPU_TEXTUREFORMAT_BC7_RGBA_UNORM_SRGB;
+    case rainfall::texpack::TexFormat::Rgba8:     return SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+    case rainfall::texpack::TexFormat::Bc1:       return SDL_GPU_TEXTUREFORMAT_BC1_RGBA_UNORM;
+    case rainfall::texpack::TexFormat::Bc1Srgb:  return SDL_GPU_TEXTUREFORMAT_BC1_RGBA_UNORM_SRGB;
+    case rainfall::texpack::TexFormat::Bc2:       return SDL_GPU_TEXTUREFORMAT_BC2_RGBA_UNORM;
+    case rainfall::texpack::TexFormat::Bc2Srgb:  return SDL_GPU_TEXTUREFORMAT_BC2_RGBA_UNORM_SRGB;
+    case rainfall::texpack::TexFormat::Bc3:       return SDL_GPU_TEXTUREFORMAT_BC3_RGBA_UNORM;
+    case rainfall::texpack::TexFormat::Bc3Srgb:  return SDL_GPU_TEXTUREFORMAT_BC3_RGBA_UNORM_SRGB;
+    case rainfall::texpack::TexFormat::Bc7:       return SDL_GPU_TEXTUREFORMAT_BC7_RGBA_UNORM;
+    case rainfall::texpack::TexFormat::Bc7Srgb:  return SDL_GPU_TEXTUREFORMAT_BC7_RGBA_UNORM_SRGB;
     default:                   return SDL_GPU_TEXTUREFORMAT_INVALID;
     }
 }
 
 void releaseTextureCallback(void* userdata)
 {
-    SDL_GPUDevice* dev = rfGPUGetDevice();
+    SDL_GPUDevice* dev = rainfall::gpu::getDevice();
     if (dev && userdata) {
         SDL_ReleaseGPUTexture(dev, (SDL_GPUTexture*)userdata);
     }
@@ -38,43 +42,43 @@ void releaseTextureCallback(void* userdata)
 
 void releaseTransferCallback(void* userdata)
 {
-    SDL_GPUDevice* dev = rfGPUGetDevice();
+    SDL_GPUDevice* dev = rainfall::gpu::getDevice();
     if (dev && userdata) {
         SDL_ReleaseGPUTransferBuffer(dev, (SDL_GPUTransferBuffer*)userdata);
     }
 }
 
-class RFTexturePackBackendSDL final : public IRFTexturePackBackend {
+ class BackendSDL final : public IRFTexturePackBackend {
 public:
-    bool supportsFormat(RFPackTexFormat format) override
+    bool supportsFormat(rainfall::texpack::TexFormat format) override
     {
         const SDL_GPUTextureFormat fmt = toSDLFormat(format);
         if (fmt == SDL_GPU_TEXTUREFORMAT_INVALID) {
             return false;
         }
-        RFGPUDeviceScopeLock lock;
-        SDL_GPUDevice* dev = rfGPUGetDevice();
+        rainfall::gpu::DeviceScopeLock lock;
+        SDL_GPUDevice* dev = rainfall::gpu::getDevice();
         return dev && SDL_GPUTextureSupportsFormat(dev, fmt, SDL_GPU_TEXTURETYPE_2D,
                                                    SDL_GPU_TEXTUREUSAGE_SAMPLER);
     }
 
-    bool canGenerateMips(RFPackTexFormat format) override
+    bool canGenerateMips(rainfall::texpack::TexFormat format) override
     {
         const SDL_GPUTextureFormat fmt = toSDLFormat(format);
         if (fmt == SDL_GPU_TEXTUREFORMAT_INVALID) {
             return false;
         }
-        RFGPUDeviceScopeLock lock;
-        SDL_GPUDevice* dev = rfGPUGetDevice();
+        rainfall::gpu::DeviceScopeLock lock;
+        SDL_GPUDevice* dev = rainfall::gpu::getDevice();
         return dev && SDL_GPUTextureSupportsFormat(dev, fmt, SDL_GPU_TEXTURETYPE_2D,
                                                    SDL_GPU_TEXTUREUSAGE_SAMPLER |
                                                        SDL_GPU_TEXTUREUSAGE_COLOR_TARGET);
     }
 
-    void* createTexture(const RFPackTexUpload& upload) override
+    void* createTexture(const rainfall::PackTexUpload& upload) override
     {
-        RFGPUDeviceScopeLock lock;
-        SDL_GPUDevice* dev = rfGPUGetDevice();
+        rainfall::gpu::DeviceScopeLock lock;
+        SDL_GPUDevice* dev = rainfall::gpu::getDevice();
         if (!dev) {
             return nullptr;
         }
@@ -98,11 +102,11 @@ public:
 
         SDL_GPUCommandBuffer* cmd = SDL_AcquireGPUCommandBuffer(dev);
         if (!cmd) {
-            rfDeferRelease(releaseTextureCallback, tex);
+            rainfall::deferred::deferRelease(releaseTextureCallback, tex);
             return nullptr;
         }
 
-        std::vector<SDL_GPUTransferBuffer*, RFHostAllocator<SDL_GPUTransferBuffer*> > xfers;
+        std::vector<SDL_GPUTransferBuffer*, rainfall::HostAllocator<SDL_GPUTransferBuffer*> > xfers;
         SDL_GPUCopyPass* cp = SDL_BeginGPUCopyPass(cmd);
         for (u32 i = 0; i < upload.levelCount; i++) {
             SDL_GPUTransferBufferCreateInfo tbci = {};
@@ -139,7 +143,7 @@ public:
 
         SDL_SubmitGPUCommandBuffer(cmd);
         for (SDL_GPUTransferBuffer* xfer : xfers) {
-            rfDeferRelease(releaseTransferCallback, xfer);
+            rainfall::deferred::deferRelease(releaseTransferCallback, xfer);
         }
 
         return tex;
@@ -148,16 +152,21 @@ public:
     void releaseTexture(void* texture) override
     {
         if (texture) {
-            rfDeferRelease(releaseTextureCallback, texture);
+            rainfall::deferred::deferRelease(releaseTextureCallback, texture);
         }
     }
-};
+}; 
 
-RFTexturePackBackendSDL s_backend;
+BackendSDL s_backend;
 
 }
+} // namespace rainfall::texturepack
 
-IRFTexturePackBackend* rfTexturePackBackendCreate_SDL3()
+
+namespace rainfall::texturepack {
+IRFTexturePackBackend* createBackendSDL3()
 {
     return &s_backend;
 }
+} // namespace rainfall::texturepack
+

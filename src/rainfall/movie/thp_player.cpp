@@ -47,6 +47,7 @@
 
 #define AUDIO_RING_FRAMES (1u << 16)
 
+namespace rainfall::movie {
 static u16 readU16(const u8* p) {
     u16 val;
     std::memcpy(&val, p, sizeof(val));
@@ -114,7 +115,7 @@ static std::vector<u8> reinflateJpeg(const u8* src, u32 size) {
     return out;
 }
 
-static void primeAdpcm(RFAdpcmState* s, const u8* coefBytes, s16 yn1, s16 yn2) {
+static void primeAdpcm(rainfall::AdpcmState* s, const u8* coefBytes, s16 yn1, s16 yn2) {
     for (int i = 0; i < 8; ++i) {
         s->coef[i][0] = readS16(coefBytes + i * 4 + 0);
         s->coef[i][1] = readS16(coefBytes + i * 4 + 2);
@@ -123,7 +124,7 @@ static void primeAdpcm(RFAdpcmState* s, const u8* coefBytes, s16 yn1, s16 yn2) {
     s->yn2 = yn2;
 }
 
-static int decodeAdpcmBlock(RFAdpcmState* s, const u8* block, s16* dst, int maxOut) {
+static int decodeAdpcmBlock(rainfall::AdpcmState* s, const u8* block, s16* dst, int maxOut) {
     u8  hdr      = block[0];
     int scaleExp = hdr & 0x0F;
     int predIdx  = (hdr >> 4) & 7;
@@ -148,29 +149,31 @@ static int decodeAdpcmBlock(RFAdpcmState* s, const u8* block, s16* dst, int maxO
     }
     return n;
 }
+} // namespace rainfall::movie
 
-RFThpPlayer::RFThpPlayer() : mAudio(AUDIO_RING_FRAMES * 2, 0) {}
 
-RFThpPlayer::~RFThpPlayer() = default;
+rainfall::ThpPlayer::ThpPlayer() : mAudio(AUDIO_RING_FRAMES * 2, 0) {}
 
-bool RFThpPlayer::readContainer() {
+rainfall::ThpPlayer::~ThpPlayer() = default;
+
+bool rainfall::ThpPlayer::readContainer() {
     u8 hdr[THP_HDR_BYTES] = {};
     mFile.read((char*)hdr, THP_HDR_BYTES);
     if (!mFile) {
-        RF_ERROR("movie", "header read failed");
+        rainfall::logging::error("movie", "header read failed");
         return false;
     }
     if (std::memcmp(hdr, "THP\0", 4) != 0) {
-        RF_ERROR("movie", "bad magic");
+        rainfall::logging::error("movie", "bad magic");
         return false;
     }
 
-    mMaxBufSize    = readU32(hdr + THP_HDR_MAX_BUF);
-    mNumFrames     = readU32(hdr + THP_HDR_NUM_FRAMES);
-    u32 firstSize  = readU32(hdr + THP_HDR_FIRST_SIZE);
-    u32 compAt     = readU32(hdr + THP_HDR_COMP_OFF);
-    u32 firstAt    = readU32(hdr + THP_HDR_FIRST_OFF);
-    u32 fpsRaw     = readU32(hdr + THP_HDR_FPS);
+    mMaxBufSize    = rainfall::movie::readU32(hdr + THP_HDR_MAX_BUF);
+    mNumFrames     = rainfall::movie::readU32(hdr + THP_HDR_NUM_FRAMES);
+    u32 firstSize  = rainfall::movie::readU32(hdr + THP_HDR_FIRST_SIZE);
+    u32 compAt     = rainfall::movie::readU32(hdr + THP_HDR_COMP_OFF);
+    u32 firstAt    = rainfall::movie::readU32(hdr + THP_HDR_FIRST_OFF);
+    u32 fpsRaw     = rainfall::movie::readU32(hdr + THP_HDR_FPS);
     f32 fps;
     memcpy(&fps, &fpsRaw, 4);
     mFps = (fps > 1.0f && fps < 240.0f) ? fps : 29.97f;
@@ -179,13 +182,13 @@ bool RFThpPlayer::readContainer() {
     u8 compInfo[THP_COMP_INFO_BYTES];
     mFile.read((char*)compInfo, sizeof(compInfo));
     if (!mFile) {
-        RF_ERROR("movie", "comp info read failed");
+        rainfall::logging::error("movie", "comp info read failed");
         return false;
     }
 
-    u32 numComponents = readU32(compInfo);
+    u32 numComponents = rainfall::movie::readU32(compInfo);
     if (numComponents == 0 || numComponents > 16) {
-        RF_ERROR("movie", "bad component count %u", numComponents);
+        rainfall::logging::error("movie", "bad component count %u", numComponents);
         return false;
     }
 
@@ -196,23 +199,23 @@ bool RFThpPlayer::readContainer() {
             u8 info[THP_VIDEO_INFO_BYTES];
             mFile.read((char*)info, sizeof(info));
             if (!mFile) return false;
-            mW = (int)readU32(info + 0);
-            mH = (int)readU32(info + 4);
+            mW = (int)rainfall::movie::readU32(info + 0);
+            mH = (int)rainfall::movie::readU32(info + 4);
             sawVideo = true;
         } else if (kind == THP_COMP_AUDIO) {
             u8 info[THP_AUDIO_INFO_BYTES];
             mFile.read((char*)info, sizeof(info));
             if (!mFile) return false;
-            mChannels   = readU32(info + 0);
-            mSampleRate = readU32(info + 4);
+            mChannels   = rainfall::movie::readU32(info + 0);
+            mSampleRate = rainfall::movie::readU32(info + 4);
             mHasAudio   = (mChannels > 0);
         } else {
-            RF_ERROR("movie", "unknown component kind 0x%02x", kind);
+            rainfall::logging::error("movie", "unknown component kind 0x%02x", kind);
         }
     }
 
     if (!sawVideo) {
-        RF_ERROR("movie", "no video component");
+        rainfall::logging::error("movie", "no video component");
         return false;
     }
 
@@ -222,12 +225,12 @@ bool RFThpPlayer::readContainer() {
     return true;
 }
 
-bool RFThpPlayer::open(const char* path) {
+bool rainfall::ThpPlayer::open(const char* path) {
     close();
 
     mFile.open(path, std::ios::binary);
     if (!mFile) {
-        RF_ERROR("movie", "cannot open %s", path);
+        rainfall::logging::error("movie", "cannot open %s", path);
         mFailed = true;
         return false;
     }
@@ -238,7 +241,7 @@ bool RFThpPlayer::open(const char* path) {
         return false;
     }
     if (mW <= 0 || mH <= 0 || mW > 4096 || mH > 4096) {
-        RF_ERROR("movie", "invalid dims %dx%d", mW, mH);
+        rainfall::logging::error("movie", "invalid dims %dx%d", mW, mH);
         close();
         mFailed = true;
         return false;
@@ -251,7 +254,7 @@ bool RFThpPlayer::open(const char* path) {
     return true;
 }
 
-void RFThpPlayer::close() {
+void rainfall::ThpPlayer::close() {
     if (mFile.is_open()) mFile.close();
     mFile.clear();
 
@@ -275,21 +278,21 @@ void RFThpPlayer::close() {
     mOpen = mEof = mFailed = mFrameOk = false;
 }
 
-bool RFThpPlayer::decodeVideo(const u8* src, u32 size) {
-    auto jpeg = reinflateJpeg(src, size);
+bool rainfall::ThpPlayer::decodeVideo(const u8* src, u32 size) {
+    auto jpeg = rainfall::movie::reinflateJpeg(src, size);
     if (jpeg.empty()) {
-        RF_ERROR("movie", "jpeg reinflate empty");
+        rainfall::logging::error("movie", "jpeg reinflate empty");
         return false;
     }
 
     int w = 0, h = 0, ch = 0;
     u8* rgb = stbi_load_from_memory(jpeg.data(), (int)jpeg.size(), &w, &h, &ch, 3);
     if (!rgb) {
-        RF_ERROR("movie", "jpeg decode: %s", stbi_failure_reason());
+        rainfall::logging::error("movie", "jpeg decode: %s", stbi_failure_reason());
         return false;
     }
     if (w != mW || h != mH) {
-        RF_ERROR("movie", "frame %dx%d != container %dx%d", w, h, mW, mH);
+        rainfall::logging::error("movie", "frame %dx%d != container %dx%d", w, h, mW, mH);
         stbi_image_free(rgb);
         return false;
     }
@@ -306,6 +309,7 @@ bool RFThpPlayer::decodeVideo(const u8* src, u32 size) {
     return true;
 }
 
+namespace rainfall::movie {
 static bool audioHeaderValid(const u8* src, u32 size, bool stereo) {
     if (size < THP_AUDIO_REC_BYTES) return false;
     u32 stride  = readU32(src + THP_AUDIO_STRIDE);
@@ -318,34 +322,36 @@ static bool audioHeaderValid(const u8* src, u32 size, bool stereo) {
     if (stereo && (stride != chanBytes || 2 * chanBytes > avail)) return false;
     return true;
 }
+} // namespace rainfall::movie
 
-bool RFThpPlayer::decodeAudio(const u8* src, u32 size) {
+
+bool rainfall::ThpPlayer::decodeAudio(const u8* src, u32 size) {
     if (!mHasAudio || size == 0) return true;
     if (size < THP_AUDIO_REC_BYTES) {
-        RF_ERROR("movie", "audio block too small (%u)", size);
+        rainfall::logging::error("movie", "audio block too small (%u)", size);
         return false;
     }
 
-    u32 stride  = readU32(src + THP_AUDIO_STRIDE);
-    u32 samples = readU32(src + THP_AUDIO_SAMPLES);
+    u32 stride  = rainfall::movie::readU32(src + THP_AUDIO_STRIDE);
+    u32 samples = rainfall::movie::readU32(src + THP_AUDIO_SAMPLES);
     if (samples == 0) return true;
 
-    if (!audioHeaderValid(src, size, mChannels >= 2)) {
-        RF_ERROR("movie", "bad audio block (samples=%u stride=%u size=%u), skipping", samples,
+    if (!rainfall::movie::audioHeaderValid(src, size, mChannels >= 2)) {
+        rainfall::logging::error("movie", "bad audio block (samples=%u stride=%u size=%u), skipping", samples,
                  stride, size);
         return false;
     }
 
-    primeAdpcm(&mLeft,  src + THP_AUDIO_LCOEF,
-               readS16(src + THP_AUDIO_LYN1), readS16(src + THP_AUDIO_LYN2));
-    primeAdpcm(&mRight, src + THP_AUDIO_RCOEF,
-               readS16(src + THP_AUDIO_RYN1), readS16(src + THP_AUDIO_RYN2));
+    rainfall::movie::primeAdpcm(&mLeft,  src + THP_AUDIO_LCOEF,
+               rainfall::movie::readS16(src + THP_AUDIO_LYN1), rainfall::movie::readS16(src + THP_AUDIO_LYN2));
+    rainfall::movie::primeAdpcm(&mRight, src + THP_AUDIO_RCOEF,
+               rainfall::movie::readS16(src + THP_AUDIO_RYN1), rainfall::movie::readS16(src + THP_AUDIO_RYN2));
 
     bool stereo = (mChannels >= 2);
     const u8* leftData  = src + THP_AUDIO_REC_BYTES;
     const u8* rightData = stereo ? (src + THP_AUDIO_REC_BYTES + stride) : nullptr;
     if (stereo && rightData + stride > src + size) {
-        RF_ERROR("movie", "audio right past payload");
+        rainfall::logging::error("movie", "audio right past payload");
         return false;
     }
 
@@ -354,14 +360,14 @@ bool RFThpPlayer::decodeAudio(const u8* src, u32 size) {
 
     int produced = 0, blk = 0;
     while (produced < (int)samples) {
-        produced += decodeAdpcmBlock(&mLeft, leftData + blk * ADPCM_BLOCK_BYTES,
+        produced += rainfall::movie::decodeAdpcmBlock(&mLeft, leftData + blk * ADPCM_BLOCK_BYTES,
                                      mLeftScratch.data() + produced, (int)samples - produced);
         ++blk;
     }
     if (stereo) {
         produced = 0; blk = 0;
         while (produced < (int)samples) {
-            produced += decodeAdpcmBlock(&mRight, rightData + blk * ADPCM_BLOCK_BYTES,
+            produced += rainfall::movie::decodeAdpcmBlock(&mRight, rightData + blk * ADPCM_BLOCK_BYTES,
                                          mRightScratch.data() + produced, (int)samples - produced);
             ++blk;
         }
@@ -384,7 +390,7 @@ bool RFThpPlayer::decodeAudio(const u8* src, u32 size) {
     return true;
 }
 
-bool RFThpPlayer::decodeNextFrame() {
+bool rainfall::ThpPlayer::decodeNextFrame() {
     if (!mOpen || mFailed || mEof) return false;
     if (mFrame >= mNumFrames) { mEof = true; return false; }
 
@@ -398,7 +404,7 @@ bool RFThpPlayer::decodeNextFrame() {
         mFile.read((char*)probe, sizeof(probe));
         mFile.clear();
         auto matches = [&](int at) {
-            return at >= 0 && at + 16 <= (int)sizeof(probe) && readU32(probe + at + 4) == mPrevSize;
+            return at >= 0 && at + 16 <= (int)sizeof(probe) && rainfall::movie::readU32(probe + at + 4) == mPrevSize;
         };
         if (!matches(centre)) {
             for (int d = 1; d <= kWin; ++d) {
@@ -412,24 +418,24 @@ bool RFThpPlayer::decodeNextFrame() {
     u8 hdr[16] = {};
     mFile.read((char*)hdr, mFrameHdrBytes);
     if (!mFile) {
-        RF_ERROR("movie", "frame header read failed at %u", mFrame);
+        rainfall::logging::error("movie", "frame header read failed at %u", mFrame);
         mFailed = true;
         return false;
     }
 
-    u32 nextSize  = readU32(hdr + THP_FRAME_NEXT_SIZE);
-    u32 imageSize = readU32(hdr + THP_FRAME_IMAGE_SIZE);
-    u32 audioSize = mHasAudio ? readU32(hdr + THP_FRAME_AUDIO_SIZE) : 0;
+    u32 nextSize  = rainfall::movie::readU32(hdr + THP_FRAME_NEXT_SIZE);
+    u32 imageSize = rainfall::movie::readU32(hdr + THP_FRAME_IMAGE_SIZE);
+    u32 audioSize = mHasAudio ? rainfall::movie::readU32(hdr + THP_FRAME_AUDIO_SIZE) : 0;
 
     if (mCurSize == 0 || imageSize == 0) {
-        RF_ERROR("movie", "zero frame/image size at %u", mFrame);
+        rainfall::logging::error("movie", "zero frame/image size at %u", mFrame);
         mFailed = true;
         return false;
     }
 
     u32 payload = imageSize + audioSize;
     if (payload > 0x4000000) {
-        RF_ERROR("movie", "frame %u payload %u too big", mFrame, payload);
+        rainfall::logging::error("movie", "frame %u payload %u too big", mFrame, payload);
         mFailed = true;
         return false;
     }
@@ -443,7 +449,7 @@ bool RFThpPlayer::decodeNextFrame() {
         mFile.clear();
     }
     if (!mFile) {
-        RF_ERROR("movie", "frame payload read failed at %u", mFrame);
+        rainfall::logging::error("movie", "frame payload read failed at %u", mFrame);
         mFailed = true;
         return false;
     }
@@ -451,7 +457,7 @@ bool RFThpPlayer::decodeNextFrame() {
     if (!decodeVideo(mPayload.data(), imageSize)) {
         ++mBadFrames;
         if (mBadFrames > 64 && mBadFrames * 4 > mFrame) {
-            RF_ERROR("movie", "too many undecodable frames (%u of %u), giving up", mBadFrames,
+            rainfall::logging::error("movie", "too many undecodable frames (%u of %u), giving up", mBadFrames,
                      mFrame);
             mFailed = true;
             return false;
@@ -461,12 +467,12 @@ bool RFThpPlayer::decodeNextFrame() {
         const bool stereo = (mChannels >= 2);
         int pad = -4;
         while (pad <= (int)kPadSlack &&
-               !audioHeaderValid(mPayload.data() + imageSize + pad, audioSize, stereo))
+               !rainfall::movie::audioHeaderValid(mPayload.data() + imageSize + pad, audioSize, stereo))
             ++pad;
         if (pad <= (int)kPadSlack)
             decodeAudio(mPayload.data() + imageSize + pad, audioSize);
         else
-            RF_ERROR("movie", "frame %u: no valid audio block, skipping", mFrame);
+            rainfall::logging::error("movie", "frame %u: no valid audio block, skipping", mFrame);
     }
 
     mPrevSize = mCurSize;
@@ -477,7 +483,7 @@ bool RFThpPlayer::decodeNextFrame() {
     return true;
 }
 
-int RFThpPlayer::popAudio(s16* dst, int frames) {
+int rainfall::ThpPlayer::popAudio(s16* dst, int frames) {
     if (frames <= 0) return 0;
     u32 write = mAudioWrite.load(std::memory_order_acquire);
     u32 read  = mAudioRead.load(std::memory_order_relaxed);
@@ -492,12 +498,13 @@ int RFThpPlayer::popAudio(s16* dst, int frames) {
     return (int)take;
 }
 
-int RFThpPlayer::audioQueueDepth() const {
+int rainfall::ThpPlayer::audioQueueDepth() const {
     u32 write = mAudioWrite.load(std::memory_order_relaxed);
     u32 read  = mAudioRead.load(std::memory_order_relaxed);
     return (int)(write - read);
 }
 
+namespace rainfall::movie {
 static void writeI8Tiled(u8* dst, int w, int h, const std::function<u8(int,int)>& sample) {
     int tileW = (w + 7) / 8;
     int tileH = (h + 3) / 4;
@@ -554,32 +561,34 @@ static bool decodeJpegYcbcr(const u8* jpeg, u32 size,
     STBI_FREE(j);
     return true;
 }
+} // namespace rainfall::movie
 
-bool RFThpDecodeVideoFrame(const u8* frameData, u32 size,
+
+bool rainfall::movie::decodeVideoFrame(const u8* frameData, u32 size,
                             u8* tileY, u8* tileU, u8* tileV,
                             s32& outW, s32& outH) {
-    auto jpeg = reinflateJpeg(frameData, size);
+    auto jpeg = rainfall::movie::reinflateJpeg(frameData, size);
     if (jpeg.empty()) {
-        RF_ERROR("movie", "jpeg reinflate empty");
+        rainfall::logging::error("movie", "jpeg reinflate empty");
         return false;
     }
 
     int w = 0, h = 0;
     std::vector<u8> Y, Cb, Cr;
-    if (!decodeJpegYcbcr(jpeg.data(), (u32)jpeg.size(), w, h, Y, Cb, Cr)) {
+    if (!rainfall::movie::decodeJpegYcbcr(jpeg.data(), (u32)jpeg.size(), w, h, Y, Cb, Cr)) {
         fprintf(stderr, "[thp] jpeg decode: unsupported or corrupt frame\n");
         return false;
     }
 
-    writeI8Tiled(tileY, w, h, [&](int x, int y) -> u8 {
+    rainfall::movie::writeI8Tiled(tileY, w, h, [&](int x, int y) -> u8 {
         return Y[(size_t)y * w + x];
     });
 
     int cw = w / 2, chh = h / 2;
-    writeI8Tiled(tileU, cw, chh, [&](int cx, int cy) -> u8 {
+    rainfall::movie::writeI8Tiled(tileU, cw, chh, [&](int cx, int cy) -> u8 {
         return Cb[(size_t)cy * cw + cx];
     });
-    writeI8Tiled(tileV, cw, chh, [&](int cx, int cy) -> u8 {
+    rainfall::movie::writeI8Tiled(tileV, cw, chh, [&](int cx, int cy) -> u8 {
         return Cr[(size_t)cy * cw + cx];
     });
 
@@ -587,11 +596,11 @@ bool RFThpDecodeVideoFrame(const u8* frameData, u32 size,
     return true;
 }
 
-u32 RFThpDecodeAudioFrame(s16* audioBuffer, const u8* audioFrame, s32 flag) {
+u32 rainfall::movie::decodeAudioFrame(s16* audioBuffer, const u8* audioFrame, s32 flag) {
     if (!audioBuffer || !audioFrame) return 0;
 
-    u32 offsetNextChannel = readU32(audioFrame + THP_AUDIO_STRIDE);
-    u32 samples           = readU32(audioFrame + THP_AUDIO_SAMPLES);
+    u32 offsetNextChannel = rainfall::movie::readU32(audioFrame + THP_AUDIO_STRIDE);
+    u32 samples           = rainfall::movie::readU32(audioFrame + THP_AUDIO_SAMPLES);
     if (samples == 0) return 0;
 
     const u8* left  = audioFrame + THP_AUDIO_REC_BYTES;
@@ -615,11 +624,11 @@ u32 RFThpDecodeAudioFrame(s16* audioBuffer, const u8* audioFrame, s32 flag) {
 
     auto decodeChannel = [&](const u8* channelData, const u8* coefBytes,
                               const u8* yn1Off, const u8* yn2Off) {
-        RFAdpcmState st{};
-        primeAdpcm(&st, coefBytes, readS16(yn1Off), readS16(yn2Off));
+        rainfall::AdpcmState st{};
+        rainfall::movie::primeAdpcm(&st, coefBytes, rainfall::movie::readS16(yn1Off), rainfall::movie::readS16(yn2Off));
         int produced = 0, blk = 0;
         while (produced < (int)samples) {
-            produced += decodeAdpcmBlock(&st, channelData + blk * ADPCM_BLOCK_BYTES,
+            produced += rainfall::movie::decodeAdpcmBlock(&st, channelData + blk * ADPCM_BLOCK_BYTES,
                                           scratch.data() + produced, (int)samples - produced);
             ++blk;
         }

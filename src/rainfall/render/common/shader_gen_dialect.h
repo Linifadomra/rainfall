@@ -4,24 +4,26 @@
 
 #include <string>
 
-typedef enum RFShaderLang {
-    RF_SHADER_LANG_GLSL,
-    RF_SHADER_LANG_HLSL,
-    RF_SHADER_LANG_MSL,
-} RFShaderLang;
+namespace rainfall::shader {
+enum class Lang {
+    Glsl,
+    Hlsl,
+    Msl,
+};
+} // namespace rainfall::shader
 
 namespace rainfall::shader {
 
-std::string rfShaderGenPreamble(RFShaderLang language, bool explicitBindings,
+std::string preamble(Lang language, bool explicitBindings,
                                 int maxDrawInstances, bool reversedDepth);
 
-std::string rfShaderGenDepthToIA8Preamble(RFShaderLang language, bool explicitBindings,
+std::string depthToIA8Preamble(Lang language, bool explicitBindings,
                                           bool flipDepth);
 
-std::string rfShaderGenBootstrapPreamble(RFShaderLang language, bool fragment,
+std::string bootstrapPreamble(Lang language, bool fragment,
                                          int maxDrawInstances, bool explicitBindings,
                                          bool boneWithPrev, bool drawArray);
 
-std::string rfShaderGenBloomBlurPreamble(RFShaderLang language, bool fragment);
+std::string bloomBlurPreamble(Lang language, bool fragment);
 
 } // namespace rainfall::shader

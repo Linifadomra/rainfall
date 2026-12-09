@@ -4,28 +4,31 @@
 
 #include "dolphin/types.h"
 
-enum RFWindowMode {
-    RF_WINDOW_MODE_WINDOWED   = 0,
-    RF_WINDOW_MODE_BORDERLESS = 1,
-    RF_WINDOW_MODE_FULLSCREEN = 2,
+namespace rainfall {
+enum class WindowMode {
+    Windowed = 0,
+    Borderless = 1,
+    Fullscreen = 2,
 };
+} // namespace rainfall
 
-enum RFWindowFlag : u32 {
-    RF_WINDOW_FLAG_RESIZABLE  = 1u << 0,
-    RF_WINDOW_FLAG_OPENGL     = 1u << 1,
-    RF_WINDOW_FLAG_BORDERLESS = 1u << 2,
-    RF_WINDOW_FLAG_FULLSCREEN = 1u << 3,
-};
+namespace rainfall::window_flags {
+inline constexpr u32 Resizable = 1u << 0;
+inline constexpr u32 Opengl = 1u << 1;
+inline constexpr u32 Borderless = 1u << 2;
+inline constexpr u32 Fullscreen = 1u << 3;
+} // namespace rainfall::window_flags
 
 #ifdef __cplusplus
 
-class RFWindow {
+namespace rainfall {
+class Window {
 public:
-    RFWindow() = default;
-    ~RFWindow();
+    Window() = default;
+    ~Window();
 
-    RFWindow(const RFWindow&) = delete;
-    RFWindow& operator=(const RFWindow&) = delete;
+    Window(const rainfall::Window&) = delete;
+    rainfall::Window& operator=(const rainfall::Window&) = delete;
 
     bool create(const char* title, int width, int height, u32 flags);
     void destroy();
@@ -42,7 +45,7 @@ public:
     void centerOnScreen();
     void setFullscreen(bool enabled);
     void setBordered(bool bordered);
-    void applyWindowMode(RFWindowMode mode, int w, int h);
+    void applyWindowMode(rainfall::WindowMode mode, int w, int h);
 
     bool hasInputFocus() const;
     bool setRelativeMouseMode(bool enabled);
@@ -59,27 +62,25 @@ public:
 private:
     void* m_window = nullptr;
 };
+} // namespace rainfall
 
-extern "C" {
-#else
-typedef struct RFWindow RFWindow;
 #endif
 
-void rfSetActiveWindow(RFWindow* window);
+namespace rainfall::window {
 
-void rfWindowConfigureGLAttributes(void);
+void setActive(rainfall::Window* window);
 
-bool rfWindowInitSubsystem(void);
-void rfWindowQuitSubsystem(void);
+void configureGLAttributes();
 
-bool rfWindowPollEvent(void (*onEvent)(void* event, void* userdata), void* userdata);
+bool initSubsystem();
+void quitSubsystem();
 
-void rfWindowPumpOSMessages(void);
+bool pollEvent(void (*onEvent)(void* event, void* userdata), void* userdata);
 
-bool rfWindowEventIsResized(void* event);
+void pumpOSMessages();
 
-#ifdef __cplusplus
-}
-#endif
+bool eventIsResized(void* event);
+
+} // namespace rainfall::window
 
 #endif

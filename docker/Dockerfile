@@ -4,6 +4,8 @@ ENV DEBIAN_FRONTEND=noninteractive
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
+    gcc-multilib \
+    g++-multilib \
     clang \
     lld \
     clang-19 \
@@ -85,7 +87,17 @@ RUN git clone --depth 1 --branch "${SDL3_TAG}" https://github.com/libsdl-org/SDL
          -DCMAKE_BUILD_TYPE=Release \
          -DCMAKE_INSTALL_PREFIX=/opt/sdl3/windows-x64 \
     && cmake --build /opt/SDL-src/b-windows-x64 --parallel \
-    && cmake --install /opt/SDL-src/b-windows-x64
+    && cmake --install /opt/SDL-src/b-windows-x64 \
+    && cmake -S /opt/SDL-src -B /opt/SDL-src/b-linux-x86 -G Ninja \
+         -DCMAKE_TOOLCHAIN_FILE=/opt/toolchains/i686-linux-gnu.cmake \
+         -DCMAKE_BUILD_TYPE=Release \
+         -DCMAKE_INSTALL_PREFIX=/opt/sdl3/linux-x86 \
+         -DSDL_UNIX_CONSOLE_BUILD=ON -DSDL_TESTS=OFF -DSDL_X11=OFF -DSDL_WAYLAND=OFF -DSDL_KMSDRM=OFF \
+         -DSDL_PULSEAUDIO=OFF -DSDL_PIPEWIRE=OFF -DSDL_ALSA=OFF -DSDL_JACK=OFF -DSDL_SNDIO=OFF \
+         -DSDL_OPENGL=OFF -DSDL_OPENGLES=OFF -DSDL_VULKAN=OFF \
+         -DSDL_LIBUDEV=OFF -DSDL_DBUS=OFF -DSDL_IBUS=OFF \
+    && cmake --build /opt/SDL-src/b-linux-x86 --parallel \
+    && cmake --install /opt/SDL-src/b-linux-x86
 
 ENV CCACHE_DIR=/ccache
 WORKDIR /src

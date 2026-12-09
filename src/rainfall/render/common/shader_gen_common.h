@@ -7,9 +7,11 @@
 #include <sstream>
 #include <string>
 
-#define RF_SHADER_GEN_DEKO3D_FS_UBO_BINDING 0
-#define RF_SHADER_GEN_DEKO3D_FS_PALETTE_BINDING 1
-#define RF_SHADER_GEN_DEKO3D_FS_SAMPLER_BINDING_BASE 2
+namespace rainfall::shadergen {
+inline constexpr int kDeko3dFsUboBinding = 0;
+inline constexpr int kDeko3dFsPaletteBinding = 1;
+inline constexpr int kDeko3dFsSamplerBindingBase = 2;
+} // namespace rainfall::shadergen
 
 namespace rainfall::shader {
 
@@ -19,10 +21,10 @@ bool colorArgIsUnitRange(u8 arg);
 bool alphaArgIsUnitRange(u8 arg);
 const char* konstColor(u8 kcSel);
 const char* konstAlpha(u8 kaSel);
-const char* tevColorArg(u8 arg, int stageIdx, const RFShaderConfig& config,
-                        const RFShaderTevStageConfig& stage);
-const char* tevAlphaArg(u8 arg, int stageIdx, const RFShaderConfig& config,
-                        const RFShaderTevStageConfig& stage);
+const char* tevColorArg(u8 arg, int stageIdx, const Config& config,
+                        const TevStageConfig& stage);
+const char* tevAlphaArg(u8 arg, int stageIdx, const Config& config,
+                        const TevStageConfig& stage);
 const char* tevBias(u8 bias);
 const char* tevScale(u8 scale);
 
@@ -30,46 +32,46 @@ std::string stTo3x4Src(std::string src, u8 tgSrc);
 
 const char* tevArgFmt(const char* fmt, ...);
 
-struct RFShaderGenTarget {
-    RFShaderLang language;
+struct Target {
+    Lang language;
     bool explicitBindings;   // GLSL only
     bool reversedDepth;      // GLSL only
     int maxDrawInstances;    // becomes RF_MAX_DRAW_INSTANCES
     bool velocityMRT;        // HLSL only
 };
 
-std::string rfShaderGenVertexShader(const RFShaderConfig& config,
-                                    const RFShaderGenTarget& target);
+std::string vertexShader(const Config& config,
+                                    const Target& target);
 
-std::string rfShaderGenFragmentShader(const RFShaderConfig& config,
-                                      const RFShaderGenTarget& target,
+std::string fragmentShader(const Config& config,
+                                      const Target& target,
                                       int* outNumSamplers);
 
-void rfShaderGenInjectCustomFragment(std::string& fsSource, const std::string& customFS,
-                                     RFShaderLang language);
+void injectCustomFragment(std::string& fsSource, const std::string& customFS,
+                                     Lang language);
 
-struct RFShaderGenDepthToIA8Target {
-    RFShaderLang language;
+struct DepthToIA8Target {
+    Lang language;
     bool explicitBindings;
     bool flipDepth;
 };
 
-std::string rfShaderGenDepthToIA8Vertex(const RFShaderGenDepthToIA8Target& target);
-std::string rfShaderGenDepthToIA8Fragment(const RFShaderGenDepthToIA8Target& target);
+std::string depthToIA8Vertex(const DepthToIA8Target& target);
+std::string depthToIA8Fragment(const DepthToIA8Target& target);
 
-struct RFShaderGenBootstrapTarget {
-    RFShaderLang language;
+struct BootstrapTarget {
+    Lang language;
     int maxDrawInstances;
     bool explicitBindings;  // GLSL only (deko3d)
     bool boneWithPrev;
     bool drawArray;
 };
 
-std::string rfShaderGenBootstrapVertex(const RFShaderGenBootstrapTarget& target);
-std::string rfShaderGenBootstrapFragment(const RFShaderGenBootstrapTarget& target);
-std::string rfShaderGenPostProcessVertex(bool flipV);
+std::string bootstrapVertex(const BootstrapTarget& target);
+std::string bootstrapFragment(const BootstrapTarget& target);
+std::string postProcessVertex(bool flipV);
 
-std::string rfShaderGenBloomBlurVertex(RFShaderLang language);
-std::string rfShaderGenBloomBlurFragment(RFShaderLang language);
+std::string bloomBlurVertex(Lang language);
+std::string bloomBlurFragment(Lang language);
 
 } // namespace rainfall::shader

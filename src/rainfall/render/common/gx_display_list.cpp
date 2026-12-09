@@ -14,44 +14,57 @@
 #include <mutex>
 #include <vector>
 
+namespace rainfall::dl {
 using namespace rainfall::gx::state;
 using namespace rainfall::frame;
+} // namespace rainfall::dl
+
 namespace vtx = rainfall::render::vtx;
 
-static RFGXDisplayListTextureResolver s_dlTextureResolver = nullptr;
+namespace rainfall::dl {
+static rainfall::gx::DisplayListTextureResolver s_dlTextureResolver = nullptr;
 static void* s_dlTextureResolverUserData = nullptr;
 static GXBool s_skipDisplayListTevColorReg1 = GX_FALSE;
+} // namespace rainfall::dl
 
-void rfGXSetDisplayListTextureResolver(
-    RFGXDisplayListTextureResolver resolver, void* userData) {
-    s_dlTextureResolver = resolver;
-    s_dlTextureResolverUserData = userData;
+
+namespace rainfall::gx {
+void setDisplayListTextureResolver(
+    DisplayListTextureResolver resolver, void* userData) {
+    rainfall::dl::s_dlTextureResolver = resolver;
+    rainfall::dl::s_dlTextureResolverUserData = userData;
 }
 
-void rfGXSetSkipDisplayListTevColorReg1(GXBool skip) {
-    s_skipDisplayListTevColorReg1 = skip ? GX_TRUE : GX_FALSE;
+void setSkipDisplayListTevColorReg1(GXBool skip) {
+    rainfall::dl::s_skipDisplayListTevColorReg1 = skip ? GX_TRUE : GX_FALSE;
 }
+} // namespace rainfall::gx
 
+
+namespace rainfall::dl {
 static std::vector<const void*> s_dlTextureTable;
 static const u32 kDlTextureTag = 0x800000u;
+} // namespace rainfall::dl
 
-u32 rfGXRegisterDisplayListTexture(const void* data) {
-    for (size_t i = 0; i < s_dlTextureTable.size(); i++) {
-        if (s_dlTextureTable[i] == data) return kDlTextureTag | (u32)i;
+
+namespace rainfall::gx {
+u32 registerDisplayListTexture(const void* data) {
+    for (size_t i = 0; i < rainfall::dl::s_dlTextureTable.size(); i++) {
+        if (rainfall::dl::s_dlTextureTable[i] == data) return rainfall::dl::kDlTextureTag | (u32)i;
     }
-    s_dlTextureTable.push_back(data);
-    return kDlTextureTag | (u32)(s_dlTextureTable.size() - 1);
+    rainfall::dl::s_dlTextureTable.push_back(data);
+    return rainfall::dl::kDlTextureTag | (u32)(rainfall::dl::s_dlTextureTable.size() - 1);
 }
 
-static void rfResolveDisplayListTexture(RFGXState* state, u32 texIdx,
+static void resolveDisplayListTexture(State* state, u32 texIdx,
                                         u32 encodedAddress) {
     if (!state || texIdx >= GX_MAX_TEXMAP) return;
 
     const u32 raw = encodedAddress >> 5;
-    if (raw & kDlTextureTag) {
-        const u32 idx = raw & ~kDlTextureTag;
-        if (idx < s_dlTextureTable.size()) {
-            state->textures[texIdx].data = s_dlTextureTable[idx];
+    if (raw & rainfall::dl::kDlTextureTag) {
+        const u32 idx = raw & ~rainfall::dl::kDlTextureTag;
+        if (idx < rainfall::dl::s_dlTextureTable.size()) {
+            state->textures[texIdx].data = rainfall::dl::s_dlTextureTable[idx];
             state->textures[texIdx].gpuTexture = nullptr;
             state->textures[texIdx].useIndexedSampling = 0;
             state->textures[texIdx].efbLumaMode = 0;
@@ -63,11 +76,11 @@ static void rfResolveDisplayListTexture(RFGXState* state, u32 texIdx,
         return;
     }
 
-    if (!s_dlTextureResolver) return;
+    if (!rainfall::dl::s_dlTextureResolver) return;
 
-    RFGXDisplayListTextureBinding binding = {};
-    const bool resolved = s_dlTextureResolver &&
-        s_dlTextureResolver(encodedAddress, s_dlTextureResolverUserData,
+    DisplayListTextureBinding binding = {};
+    const bool resolved = rainfall::dl::s_dlTextureResolver &&
+        rainfall::dl::s_dlTextureResolver(encodedAddress, rainfall::dl::s_dlTextureResolverUserData,
                             &binding) != 0 &&
         binding.data;
     if (!resolved) {
@@ -87,12 +100,18 @@ static void rfResolveDisplayListTexture(RFGXState* state, u32 texIdx,
             ? GX_TRUE
             : GX_FALSE;
 }
+} // namespace rainfall::gx
 
-static RFGXState* s_dlReplayStateOverride = nullptr;
+
+namespace rainfall::dl {
+static rainfall::gx::State* s_dlReplayStateOverride = nullptr;
 static GXBool s_dlReplayNativeEndianOverrideValid = GX_FALSE;
 static GXBool s_dlReplayNativeEndianOverride = GX_FALSE;
+} // namespace rainfall::dl
 
-struct RFDLCachedDraw {
+
+namespace rainfall::dl {
+struct CachedDraw {
     s8      uniformMtx          = -1;
     u32     drawCommandIndex    = 0;
     u32     vertCount           = 0;
@@ -103,19 +122,23 @@ struct RFDLCachedDraw {
     u32     indexDataOffset     = 0;
     u32     indexCount          = 0;
 };
+} // namespace rainfall::dl
 
-struct RFDLCmdInfo {
+namespace rainfall::dl {
+struct CmdInfo {
     u32 skipBytes     = 0;
     u32 outVertCount  = 0;
     u8  sdlPrim       = 0;
     u8  preTransformed = 0;
     u8  valid         = 0;
 };
+} // namespace rainfall::dl
 
-struct RFDLCachedList {
-    std::vector<RFDLCachedDraw, RFHostAllocator<RFDLCachedDraw> > draws = {};
-    std::vector<RFDLCmdInfo, RFHostAllocator<RFDLCmdInfo> >       cmds = {};
-    std::vector<u32, RFHostAllocator<u32> >                       indexData = {};
+namespace rainfall::dl {
+struct CachedList {
+    std::vector<rainfall::dl::CachedDraw, rainfall::HostAllocator<rainfall::dl::CachedDraw> > draws = {};
+    std::vector<rainfall::dl::CmdInfo, rainfall::HostAllocator<rainfall::dl::CmdInfo> >       cmds = {};
+    std::vector<u32, rainfall::HostAllocator<u32> >                       indexData = {};
     u8*                         vertexData              = nullptr;
     u32                         vertexDataSize          = 0;
     u64                         persistentVertexHandle  = 0;
@@ -125,68 +148,72 @@ struct RFDLCachedList {
     u64                         arrayStamp              = 0;
     bool                        interDrawState          = false;
 };
+} // namespace rainfall::dl
 
-struct RFDLCacheKey {
+namespace rainfall::dl {
+struct CacheKey {
     const void* list            = nullptr;
     u32         nbytes          = 0;
     u64         decodeStateHash = 0;
 };
+} // namespace rainfall::dl
 
-static inline u64 DL_HashValue(u64 seed, u64 value) {
+namespace rainfall::dl {
+static inline u64 hashValue(u64 seed, u64 value) {
     return rainfall::gpu::hashBytes64(&value, sizeof(value), seed);
 }
 
-static u64 DL_HashVertexAttribute(u64 h, const RFGXState* state, int attr) {
+static u64 hashVertexAttribute(u64 h, const rainfall::gx::State* state, int attr) {
     const GXAttrType desc = state->vtxDesc[attr];
-    h = DL_HashValue(h, ((u64)attr << 8) | (u64)desc);
+    h = hashValue(h, ((u64)attr << 8) | (u64)desc);
     if (desc == GX_NONE || attr < GX_VA_POS) {
         return h;
     }
     for (int fmt = 0; fmt < GX_MAX_VTXFMT; fmt++) {
-        const RFVtxAttrFmt& attrFmt = state->vtxFmts[fmt].attrs[attr];
-        h = DL_HashValue(h, (u64)attrFmt.cnt | ((u64)attrFmt.type << 16) | ((u64)attrFmt.frac << 32));
+        const rainfall::VtxAttrFmt& attrFmt = state->vtxFmts[fmt].attrs[attr];
+        h = hashValue(h, (u64)attrFmt.cnt | ((u64)attrFmt.type << 16) | ((u64)attrFmt.frac << 32));
     }
     if (desc == GX_INDEX8 || desc == GX_INDEX16) {
-        const RFVtxArray& array = state->vtxArrays[attr];
-        h = DL_HashValue(h, (u64)reinterpret_cast<uintptr_t>(array.data));
-        h = DL_HashValue(h, (u64)array.stride | ((u64)array.nativeEndian << 8));
+        const rainfall::VtxArray& array = state->vtxArrays[attr];
+        h = hashValue(h, (u64)reinterpret_cast<uintptr_t>(array.data));
+        h = hashValue(h, (u64)array.stride | ((u64)array.nativeEndian << 8));
     }
     return h;
 }
 
-static u64 DL_HashDefaultVertexColor(u64 h, const RFGXState* state) {
+static u64 hashDefaultVertexColor(u64 h, const rainfall::gx::State* state) {
     if (state->vtxDesc[GX_VA_CLR0] != GX_NONE) {
         return h;
     }
     const GXColorSrc matSrc = state->channelConfig[0].matSrc;
-    h = DL_HashValue(h, (u64)matSrc);
+    h = hashValue(h, (u64)matSrc);
     if (matSrc == GX_SRC_REG) {
         const GXColor& color = state->chanMatColor[0];
-        h = DL_HashValue(h, (u64)color.r | ((u64)color.g << 8) | ((u64)color.b << 16) | ((u64)color.a << 24));
+        h = hashValue(h, (u64)color.r | ((u64)color.g << 8) | ((u64)color.b << 16) | ((u64)color.a << 24));
     }
     return h;
 }
 
-static u64 DL_ComputeVertexDecodeHash(const RFGXState* state) {
+static u64 computeVertexDecodeHash(const rainfall::gx::State* state) {
     u64 h = 0;
     for (int attr = GX_VA_PNMTXIDX; attr <= GX_VA_TEX7; attr++) {
-        h = DL_HashVertexAttribute(h, state, attr);
+        h = hashVertexAttribute(h, state, attr);
     }
-    return DL_HashDefaultVertexColor(h, state);
+    return hashDefaultVertexColor(h, state);
 }
 
 struct DLDecodeStateSnapshot {
     GXAttrType     vtxDesc[GX_VA_MAX_ATTR];
-    RFVtxFmtConfig vtxFmts[GX_MAX_VTXFMT];
-    RFVtxArray     vtxArrays[GX_VA_MAX_ATTR];
+    rainfall::VtxFmtConfig vtxFmts[GX_MAX_VTXFMT];
+    rainfall::VtxArray     vtxArrays[GX_VA_MAX_ATTR];
     GXColorSrc     matSrc0;
     GXColor        matColor0;
 };
 
-static u64 DL_HashVertexDecodeState(const RFGXState* state) {
+static u64 hashVertexDecodeState(const rainfall::gx::State* state) {
     static DLDecodeStateSnapshot s_snap;
     static u64 s_hash = 0;
-    static const RFGXState* s_state = nullptr;
+    static const rainfall::gx::State* s_state = nullptr;
     static bool s_valid = false;
 
     if (s_valid && s_state == state &&
@@ -197,7 +224,7 @@ static u64 DL_HashVertexDecodeState(const RFGXState* state) {
         memcmp(&state->chanMatColor[0], &s_snap.matColor0, sizeof(GXColor)) == 0) {
         return s_hash;
     }
-    s_hash = DL_ComputeVertexDecodeHash(state);
+    s_hash = computeVertexDecodeHash(state);
     memcpy(s_snap.vtxDesc, state->vtxDesc, sizeof(s_snap.vtxDesc));
     memcpy(s_snap.vtxFmts, state->vtxFmts, sizeof(s_snap.vtxFmts));
     memcpy(s_snap.vtxArrays, state->vtxArrays, sizeof(s_snap.vtxArrays));
@@ -207,9 +234,12 @@ static u64 DL_HashVertexDecodeState(const RFGXState* state) {
     s_valid = true;
     return s_hash;
 }
+} // namespace rainfall::dl
 
-struct RFDLCacheKeyHash {
-    size_t operator()(const RFDLCacheKey& key) const noexcept {
+
+namespace rainfall::dl {
+struct CacheKeyHash {
+    size_t operator()(const rainfall::dl::CacheKey& key) const noexcept {
         u64 h = reinterpret_cast<uintptr_t>(key.list);
         h ^= static_cast<u64>(key.nbytes) << 32 ^ (static_cast<u64>(key.nbytes) * 0x9E3779B185EBCA87ull);
         h ^= key.decodeStateHash;
@@ -219,19 +249,23 @@ struct RFDLCacheKeyHash {
         return h;
     }
 };
+} // namespace rainfall::dl
 
-struct RFDLCacheKeyEq {
-    bool operator()(const RFDLCacheKey& a, const RFDLCacheKey& b) const noexcept {
+namespace rainfall::dl {
+struct CacheKeyEq {
+    bool operator()(const rainfall::dl::CacheKey& a, const rainfall::dl::CacheKey& b) const noexcept {
         return a.list == b.list && a.nbytes == b.nbytes && a.decodeStateHash == b.decodeStateHash;
     }
 };
+} // namespace rainfall::dl
 
-struct RFDLCache {
-    std::unordered_map<RFDLCacheKey, RFDLCachedList, RFDLCacheKeyHash, RFDLCacheKeyEq,
-                       RFHostAllocator<std::pair<const RFDLCacheKey, RFDLCachedList> > >
+namespace rainfall::dl {
+struct Cache {
+    std::unordered_map<rainfall::dl::CacheKey, rainfall::dl::CachedList, rainfall::dl::CacheKeyHash, rainfall::dl::CacheKeyEq,
+                       rainfall::HostAllocator<std::pair<const rainfall::dl::CacheKey, rainfall::dl::CachedList> > >
         entries;
 
-    RFDLCache() {
+    Cache() {
         entries.reserve(4096);
     }
 
@@ -258,39 +292,46 @@ struct RFDLCache {
         return removed;
     }
 };
+} // namespace rainfall::dl
 
-struct RFDLCaptureState {
+namespace rainfall::dl {
+struct CaptureState {
     bool            capturing           = false;
-    RFDLCachedList* target              = nullptr;
+    rainfall::dl::CachedList* target              = nullptr;
     u32             vertexBaseOffset    = 0;
 };
+} // namespace rainfall::dl
 
-static RFDLCache s_dlCache;
-static RFDLCaptureState s_dlCapture = {};
+namespace rainfall::dl {
+static rainfall::dl::Cache s_dlCache;
+static rainfall::dl::CaptureState s_dlCapture = {};
 static bool s_dlCaptureSawDraw = false;
 static bool s_dlCaptureInvalid = false;
 
-static std::unordered_map<RFDLCacheKey, u32, RFDLCacheKeyHash, RFDLCacheKeyEq,
-                          RFHostAllocator<std::pair<const RFDLCacheKey, u32> > >
+static std::unordered_map<rainfall::dl::CacheKey, u32, rainfall::dl::CacheKeyHash, rainfall::dl::CacheKeyEq,
+                          rainfall::HostAllocator<std::pair<const rainfall::dl::CacheKey, u32> > >
     s_dlCaptureFailures;
 
-static inline bool DL_CaptureBlockedThisFrame(const RFDLCacheKey& key) {
+static inline bool captureBlockedThisFrame(const rainfall::dl::CacheKey& key) {
     if (s_dlCaptureFailures.empty()) return false;
     auto it = s_dlCaptureFailures.find(key);
-    return it != s_dlCaptureFailures.end() && it->second == rainfall::gx::GetDevice().FrameEpoch();
+    return it != s_dlCaptureFailures.end() && it->second == rainfall::gx::getDevice().FrameEpoch();
 }
 
-static inline void DL_NoteCaptureFailed(const RFDLCacheKey& key) {
-    s_dlCaptureFailures[key] = rainfall::gx::GetDevice().FrameEpoch();
+static inline void noteCaptureFailed(const rainfall::dl::CacheKey& key) {
+    s_dlCaptureFailures[key] = rainfall::gx::getDevice().FrameEpoch();
 }
 
-static inline void DL_NoteCaptureSettled(const RFDLCacheKey& key) {
+static inline void noteCaptureSettled(const rainfall::dl::CacheKey& key) {
     if (s_dlCaptureFailures.empty()) return;
     s_dlCaptureFailures.erase(key);
 }
+} // namespace rainfall::dl
+
 
 #include <atomic>
 
+namespace rainfall::dl {
 static constexpr u32 kDLCpuWritePageShift = 12;
 static constexpr u32 kDLCpuWriteMaxBytes = 0x40000;
 static constexpr size_t kDLCpuWriteTableSize = 2048;
@@ -304,10 +345,13 @@ struct DLCpuWriteSlot {
 
 static DLCpuWriteSlot s_dlCpuWriteSlots[kDLCpuWriteTableSize];
 static std::atomic<u32> s_dlCpuWriteCounter{0};
+} // namespace rainfall::dl
 
-extern "C" void rfDLCacheNoteCpuWrite(const void* addr, u32 nBytes) {
+
+namespace rainfall::dl {
+void cacheNoteCpuWrite(const void* addr, u32 nBytes) {
     if (!addr || nBytes == 0 || nBytes > kDLCpuWriteMaxBytes) return;
-    const u32 epoch = rainfall::gx::GetDevice().FrameEpoch();
+    const u32 epoch = rainfall::gx::getDevice().FrameEpoch();
     const uintptr_t first = (uintptr_t)addr >> kDLCpuWritePageShift;
     const uintptr_t last = ((uintptr_t)addr + nBytes - 1) >> kDLCpuWritePageShift;
 
@@ -319,14 +363,17 @@ extern "C" void rfDLCacheNoteCpuWrite(const void* addr, u32 nBytes) {
         slot.epoch.store(epoch, std::memory_order_release);
     }
 }
+} // namespace rainfall::dl
 
-static inline bool DL_HasDynamicVertexArrays(const RFGXState* state) {
+
+namespace rainfall::dl {
+static inline bool hasDynamicVertexArrays(const rainfall::gx::State* state) {
     if (!state) return false;
-    const u32 epoch = rainfall::gx::GetDevice().FrameEpoch();
+    const u32 epoch = rainfall::gx::getDevice().FrameEpoch();
 
     for (int attr = GX_VA_POS; attr <= GX_VA_TEX7; ++attr) {
         const u8 desc = state->vtxDesc[attr];
-        const RFVtxArray& arr = state->vtxArrays[attr];
+        const rainfall::VtxArray& arr = state->vtxArrays[attr];
         if ((desc == GX_INDEX8 || desc == GX_INDEX16) && !arr.immutable && arr.data != nullptr) {
             const uintptr_t page = (uintptr_t)arr.data >> kDLCpuWritePageShift;
             const size_t slotIdx = (page ^ (page >> 11)) & kDLCpuWriteTableMask;
@@ -340,12 +387,12 @@ static inline bool DL_HasDynamicVertexArrays(const RFGXState* state) {
     return false;
 }
 
-static u64 DL_ArrayWriteStamp(const RFGXState* state) {
+static u64 arrayWriteStamp(const rainfall::gx::State* state) {
     u64 h = 0;
     if (!state) return h;
     for (int attr = GX_VA_POS; attr <= GX_VA_TEX7; ++attr) {
         const u8 desc = state->vtxDesc[attr];
-        const RFVtxArray& arr = state->vtxArrays[attr];
+        const rainfall::VtxArray& arr = state->vtxArrays[attr];
         if ((desc == GX_INDEX8 || desc == GX_INDEX16) && !arr.immutable && arr.data != nullptr) {
             const uintptr_t page = (uintptr_t)arr.data >> kDLCpuWritePageShift;
             const size_t slotIdx = (page ^ (page >> 11)) & kDLCpuWriteTableMask;
@@ -362,15 +409,18 @@ u32 g_rfDLCacheGeneration = 1;
 const u8* g_rfDLReplayCpuBase = nullptr;
 u64 g_rfDLReplayCpuHandle = 0;
 u32 g_rfDLReplayCpuBaseOffset = 0;
+} // namespace rainfall::dl
 
-extern "C" void rfDLCacheClear(void) {
+
+namespace rainfall::dl {
+void cacheClear() {
     s_dlCaptureFailures.clear();
     s_dlCache.clear();
     if (g_rfBackend) g_rfBackend->resetPersistentVertices();
     g_rfDLCacheGeneration++;
 }
 
-extern "C" void rfDLCacheInvalidateRange(const void* start, const void* end) {
+void cacheInvalidateRange(const void* start, const void* end) {
     if (!start || end <= start) return;
     if (s_dlCache.invalidateRange((uintptr_t)start, (uintptr_t)end) != 0) {
         g_rfDLCacheGeneration++;
@@ -381,12 +431,15 @@ extern "C" void rfDLCacheInvalidateRange(const void* start, const void* end) {
                                                            : std::next(it);
     }
 }
+} // namespace rainfall::dl
 
-static bool DL_EnsurePersistentVertices(RFDLCachedList& entry) {
+
+namespace rainfall::dl {
+static bool ensurePersistentVertices(rainfall::dl::CachedList& entry) {
     if (!entry.vertexData || entry.vertexDataSize == 0) return false;
     if (!g_rfBackend) return false;
 
-    const u32 generation = rfRendererGetResourceGeneration();
+    const u32 generation = rainfall::renderer::getResourceGeneration();
     if (generation == 0) return false;
     if (entry.uploadGeneration == generation && entry.persistentVertexHandle != 0) {
         return true;
@@ -409,93 +462,99 @@ static bool DL_EnsurePersistentVertices(RFDLCachedList& entry) {
     return true;
 }
 
-static inline RFGXState* DL_GetState(void) {
-    return s_dlReplayStateOverride ? s_dlReplayStateOverride : rainfall::gx::GetDevice().SubmitState();
+static inline rainfall::gx::State* getState() {
+    return s_dlReplayStateOverride ? s_dlReplayStateOverride : rainfall::gx::getDevice().SubmitState();
 }
 
-static inline bool DL_GetNativeEndian(bool arrayNativeEndian) {
+static inline bool getNativeEndian(bool arrayNativeEndian) {
     return s_dlReplayNativeEndianOverrideValid ? s_dlReplayNativeEndianOverride : arrayNativeEndian;
 }
 
-static inline u16 DL_ReadU16(const u8* data) {
+static inline u16 readU16(const u8* data) {
     return (data[0] << 8) | data[1];
 }
 
-static inline u32 DL_ReadU32(const u8* data) {
+static inline u32 readU32(const u8* data) {
     return (data[0] << 24) | (data[1] << 16) | (data[2] << 8) | data[3];
 }
 
-static inline f32 DL_ReadF32(const u8* data) {
-    u32 val = DL_ReadU32(data);
+static inline f32 readF32(const u8* data) {
+    u32 val = readU32(data);
     f32 result;
     memcpy(&result, &val, sizeof(f32));
     return result;
 }
+} // namespace rainfall::dl
 
-static inline u32 rfClampPnMtxIndex(u32 idx) {
-    return (idx < RF_MAX_PNMTX) ? idx : (RF_MAX_PNMTX - 1);
+
+namespace rainfall::uniforms {
+static inline u32 clampPnMtxIndex(u32 idx) {
+    return (idx < gx::kPnmtx) ? idx : (gx::kPnmtx - 1);
 }
+} // namespace rainfall::uniforms
 
-static void DL_ApplyXFWord(RFGXState* state, u32 addr, u32 val, u32* xfDirty) {
+
+namespace rainfall::dl {
+static void applyXFWord(rainfall::gx::State* state, u32 addr, u32 val, u32* xfDirty) {
     if (addr >= 0x0078 && addr < 0x00F0) {
         u32 mtxWord = addr - 0x0078;
         u32 mtxSlot = mtxWord / 12;
         u32 mtxElement = mtxWord % 12;
-        if (mtxSlot < RF_MAX_TEXMTX) {
+        if (mtxSlot < rainfall::gx::kTexmtx) {
             u32 row = mtxElement / 4;
             u32 col = mtxElement % 4;
             f32 fval;
             memcpy(&fval, &val, sizeof(f32));
             state->texMtx[mtxSlot][row][col] = fval;
             state->texMtxValid[mtxSlot] = GX_TRUE;
-            *xfDirty |= RF_DIRTY_MATRIX;
+            *xfDirty |= rainfall::gx::dirty::Matrix;
         }
     }
 
-    if (addr >= 0x0500 && addr < 0x0500 + RF_MAX_PTTEXMTX * 12) {
+    if (addr >= 0x0500 && addr < 0x0500 + rainfall::gx::kPttexmtx * 12) {
         u32 ptWord = addr - 0x0500;
         u32 ptSlot = ptWord / 12;
         u32 ptElement = ptWord % 12;
-        if (ptSlot < RF_MAX_PTTEXMTX) {
+        if (ptSlot < rainfall::gx::kPttexmtx) {
             u32 row = ptElement / 4;
             u32 col = ptElement % 4;
             f32 fval;
             memcpy(&fval, &val, sizeof(f32));
             state->ptTexMtx[ptSlot][row][col] = fval;
             state->ptTexMtxValid[ptSlot] = GX_TRUE;
-            *xfDirty |= RF_DIRTY_MATRIX;
+            *xfDirty |= rainfall::gx::dirty::Matrix;
         }
     }
 
-    if (addr < (u32)(RF_MAX_PNMTX * 12)) {
+    if (addr < (u32)(rainfall::gx::kPnmtx * 12)) {
         u32 mtxSlot = addr / 12;
         u32 mtxElement = addr % 12;
-        if (mtxSlot < RF_MAX_PNMTX) {
+        if (mtxSlot < rainfall::gx::kPnmtx) {
             u32 row = mtxElement / 4;
             u32 col = mtxElement % 4;
             f32 fval;
             memcpy(&fval, &val, sizeof(f32));
             state->pnMtx[mtxSlot].pos[row][col] = fval;
-            *xfDirty |= RF_DIRTY_POSMTX;
+            *xfDirty |= rainfall::gx::dirty::Posmtx;
         }
     }
 
-    if (addr >= 0x0400 && addr < (u32)(0x0400 + RF_MAX_PNMTX * 9)) {
+    if (addr >= 0x0400 && addr < (u32)(0x0400 + rainfall::gx::kPnmtx * 9)) {
         u32 nrmWord = addr - 0x0400;
         u32 nrmSlot = nrmWord / 9;
         u32 nrmElement = nrmWord % 9;
-        if (nrmSlot < RF_MAX_PNMTX) {
+        if (nrmSlot < rainfall::gx::kPnmtx) {
             u32 row = nrmElement / 3;
             u32 col = nrmElement % 3;
             f32 fval;
             memcpy(&fval, &val, sizeof(f32));
             state->pnMtx[nrmSlot].nrm[row][col] = fval;
-            *xfDirty |= RF_DIRTY_POSMTX;
+            *xfDirty |= rainfall::gx::dirty::Posmtx;
         }
     }
 }
 
-static void DL_ApplyIndexedXFLoad(RFGXState* state, GXAttr arrayAttr, u32 reg) {
+static void applyIndexedXFLoad(rainfall::gx::State* state, GXAttr arrayAttr, u32 reg) {
     if (arrayAttr >= GX_VA_MAX_ATTR)
         return;
     const u8* base = (const u8*)state->vtxArrays[arrayAttr].data;
@@ -512,46 +571,46 @@ static void DL_ApplyIndexedXFLoad(RFGXState* state, GXAttr arrayAttr, u32 reg) {
         return;
     const u8* src = base + (u32)index * (u32)stride;
 
-    bool isNativeEndian = DL_GetNativeEndian(state->vtxArrays[arrayAttr].nativeEndian != 0);
+    bool isNativeEndian = getNativeEndian(state->vtxArrays[arrayAttr].nativeEndian != 0);
 
     u32 xfDirty = 0;
     for (u32 i = 0; i < count; i++) {
-        f32 fval = rfReadF32(src + i * 4u, isNativeEndian);
+        f32 fval = rainfall::endian::readF32(src + i * 4u, isNativeEndian);
         u32 raw;
         memcpy(&raw, &fval, sizeof(raw));
-        DL_ApplyXFWord(state, dstAddr + i, raw, &xfDirty);
+        applyXFWord(state, dstAddr + i, raw, &xfDirty);
     }
     if (xfDirty)
         setDirty(state, xfDirty);
 }
 
-static inline f32 DL_ReadPosFloat(const u8* array, u32 index, u32 stride, int component, bool isNativeEndian) {
+static inline f32 readPosFloat(const u8* array, u32 index, u32 stride, int component, bool isNativeEndian) {
     if (!array || stride == 0)
         return 0.0f;
     const u8* p = array + index * stride + component * 4;
-    return rfReadF32(p, isNativeEndian);
+    return rainfall::endian::readF32(p, isNativeEndian);
 }
 
-static inline f32 DL_ReadPosS16(const u8* array, u32 index, u32 stride, int component, u8 frac, bool isNativeEndian) {
+static inline f32 readPosS16(const u8* array, u32 index, u32 stride, int component, u8 frac, bool isNativeEndian) {
     const u8* p = array + index * stride + component * 2;
-    return vtx::compToFloat(rfReadS16(p, isNativeEndian), frac);
+    return vtx::compToFloat(rainfall::endian::readS16(p, isNativeEndian), frac);
 }
 
-static inline f32 DL_ReadPosS8(const u8* array, u32 index, u32 stride, int component, u8 frac) {
+static inline f32 readPosS8(const u8* array, u32 index, u32 stride, int component, u8 frac) {
     const u8* p = array + index * stride + component;
     return vtx::compToFloat((s8)p[0], frac);
 }
 
-static inline f32 DL_ReadPosU8(const u8* array, u32 index, u32 stride, int component, u8 frac) {
+static inline f32 readPosU8(const u8* array, u32 index, u32 stride, int component, u8 frac) {
     const u8* p = array + index * stride + component;
     return vtx::compToFloat(p[0], frac);
 }
 
-static inline void DL_ReadColor(const u8* array, u32 index, u32 stride, GXCompType type, bool isNativeEndian, u8* outR, u8* outG, u8* outB, u8* outA) {
+static inline void readColor(const u8* array, u32 index, u32 stride, GXCompType type, bool isNativeEndian, u8* outR, u8* outG, u8* outB, u8* outA) {
     const u8* p = array + index * stride;
     switch (type) {
     case GX_RGB565: {
-        u16 val = isNativeEndian ? rfReadNativeU16(p) : (u16)((p[0] << 8) | p[1]);
+        u16 val = isNativeEndian ? rainfall::endian::readNativeU16(p) : (u16)((p[0] << 8) | p[1]);
         *outR = vtx::expand5to8((val >> 11) & 0x1F);
         *outG = vtx::expand6to8((val >> 5) & 0x3F);
         *outB = vtx::expand5to8(val & 0x1F);
@@ -573,7 +632,7 @@ static inline void DL_ReadColor(const u8* array, u32 index, u32 stride, GXCompTy
         break;
     }
     case GX_RGBA4: {
-        u16 val = isNativeEndian ? rfReadNativeU16(p) : (u16)((p[0] << 8) | p[1]);
+        u16 val = isNativeEndian ? rainfall::endian::readNativeU16(p) : (u16)((p[0] << 8) | p[1]);
         *outR = vtx::expand4to8((val >> 12) & 0xF);
         *outG = vtx::expand4to8((val >> 8) & 0xF);
         *outB = vtx::expand4to8((val >> 4) & 0xF);
@@ -599,7 +658,7 @@ static inline void DL_ReadColor(const u8* array, u32 index, u32 stride, GXCompTy
     }
 }
 
-static inline void DL_ReadNormalFromPtr(const u8* p, GXCompType type, u8 frac, bool isNativeEndian, f32* outX, f32* outY, f32* outZ) {
+static inline void readNormalFromPtr(const u8* p, GXCompType type, u8 frac, bool isNativeEndian, f32* outX, f32* outY, f32* outZ) {
     switch (type) {
     case GX_S8: {
         *outX = (f32)(s8)p[0] / 64.0f;
@@ -608,9 +667,9 @@ static inline void DL_ReadNormalFromPtr(const u8* p, GXCompType type, u8 frac, b
         break;
     }
     case GX_S16: {
-        s16 x = rfReadS16(p, isNativeEndian);
-        s16 y = rfReadS16(p + 2, isNativeEndian);
-        s16 z = rfReadS16(p + 4, isNativeEndian);
+        s16 x = rainfall::endian::readS16(p, isNativeEndian);
+        s16 y = rainfall::endian::readS16(p + 2, isNativeEndian);
+        s16 z = rainfall::endian::readS16(p + 4, isNativeEndian);
         f32 scale = (frac > 0) ? (f32)(1 << frac) : 16384.0f;
         *outX = (f32)x / scale;
         *outY = (f32)y / scale;
@@ -619,20 +678,20 @@ static inline void DL_ReadNormalFromPtr(const u8* p, GXCompType type, u8 frac, b
     }
     case GX_F32:
     default: {
-        *outX = rfReadF32(p, isNativeEndian);
-        *outY = rfReadF32(p + 4, isNativeEndian);
-        *outZ = rfReadF32(p + 8, isNativeEndian);
+        *outX = rainfall::endian::readF32(p, isNativeEndian);
+        *outY = rainfall::endian::readF32(p + 4, isNativeEndian);
+        *outZ = rainfall::endian::readF32(p + 8, isNativeEndian);
         break;
     }
     }
 }
 
-static inline void DL_ReadNormal(const u8* array, u32 index, u32 stride, GXCompType type, u8 frac, bool isNativeEndian, f32* outX, f32* outY, f32* outZ) {
+static inline void readNormal(const u8* array, u32 index, u32 stride, GXCompType type, u8 frac, bool isNativeEndian, f32* outX, f32* outY, f32* outZ) {
     const u8* p = array + index * stride;
-    DL_ReadNormalFromPtr(p, type, frac, isNativeEndian, outX, outY, outZ);
+    readNormalFromPtr(p, type, frac, isNativeEndian, outX, outY, outZ);
 }
 
-static u32 DL_NormalComponentBytes(GXCompType type) {
+static u32 normalComponentBytes(GXCompType type) {
     switch (type) {
     case GX_S8:
         return 3;
@@ -644,7 +703,7 @@ static u32 DL_NormalComponentBytes(GXCompType type) {
     }
 }
 
-static void DL_ReadNormalDirectBE(const u8* p, GXCompType type, u8 frac, f32* outX, f32* outY,
+static void readNormalDirectBE(const u8* p, GXCompType type, u8 frac, f32* outX, f32* outY,
                                   f32* outZ) {
     switch (type) {
     case GX_S8: {
@@ -665,15 +724,15 @@ static void DL_ReadNormalDirectBE(const u8* p, GXCompType type, u8 frac, f32* ou
     }
     case GX_F32:
     default: {
-        *outX = DL_ReadF32(p);
-        *outY = DL_ReadF32(p + 4);
-        *outZ = DL_ReadF32(p + 8);
+        *outX = readF32(p);
+        *outY = readF32(p + 4);
+        *outZ = readF32(p + 8);
         break;
     }
     }
 }
 
-static inline void DL_ReadTexCoord(const u8* array, u32 index, u32 stride, GXCompType type, u8 frac, GXCompCnt cnt, bool isNativeEndian, f32* outU, f32* outV) {
+static inline void readTexCoord(const u8* array, u32 index, u32 stride, GXCompType type, u8 frac, GXCompCnt cnt, bool isNativeEndian, f32* outU, f32* outV) {
     const u8* p = array + index * stride;
     f32 scale = (frac > 0) ? (f32)(1 << frac) : 1.0f;
     switch (type) {
@@ -688,20 +747,20 @@ static inline void DL_ReadTexCoord(const u8* array, u32 index, u32 stride, GXCom
         break;
     }
     case GX_U16: {
-        u16 u = isNativeEndian ? rfReadNativeU16(p) : (u16)((p[0] << 8) | p[1]);
+        u16 u = isNativeEndian ? rainfall::endian::readNativeU16(p) : (u16)((p[0] << 8) | p[1]);
         *outU = (f32)u / scale;
         if (cnt == GX_TEX_ST) {
-            u16 v = isNativeEndian ? rfReadNativeU16(p + 2) : (u16)((p[2] << 8) | p[3]);
+            u16 v = isNativeEndian ? rainfall::endian::readNativeU16(p + 2) : (u16)((p[2] << 8) | p[3]);
             *outV = (f32)v / scale;
         } else
             *outV = 0.0f;
         break;
     }
     case GX_S16: {
-        s16 u = rfReadS16(p, isNativeEndian);
+        s16 u = rainfall::endian::readS16(p, isNativeEndian);
         *outU = (f32)u / scale;
         if (cnt == GX_TEX_ST) {
-            s16 v = rfReadS16(p + 2, isNativeEndian);
+            s16 v = rainfall::endian::readS16(p + 2, isNativeEndian);
             *outV = (f32)v / scale;
         } else
             *outV = 0.0f;
@@ -709,9 +768,9 @@ static inline void DL_ReadTexCoord(const u8* array, u32 index, u32 stride, GXCom
     }
     case GX_F32:
     default: {
-        *outU = rfReadF32(p, isNativeEndian);
+        *outU = rainfall::endian::readF32(p, isNativeEndian);
         if (cnt == GX_TEX_ST)
-            *outV = rfReadF32(p + 4, isNativeEndian);
+            *outV = rainfall::endian::readF32(p + 4, isNativeEndian);
         else
             *outV = 0.0f;
         break;
@@ -719,7 +778,7 @@ static inline void DL_ReadTexCoord(const u8* array, u32 index, u32 stride, GXCom
     }
 }
 
-static u32 DL_CalcVertexSize(const RFGXState* state, GXVtxFmt vtxfmt) {
+static u32 calcVertexSize(const rainfall::gx::State* state, GXVtxFmt vtxfmt) {
     u32 size = 0;
 
     if (state->vtxDesc[GX_VA_PNMTXIDX] == GX_DIRECT)
@@ -832,51 +891,51 @@ static u32 DL_CalcVertexSize(const RFGXState* state, GXVtxFmt vtxfmt) {
     return size;
 }
 
-static inline f32 DL_WordToFloat(u32 w) {
+static inline f32 wordToFloat(u32 w) {
     f32 f;
     memcpy(&f, &w, sizeof(f32));
     return f;
 }
 
-static void DL_ApplyViewportWords(RFGXState* state, const u32 words[6]) {
-    rainfall::gx::Device& device = rainfall::gx::GetDevice();
+static void applyViewportWords(rainfall::gx::State* state, const u32 words[6]) {
+    rainfall::gx::Device& device = rainfall::gx::getDevice();
     if (state != device.SubmitState())
         return;
-    const f32 sx = DL_WordToFloat(words[0]);
-    const f32 sy = DL_WordToFloat(words[1]);
-    const f32 sz = DL_WordToFloat(words[2]);
-    const f32 ox = DL_WordToFloat(words[3]);
-    const f32 oy = DL_WordToFloat(words[4]);
-    const f32 oz = DL_WordToFloat(words[5]);
+    const f32 sx = wordToFloat(words[0]);
+    const f32 sy = wordToFloat(words[1]);
+    const f32 sz = wordToFloat(words[2]);
+    const f32 ox = wordToFloat(words[3]);
+    const f32 oy = wordToFloat(words[4]);
+    const f32 oz = wordToFloat(words[5]);
     const f32 zScale = 16777215.0f;
     const f32 farZ = oz / zScale;
     device.GXSetViewport(ox - 342.0f - sx, oy - 342.0f + sy, sx * 2.0f, -sy * 2.0f, farZ - sz / zScale, farZ);
 }
 
-static void DL_ApplyProjectionWords(RFGXState* state, const u32 words[7]) {
-    rainfall::gx::Device& device = rainfall::gx::GetDevice();
+static void applyProjectionWords(rainfall::gx::State* state, const u32 words[7]) {
+    rainfall::gx::Device& device = rainfall::gx::getDevice();
     if (state != device.SubmitState())
         return;
     const GXProjectionType type = words[6] ? GX_ORTHOGRAPHIC : GX_PERSPECTIVE;
     f32 mtx[4][4] = {};
-    mtx[0][0] = DL_WordToFloat(words[0]);
-    mtx[1][1] = DL_WordToFloat(words[2]);
-    mtx[2][2] = DL_WordToFloat(words[4]);
-    mtx[2][3] = DL_WordToFloat(words[5]);
+    mtx[0][0] = wordToFloat(words[0]);
+    mtx[1][1] = wordToFloat(words[2]);
+    mtx[2][2] = wordToFloat(words[4]);
+    mtx[2][3] = wordToFloat(words[5]);
     if (type == GX_ORTHOGRAPHIC) {
-        mtx[0][3] = DL_WordToFloat(words[1]);
-        mtx[1][3] = DL_WordToFloat(words[3]);
+        mtx[0][3] = wordToFloat(words[1]);
+        mtx[1][3] = wordToFloat(words[3]);
         mtx[3][3] = 1.0f;
     } else {
-        mtx[0][2] = DL_WordToFloat(words[1]);
-        mtx[1][2] = DL_WordToFloat(words[3]);
+        mtx[0][2] = wordToFloat(words[1]);
+        mtx[1][2] = wordToFloat(words[3]);
         mtx[3][2] = -1.0f;
     }
     device.GXSetProjection(mtx, type);
 }
 
-static void DL_ApplyScissorReg(RFGXState* state, u8 bpReg, u32 bpData) {
-    rainfall::gx::Device& device = rainfall::gx::GetDevice();
+static void applyScissorReg(rainfall::gx::State* state, u8 bpReg, u32 bpData) {
+    rainfall::gx::Device& device = rainfall::gx::getDevice();
     if (state != device.SubmitState())
         return;
     u32 left, top, width, height;
@@ -897,20 +956,20 @@ static void DL_ApplyScissorReg(RFGXState* state, u8 bpReg, u32 bpData) {
     device.GXSetScissor(left, top, width, height);
 }
 
-static void DL_ProcessCPCommand(RFGXState* state, u8 cpAddr, u32 cpVal) {
+static void processCPCommand(rainfall::gx::State* state, u8 cpAddr, u32 cpVal) {
     if (cpAddr == 0x30) {
         state->texCoordGens[0].mtx = (GXTexMtx)(((cpVal >> 6) & 0x3F));
         state->texCoordGens[1].mtx = (GXTexMtx)(((cpVal >> 12) & 0x3F));
         state->texCoordGens[2].mtx = (GXTexMtx)(((cpVal >> 18) & 0x3F));
         state->texCoordGens[3].mtx = (GXTexMtx)(((cpVal >> 24) & 0x3F));
-        state->currentPnMtx = rfClampPnMtxIndex((cpVal & 0x3F) / 3);
-        setDirty(state, RF_DIRTY_TEXGEN | RF_DIRTY_POSMTX);
+        state->currentPnMtx = rainfall::uniforms::clampPnMtxIndex((cpVal & 0x3F) / 3);
+        setDirty(state, rainfall::gx::dirty::Texgen | rainfall::gx::dirty::Posmtx);
     } else if (cpAddr == 0x40) {
         state->texCoordGens[4].mtx = (GXTexMtx)((cpVal & 0x3F));
         state->texCoordGens[5].mtx = (GXTexMtx)(((cpVal >> 6) & 0x3F));
         state->texCoordGens[6].mtx = (GXTexMtx)(((cpVal >> 12) & 0x3F));
         state->texCoordGens[7].mtx = (GXTexMtx)(((cpVal >> 18) & 0x3F));
-        setDirty(state, RF_DIRTY_TEXGEN);
+        setDirty(state, rainfall::gx::dirty::Texgen);
     } else if (cpAddr >= 0xA0 && cpAddr <= 0xAB) {
     } else if (cpAddr >= 0xB0 && cpAddr <= 0xBB) {
         u32 idx = cpAddr - 0xB0;
@@ -976,8 +1035,11 @@ static bool s_dlBatchMtxMixed      = false;
 
 static const u32 k_dlBatchReserveVerts = 65536;
 static const u32 k_dlBatchReserveIndices = 196608;
+} // namespace rainfall::dl
 
-static u32 rfGXDLIndexCountFor(u8 primType, u32 vertexCount) {
+
+namespace rainfall::gx {
+static u32 dlIndexCountFor(u8 primType, u32 vertexCount) {
     switch (primType) {
     case GX_TRIANGLESTRIP: return (vertexCount >= 3) ? (vertexCount - 2) * 3 : 0;
     case GX_TRIANGLEFAN:   return (vertexCount >= 3) ? (vertexCount - 2) * 3 : 0;
@@ -986,7 +1048,7 @@ static u32 rfGXDLIndexCountFor(u8 primType, u32 vertexCount) {
     }
 }
 
-static void rfGXDLEmitIndices(u32* dst, u8 primType, u32 vertexCount, u32 baseAbs) {
+static void dlEmitIndices(u32* dst, u8 primType, u32 vertexCount, u32 baseAbs) {
     switch (primType) {
     case GX_TRIANGLESTRIP: {
         u32 d = 0;
@@ -1029,67 +1091,73 @@ static void rfGXDLEmitIndices(u32* dst, u8 primType, u32 vertexCount, u32 baseAb
         break;
     }
 }
+} // namespace rainfall::gx
 
+
+namespace rainfall::dl {
 u32 g_dlStatDrawsBatched    = 0;
 u32 g_dlStatDrawsHasPnMtx   = 0;
 u32 g_dlStatDrawsStateChange = 0;
 u32 g_dlStatDrawsNonTri      = 0;
+} // namespace rainfall::dl
 
-extern "C" void rfGXDLResetStats(void) {
-    g_dlStatDrawsBatched = g_dlStatDrawsHasPnMtx = g_dlStatDrawsStateChange = g_dlStatDrawsNonTri = 0;
+
+namespace rainfall::gx {
+void dlResetStats() {
+    rainfall::dl::g_dlStatDrawsBatched = rainfall::dl::g_dlStatDrawsHasPnMtx = rainfall::dl::g_dlStatDrawsStateChange = rainfall::dl::g_dlStatDrawsNonTri = 0;
 }
 
-static void rfGXDLFlushBatch(RFDLCachedList* captureTarget, u32 thisDrawCommandIndex) {
-    if (s_dlBatchVertCount == 0 || !rainfall::gx::GetDevice().GPUFrameData()) {
-        if (s_dlBatchRingReserved > 0) {
-            trimVertices(rainfall::gx::GetDevice().GPUFrameData(), s_dlBatchRingReserved, s_dlBatchVertCount);
-            s_dlBatchRingReserved = 0;
+static void dlFlushBatch(dl::CachedList* captureTarget, u32 thisDrawCommandIndex) {
+    if (rainfall::dl::s_dlBatchVertCount == 0 || !rainfall::gx::getDevice().GPUFrameData()) {
+        if (rainfall::dl::s_dlBatchRingReserved > 0) {
+            rainfall::dl::trimVertices(rainfall::gx::getDevice().GPUFrameData(), rainfall::dl::s_dlBatchRingReserved, rainfall::dl::s_dlBatchVertCount);
+            rainfall::dl::s_dlBatchRingReserved = 0;
         }
-        if (s_dlBatchIndexReserved > 0) {
-            trimIndices(rainfall::gx::GetDevice().GPUFrameData(), s_dlBatchIndexReserved, s_dlBatchIndexCount);
-            s_dlBatchIndexReserved = 0;
+        if (rainfall::dl::s_dlBatchIndexReserved > 0) {
+            rainfall::dl::trimIndices(rainfall::gx::getDevice().GPUFrameData(), rainfall::dl::s_dlBatchIndexReserved, rainfall::dl::s_dlBatchIndexCount);
+            rainfall::dl::s_dlBatchIndexReserved = 0;
         }
-        s_dlBatchVertCount = 0;
-        s_dlBatchIndexCount = 0;
-        s_dlBatchMtx = -1;
-        s_dlBatchMtxMixed = false;
+        rainfall::dl::s_dlBatchVertCount = 0;
+        rainfall::dl::s_dlBatchIndexCount = 0;
+        rainfall::dl::s_dlBatchMtx = -1;
+        rainfall::dl::s_dlBatchMtxMixed = false;
         return;
     }
 
-    trimVertices(rainfall::gx::GetDevice().GPUFrameData(), s_dlBatchRingReserved, s_dlBatchVertCount);
-    s_dlBatchRingReserved = 0;
-    trimIndices(rainfall::gx::GetDevice().GPUFrameData(), s_dlBatchIndexReserved, s_dlBatchIndexCount);
-    s_dlBatchIndexReserved = 0;
+    rainfall::dl::trimVertices(rainfall::gx::getDevice().GPUFrameData(), rainfall::dl::s_dlBatchRingReserved, rainfall::dl::s_dlBatchVertCount);
+    rainfall::dl::s_dlBatchRingReserved = 0;
+    rainfall::dl::trimIndices(rainfall::gx::getDevice().GPUFrameData(), rainfall::dl::s_dlBatchIndexReserved, rainfall::dl::s_dlBatchIndexCount);
+    rainfall::dl::s_dlBatchIndexReserved = 0;
 
-    int batchMtx = (!s_dlBatchMtxMixed && s_dlBatchMtx >= 0) ? s_dlBatchMtx : -1;
-    g_rfDLUniformMtx = batchMtx;
-    if (s_dlBatchIndexCount > 0) {
-        rfSubmitDrawIndexed(0, s_dlBatchRingOffset, s_dlBatchVertCount,
-                            s_dlBatchIndexOffset, s_dlBatchIndexCount);
+    int batchMtx = (!rainfall::dl::s_dlBatchMtxMixed && rainfall::dl::s_dlBatchMtx >= 0) ? rainfall::dl::s_dlBatchMtx : -1;
+    rainfall::dl::g_rfDLUniformMtx = batchMtx;
+    if (rainfall::dl::s_dlBatchIndexCount > 0) {
+        rainfall::draw::submitDrawIndexed(0, rainfall::dl::s_dlBatchRingOffset, rainfall::dl::s_dlBatchVertCount,
+                            rainfall::dl::s_dlBatchIndexOffset, rainfall::dl::s_dlBatchIndexCount);
     } else {
-        rfSubmitDraw(s_dlBatchRingOffset, s_dlBatchVertCount, s_dlBatchSdlPrim);
+        rainfall::draw::submitDraw(rainfall::dl::s_dlBatchRingOffset, rainfall::dl::s_dlBatchVertCount, rainfall::dl::s_dlBatchSdlPrim);
     }
-    g_rfDLUniformMtx = -1;
+    rainfall::dl::g_rfDLUniformMtx = -1;
 
     if (captureTarget) {
-        if (s_dlBatchRingOffset < s_dlCapture.vertexBaseOffset) {
-            s_dlCaptureInvalid = true;
+        if (rainfall::dl::s_dlBatchRingOffset < rainfall::dl::s_dlCapture.vertexBaseOffset) {
+            rainfall::dl::s_dlCaptureInvalid = true;
         } else {
-            u32 outSize = s_dlBatchVertCount * RF_GPU_FIXED_VERTEX_STRIDE;
+            u32 outSize = rainfall::dl::s_dlBatchVertCount * gpu::kFixedVertexStride;
 
-            RFDLCachedDraw& draw = captureTarget->draws.emplace_back();
+            dl::CachedDraw& draw = captureTarget->draws.emplace_back();
             draw.uniformMtx = (s8)batchMtx;
             draw.drawCommandIndex = thisDrawCommandIndex;
-            draw.vertCount = s_dlBatchVertCount;
-            draw.sdlPrim = s_dlBatchSdlPrim;
-            draw.vertexDataOffset = s_dlBatchRingOffset - s_dlCapture.vertexBaseOffset;
+            draw.vertCount = rainfall::dl::s_dlBatchVertCount;
+            draw.sdlPrim = rainfall::dl::s_dlBatchSdlPrim;
+            draw.vertexDataOffset = rainfall::dl::s_dlBatchRingOffset - rainfall::dl::s_dlCapture.vertexBaseOffset;
             draw.vertexDataSize = outSize;
-            draw.indexCount = s_dlBatchIndexCount;
-            if (s_dlBatchIndexCount > 0) {
+            draw.indexCount = rainfall::dl::s_dlBatchIndexCount;
+            if (rainfall::dl::s_dlBatchIndexCount > 0) {
                 draw.indexDataOffset = (u32)captureTarget->indexData.size();
-                u32 baseAbs = s_dlBatchRingOffset / RF_GPU_FIXED_VERTEX_STRIDE;
-                const u32* src = (const u32*)(rainfall::gx::GetDevice().GPUFrameData()->cpuIndexBuffer + s_dlBatchIndexOffset);
-                for (u32 k = 0; k < s_dlBatchIndexCount; k++) {
+                u32 baseAbs = rainfall::dl::s_dlBatchRingOffset / gpu::kFixedVertexStride;
+                const u32* src = (const u32*)(rainfall::gx::getDevice().GPUFrameData()->cpuIndexBuffer + rainfall::dl::s_dlBatchIndexOffset);
+                for (u32 k = 0; k < rainfall::dl::s_dlBatchIndexCount; k++) {
                     captureTarget->indexData.push_back(src[k] - baseAbs);
                 }
             }
@@ -1098,71 +1166,75 @@ static void rfGXDLFlushBatch(RFDLCachedList* captureTarget, u32 thisDrawCommandI
         }
     }
 
-    s_dlBatchVertCount = 0;
-    s_dlBatchIndexCount = 0;
-    s_dlBatchMtx = -1;
-    s_dlBatchMtxMixed = false;
+    rainfall::dl::s_dlBatchVertCount = 0;
+    rainfall::dl::s_dlBatchIndexCount = 0;
+    rainfall::dl::s_dlBatchMtx = -1;
+    rainfall::dl::s_dlBatchMtxMixed = false;
 }
 
-static void rfGXDLReplayCachedDraw(const RFDLCachedList* replayList, const RFDLCachedDraw& d,
+static void dlReplayCachedDraw(const dl::CachedList* replayList, const dl::CachedDraw& d,
                                    u64 replayBaseHandle, u32 replayBaseOffset, bool usePersistent) {
     u32 vtxByteOff = replayBaseOffset + d.vertexDataOffset;
     u64 handle = usePersistent ? replayBaseHandle : 0;
-    g_rfDLUniformMtx = d.uniformMtx;
+    rainfall::dl::g_rfDLUniformMtx = d.uniformMtx;
 
-    RFGXState* state = DL_GetState();
+    State* state = rainfall::dl::getState();
     const u8 savedPre = state->usePreTransformedPos;
     if (d.preTransformed) {
         state->usePreTransformedPos = 1;
-        setDirty(state, RF_DIRTY_TEV);
+        rainfall::dl::setDirty(state, gx::dirty::Tev);
     }
 
-    if (d.indexCount > 0 && rainfall::gx::GetDevice().GPUFrameData()) {
+    if (d.indexCount > 0 && rainfall::gx::getDevice().GPUFrameData()) {
         u32 idxOff = 0;
-        u32* dst = allocIndices(rainfall::gx::GetDevice().GPUFrameData(), d.indexCount, &idxOff);
+        u32* dst = rainfall::dl::allocIndices(rainfall::gx::getDevice().GPUFrameData(), d.indexCount, &idxOff);
         if (!dst) {
             if (d.preTransformed) {
                 state->usePreTransformedPos = savedPre;
-                setDirty(state, RF_DIRTY_TEV);
+                rainfall::dl::setDirty(state, gx::dirty::Tev);
             }
-            g_rfDLUniformMtx = -1;
+            rainfall::dl::g_rfDLUniformMtx = -1;
             return;
         }
-        u32 baseAbs = vtxByteOff / RF_GPU_FIXED_VERTEX_STRIDE;
+        u32 baseAbs = vtxByteOff / gpu::kFixedVertexStride;
         const u32* rel = replayList->indexData.data() + d.indexDataOffset;
         for (u32 k = 0; k < d.indexCount; k++) {
             dst[k] = baseAbs + rel[k];
         }
-        rfSubmitDrawIndexed(handle, vtxByteOff, d.vertCount, idxOff, d.indexCount);
+        rainfall::draw::submitDrawIndexed(handle, vtxByteOff, d.vertCount, idxOff, d.indexCount);
     } else if (usePersistent) {
-        rfSubmitDrawWithVertexBuffer(replayBaseHandle, vtxByteOff, d.vertCount, d.sdlPrim);
+        rainfall::draw::submitDrawWithVertexBuffer(replayBaseHandle, vtxByteOff, d.vertCount, d.sdlPrim);
     } else {
-        rfSubmitDraw(vtxByteOff, d.vertCount, d.sdlPrim);
+        rainfall::draw::submitDraw(vtxByteOff, d.vertCount, d.sdlPrim);
     }
 
     if (d.preTransformed) {
         state->usePreTransformedPos = savedPre;
-        setDirty(state, RF_DIRTY_TEV);
+        rainfall::dl::setDirty(state, gx::dirty::Tev);
     }
-    g_rfDLUniformMtx = -1;
+    rainfall::dl::g_rfDLUniformMtx = -1;
 }
+} // namespace rainfall::gx
 
+
+namespace rainfall::gx {
 #ifdef __GNUC__
 __attribute__((hot))
 #endif
-static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emitDraws, RFDLCachedList* replayList = nullptr, u64 replayBaseHandle = 0, u32 replayBaseOffset = 0, bool usePersistent = false) {
+static void parseDisplayListInternal(const void* list, u32 nbytes, bool emitDraws, rainfall::dl::CachedList* replayList = nullptr, u64 replayBaseHandle = 0, u32 replayBaseOffset = 0, bool usePersistent = false) {
     if (!list || nbytes == 0)
         return;
 
-    RFGXState* state = DL_GetState();
+    rainfall::gx::State* state = rainfall::dl::getState();
     const u8* data = (const u8*)list;
     u32 pos = 0;
     bool stateChanged = false;
 
     u32 drawCommandIndex = 0;
-    RFDLCachedList* captureTarget = s_dlCapture.capturing ? s_dlCapture.target : nullptr;
-    u32 captureBaseOffset = s_dlCapture.vertexBaseOffset;
+    rainfall::dl::CachedList* captureTarget = rainfall::dl::s_dlCapture.capturing ? rainfall::dl::s_dlCapture.target : nullptr;
+    u32 captureBaseOffset = rainfall::dl::s_dlCapture.vertexBaseOffset;
     u32 replayDrawIdx = 0;
+    u8 suWrittenMask = 0;
 
     while (pos < nbytes) {
         u8 cmd = data[pos++];
@@ -1175,29 +1247,39 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                 break;
 
             u32 thisDrawCommandIndex = drawCommandIndex++;
-            u16 vertexCount = DL_ReadU16(data + pos);
+            if (suWrittenMask) {
+                for (u32 c = 0; c < 8; c++) {
+                    if ((suWrittenMask >> c) & 1u) {
+                        TexCoordScale& scDraw = state->texCoordScales[c];
+                        if (scDraw.hwActive == 1)
+                            scDraw.hwActive = 2;
+                    }
+                }
+                suWrittenMask = 0;
+            }
+            u16 vertexCount = rainfall::dl::readU16(data + pos);
             pos += 2;
 
             if (replayList && thisDrawCommandIndex < replayList->cmds.size() &&
                 replayList->cmds[thisDrawCommandIndex].valid) {
-                const RFDLCmdInfo& ci = replayList->cmds[thisDrawCommandIndex];
+                const rainfall::dl::CmdInfo& ci = replayList->cmds[thisDrawCommandIndex];
                 pos += ci.skipBytes;
                 if (ci.outVertCount > 0) {
                     const bool directCanBatch =
                         (ci.sdlPrim == 0) && !ci.preTransformed && !stateChanged;
-                    if (!directCanBatch || (s_dlBatchVertCount > 0 && s_dlBatchSdlPrim != ci.sdlPrim)) {
-                        if (s_dlBatchVertCount > 0 && replayDrawIdx < replayList->draws.size()) {
-                            const RFDLCachedDraw& d = replayList->draws[replayDrawIdx++];
-                            rfGXDLReplayCachedDraw(replayList, d, replayBaseHandle, replayBaseOffset, usePersistent);
+                    if (!directCanBatch || (rainfall::dl::s_dlBatchVertCount > 0 && rainfall::dl::s_dlBatchSdlPrim != ci.sdlPrim)) {
+                        if (rainfall::dl::s_dlBatchVertCount > 0 && replayDrawIdx < replayList->draws.size()) {
+                            const rainfall::dl::CachedDraw& d = replayList->draws[replayDrawIdx++];
+                            rainfall::gx::dlReplayCachedDraw(replayList, d, replayBaseHandle, replayBaseOffset, usePersistent);
                         }
-                        s_dlBatchVertCount = 0;
+                        rainfall::dl::s_dlBatchVertCount = 0;
                     }
                     if (directCanBatch) {
-                        s_dlBatchVertCount += ci.outVertCount;
-                        s_dlBatchSdlPrim = ci.sdlPrim;
+                        rainfall::dl::s_dlBatchVertCount += ci.outVertCount;
+                        rainfall::dl::s_dlBatchSdlPrim = ci.sdlPrim;
                     } else if (replayDrawIdx < replayList->draws.size()) {
-                        const RFDLCachedDraw& d = replayList->draws[replayDrawIdx++];
-                        rfGXDLReplayCachedDraw(replayList, d, replayBaseHandle, replayBaseOffset, usePersistent);
+                        const rainfall::dl::CachedDraw& d = replayList->draws[replayDrawIdx++];
+                        rainfall::gx::dlReplayCachedDraw(replayList, d, replayBaseHandle, replayBaseOffset, usePersistent);
                     }
                     stateChanged = false;
                 }
@@ -1233,7 +1315,7 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                 break;
             }
 
-            u32 vtxSize = DL_CalcVertexSize(state, vtxfmt);
+            u32 vtxSize = rainfall::dl::calcVertexSize(state, vtxfmt);
 
             if (captureTarget) {
                 if (captureTarget->cmds.size() <= thisDrawCommandIndex)
@@ -1252,7 +1334,7 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
             const GXAttrType posAttrType = state->vtxDesc[GX_VA_POS];
             if ((posAttrType == GX_INDEX8 || posAttrType == GX_INDEX16) && (!posArray || posStride == 0)) {
                 if (captureTarget) {
-                    s_dlCaptureInvalid = true;
+                    rainfall::dl::s_dlCaptureInvalid = true;
                 }
                 pos += vertexCount * vtxSize;
                 continue;
@@ -1275,7 +1357,7 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
             }
             bool hasPnMtx = (state->vtxDesc[GX_VA_PNMTXIDX] == GX_DIRECT);
             u32 curMtxIdx = state->currentPnMtx;
-            if (curMtxIdx >= RF_MAX_PNMTX)
+            if (curMtxIdx >= rainfall::gx::kPnmtx)
                 curMtxIdx = 0;
 
             u8 sdlPrim = 0;
@@ -1319,20 +1401,20 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                 (state->lineWidth6 >= 6 || (state->lineTexOffsetEnable & 1))) {
                 needWiden = true;
                 widenLineList = (primType == GX_LINES);
-                outVertCount = rainfall::rfWidenLineOutCount(vertexCount, widenLineList);
+                outVertCount = rainfall::widenLineOutCount(vertexCount, widenLineList);
                 sdlPrim = 0;
             } else if (primType == GX_POINTS &&
                        (state->pointSize6 >= 6 || (state->pointTexOffsetEnable & 1))) {
                 needWiden = true;
-                outVertCount = rainfall::rfWidenPointOutCount(vertexCount);
+                outVertCount = rainfall::widenPointOutCount(vertexCount);
                 sdlPrim = 0;
             }
 
             if (captureTarget && outVertCount > 0)
-                s_dlCaptureSawDraw = true;
+                rainfall::dl::s_dlCaptureSawDraw = true;
 
             if (captureTarget) {
-                RFDLCmdInfo& ci = captureTarget->cmds[thisDrawCommandIndex];
+                rainfall::dl::CmdInfo& ci = captureTarget->cmds[thisDrawCommandIndex];
                 ci.outVertCount = outVertCount;
                 ci.sdlPrim = sdlPrim;
                 ci.preTransformed = needWiden ? 1 : 0;
@@ -1345,21 +1427,21 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                 if (outVertCount > 0) {
                     bool directCanBatch = (sdlPrim == 0) && !needWiden && !stateChanged;
 
-                    if (!directCanBatch || (s_dlBatchVertCount > 0 && s_dlBatchSdlPrim != sdlPrim)) {
-                        if (s_dlBatchVertCount > 0 && replayDrawIdx < replayList->draws.size()) {
-                            const RFDLCachedDraw& d = replayList->draws[replayDrawIdx++];
-                            rfGXDLReplayCachedDraw(replayList, d, replayBaseHandle, replayBaseOffset, usePersistent);
+                    if (!directCanBatch || (rainfall::dl::s_dlBatchVertCount > 0 && rainfall::dl::s_dlBatchSdlPrim != sdlPrim)) {
+                        if (rainfall::dl::s_dlBatchVertCount > 0 && replayDrawIdx < replayList->draws.size()) {
+                            const rainfall::dl::CachedDraw& d = replayList->draws[replayDrawIdx++];
+                            rainfall::gx::dlReplayCachedDraw(replayList, d, replayBaseHandle, replayBaseOffset, usePersistent);
                         }
-                        s_dlBatchVertCount = 0;
+                        rainfall::dl::s_dlBatchVertCount = 0;
                     }
 
                     if (directCanBatch) {
-                        s_dlBatchVertCount += outVertCount;
-                        s_dlBatchSdlPrim = sdlPrim;
+                        rainfall::dl::s_dlBatchVertCount += outVertCount;
+                        rainfall::dl::s_dlBatchSdlPrim = sdlPrim;
                     } else {
                         if (replayDrawIdx < replayList->draws.size()) {
-                            const RFDLCachedDraw& d = replayList->draws[replayDrawIdx++];
-                            rfGXDLReplayCachedDraw(replayList, d, replayBaseHandle, replayBaseOffset, usePersistent);
+                            const rainfall::dl::CachedDraw& d = replayList->draws[replayDrawIdx++];
+                            rainfall::gx::dlReplayCachedDraw(replayList, d, replayBaseHandle, replayBaseOffset, usePersistent);
                         }
                     }
 
@@ -1425,87 +1507,87 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
             bool directCanBatch = false;
             u32 widenReserve = 0;
             u8* widenOutBuf = nullptr;
-            if (emitDraws && rainfall::gx::GetDevice().GPUFrameData() && outVertCount > 0) {
+            if (emitDraws && rainfall::gx::getDevice().GPUFrameData() && outVertCount > 0) {
                 directCanBatch = (sdlPrim == 0) && !needWiden && !stateChanged;
 
-                if (!directCanBatch || (s_dlBatchVertCount > 0 && s_dlBatchSdlPrim != sdlPrim))
-                    rfGXDLFlushBatch(captureTarget, thisDrawCommandIndex);
+                if (!directCanBatch || (rainfall::dl::s_dlBatchVertCount > 0 && rainfall::dl::s_dlBatchSdlPrim != sdlPrim))
+                    rainfall::gx::dlFlushBatch(captureTarget, thisDrawCommandIndex);
 
                 if (needWiden) {
                     widenReserve = outVertCount + vertexCount;
-                    widenOutBuf = allocVertices(rainfall::gx::GetDevice().GPUFrameData(), widenReserve,
+                    widenOutBuf = rainfall::dl::allocVertices(rainfall::gx::getDevice().GPUFrameData(), widenReserve,
                                                 &directRingOffset);
                     if (widenOutBuf) {
-                        directWriteBuf = widenOutBuf + outVertCount * RF_GPU_FIXED_VERTEX_STRIDE;
+                        directWriteBuf = widenOutBuf + outVertCount * rainfall::gpu::kFixedVertexStride;
                         directIsDirect = true;
                     }
-                    g_dlStatDrawsNonTri++;
+                    rainfall::dl::g_dlStatDrawsNonTri++;
                 } else if (directCanBatch) {
-                    if (s_dlBatchVertCount + vertsToWrite > s_dlBatchRingReserved ||
-                        s_dlBatchIndexCount + idxCount > s_dlBatchIndexReserved) {
-                        rfGXDLFlushBatch(captureTarget, thisDrawCommandIndex);
-                        u32 reserve = k_dlBatchReserveVerts > vertsToWrite ? k_dlBatchReserveVerts : vertsToWrite;
-                        directWriteBuf = allocVertices(rainfall::gx::GetDevice().GPUFrameData(), reserve, &s_dlBatchRingOffset);
-                        u32 idxReserve = k_dlBatchReserveIndices > idxCount ? k_dlBatchReserveIndices : idxCount;
+                    if (rainfall::dl::s_dlBatchVertCount + vertsToWrite > rainfall::dl::s_dlBatchRingReserved ||
+                        rainfall::dl::s_dlBatchIndexCount + idxCount > rainfall::dl::s_dlBatchIndexReserved) {
+                        rainfall::gx::dlFlushBatch(captureTarget, thisDrawCommandIndex);
+                        u32 reserve = rainfall::dl::k_dlBatchReserveVerts > vertsToWrite ? rainfall::dl::k_dlBatchReserveVerts : vertsToWrite;
+                        directWriteBuf = rainfall::dl::allocVertices(rainfall::gx::getDevice().GPUFrameData(), reserve, &rainfall::dl::s_dlBatchRingOffset);
+                        u32 idxReserve = rainfall::dl::k_dlBatchReserveIndices > idxCount ? rainfall::dl::k_dlBatchReserveIndices : idxCount;
                         u32* idxBuf = directWriteBuf
-                            ? allocIndices(rainfall::gx::GetDevice().GPUFrameData(), idxReserve, &s_dlBatchIndexOffset)
+                            ? rainfall::dl::allocIndices(rainfall::gx::getDevice().GPUFrameData(), idxReserve, &rainfall::dl::s_dlBatchIndexOffset)
                             : nullptr;
                         if (directWriteBuf && idxBuf) {
-                            s_dlBatchRingReserved = reserve;
-                            s_dlBatchIndexReserved = idxReserve;
-                            directRingOffset = s_dlBatchRingOffset;
+                            rainfall::dl::s_dlBatchRingReserved = reserve;
+                            rainfall::dl::s_dlBatchIndexReserved = idxReserve;
+                            directRingOffset = rainfall::dl::s_dlBatchRingOffset;
                         } else {
                             if (directWriteBuf)
-                                trimVertices(rainfall::gx::GetDevice().GPUFrameData(), reserve, 0);
+                                rainfall::dl::trimVertices(rainfall::gx::getDevice().GPUFrameData(), reserve, 0);
                             directWriteBuf = nullptr;
                             directCanBatch = false;
                         }
                     } else {
-                        directWriteBuf = rainfall::gx::GetDevice().GPUFrameData()->cpuBuffer + s_dlBatchRingOffset +
-                                         s_dlBatchVertCount * RF_GPU_FIXED_VERTEX_STRIDE;
-                        directRingOffset = s_dlBatchRingOffset;
+                        directWriteBuf = rainfall::gx::getDevice().GPUFrameData()->cpuBuffer + rainfall::dl::s_dlBatchRingOffset +
+                                         rainfall::dl::s_dlBatchVertCount * rainfall::gpu::kFixedVertexStride;
+                        directRingOffset = rainfall::dl::s_dlBatchRingOffset;
                     }
                     if (directWriteBuf) {
-                        s_dlBatchSdlPrim = sdlPrim;
+                        rainfall::dl::s_dlBatchSdlPrim = sdlPrim;
                     }
                 }
                 if (!needWiden && !directCanBatch) {
-                    directWriteBuf = allocVertices(rainfall::gx::GetDevice().GPUFrameData(), vertsToWrite, &directRingOffset);
+                    directWriteBuf = rainfall::dl::allocVertices(rainfall::gx::getDevice().GPUFrameData(), vertsToWrite, &directRingOffset);
                     directIsDirect = true;
                 }
 
                 if (!needWiden) {
-                    if (directCanBatch)     g_dlStatDrawsBatched++;
-                    else if (stateChanged)  g_dlStatDrawsStateChange++;
-                    else                    g_dlStatDrawsNonTri++;
+                    if (directCanBatch)     rainfall::dl::g_dlStatDrawsBatched++;
+                    else if (stateChanged)  rainfall::dl::g_dlStatDrawsStateChange++;
+                    else                    rainfall::dl::g_dlStatDrawsNonTri++;
                 }
             }
 
             for (u16 vi = 0; vi < vertexCount && pos < nbytes; vi++) {
                 u8* out = (directWriteBuf && vi < vertsToWrite)
-                    ? directWriteBuf + vi * RF_GPU_FIXED_VERTEX_STRIDE : NULL;
+                    ? directWriteBuf + vi * rainfall::gpu::kFixedVertexStride : nullptr;
 
                 u8 vtxMtxIdx = (u8)curMtxIdx;
                 if (hasPnMtx && pos < nbytes) {
                     u8 raw = data[pos++];
                     vtxMtxIdx = raw / 3;
-                    if (raw % 3 != 0 || vtxMtxIdx >= RF_MAX_PNMTX)
+                    if (raw % 3 != 0 || vtxMtxIdx >= rainfall::gx::kPnmtx)
                         vtxMtxIdx = 0;
                 }
                 u32 texMtxSlots = 0;
-                for (u8 t = 0; t < RF_VTX_TEXMTX_SLOTS; t++)
-                    texMtxSlots |= (u32)RF_VTX_TEXMTX_IDENTITY << (RF_VTX_TEXMTX_SHIFT + 4 * t);
+                for (u8 t = 0; t < rainfall::gpu::kTexmtxSlots; t++)
+                    texMtxSlots |= (u32)rainfall::gpu::kTexmtxIdentity << (rainfall::gpu::kTexmtxShift + 4 * t);
                 for (u8 k = 0; k < numTexMtxSkip && pos < nbytes; k++) {
                     u8 raw = data[pos++];
                     u8 texgen = texMtxIdxTexgen[k];
-                    if (texgen >= RF_VTX_TEXMTX_SLOTS)
+                    if (texgen >= rainfall::gpu::kTexmtxSlots)
                         continue;
-                    u32 slot = RF_VTX_TEXMTX_IDENTITY;
+                    u32 slot = rainfall::gpu::kTexmtxIdentity;
                     if (raw >= GX_TEXMTX0 && (raw - GX_TEXMTX0) % 3 == 0 &&
-                        (u32)(raw - GX_TEXMTX0) / 3 < RF_MAX_TEXMTX_SLOTS)
+                        (u32)(raw - GX_TEXMTX0) / 3 < rainfall::gpu::kMaxTexmtxSlots)
                         slot = (raw - GX_TEXMTX0) / 3;
-                    texMtxSlots &= ~(0xFu << (RF_VTX_TEXMTX_SHIFT + 4 * texgen));
-                    texMtxSlots |= slot << (RF_VTX_TEXMTX_SHIFT + 4 * texgen);
+                    texMtxSlots &= ~(0xFu << (rainfall::gpu::kTexmtxShift + 4 * texgen));
+                    texMtxSlots |= slot << (rainfall::gpu::kTexmtxShift + 4 * texgen);
                 }
                 f32 px = 0, py = 0, pz = 0;
 
@@ -1513,7 +1595,7 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                     (posType == GX_INDEX16 && pos + 2 <= nbytes)) {
                     u16 idx;
                     if (posType == GX_INDEX8) { idx = data[pos++]; }
-                    else                      { idx = DL_ReadU16(data + pos); pos += 2; }
+                    else                      { idx = rainfall::dl::readU16(data + pos); pos += 2; }
                     const u8* pb = posArray + (u32)idx * posStride;
                     if (posCompType == GX_S8) {
                         f32 s = (posFrac > 0) ? (f32)(1 << posFrac) : 1.0f;
@@ -1528,16 +1610,16 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                     } else if (posCompType == GX_S16 || posCompType == GX_U16) {
                         f32 s = (f32)(1 << posFrac);
                         const bool isU16 = (posCompType == GX_U16);
-                        const s16 rx = rfReadS16(pb, _posNativeEndian);
-                        const s16 ry = rfReadS16(pb + 2, _posNativeEndian);
-                        const s16 rz = isXYZ ? rfReadS16(pb + 4, _posNativeEndian) : 0;
+                        const s16 rx = rainfall::endian::readS16(pb, _posNativeEndian);
+                        const s16 ry = rainfall::endian::readS16(pb + 2, _posNativeEndian);
+                        const s16 rz = isXYZ ? rainfall::endian::readS16(pb + 4, _posNativeEndian) : 0;
                         px = (isU16 ? (f32)(u16)rx : (f32)rx) / s;
                         py = (isU16 ? (f32)(u16)ry : (f32)ry) / s;
                         pz = isXYZ ? (isU16 ? (f32)(u16)rz : (f32)rz) / s : 0.0f;
                     } else {
-                        px = rfReadF32(pb,     _posNativeEndian);
-                        py = rfReadF32(pb + 4, _posNativeEndian);
-                        pz = isXYZ ? rfReadF32(pb + 8, _posNativeEndian) : 0.0f;
+                        px = rainfall::endian::readF32(pb,     _posNativeEndian);
+                        py = rainfall::endian::readF32(pb + 4, _posNativeEndian);
+                        pz = isXYZ ? rainfall::endian::readF32(pb + 8, _posNativeEndian) : 0.0f;
                     }
                 } else if (posType == GX_DIRECT) {
                     if (posCompType == GX_S8 || posCompType == GX_U8) {
@@ -1561,14 +1643,14 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                         if (pos + nc * 2 <= nbytes) {
                             const bool isU16 = (posCompType == GX_U16);
                             const f32 scale = (f32)(1 << posFrac);
-                            u16 raw = DL_ReadU16(data + pos);
+                            u16 raw = rainfall::dl::readU16(data + pos);
                             px = (isU16 ? (f32)raw : (f32)(s16)raw) / scale;
                             pos += 2;
-                            raw = DL_ReadU16(data + pos);
+                            raw = rainfall::dl::readU16(data + pos);
                             py = (isU16 ? (f32)raw : (f32)(s16)raw) / scale;
                             pos += 2;
                             if (isXYZ) {
-                                raw = DL_ReadU16(data + pos);
+                                raw = rainfall::dl::readU16(data + pos);
                                 pz = (isU16 ? (f32)raw : (f32)(s16)raw) / scale;
                                 pos += 2;
                             }
@@ -1576,12 +1658,12 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                     } else {
                         int nc = isXYZ ? 3 : 2;
                         if (pos + nc * 4 <= nbytes) {
-                            px = DL_ReadF32(data + pos);
+                            px = rainfall::dl::readF32(data + pos);
                             pos += 4;
-                            py = DL_ReadF32(data + pos);
+                            py = rainfall::dl::readF32(data + pos);
                             pos += 4;
                             if (isXYZ) {
-                                pz = DL_ReadF32(data + pos);
+                                pz = rainfall::dl::readF32(data + pos);
                                 pos += 4;
                             }
                         }
@@ -1595,8 +1677,8 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                     fp[2] = pz;
                     u32 boneIdxU32 = (hasPnMtx ? (u32)vtxMtxIdx : 0u) | texMtxSlots;
                     if (hasPnMtx) {
-                        if (s_dlBatchMtx < 0) s_dlBatchMtx = (int)vtxMtxIdx;
-                        else if (s_dlBatchMtx != (int)vtxMtxIdx) s_dlBatchMtxMixed = true;
+                        if (rainfall::dl::s_dlBatchMtx < 0) rainfall::dl::s_dlBatchMtx = (int)vtxMtxIdx;
+                        else if (rainfall::dl::s_dlBatchMtx != (int)vtxMtxIdx) rainfall::dl::s_dlBatchMtxMixed = true;
                     }
                     memcpy(out + 48, &boneIdxU32, 4);
                 }
@@ -1613,64 +1695,64 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                         tIdx = data[pos++];
                     }
                     if (nrmArray && nrmStride > 0) {
-                        DL_ReadNormal(nrmArray, nIdx, nrmStride, nrmCompType, nrmFrac, _nrmNativeEndian, &rnx, &rny,
+                        rainfall::dl::readNormal(nrmArray, nIdx, nrmStride, nrmCompType, nrmFrac, _nrmNativeEndian, &rnx, &rny,
                                       &rnz);
                         if (hasNBT) {
-                            u32 nCompBytes = DL_NormalComponentBytes(nrmCompType);
+                            u32 nCompBytes = rainfall::dl::normalComponentBytes(nrmCompType);
                             if (nrmCntVal == GX_NRM_NBT3) {
-                                DL_ReadNormal(nrmArray, bIdx, nrmStride, nrmCompType, nrmFrac, _nrmNativeEndian, &rbx,
+                                rainfall::dl::readNormal(nrmArray, bIdx, nrmStride, nrmCompType, nrmFrac, _nrmNativeEndian, &rbx,
                                               &rby, &rbz);
-                                DL_ReadNormal(nrmArray, tIdx, nrmStride, nrmCompType, nrmFrac, _nrmNativeEndian, &rtx,
+                                rainfall::dl::readNormal(nrmArray, tIdx, nrmStride, nrmCompType, nrmFrac, _nrmNativeEndian, &rtx,
                                               &rty, &rtz);
                             } else {
                                 const u8* base = nrmArray + nIdx * nrmStride;
-                                DL_ReadNormalFromPtr(base + nCompBytes, nrmCompType, nrmFrac, _nrmNativeEndian, &rbx,
+                                rainfall::dl::readNormalFromPtr(base + nCompBytes, nrmCompType, nrmFrac, _nrmNativeEndian, &rbx,
                                                      &rby, &rbz);
-                                DL_ReadNormalFromPtr(base + nCompBytes * 2, nrmCompType, nrmFrac, _nrmNativeEndian,
+                                rainfall::dl::readNormalFromPtr(base + nCompBytes * 2, nrmCompType, nrmFrac, _nrmNativeEndian,
                                                      &rtx, &rty, &rtz);
                             }
                         }
                     }
                 } else if (nrmType == GX_INDEX16 && pos + 2 <= nbytes) {
-                    u16 nIdx = DL_ReadU16(data + pos);
+                    u16 nIdx = rainfall::dl::readU16(data + pos);
                     pos += 2;
                     u16 bIdx = nIdx, tIdx = nIdx;
                     if (nrmCntVal == GX_NRM_NBT3 && pos + 4 <= nbytes) {
-                        bIdx = DL_ReadU16(data + pos);
+                        bIdx = rainfall::dl::readU16(data + pos);
                         pos += 2;
-                        tIdx = DL_ReadU16(data + pos);
+                        tIdx = rainfall::dl::readU16(data + pos);
                         pos += 2;
                     }
                     if (nrmArray && nrmStride > 0) {
-                        DL_ReadNormal(nrmArray, nIdx, nrmStride, nrmCompType, nrmFrac, _nrmNativeEndian, &rnx, &rny,
+                        rainfall::dl::readNormal(nrmArray, nIdx, nrmStride, nrmCompType, nrmFrac, _nrmNativeEndian, &rnx, &rny,
                                       &rnz);
                         if (hasNBT) {
-                            u32 nCompBytes = DL_NormalComponentBytes(nrmCompType);
+                            u32 nCompBytes = rainfall::dl::normalComponentBytes(nrmCompType);
                             if (nrmCntVal == GX_NRM_NBT3) {
-                                DL_ReadNormal(nrmArray, bIdx, nrmStride, nrmCompType, nrmFrac, _nrmNativeEndian, &rbx,
+                                rainfall::dl::readNormal(nrmArray, bIdx, nrmStride, nrmCompType, nrmFrac, _nrmNativeEndian, &rbx,
                                               &rby, &rbz);
-                                DL_ReadNormal(nrmArray, tIdx, nrmStride, nrmCompType, nrmFrac, _nrmNativeEndian, &rtx,
+                                rainfall::dl::readNormal(nrmArray, tIdx, nrmStride, nrmCompType, nrmFrac, _nrmNativeEndian, &rtx,
                                               &rty, &rtz);
                             } else {
                                 const u8* base = nrmArray + nIdx * nrmStride;
-                                DL_ReadNormalFromPtr(base + nCompBytes, nrmCompType, nrmFrac, _nrmNativeEndian, &rbx,
+                                rainfall::dl::readNormalFromPtr(base + nCompBytes, nrmCompType, nrmFrac, _nrmNativeEndian, &rbx,
                                                      &rby, &rbz);
-                                DL_ReadNormalFromPtr(base + nCompBytes * 2, nrmCompType, nrmFrac, _nrmNativeEndian,
+                                rainfall::dl::readNormalFromPtr(base + nCompBytes * 2, nrmCompType, nrmFrac, _nrmNativeEndian,
                                                      &rtx, &rty, &rtz);
                             }
                         }
                     }
                 } else if (nrmType == GX_DIRECT) {
-                    u32 nCompBytes = DL_NormalComponentBytes(nrmCompType);
+                    u32 nCompBytes = rainfall::dl::normalComponentBytes(nrmCompType);
                     if (hasNBT) {
                         if (pos + nCompBytes * 3 <= nbytes) {
-                            DL_ReadNormalDirectBE(data + pos, nrmCompType, nrmFrac, &rnx, &rny,
+                            rainfall::dl::readNormalDirectBE(data + pos, nrmCompType, nrmFrac, &rnx, &rny,
                                                   &rnz);
                             pos += nCompBytes;
-                            DL_ReadNormalDirectBE(data + pos, nrmCompType, nrmFrac, &rbx, &rby,
+                            rainfall::dl::readNormalDirectBE(data + pos, nrmCompType, nrmFrac, &rbx, &rby,
                                                   &rbz);
                             pos += nCompBytes;
-                            DL_ReadNormalDirectBE(data + pos, nrmCompType, nrmFrac, &rtx, &rty,
+                            rainfall::dl::readNormalDirectBE(data + pos, nrmCompType, nrmFrac, &rtx, &rty,
                                                   &rtz);
                             pos += nCompBytes;
                         } else {
@@ -1678,7 +1760,7 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                         }
                     } else {
                         if (pos + nCompBytes <= nbytes) {
-                            DL_ReadNormalDirectBE(data + pos, nrmCompType, nrmFrac, &rnx, &rny,
+                            rainfall::dl::readNormalDirectBE(data + pos, nrmCompType, nrmFrac, &rnx, &rny,
                                                   &rnz);
                         }
                         pos += nCompBytes;
@@ -1701,15 +1783,15 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                     if (clrType[c] == GX_INDEX8 && pos < nbytes) {
                         u16 idx = data[pos++];
                         if (clrArr && clrStride > 0 && idx < 65535) {
-                            DL_ReadColor(clrArr, idx, clrStride, clrCompType[c], _clrNativeEndian, &cr, &cg, &cb,
+                            rainfall::dl::readColor(clrArr, idx, clrStride, clrCompType[c], _clrNativeEndian, &cr, &cg, &cb,
                                          &ca);
                             gotColor = true;
                         }
                     } else if (clrType[c] == GX_INDEX16 && pos + 2 <= nbytes) {
-                        u16 idx = DL_ReadU16(data + pos);
+                        u16 idx = rainfall::dl::readU16(data + pos);
                         pos += 2;
                         if (clrArr && clrStride > 0 && idx < 65535) {
-                            DL_ReadColor(clrArr, idx, clrStride, clrCompType[c], _clrNativeEndian, &cr, &cg, &cb,
+                            rainfall::dl::readColor(clrArr, idx, clrStride, clrCompType[c], _clrNativeEndian, &cr, &cg, &cb,
                                          &ca);
                             gotColor = true;
                         }
@@ -1732,7 +1814,7 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                             }
                         } else if (ct == GX_RGB565) {
                             if (pos + 2 <= nbytes) {
-                                u16 v16 = DL_ReadU16(data + pos);
+                                u16 v16 = rainfall::dl::readU16(data + pos);
                                 pos += 2;
                                 const u8 r5 = (v16 >> 11) & 0x1F, g6 = (v16 >> 5) & 0x3F, b5 = v16 & 0x1F;
                                 cr = vtx::expand5to8(r5);
@@ -1742,7 +1824,7 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                             }
                         } else if (ct == GX_RGBA4) {
                             if (pos + 2 <= nbytes) {
-                                u16 v16 = DL_ReadU16(data + pos);
+                                u16 v16 = rainfall::dl::readU16(data + pos);
                                 pos += 2;
                                 cr = (u8)(((v16 >> 12) & 0xF) * 17);
                                 cg = (u8)(((v16 >> 8) & 0xF) * 17);
@@ -1795,16 +1877,16 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                         const u8* texArr = (const u8*)state->vtxArrays[GX_VA_TEX0 + t].data;
                         u8 texStride = state->vtxArrays[GX_VA_TEX0 + t].stride;
                         if (texArr && texStride > 0 && idx < 65535) {
-                            DL_ReadTexCoord(texArr, idx, texStride, texInfo[t].compType,
+                            rainfall::dl::readTexCoord(texArr, idx, texStride, texInfo[t].compType,
                                             texInfo[t].frac, texInfo[t].cnt, _texNativeEndianLocal, &tu, &tv);
                         }
                     } else if (texInfo[t].type == GX_INDEX16 && pos + 2 <= nbytes) {
-                        u16 idx = DL_ReadU16(data + pos);
+                        u16 idx = rainfall::dl::readU16(data + pos);
                         pos += 2;
                         const u8* texArr = (const u8*)state->vtxArrays[GX_VA_TEX0 + t].data;
                         u8 texStride = state->vtxArrays[GX_VA_TEX0 + t].stride;
                         if (texArr && texStride > 0 && idx < 65535) {
-                            DL_ReadTexCoord(texArr, idx, texStride, texInfo[t].compType,
+                            rainfall::dl::readTexCoord(texArr, idx, texStride, texInfo[t].compType,
                                             texInfo[t].frac, texInfo[t].cnt, _texNativeEndianLocal, &tu, &tv);
                         }
                     } else if (texInfo[t].type == GX_DIRECT) {
@@ -1816,11 +1898,11 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                         if (ct == GX_S16 || ct == GX_U16) {
                             if (pos + nc * 2 <= nbytes) {
                                 const bool isU16 = (ct == GX_U16);
-                                u16 raw = DL_ReadU16(data + pos);
+                                u16 raw = rainfall::dl::readU16(data + pos);
                                 tu = (isU16 ? (f32)raw : (f32)(s16)raw) / tscale;
                                 pos += 2;
                                 if (nc == 2) {
-                                    raw = DL_ReadU16(data + pos);
+                                    raw = rainfall::dl::readU16(data + pos);
                                     tv = (isU16 ? (f32)raw : (f32)(s16)raw) / tscale;
                                     pos += 2;
                                 }
@@ -1837,10 +1919,10 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                             }
                         } else {
                             if (pos + nc * 4 <= nbytes) {
-                                tu = DL_ReadF32(data + pos);
+                                tu = rainfall::dl::readF32(data + pos);
                                 pos += 4;
                                 if (nc == 2) {
-                                    tv = DL_ReadF32(data + pos);
+                                    tv = rainfall::dl::readF32(data + pos);
                                     pos += 4;
                                 }
                             }
@@ -1855,30 +1937,30 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                 }
             }
 
-            if (emitDraws && rainfall::gx::GetDevice().GPUFrameData() && outVertCount > 0 && directWriteBuf) {
+            if (emitDraws && rainfall::gx::getDevice().GPUFrameData() && outVertCount > 0 && directWriteBuf) {
                 if (needWiden && widenOutBuf) {
-                    const u8* srcVerts = widenOutBuf + outVertCount * RF_GPU_FIXED_VERTEX_STRIDE;
+                    const u8* srcVerts = widenOutBuf + outVertCount * rainfall::gpu::kFixedVertexStride;
                     u32 emitted = 0;
                     if (primType == GX_POINTS) {
-                        emitted = rainfall::rfWidenPoints(*state, srcVerts, vertexCount,
+                        emitted = rainfall::widenPoints(*state, srcVerts, vertexCount,
                                                           state->pointSize6 / 6.0f, widenOutBuf);
                     } else {
-                        emitted = rainfall::rfWidenLines(*state, srcVerts, vertexCount, widenLineList,
+                        emitted = rainfall::widenLines(*state, srcVerts, vertexCount, widenLineList,
                                                          state->lineWidth6 / 6.0f, widenOutBuf);
                     }
-                    trimVertices(rainfall::gx::GetDevice().GPUFrameData(), widenReserve, emitted);
+                    rainfall::dl::trimVertices(rainfall::gx::getDevice().GPUFrameData(), widenReserve, emitted);
 
                     if (emitted >= 3) {
                         const u8 savedPre = state->usePreTransformedPos;
                         state->usePreTransformedPos = 1;
-                        setDirty(state, RF_DIRTY_TEV);
+                        rainfall::dl::setDirty(state, rainfall::gx::dirty::Tev);
 
-                        const u32 outSize = emitted * RF_GPU_FIXED_VERTEX_STRIDE;
+                        const u32 outSize = emitted * rainfall::gpu::kFixedVertexStride;
                         if (captureTarget) {
                             if (directRingOffset < captureBaseOffset) {
-                                s_dlCaptureInvalid = true;
+                                rainfall::dl::s_dlCaptureInvalid = true;
                             } else {
-                                RFDLCachedDraw& draw = captureTarget->draws.emplace_back();
+                                rainfall::dl::CachedDraw& draw = captureTarget->draws.emplace_back();
                                 draw.drawCommandIndex = thisDrawCommandIndex;
                                 draw.vertCount = emitted;
                                 draw.sdlPrim = 0;
@@ -1888,32 +1970,32 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                                 captureTarget->vertexDataSize = draw.vertexDataOffset + outSize;
                             }
                         }
-                        rfSubmitDraw(directRingOffset, emitted, 0);
+                        rainfall::draw::submitDraw(directRingOffset, emitted, 0);
 
                         state->usePreTransformedPos = savedPre;
-                        setDirty(state, RF_DIRTY_TEV);
+                        rainfall::dl::setDirty(state, rainfall::gx::dirty::Tev);
                     }
                 } else if (directCanBatch) {
-                    u32* idst = (u32*)(rainfall::gx::GetDevice().GPUFrameData()->cpuIndexBuffer + s_dlBatchIndexOffset) +
-                                s_dlBatchIndexCount;
-                    rfGXDLEmitIndices(idst, primType, vertexCount,
-                                      s_dlBatchRingOffset / RF_GPU_FIXED_VERTEX_STRIDE +
-                                      s_dlBatchVertCount);
-                    s_dlBatchVertCount += vertsToWrite;
-                    s_dlBatchIndexCount += idxCount;
+                    u32* idst = (u32*)(rainfall::gx::getDevice().GPUFrameData()->cpuIndexBuffer + rainfall::dl::s_dlBatchIndexOffset) +
+                                rainfall::dl::s_dlBatchIndexCount;
+                    rainfall::gx::dlEmitIndices(idst, primType, vertexCount,
+                                      rainfall::dl::s_dlBatchRingOffset / rainfall::gpu::kFixedVertexStride +
+                                      rainfall::dl::s_dlBatchVertCount);
+                    rainfall::dl::s_dlBatchVertCount += vertsToWrite;
+                    rainfall::dl::s_dlBatchIndexCount += idxCount;
                 } else if (directIsDirect) {
-                    u32 outSize = vertsToWrite * RF_GPU_FIXED_VERTEX_STRIDE;
+                    u32 outSize = vertsToWrite * rainfall::gpu::kFixedVertexStride;
                     if (sdlPrim == 0) {
                         u32 idxOff = 0;
-                        u32* idst = allocIndices(rainfall::gx::GetDevice().GPUFrameData(), idxCount, &idxOff);
+                        u32* idst = rainfall::dl::allocIndices(rainfall::gx::getDevice().GPUFrameData(), idxCount, &idxOff);
                         if (idst) {
-                            u32 baseAbs = directRingOffset / RF_GPU_FIXED_VERTEX_STRIDE;
-                            rfGXDLEmitIndices(idst, primType, vertexCount, baseAbs);
+                            u32 baseAbs = directRingOffset / rainfall::gpu::kFixedVertexStride;
+                            rainfall::gx::dlEmitIndices(idst, primType, vertexCount, baseAbs);
                             if (captureTarget) {
                                 if (directRingOffset < captureBaseOffset) {
-                                    s_dlCaptureInvalid = true;
+                                    rainfall::dl::s_dlCaptureInvalid = true;
                                 } else {
-                                    RFDLCachedDraw& draw = captureTarget->draws.emplace_back();
+                                    rainfall::dl::CachedDraw& draw = captureTarget->draws.emplace_back();
                                     draw.drawCommandIndex = thisDrawCommandIndex;
                                     draw.vertCount = vertsToWrite;
                                     draw.sdlPrim = sdlPrim;
@@ -1921,21 +2003,21 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                                     draw.vertexDataSize = outSize;
                                     draw.indexDataOffset = (u32)captureTarget->indexData.size();
                                     draw.indexCount = idxCount;
-                                    const u32* isrc = (const u32*)(rainfall::gx::GetDevice().GPUFrameData()->cpuIndexBuffer + idxOff);
+                                    const u32* isrc = (const u32*)(rainfall::gx::getDevice().GPUFrameData()->cpuIndexBuffer + idxOff);
                                     for (u32 k = 0; k < idxCount; k++) {
                                         captureTarget->indexData.push_back(isrc[k] - baseAbs);
                                     }
                                     captureTarget->vertexDataSize = draw.vertexDataOffset + outSize;
                                 }
                             }
-                            rfSubmitDrawIndexed(0, directRingOffset, vertsToWrite, idxOff, idxCount);
+                            rainfall::draw::submitDrawIndexed(0, directRingOffset, vertsToWrite, idxOff, idxCount);
                         }
                     } else {
                         if (captureTarget) {
                             if (directRingOffset < captureBaseOffset) {
-                                s_dlCaptureInvalid = true;
+                                rainfall::dl::s_dlCaptureInvalid = true;
                             } else {
-                                RFDLCachedDraw& draw = captureTarget->draws.emplace_back();
+                                rainfall::dl::CachedDraw& draw = captureTarget->draws.emplace_back();
                                 draw.drawCommandIndex = thisDrawCommandIndex;
                                 draw.vertCount = vertsToWrite;
                                 draw.sdlPrim = sdlPrim;
@@ -1944,7 +2026,7 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                                 captureTarget->vertexDataSize = draw.vertexDataOffset + outSize;
                             }
                         }
-                        rfSubmitDraw(directRingOffset, vertsToWrite, sdlPrim);
+                        rainfall::draw::submitDraw(directRingOffset, vertsToWrite, sdlPrim);
                     }
                 }
                 stateChanged = false;
@@ -1953,13 +2035,13 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
             continue;
         }
 
-        if (cmd != GX_NOP && s_dlBatchVertCount > 0) {
-            if (emitDraws) rfGXDLFlushBatch(captureTarget, drawCommandIndex - 1);
+        if (cmd != GX_NOP && rainfall::dl::s_dlBatchVertCount > 0) {
+            if (emitDraws) rainfall::gx::dlFlushBatch(captureTarget, drawCommandIndex - 1);
             if (replayList && replayDrawIdx < replayList->draws.size()) {
-                const RFDLCachedDraw& d = replayList->draws[replayDrawIdx++];
-                rfGXDLReplayCachedDraw(replayList, d, replayBaseHandle, replayBaseOffset, usePersistent);
+                const rainfall::dl::CachedDraw& d = replayList->draws[replayDrawIdx++];
+                rainfall::gx::dlReplayCachedDraw(replayList, d, replayBaseHandle, replayBaseOffset, usePersistent);
             }
-            s_dlBatchVertCount = 0;
+            rainfall::dl::s_dlBatchVertCount = 0;
         }
 
         switch (cmd) {
@@ -1967,7 +2049,7 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
             if (pos + 5 > nbytes)
                 goto done;
             u8 cpAddr = data[pos];
-            u32 cpVal = DL_ReadU32(data + pos + 1);
+            u32 cpVal = rainfall::dl::readU32(data + pos + 1);
             pos += 5;
 
             if (cpAddr == 0x50) {
@@ -2040,11 +2122,11 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                 state->vtxFmts[vf].attrs[GX_VA_TEX7].type = (GXCompType)((cpVal >> 24) & 0x7);
                 state->vtxFmts[vf].attrs[GX_VA_TEX7].frac = (cpVal >> 27) & 0x1F;
             } else if (cpAddr == 0x30 || cpAddr == 0x40) {
-                DL_ProcessCPCommand(state, cpAddr, cpVal);
+                rainfall::dl::processCPCommand(state, cpAddr, cpVal);
             } else if (cpAddr >= 0xA0 && cpAddr <= 0xAB) {
-                DL_ProcessCPCommand(state, cpAddr, cpVal);
+                rainfall::dl::processCPCommand(state, cpAddr, cpVal);
             } else if (cpAddr >= 0xB0 && cpAddr <= 0xBB) {
-                DL_ProcessCPCommand(state, cpAddr, cpVal);
+                rainfall::dl::processCPCommand(state, cpAddr, cpVal);
             }
             break;
         }
@@ -2052,7 +2134,7 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
         case GX_LOAD_XF_REG: {
             if (pos + 4 > nbytes)
                 goto done;
-            u32 header = DL_ReadU32(data + pos);
+            u32 header = rainfall::dl::readU32(data + pos);
             pos += 4;
             u32 count = ((header >> 16) & 0xFFFF) + 1;
             u32 xfAddr = header & 0xFFFF;
@@ -2064,25 +2146,25 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
             if (xfAddr <= 0x101A && xfAddr + count > 0x101F) {
                 u32 words[6];
                 for (u32 i = 0; i < 6; i++)
-                    words[i] = DL_ReadU32(xfData + (0x101A + i - xfAddr) * 4);
-                DL_ApplyViewportWords(state, words);
+                    words[i] = rainfall::dl::readU32(xfData + (0x101A + i - xfAddr) * 4);
+                rainfall::dl::applyViewportWords(state, words);
             }
             if (xfAddr <= 0x1020 && xfAddr + count > 0x1026) {
                 u32 words[7];
                 for (u32 i = 0; i < 7; i++)
-                    words[i] = DL_ReadU32(xfData + (0x1020 + i - xfAddr) * 4);
-                DL_ApplyProjectionWords(state, words);
+                    words[i] = rainfall::dl::readU32(xfData + (0x1020 + i - xfAddr) * 4);
+                rainfall::dl::applyProjectionWords(state, words);
             }
             for (u32 i = 0; i < count; i++) {
                 u32 addr = xfAddr + i;
-                u32 val = DL_ReadU32(xfData + i * 4);
+                u32 val = rainfall::dl::readU32(xfData + i * 4);
 
                 if (addr == 0x1009) {
                     state->numChans = val & 0x3;
-                    xfDirty |= RF_DIRTY_LIGHTING;
+                    xfDirty |= rainfall::gx::dirty::Lighting;
                 } else if (addr == 0x103F) {
                     state->numTexGens = val & 0xF;
-                    xfDirty |= RF_DIRTY_TEXGEN;
+                    xfDirty |= rainfall::gx::dirty::Texgen;
                 } else if (addr >= 0x1040 && addr <= 0x1047) {
                     u32 idx = addr - 0x1040;
                     u32 projection = (val >> 1) & 0x1;
@@ -2120,14 +2202,14 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                         break;
                     }
                     state->texCoordGens[idx].src = gxSrc;
-                    xfDirty |= RF_DIRTY_TEXGEN;
+                    xfDirty |= rainfall::gx::dirty::Texgen;
                 } else if (addr >= 0x1050 && addr <= 0x1057) {
                     u32 idx = addr - 0x1050;
                     u32 ptIndex = val & 0x3F;
                     bool normalize = (val >> 8) & 1;
                     state->texCoordGens[idx].normalize = normalize ? GX_TRUE : GX_FALSE;
                     state->texCoordGens[idx].postMtx = (GXPTTexMtx)(GX_PTTEXMTX0 + ptIndex);
-                    xfDirty |= RF_DIRTY_TEXGEN;
+                    xfDirty |= rainfall::gx::dirty::Texgen;
                 } else if (addr == 0x100A || addr == 0x100B) {
                     u32 idx = addr - 0x100A;
                     GXColor c;
@@ -2137,7 +2219,7 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                     c.a = val & 0xFF;
                     state->chanAmbColor[idx * 2] = c;
                     state->chanAmbColor[idx * 2 + 1] = c;
-                    xfDirty |= RF_DIRTY_LIGHTING;
+                    xfDirty |= rainfall::gx::dirty::Lighting;
                 } else if (addr == 0x100C || addr == 0x100D) {
                     u32 idx = addr - 0x100C;
                     GXColor c;
@@ -2147,12 +2229,12 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                     c.a = val & 0xFF;
                     state->chanMatColor[idx * 2] = c;
                     state->chanMatColor[idx * 2 + 1] = c;
-                    xfDirty |= RF_DIRTY_LIGHTING;
+                    xfDirty |= rainfall::gx::dirty::Lighting;
                 } else if (addr >= 0x0600 && addr <= 0x067F) {
                     u32 lightIdx = (addr - 0x0600) / 16;
                     u32 field = (addr - 0x0600) % 16;
                     if (lightIdx < 8) {
-                        RFLightState* ls = &state->lights[lightIdx];
+                        rainfall::LightState* ls = &state->lights[lightIdx];
                         f32 fval;
                         memcpy(&fval, &val, sizeof(f32));
                         switch (field) {
@@ -2204,7 +2286,7 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                             ls->dirZ = fval;
                             break;
                         }
-                        xfDirty |= RF_DIRTY_LIGHTING;
+                        xfDirty |= rainfall::gx::dirty::Lighting;
                     }
                 } else if (addr >= 0x100E && addr <= 0x1011) {
                     static const u32 xfToChanCtrl[] = {0, 2, 1, 3};
@@ -2229,26 +2311,26 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                     } else {
                         state->channelConfig[ch].attnFn = GX_AF_SPEC;
                     }
-                    xfDirty |= RF_DIRTY_LIGHTING;
+                    xfDirty |= rainfall::gx::dirty::Lighting;
                 } else if (addr == 0x1018) {
-                    state->currentPnMtx = rfClampPnMtxIndex((val & 0x3F) / 3);
+                    state->currentPnMtx = rainfall::uniforms::clampPnMtxIndex((val & 0x3F) / 3);
                     state->texCoordGens[0].mtx = (GXTexMtx)((val >> 6) & 0x3F);
                     state->texCoordGens[1].mtx = (GXTexMtx)((val >> 12) & 0x3F);
                     state->texCoordGens[2].mtx = (GXTexMtx)((val >> 18) & 0x3F);
                     state->texCoordGens[3].mtx = (GXTexMtx)((val >> 24) & 0x3F);
-                    xfDirty |= RF_DIRTY_TEXGEN;
+                    xfDirty |= rainfall::gx::dirty::Texgen;
                 } else if (addr == 0x1019) {
                     state->texCoordGens[4].mtx = (GXTexMtx)(val & 0x3F);
                     state->texCoordGens[5].mtx = (GXTexMtx)((val >> 6) & 0x3F);
                     state->texCoordGens[6].mtx = (GXTexMtx)((val >> 12) & 0x3F);
                     state->texCoordGens[7].mtx = (GXTexMtx)((val >> 18) & 0x3F);
-                    xfDirty |= RF_DIRTY_TEXGEN;
+                    xfDirty |= rainfall::gx::dirty::Texgen;
                 }
 
-                DL_ApplyXFWord(state, addr, val, &xfDirty);
+                rainfall::dl::applyXFWord(state, addr, val, &xfDirty);
             }
             if (xfDirty)
-                setDirty(state, xfDirty);
+                rainfall::dl::setDirty(state, xfDirty);
 
             pos += count * 4;
             break;
@@ -2260,7 +2342,7 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
         case GX_LOAD_INDX_D: {
             if (pos + 4 > nbytes)
                 goto done;
-            u32 reg = DL_ReadU32(data + pos);
+            u32 reg = rainfall::dl::readU32(data + pos);
             pos += 4;
             GXAttr sourceArray = GX_POS_MTX_ARRAY;
             if (cmd == GX_LOAD_INDX_B)
@@ -2270,7 +2352,7 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
             else if (cmd == GX_LOAD_INDX_D)
                 sourceArray = GX_LIGHT_ARRAY;
             if (!replayList) {
-                DL_ApplyIndexedXFLoad(state, sourceArray, reg);
+                rainfall::dl::applyIndexedXFLoad(state, sourceArray, reg);
             }
             break;
         }
@@ -2278,7 +2360,7 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
         case GX_LOAD_BP_REG: {
             if (pos + 4 > nbytes)
                 goto done;
-            u32 bpVal = DL_ReadU32(data + pos);
+            u32 bpVal = rainfall::dl::readU32(data + pos);
             pos += 4;
             u8 bpReg = bpVal >> 24;
             u32 bpData = bpVal & 0x00FFFFFF;
@@ -2330,12 +2412,12 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                 } else {
                     state->blend.mode = GX_BM_NONE;
                 }
-                setDirty(state, RF_DIRTY_BLEND);
+                rainfall::dl::setDirty(state, rainfall::gx::dirty::Blend);
             } else if (bpReg == 0x20 || bpReg == 0x21) {
-                DL_ApplyScissorReg(state, bpReg, bpData);
+                rainfall::dl::applyScissorReg(state, bpReg, bpData);
             } else if (bpReg == 0x59) {
-                if (state == rainfall::gx::GetDevice().SubmitState()) {
-                    rainfall::gx::GetDevice().GXSetScissorBoxOffset((s32)((bpData & 0x3FF) << 1) - 342,
+                if (state == rainfall::gx::getDevice().SubmitState()) {
+                    rainfall::gx::getDevice().GXSetScissorBoxOffset((s32)((bpData & 0x3FF) << 1) - 342,
                                                                     (s32)(((bpData >> 10) & 0x3FF) << 1) - 342);
                 }
             } else if (bpReg == 0x22) {
@@ -2349,11 +2431,11 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                 state->alphaCompare.comp0 = (GXCompare)((bpData >> 16) & 0x7);
                 state->alphaCompare.comp1 = (GXCompare)((bpData >> 19) & 0x7);
                 state->alphaCompare.op = (GXAlphaOp)((bpData >> 22) & 0x3);
-                setDirty(state, RF_DIRTY_ALPHA);
+                rainfall::dl::setDirty(state, rainfall::gx::dirty::Alpha);
             } else if (bpReg == 0x42) {
                 state->dstAlphaEnabled = ((bpData >> 8) & 0x1) ? GX_TRUE : GX_FALSE;
                 state->dstAlpha = bpData & 0xFF;
-                setDirty(state, RF_DIRTY_TEV | RF_DIRTY_BLEND);
+                rainfall::dl::setDirty(state, rainfall::gx::dirty::Tev | rainfall::gx::dirty::Blend);
             } else if (bpReg == 0x40) {
                 bool compareEnable = (bpData >> 0) & 0x1;
                 u8 func = (bpData >> 1) & 0x7;
@@ -2361,13 +2443,13 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                 state->zMode.enable = compareEnable ? GX_TRUE : GX_FALSE;
                 state->zMode.func = (GXCompare)func;
                 state->zMode.updateEnable = writeEnable ? GX_TRUE : GX_FALSE;
-                setDirty(state, RF_DIRTY_ZMODE);
+                rainfall::dl::setDirty(state, rainfall::gx::dirty::Zmode);
             } else if (bpReg == 0x43) {
                 state->zCompLoc = ((bpData >> 6) & 0x1) ? GX_TRUE : GX_FALSE;
-                setDirty(state, RF_DIRTY_ZTEX);
+                rainfall::dl::setDirty(state, rainfall::gx::dirty::Ztex);
             } else if (bpReg == 0xF4) {
                 state->zTexture.bias = bpData & 0xFFFFFF;
-                setDirty(state, RF_DIRTY_ZTEX);
+                rainfall::dl::setDirty(state, rainfall::gx::dirty::Ztex);
             } else if (bpReg == 0xF5) {
                 static const GXTexFmt zTexFmts[] = {
                     GX_TF_Z8, GX_TF_Z16, GX_TF_Z24X8, GX_TF_Z24X8,
@@ -2375,7 +2457,7 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                 u8 type = bpData & 0x3;
                 state->zTexture.fmt = zTexFmts[type];
                 state->zTexture.op = (GXZTexOp)((bpData >> 2) & 0x3);
-                setDirty(state, RF_DIRTY_ZTEX);
+                rainfall::dl::setDirty(state, rainfall::gx::dirty::Ztex);
             } else if ((bpReg >= 0x80 && bpReg <= 0x83) || (bpReg >= 0xA0 && bpReg <= 0xA3)) {
                 u32 texIdx = (bpReg >= 0xA0) ? (bpReg - 0xA0) + 4 : (bpReg - 0x80);
                 static const u8 hw2gxFilter[] = {0, 2, 4, 0, 1, 3, 5, 0};
@@ -2392,7 +2474,7 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                     state->textures[texIdx].minFilter = (GXTexFilter)min;
                     state->textures[texIdx].lodBias = lodBias;
                 }
-                setDirty(state, RF_DIRTY_TEXTURE);
+                rainfall::dl::setDirty(state, rainfall::gx::dirty::Texture);
             } else if ((bpReg >= 0x84 && bpReg <= 0x87) || (bpReg >= 0xA4 && bpReg <= 0xA7)) {
                 u32 texIdx = (bpReg >= 0xA4) ? (bpReg - 0xA4) + 4 : (bpReg - 0x84);
                 u8 minLodFixed = (u8)(bpData & 0xFF);
@@ -2401,14 +2483,14 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                     state->textures[texIdx].minLOD = (f32)minLodFixed / 16.0f;
                     state->textures[texIdx].maxLOD = (f32)maxLodFixed / 16.0f;
                 }
-                setDirty(state, RF_DIRTY_TEXTURE);
+                rainfall::dl::setDirty(state, rainfall::gx::dirty::Texture);
             } else if (bpReg >= 0x94 && bpReg <= 0x97) {
-                rfResolveDisplayListTexture(state, bpReg - 0x94, bpData << 5);
-                setDirty(state, RF_DIRTY_TEXTURE);
+                rainfall::gx::resolveDisplayListTexture(state, bpReg - 0x94, bpData << 5);
+                rainfall::dl::setDirty(state, rainfall::gx::dirty::Texture);
             } else if (bpReg >= 0xB4 && bpReg <= 0xB7) {
-                rfResolveDisplayListTexture(state, (bpReg - 0xB4) + 4,
+                rainfall::gx::resolveDisplayListTexture(state, (bpReg - 0xB4) + 4,
                                             bpData << 5);
-                setDirty(state, RF_DIRTY_TEXTURE);
+                rainfall::dl::setDirty(state, rainfall::gx::dirty::Texture);
             } else if (bpReg >= 0x88 && bpReg <= 0x8B) {
                 u32 texIdx = bpReg - 0x88;
                 u16 width = (bpData & 0x3FF) + 1;
@@ -2421,7 +2503,7 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                     if (state->textures[texIdx].data)
                         state->textures[texIdx].valid = GX_TRUE;
                 }
-                setDirty(state, RF_DIRTY_TEXTURE);
+                rainfall::dl::setDirty(state, rainfall::gx::dirty::Texture);
             } else if (bpReg >= 0xA8 && bpReg <= 0xAB) {
                 u32 texIdx = (bpReg - 0xA8) + 4;
                 u16 width = (bpData & 0x3FF) + 1;
@@ -2434,7 +2516,7 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                     if (state->textures[texIdx].data)
                         state->textures[texIdx].valid = GX_TRUE;
                 }
-                setDirty(state, RF_DIRTY_TEXTURE);
+                rainfall::dl::setDirty(state, rainfall::gx::dirty::Texture);
             } else if (bpReg == 0x00) {
                 u8 numTexGens = bpData & 0xF;
                 u8 numChans = (bpData >> 4) & 0x7;
@@ -2464,18 +2546,24 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                 state->numTevStages = numTevStages;
                 state->cullMode = cullMode;
                 state->numIndStages = numIndStages;
-                setDirty(state, RF_DIRTY_TEV | RF_DIRTY_TEXGEN | RF_DIRTY_LIGHTING |
-                                        RF_DIRTY_CULL | RF_DIRTY_INDIRECT);
+                rainfall::dl::setDirty(state, rainfall::gx::dirty::Tev | rainfall::gx::dirty::Texgen | rainfall::gx::dirty::Lighting |
+                                        rainfall::gx::dirty::Cull | rainfall::gx::dirty::Indirect);
             } else if (bpReg >= 0x30 && bpReg <= 0x3F) {
                 const u32 coord = (bpReg - 0x30) >> 1;
-                RFTexCoordScale& sc = state->texCoordScales[coord];
+                rainfall::TexCoordScale& sc = state->texCoordScales[coord];
                 const u16 size = (u16)((bpData & 0xFFFF) + 1);
                 if (bpReg & 1)
                     sc.scaleT = size;
                 else
                     sc.scaleS = size;
-                sc.hwActive = 1;
-                setDirty(state, RF_DIRTY_INDIRECT | RF_DIRTY_TEXGEN);
+                if (drawCommandIndex > 0) {
+                    sc.hwActive = 2;
+                } else {
+                    if (sc.hwActive == 0)
+                        sc.hwActive = 1;
+                    suWrittenMask |= (u8)(1u << (coord & 7));
+                }
+                rainfall::dl::setDirty(state, rainfall::gx::dirty::Indirect | rainfall::gx::dirty::Texgen);
             } else if (bpReg >= 0x28 && bpReg <= 0x2F) {
                 u32 trefIdx = bpReg - 0x28;
                 u32 evenStage = trefIdx * 2;
@@ -2515,7 +2603,7 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                         chanId = GX_COLOR_NULL;
                     state->tevStages[oddStage].channelId = chanId;
                 }
-                setDirty(state, RF_DIRTY_TEV);
+                rainfall::dl::setDirty(state, rainfall::gx::dirty::Tev);
             } else if (bpReg >= 0xC0 && bpReg <= 0xDF) {
                 bool isAlpha = (bpReg & 1);
                 u32 stage = (bpReg - 0xC0) / 2;
@@ -2568,7 +2656,7 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                         state->tevStages[stage].alphaOp.outReg = (GXTevRegID)dest;
                     }
                 }
-                setDirty(state, RF_DIRTY_TEV);
+                rainfall::dl::setDirty(state, rainfall::gx::dirty::Tev);
             } else if (bpReg >= 0xE0 && bpReg <= 0xE7) {
                 bool isHigh = (bpReg & 1);
                 u32 regIdx = (bpReg - 0xE0) / 2;
@@ -2579,7 +2667,7 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                     s16 loS16 = (s16)((lo & 0x400) ? (lo | 0xF800) : lo);
                     s16 hiS16 = (s16)((hi & 0x400) ? (hi | 0xF800) : hi);
                     if (regIdx < GX_MAX_TEVREG &&
-                        !(regIdx == 2 && s_skipDisplayListTevColorReg1)) {
+                        !(regIdx == 2 && rainfall::dl::s_skipDisplayListTevColorReg1)) {
                         if (!isHigh) {
                             state->tevRegs[regIdx].r = loS16;
                             state->tevRegs[regIdx].a = hiS16;
@@ -2601,7 +2689,7 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                         }
                     }
                 }
-                setDirty(state, RF_DIRTY_TEV);
+                rainfall::dl::setDirty(state, rainfall::gx::dirty::Tev);
             } else if (bpReg >= 0xE8 && bpReg <= 0xED) {
                 if (bpReg == 0xE8) {
                     const u16 hwCenter = (u16)(bpData & 0x3FF);
@@ -2612,7 +2700,7 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                     state->fog.rangeAdjTable[pairIdx * 2] = (u16)(bpData & 0xFFF);
                     state->fog.rangeAdjTable[pairIdx * 2 + 1] = (u16)((bpData >> 12) & 0xFFF);
                 }
-                setDirty(state, RF_DIRTY_FOG);
+                rainfall::dl::setDirty(state, rainfall::gx::dirty::Fog);
             } else if (bpReg >= 0xEE && bpReg <= 0xF2) {
                 static u32 fogHW_a = 0, fogHW_bm = 0, fogHW_bexp = 0;
                 switch (bpReg) {
@@ -2639,17 +2727,17 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                     f32 scaleA = (f32)(1u << (fogHW_bexp & 0x1F));
                     f32 scaleB = (fogHW_bexp > 0) ? (f32)(1u << ((fogHW_bexp - 1) & 0x1F)) : 0.5f;
                     if (fogOrtho)
-                        rfDLSetFogCoefs(A_f, 0.0f, C_f);
+                        rainfall::dl::setFogCoefs(A_f, 0.0f, C_f);
                     else
-                        rfDLSetFogCoefs(A_f * scaleA, B_mant * scaleB, C_f);
-                    setDirty(state, RF_DIRTY_FOG);
+                        rainfall::dl::setFogCoefs(A_f * scaleA, B_mant * scaleB, C_f);
+                    rainfall::dl::setDirty(state, rainfall::gx::dirty::Fog);
                     break;
                 }
                 case 0xF2:
                     state->fog.color.r = ((bpData >> 16) & 0xFF) / 255.0f;
                     state->fog.color.g = ((bpData >> 8) & 0xFF) / 255.0f;
                     state->fog.color.b = (bpData & 0xFF) / 255.0f;
-                    setDirty(state, RF_DIRTY_FOG);
+                    rainfall::dl::setDirty(state, rainfall::gx::dirty::Fog);
                     break;
                 }
             } else if (bpReg >= 0xF6 && bpReg <= 0xFD) {
@@ -2680,7 +2768,7 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                         state->tevSwapTable[tableIdx].alpha = (GXTevColorChan)swapB;
                     }
                 }
-                setDirty(state, RF_DIRTY_TEV);
+                rainfall::dl::setDirty(state, rainfall::gx::dirty::Tev);
             } else if (bpReg >= 0x10 && bpReg <= 0x1F) {
                 u32 stageIdx = bpReg - 0x10;
                 if (stageIdx < GX_MAX_TEVSTAGE) {
@@ -2703,7 +2791,7 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                     state->tevStages[stageIdx].indTexUseOrigLOD = utcLod ? GX_TRUE : GX_FALSE;
                     state->tevStages[stageIdx].indTexAddPrev = addPrev ? GX_TRUE : GX_FALSE;
                 }
-                setDirty(state, RF_DIRTY_INDIRECT);
+                rainfall::dl::setDirty(state, rainfall::gx::dirty::Indirect);
             } else if (bpReg == 0x27) {
                 if (0 < GX_MAX_INDTEXSTAGE) {
                     state->indStages[0].texMapId = (GXTexMapID)(bpData & 0x7);
@@ -2721,7 +2809,7 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                     state->indStages[3].texMapId = (GXTexMapID)((bpData >> 18) & 0x7);
                     state->indStages[3].texCoordId = (GXTexCoordID)((bpData >> 21) & 0x7);
                 }
-                setDirty(state, RF_DIRTY_INDIRECT);
+                rainfall::dl::setDirty(state, rainfall::gx::dirty::Indirect);
             } else if (bpReg == 0x25 || bpReg == 0x26) {
                 u32 baseStage = (bpReg - 0x25) * 2;
                 if (baseStage < GX_MAX_INDTEXSTAGE) {
@@ -2732,7 +2820,7 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                     state->indStages[baseStage + 1].scaleS = (GXIndTexScale)((bpData >> 8) & 0xF);
                     state->indStages[baseStage + 1].scaleT = (GXIndTexScale)((bpData >> 12) & 0xF);
                 }
-                setDirty(state, RF_DIRTY_INDIRECT);
+                rainfall::dl::setDirty(state, rainfall::gx::dirty::Indirect);
             } else if (bpReg >= 0x06 && bpReg <= 0x0E) {
                 u32 mtxIdx = (bpReg - 0x06) / 3;
                 u32 colIdx = (bpReg - 0x06) % 3;
@@ -2752,7 +2840,7 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
                     state->indTexMtx[mtxIdx].adjScaleRaw = raw;
                     state->indTexMtx[mtxIdx].scaleExp = (s8)((raw & 0x1F) - 17);
                 }
-                setDirty(state, RF_DIRTY_INDIRECT);
+                rainfall::dl::setDirty(state, rainfall::gx::dirty::Indirect);
             }
             break;
         }
@@ -2766,35 +2854,40 @@ static void rfGXParseDisplayListInternal(const void* list, u32 nbytes, bool emit
     }
 
 done:
-    if (emitDraws) rfGXDLFlushBatch(captureTarget, drawCommandIndex - 1);
-    if (replayList && s_dlBatchVertCount > 0 && replayDrawIdx < replayList->draws.size()) {
-        const RFDLCachedDraw& d = replayList->draws[replayDrawIdx++];
-        rfGXDLReplayCachedDraw(replayList, d, replayBaseHandle, replayBaseOffset, usePersistent);
-        s_dlBatchVertCount = 0;
+    if (emitDraws) rainfall::gx::dlFlushBatch(captureTarget, drawCommandIndex - 1);
+    if (replayList && rainfall::dl::s_dlBatchVertCount > 0 && replayDrawIdx < replayList->draws.size()) {
+        const rainfall::dl::CachedDraw& d = replayList->draws[replayDrawIdx++];
+        rainfall::gx::dlReplayCachedDraw(replayList, d, replayBaseHandle, replayBaseOffset, usePersistent);
+        rainfall::dl::s_dlBatchVertCount = 0;
     }
     return;
 }
 
-void rfGXReplayDisplayListStateOnly(const void* list, u32 nbytes) {
-    rfGXParseDisplayListInternal(list, nbytes, false);
+void replayDisplayListStateOnly(const void* list, u32 nbytes) {
+    rainfall::gx::parseDisplayListInternal(list, nbytes, false);
 }
 
-void rfGXReplayDisplayListStateOnlyEx(RFGXState* state, GXBool nativeEndian, const void* list,
+void replayDisplayListStateOnlyEx(rainfall::gx::State* state, GXBool nativeEndian, const void* list,
                                       u32 nbytes) {
-    RFGXState* prevState = s_dlReplayStateOverride;
-    GXBool prevNativeEndianValid = s_dlReplayNativeEndianOverrideValid;
-    GXBool prevNativeEndian = s_dlReplayNativeEndianOverride;
+    rainfall::gx::State* prevState = rainfall::dl::s_dlReplayStateOverride;
+    GXBool prevNativeEndianValid = rainfall::dl::s_dlReplayNativeEndianOverrideValid;
+    GXBool prevNativeEndian = rainfall::dl::s_dlReplayNativeEndianOverride;
 
-    s_dlReplayStateOverride = state;
-    s_dlReplayNativeEndianOverrideValid = GX_TRUE;
-    s_dlReplayNativeEndianOverride = nativeEndian;
-    rfGXParseDisplayListInternal(list, nbytes, false);
-    s_dlReplayStateOverride = prevState;
-    s_dlReplayNativeEndianOverrideValid = prevNativeEndianValid;
-    s_dlReplayNativeEndianOverride = prevNativeEndian;
+    rainfall::dl::s_dlReplayStateOverride = state;
+    rainfall::dl::s_dlReplayNativeEndianOverrideValid = GX_TRUE;
+    rainfall::dl::s_dlReplayNativeEndianOverride = nativeEndian;
+    rainfall::gx::parseDisplayListInternal(list, nbytes, false);
+    rainfall::dl::s_dlReplayStateOverride = prevState;
+    rainfall::dl::s_dlReplayNativeEndianOverrideValid = prevNativeEndianValid;
+    rainfall::dl::s_dlReplayNativeEndianOverride = prevNativeEndian;
 }
+} // namespace rainfall::gx
 
+
+namespace rainfall::dl {
 static constexpr size_t RF_DL_CACHE_MAX_ENTRIES = 4000;
+
+} // namespace rainfall::dl
 
 #ifdef __GNUC__
 __attribute__((hot))
@@ -2802,126 +2895,126 @@ __attribute__((hot))
 void GXCallDisplayList(const void* list, u32 nbytes) {
     if (!list || nbytes == 0) return;
 
-    rfGXDLFlushBatch(nullptr, 0);
+    rainfall::gx::dlFlushBatch(nullptr, 0);
 
-    if (s_dlCache.entries.size() >= RF_DL_CACHE_MAX_ENTRIES) {
-        rfDLCacheClear();
+    if (rainfall::dl::s_dlCache.entries.size() >= rainfall::dl::RF_DL_CACHE_MAX_ENTRIES) {
+        rainfall::dl::cacheClear();
     }
 
-    RFGXState* state = DL_GetState();
+    rainfall::gx::State* state = rainfall::dl::getState();
 
-    if (DL_HasDynamicVertexArrays(state)) {
-        rfGXParseDisplayListInternal(list, nbytes, true);
+    if (rainfall::dl::hasDynamicVertexArrays(state)) {
+        rainfall::gx::parseDisplayListInternal(list, nbytes, true);
         return;
     }
 
-    RFDLCacheKey key = { list, nbytes, DL_HashVertexDecodeState(state) };
-    const u64 arrayStamp = DL_ArrayWriteStamp(state);
+    rainfall::dl::CacheKey key = { list, nbytes, rainfall::dl::hashVertexDecodeState(state) };
+    const u64 arrayStamp = rainfall::dl::arrayWriteStamp(state);
 
-    auto it = s_dlCache.entries.find(key);
-    if (it != s_dlCache.entries.end() && it->second.arrayStamp != arrayStamp) {
+    auto it = rainfall::dl::s_dlCache.entries.find(key);
+    if (it != rainfall::dl::s_dlCache.entries.end() && it->second.arrayStamp != arrayStamp) {
         free(it->second.vertexData);
-        s_dlCache.entries.erase(it);
-        g_rfDLCacheGeneration++;
-        it = s_dlCache.entries.end();
+        rainfall::dl::s_dlCache.entries.erase(it);
+        rainfall::dl::g_rfDLCacheGeneration++;
+        it = rainfall::dl::s_dlCache.entries.end();
     }
-    if (it != s_dlCache.entries.end()) {
-        RFDLCachedList& entry = it->second;
+    if (it != rainfall::dl::s_dlCache.entries.end()) {
+        rainfall::dl::CachedList& entry = it->second;
         if (entry.draws.empty()) {
-            rfGXParseDisplayListInternal(list, nbytes, false);
+            rainfall::gx::parseDisplayListInternal(list, nbytes, false);
             return;
         }
 
         u64 baseHandle = 0;
         u32 baseOffset = 0;
-        const bool usePersistent = DL_EnsurePersistentVertices(entry);
+        const bool usePersistent = ensurePersistentVertices(entry);
 
         if (usePersistent) {
             baseHandle = entry.persistentVertexHandle;
             baseOffset = entry.persistentVertexOffset;
         } else {
             if (!entry.vertexData || entry.vertexDataSize == 0) {
-                rfGXParseDisplayListInternal(list, nbytes, false);
+                rainfall::gx::parseDisplayListInternal(list, nbytes, false);
                 return;
             }
-            u32 totalVerts = entry.vertexDataSize / RF_GPU_FIXED_VERTEX_STRIDE;
-            u8* dst = allocVertices(rainfall::gx::GetDevice().GPUFrameData(), totalVerts, &baseOffset);
+            u32 totalVerts = entry.vertexDataSize / rainfall::gpu::kFixedVertexStride;
+            u8* dst = rainfall::dl::allocVertices(rainfall::gx::getDevice().GPUFrameData(), totalVerts, &baseOffset);
             if (!dst) {
-                rfGXParseDisplayListInternal(list, nbytes, false);
+                rainfall::gx::parseDisplayListInternal(list, nbytes, false);
                 return;
             }
             memcpy(dst, entry.vertexData, entry.vertexDataSize);
         }
 
-        g_rfDLReplayCpuBase = entry.vertexData;
-        g_rfDLReplayCpuHandle = baseHandle;
-        g_rfDLReplayCpuBaseOffset = baseOffset;
+        rainfall::dl::g_rfDLReplayCpuBase = entry.vertexData;
+        rainfall::dl::g_rfDLReplayCpuHandle = baseHandle;
+        rainfall::dl::g_rfDLReplayCpuBaseOffset = baseOffset;
         if (nbytes < 1024 || entry.interDrawState) {
-            rfGXParseDisplayListInternal(list, nbytes, false, &entry,
+            rainfall::gx::parseDisplayListInternal(list, nbytes, false, &entry,
                                          baseHandle, baseOffset, usePersistent);
         } else {
-            for (const RFDLCachedDraw& d : entry.draws) {
-                rfGXDLReplayCachedDraw(&entry, d, baseHandle, baseOffset, usePersistent);
+            for (const rainfall::dl::CachedDraw& d : entry.draws) {
+                rainfall::gx::dlReplayCachedDraw(&entry, d, baseHandle, baseOffset, usePersistent);
             }
         }
-        g_rfDLReplayCpuBase = nullptr;
-        g_rfDLReplayCpuHandle = 0;
-        g_rfDLReplayCpuBaseOffset = 0;
+        rainfall::dl::g_rfDLReplayCpuBase = nullptr;
+        rainfall::dl::g_rfDLReplayCpuHandle = 0;
+        rainfall::dl::g_rfDLReplayCpuBaseOffset = 0;
         return;
     }
 
-    if (DL_CaptureBlockedThisFrame(key)) {
-        rfGXParseDisplayListInternal(list, nbytes, false);
+    if (captureBlockedThisFrame(key)) {
+        rainfall::gx::parseDisplayListInternal(list, nbytes, false);
         return;
     }
 
-    RFDLCachedList entry = {};
+    rainfall::dl::CachedList entry = {};
     u32 reserveDraws = nbytes / 96u;
     if (reserveDraws < 8) reserveDraws = 8;
     entry.draws.reserve(reserveDraws);
 
-    s_dlCapture.capturing = true;
-    s_dlCapture.target = &entry;
-    s_dlCapture.vertexBaseOffset = rainfall::gx::GetDevice().GPUFrameData() ? rainfall::gx::GetDevice().GPUFrameData()->cpuWriteOffset : 0;
-    s_dlCaptureSawDraw = false;
-    s_dlCaptureInvalid = false;
+    rainfall::dl::s_dlCapture.capturing = true;
+    rainfall::dl::s_dlCapture.target = &entry;
+    rainfall::dl::s_dlCapture.vertexBaseOffset = rainfall::gx::getDevice().GPUFrameData() ? rainfall::gx::getDevice().GPUFrameData()->cpuWriteOffset : 0;
+    rainfall::dl::s_dlCaptureSawDraw = false;
+    rainfall::dl::s_dlCaptureInvalid = false;
     {
-        RFPhaseScope phaseScope(RF_PHASE_DL_CAPTURE, "displist-capture");
-        rfGXParseDisplayListInternal(list, nbytes, true);
+        rainfall::PhaseScope phaseScope(RF_PHASE_DL_CAPTURE, "displist-capture");
+        rainfall::gx::parseDisplayListInternal(list, nbytes, true);
     }
-    u32 capturedVertexBaseOffset = s_dlCapture.vertexBaseOffset;
+    u32 capturedVertexBaseOffset = rainfall::dl::s_dlCapture.vertexBaseOffset;
 
-    s_dlCapture.capturing = false;
+    rainfall::dl::s_dlCapture.capturing = false;
 
-    if (s_dlCaptureInvalid || (entry.draws.empty() && s_dlCaptureSawDraw)) {
-        DL_NoteCaptureFailed(key);
+    if (rainfall::dl::s_dlCaptureInvalid || (entry.draws.empty() && rainfall::dl::s_dlCaptureSawDraw)) {
+        noteCaptureFailed(key);
         return;
     }
 
     if (!entry.draws.empty()) {
-        if (entry.vertexDataSize == 0 || !rainfall::gx::GetDevice().GPUFrameData() ||
-            capturedVertexBaseOffset + entry.vertexDataSize > rainfall::gx::GetDevice().GPUFrameData()->cpuWriteOffset) {
-            DL_NoteCaptureFailed(key);
+        if (entry.vertexDataSize == 0 || !rainfall::gx::getDevice().GPUFrameData() ||
+            capturedVertexBaseOffset + entry.vertexDataSize > rainfall::gx::getDevice().GPUFrameData()->cpuWriteOffset) {
+            noteCaptureFailed(key);
             return;
         }
         entry.vertexData = static_cast<u8 *>(malloc(entry.vertexDataSize));
         if (!entry.vertexData) {
-            DL_NoteCaptureFailed(key);
+            noteCaptureFailed(key);
             return;
         }
         memcpy(entry.vertexData,
-               rainfall::gx::GetDevice().GPUFrameData()->cpuBuffer + capturedVertexBaseOffset,
+               rainfall::gx::getDevice().GPUFrameData()->cpuBuffer + capturedVertexBaseOffset,
                entry.vertexDataSize);
-        DL_EnsurePersistentVertices(entry);
+        ensurePersistentVertices(entry);
     }
 
     if (!entry.draws.empty() && entry.vertexDataSize > 0 && !entry.vertexData)
         return;
 
-    DL_NoteCaptureSettled(key);
+    noteCaptureSettled(key);
     entry.keyDecodeStateHash = key.decodeStateHash;
     entry.arrayStamp = arrayStamp;
-    s_dlCache.entries[key] = entry;
+    rainfall::dl::s_dlCache.entries[key] = entry;
 }
 
 #ifdef __GNUC__
@@ -2930,142 +3023,142 @@ __attribute__((hot))
 void GXCallDisplayListFast(const void* list, u32 nbytes, void** cachePtr, u32* cacheGen) {
     if (!list || nbytes == 0) return;
 
-    rfGXDLFlushBatch(nullptr, 0);
+    rainfall::gx::dlFlushBatch(nullptr, 0);
 
-    if (s_dlCache.entries.size() >= RF_DL_CACHE_MAX_ENTRIES) {
-        rfDLCacheClear();
+    if (rainfall::dl::s_dlCache.entries.size() >= rainfall::dl::RF_DL_CACHE_MAX_ENTRIES) {
+        rainfall::dl::cacheClear();
     }
 
-    if (DL_HasDynamicVertexArrays(DL_GetState())) {
-        rfGXParseDisplayListInternal(list, nbytes, true);
+    if (rainfall::dl::hasDynamicVertexArrays(rainfall::dl::getState())) {
+        rainfall::gx::parseDisplayListInternal(list, nbytes, true);
         return;
     }
 
-    if (s_dlCache.entries.size() >= RF_DL_CACHE_MAX_ENTRIES) {
-        rfDLCacheClear();
+    if (rainfall::dl::s_dlCache.entries.size() >= rainfall::dl::RF_DL_CACHE_MAX_ENTRIES) {
+        rainfall::dl::cacheClear();
     }
 
-    RFDLCachedList* cachedList = nullptr;
+    rainfall::dl::CachedList* cachedList = nullptr;
 
-    RFGXState* fastState = DL_GetState();
-    const u64 fastDecodeStateHash = DL_HashVertexDecodeState(fastState);
-    const u64 fastArrayStamp = DL_ArrayWriteStamp(fastState);
-    if (cachePtr && cacheGen && *cachePtr && *cacheGen == g_rfDLCacheGeneration &&
-        static_cast<RFDLCachedList*>(*cachePtr)->keyDecodeStateHash == fastDecodeStateHash &&
-        static_cast<RFDLCachedList*>(*cachePtr)->arrayStamp == fastArrayStamp) {
-        cachedList = static_cast<RFDLCachedList*>(*cachePtr);
+    rainfall::gx::State* fastState = rainfall::dl::getState();
+    const u64 fastDecodeStateHash = rainfall::dl::hashVertexDecodeState(fastState);
+    const u64 fastArrayStamp = rainfall::dl::arrayWriteStamp(fastState);
+    if (cachePtr && cacheGen && *cachePtr && *cacheGen == rainfall::dl::g_rfDLCacheGeneration &&
+        static_cast<rainfall::dl::CachedList*>(*cachePtr)->keyDecodeStateHash == fastDecodeStateHash &&
+        static_cast<rainfall::dl::CachedList*>(*cachePtr)->arrayStamp == fastArrayStamp) {
+        cachedList = static_cast<rainfall::dl::CachedList*>(*cachePtr);
     } else {
-        RFDLCacheKey key = { list, nbytes, fastDecodeStateHash };
+        rainfall::dl::CacheKey key = { list, nbytes, fastDecodeStateHash };
 
-        auto it = s_dlCache.entries.find(key);
-        if (it != s_dlCache.entries.end() && it->second.arrayStamp != fastArrayStamp) {
+        auto it = rainfall::dl::s_dlCache.entries.find(key);
+        if (it != rainfall::dl::s_dlCache.entries.end() && it->second.arrayStamp != fastArrayStamp) {
             free(it->second.vertexData);
-            s_dlCache.entries.erase(it);
-            g_rfDLCacheGeneration++;
+            rainfall::dl::s_dlCache.entries.erase(it);
+            rainfall::dl::g_rfDLCacheGeneration++;
             if (cachePtr) *cachePtr = nullptr;
-            it = s_dlCache.entries.end();
+            it = rainfall::dl::s_dlCache.entries.end();
         }
-        if (it != s_dlCache.entries.end()) {
+        if (it != rainfall::dl::s_dlCache.entries.end()) {
             cachedList = &it->second;
             if (cachePtr) *cachePtr = cachedList;
-            if (cacheGen) *cacheGen = g_rfDLCacheGeneration;
-        } else if (DL_CaptureBlockedThisFrame(key)) {
-            rfGXParseDisplayListInternal(list, nbytes, false);
+            if (cacheGen) *cacheGen = rainfall::dl::g_rfDLCacheGeneration;
+        } else if (captureBlockedThisFrame(key)) {
+            rainfall::gx::parseDisplayListInternal(list, nbytes, false);
             return;
         } else {
-            RFDLCachedList entry = {};
+            rainfall::dl::CachedList entry = {};
             u32 reserveDraws = nbytes / 96u;
             if (reserveDraws < 8) reserveDraws = 8;
             entry.draws.reserve(reserveDraws);
 
-            s_dlCapture.capturing = true;
-            s_dlCapture.target = &entry;
-            s_dlCapture.vertexBaseOffset = rainfall::gx::GetDevice().GPUFrameData() ? rainfall::gx::GetDevice().GPUFrameData()->cpuWriteOffset : 0;
-            s_dlCaptureSawDraw = false;
-            s_dlCaptureInvalid = false;
+            rainfall::dl::s_dlCapture.capturing = true;
+            rainfall::dl::s_dlCapture.target = &entry;
+            rainfall::dl::s_dlCapture.vertexBaseOffset = rainfall::gx::getDevice().GPUFrameData() ? rainfall::gx::getDevice().GPUFrameData()->cpuWriteOffset : 0;
+            rainfall::dl::s_dlCaptureSawDraw = false;
+            rainfall::dl::s_dlCaptureInvalid = false;
             {
-                RFPhaseScope phaseScope(RF_PHASE_DL_CAPTURE, "displist-capture");
-                rfGXParseDisplayListInternal(list, nbytes, true);
+                rainfall::PhaseScope phaseScope(RF_PHASE_DL_CAPTURE, "displist-capture");
+                rainfall::gx::parseDisplayListInternal(list, nbytes, true);
             }
-            u32 capturedVertexBaseOffset = s_dlCapture.vertexBaseOffset;
+            u32 capturedVertexBaseOffset = rainfall::dl::s_dlCapture.vertexBaseOffset;
 
-            s_dlCapture.capturing = false;
+            rainfall::dl::s_dlCapture.capturing = false;
 
-            if (s_dlCaptureInvalid || (entry.draws.empty() && s_dlCaptureSawDraw)) {
-                DL_NoteCaptureFailed(key);
+            if (rainfall::dl::s_dlCaptureInvalid || (entry.draws.empty() && rainfall::dl::s_dlCaptureSawDraw)) {
+                noteCaptureFailed(key);
                 return;
             }
 
             if (!entry.draws.empty()) {
-                if (entry.vertexDataSize == 0 || !rainfall::gx::GetDevice().GPUFrameData() ||
-                    capturedVertexBaseOffset + entry.vertexDataSize > rainfall::gx::GetDevice().GPUFrameData()->cpuWriteOffset) {
-                    DL_NoteCaptureFailed(key);
+                if (entry.vertexDataSize == 0 || !rainfall::gx::getDevice().GPUFrameData() ||
+                    capturedVertexBaseOffset + entry.vertexDataSize > rainfall::gx::getDevice().GPUFrameData()->cpuWriteOffset) {
+                    noteCaptureFailed(key);
                     return;
                 }
                 entry.vertexData = static_cast<u8 *>(malloc(entry.vertexDataSize));
                 if (!entry.vertexData) {
-                    DL_NoteCaptureFailed(key);
+                    noteCaptureFailed(key);
                     return;
                 }
                 memcpy(entry.vertexData,
-                       rainfall::gx::GetDevice().GPUFrameData()->cpuBuffer + capturedVertexBaseOffset,
+                       rainfall::gx::getDevice().GPUFrameData()->cpuBuffer + capturedVertexBaseOffset,
                        entry.vertexDataSize);
-                DL_EnsurePersistentVertices(entry);
+                ensurePersistentVertices(entry);
             }
 
             if (!entry.draws.empty() && entry.vertexDataSize > 0 && !entry.vertexData)
                 return;
 
-            DL_NoteCaptureSettled(key);
+            noteCaptureSettled(key);
             entry.keyDecodeStateHash = key.decodeStateHash;
             entry.arrayStamp = fastArrayStamp;
-            auto res = s_dlCache.entries.emplace(key, entry);
+            auto res = rainfall::dl::s_dlCache.entries.emplace(key, entry);
             if (cachePtr) *cachePtr = &res.first->second;
-            if (cacheGen) *cacheGen = g_rfDLCacheGeneration;
+            if (cacheGen) *cacheGen = rainfall::dl::g_rfDLCacheGeneration;
             cachedList = &res.first->second;
         }
     }
 
     if (cachedList) {
         if (cachedList->draws.empty()) {
-            rfGXParseDisplayListInternal(list, nbytes, false);
+            rainfall::gx::parseDisplayListInternal(list, nbytes, false);
             return;
         }
 
         u64 baseHandle = 0;
         u32 baseOffset = 0;
-        const bool usePersistent = DL_EnsurePersistentVertices(*cachedList);
+        const bool usePersistent = ensurePersistentVertices(*cachedList);
 
         if (usePersistent) {
             baseHandle = cachedList->persistentVertexHandle;
             baseOffset = cachedList->persistentVertexOffset;
         } else {
             if (!cachedList->vertexData || cachedList->vertexDataSize == 0) {
-                rfGXParseDisplayListInternal(list, nbytes, false);
+                rainfall::gx::parseDisplayListInternal(list, nbytes, false);
                 return;
             }
-            u32 totalVerts = cachedList->vertexDataSize / RF_GPU_FIXED_VERTEX_STRIDE;
-            u8* dst = allocVertices(rainfall::gx::GetDevice().GPUFrameData(), totalVerts, &baseOffset);
+            u32 totalVerts = cachedList->vertexDataSize / rainfall::gpu::kFixedVertexStride;
+            u8* dst = rainfall::dl::allocVertices(rainfall::gx::getDevice().GPUFrameData(), totalVerts, &baseOffset);
             if (!dst) {
-                rfGXParseDisplayListInternal(list, nbytes, false);
+                rainfall::gx::parseDisplayListInternal(list, nbytes, false);
                 return;
             }
             memcpy(dst, cachedList->vertexData, cachedList->vertexDataSize);
         }
 
-        g_rfDLReplayCpuBase = cachedList->vertexData;
-        g_rfDLReplayCpuHandle = baseHandle;
-        g_rfDLReplayCpuBaseOffset = baseOffset;
+        rainfall::dl::g_rfDLReplayCpuBase = cachedList->vertexData;
+        rainfall::dl::g_rfDLReplayCpuHandle = baseHandle;
+        rainfall::dl::g_rfDLReplayCpuBaseOffset = baseOffset;
         if (nbytes < 1024 || cachedList->interDrawState) {
-            rfGXParseDisplayListInternal(list, nbytes, false, cachedList,
+            rainfall::gx::parseDisplayListInternal(list, nbytes, false, cachedList,
                                          baseHandle, baseOffset, usePersistent);
         } else {
-            for (const RFDLCachedDraw& d : cachedList->draws) {
-                rfGXDLReplayCachedDraw(cachedList, d, baseHandle, baseOffset, usePersistent);
+            for (const rainfall::dl::CachedDraw& d : cachedList->draws) {
+                rainfall::gx::dlReplayCachedDraw(cachedList, d, baseHandle, baseOffset, usePersistent);
             }
         }
-        g_rfDLReplayCpuBase = nullptr;
-        g_rfDLReplayCpuHandle = 0;
-        g_rfDLReplayCpuBaseOffset = 0;
+        rainfall::dl::g_rfDLReplayCpuBase = nullptr;
+        rainfall::dl::g_rfDLReplayCpuHandle = 0;
+        rainfall::dl::g_rfDLReplayCpuBaseOffset = 0;
     }
 }

@@ -130,8 +130,8 @@ static bool capture(const GxtTest* test, const unsigned char* list, unsigned siz
             shot.done.store(false, std::memory_order_release);
             requested = false;
         }
-        rfRendererProcessEvents();
-        if (!rfRendererBeginFrame()) {
+        rainfall::renderer::processEvents();
+        if (!rainfall::renderer::beginFrame()) {
             continue;
         }
         GXInvalidateTexAll();
@@ -142,9 +142,9 @@ static bool capture(const GxtTest* test, const unsigned char* list, unsigned siz
             gxt_run(test);
         }
         if (frame >= warmupFrames() && !requested) {
-            requested = rfRendererRequestScreenshot(onShot, &shot);
+            requested = rainfall::renderer::requestScreenshot(onShot, &shot);
         }
-        rfRendererEndFrame();
+        rainfall::renderer::endFrame();
     }
     return !shot.rgba.empty();
 }
@@ -328,12 +328,12 @@ static void report(const std::vector<SceneResult>& scenes, bool details) {
 
 struct Backend {
     const char* name;
-    RFBackendChoice choice;
+    rainfall::backend::Choice choice;
 };
 
 constexpr Backend kBackends[] = {
-    {"sdl3gpu", RF_BACKEND_CHOICE_SDL3GPU},
-    {"opengl", RF_BACKEND_CHOICE_OPENGL},
+    {"sdl3gpu", rainfall::backend::Choice::Sdl3gpu},
+    {"opengl", rainfall::backend::Choice::Opengl},
 };
 
 static const char* selfExePath(char* buf, uint32_t buflen) {
@@ -527,13 +527,13 @@ int main(int argc, char** argv) {
                  envOr("SDL_VIDEO_DRIVER"), envOr("SDL_GPU_DRIVER"), envOr("DISPLAY"),
                  envOr("XDG_RUNTIME_DIR"), envOr("VK_ICD_FILENAMES"), envOr("VK_DRIVER_FILES"));
 
-    RFRendererConfig config = {};
+    rainfall::RendererConfig config = {};
     config.gameWidth = GXT_WIDTH;
     config.gameHeight = GXT_HEIGHT;
     config.windowWidth = GXT_WIDTH;
     config.windowHeight = GXT_HEIGHT;
     config.renderScale = 1.0f;
-    config.windowMode = RF_WINDOW_MODE_WINDOWED;
+    config.windowMode = rainfall::WindowMode::Windowed;
     config.windowTitle = "pluviometer";
     config.shaderCacheDir = cacheDir;
     config.backendChoice = backend->choice;
@@ -545,11 +545,11 @@ int main(int argc, char** argv) {
     };
 
     if (!std::getenv("GXT_VERBOSE")) {
-        rfLogSetMinLevel(RF_LOG_ERROR);
+        rainfall::logging::setMinLevel(rainfall::LogLevel::Error);
     }
-    rfRendererSetClipDepthRemapEnabled(1);
-    rfRendererSetPixelFormatEmulation(true);
-    if (!rfRendererInit(&config)) {
+    rainfall::renderer::setClipDepthRemapEnabled(1);
+    rainfall::renderer::setPixelFormatEmulation(true);
+    if (!rainfall::renderer::init(&config)) {
         std::fprintf(stderr, "pluviometer: renderer init failed for backend %s\n", backend->name);
         return 2;
     }
@@ -605,7 +605,7 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "\r\x1b[2K");
     }
 
-    rfRendererShutdown();
+    rainfall::renderer::shutdown();
     if (const char* path = std::getenv("GXT_JSON")) {
         writeJson(path, scenes);
     }
