@@ -9,6 +9,7 @@
 #include "rainfall/render/common/shader_gen_common.h"
 #include "rainfall/render/texture/texture_cache.h"
 #include "rainfall/window.h"
+#include "rainfall/render/rf/renderer.h"
 
 #include "backend_deko3d.h"
 #include "backend_deko3d_internal.h"
@@ -1320,4 +1321,12 @@ void rainfall::backend::Deko3d::getStats(u32* drawCount, u32* preMergeCount, u32
 
 rainfall::gpu::Handle rainfall::backend::Deko3d::getNativeDevice() {
     return static_cast<rainfall::gpu::Handle>(reinterpret_cast<uintptr_t>(deko3dGetDevice()));
+}
+
+void* rainfall::renderer::getDevice() {
+    return deko3dGetDevice();
+}
+
+void* rainfall::renderer::getQueue() {
+    return deko3dGetQueue();
 }

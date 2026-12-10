@@ -69,6 +69,7 @@ bool isPixelFormatEmulationEnabled();
 float readDepth(u16 x, u16 y, bool* hit);
 
 void* getDevice();
+void* getQueue();
 void* getCommandBuffer();
 void* getOffscreenColor();
 void* getDepthTexture();

@@ -2771,6 +2771,7 @@ void* getIndexBuffer()       { return s_indexBuffer; }
 } // namespace rainfall::sdlgpu
 
 void* rainfall::renderer::getDevice()         { return rainfall::sdlgpu::s_gpuDevice; }
+void* rainfall::renderer::getQueue()          { return nullptr; }
 void* rainfall::renderer::getCommandBuffer()  { return rainfall::sdlgpu::s_cmdBuf; }
 void* rainfall::renderer::getOffscreenColor() { return rainfall::sdlgpu::s_offscreenColorSlots[rainfall::sdlgpu::s_curSlot]; }
 void* rainfall::renderer::getDepthTexture()   { return rainfall::sdlgpu::s_depthTextureSlots[rainfall::sdlgpu::s_curSlot]; }
