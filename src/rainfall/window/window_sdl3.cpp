@@ -277,6 +277,12 @@ bool rainfall::window::eventIsResized(void* event) {
     return static_cast<SDL_Event*>(event)->type == SDL_EVENT_WINDOW_RESIZED;
 }
 
+void rainfall::window::requestClose() {
+    SDL_Event event{};
+    event.type = SDL_EVENT_QUIT;
+    SDL_PushEvent(&event);
+}
+
 namespace rainfall::platform {
 static std::string s_dataDir;
 }

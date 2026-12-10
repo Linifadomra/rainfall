@@ -81,6 +81,8 @@ void pumpOSMessages();
 
 bool eventIsResized(void* event);
 
+void requestClose();
+
 } // namespace rainfall::window
 
 #endif

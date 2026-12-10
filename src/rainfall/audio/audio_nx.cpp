@@ -747,7 +747,7 @@ void startDMA() {
     if (!rainfall::audio::g_audioThreadCreated) {
         Result rc = threadCreate(&rainfall::audio::g_audioThread, rainfall::audio::audioThreadMain, nullptr, nullptr, NX_AUDIO_THREAD_STACK_SIZE, NX_AUDIO_THREAD_PRIO, NX_AUDIO_THREAD_CORE);
         if (R_SUCCEEDED(rc)) {
-            nxThreadSetCoreMask(rainfall::audio::g_audioThread.handle, NX_AUDIO_THREAD_CORE);
+            rainfall::audio::nxThreadSetCoreMask(rainfall::audio::g_audioThread.handle, NX_AUDIO_THREAD_CORE);
             rainfall::audio::g_audioThreadRunning.store(true, std::memory_order_release);
             if (R_FAILED(threadStart(&rainfall::audio::g_audioThread))) {
                 rainfall::audio::g_audioThreadRunning.store(false, std::memory_order_release);
@@ -810,10 +810,9 @@ u32 getSampleRate() {
 } // namespace rainfall::audioengine
 
 
-namespace rainfall::audio {
 void PC_GetAudioStatus(bool* initialized, bool* running, int* activeVoices) {
-    *initialized = g_audioInitialized;
-    *running = g_audioRunning;
+    *initialized = rainfall::audio::g_audioInitialized;
+    *running = rainfall::audio::g_audioRunning;
     *activeVoices = 0;
 }
 
@@ -830,7 +829,7 @@ u32 PC_PlayAST(const char* filename, bool loop) {
         return 0;
     }
 
-    ASTHeader newHeader = {};
+    rainfall::audio::ASTHeader newHeader = {};
     newHeader.magic        = ((u32)headerData[0x00] << 24) | ((u32)headerData[0x01] << 16) | ((u32)headerData[0x02] << 8) | headerData[0x03];
     newHeader.fileSize     = ((u32)headerData[0x04] << 24) | ((u32)headerData[0x05] << 16) | ((u32)headerData[0x06] << 8) | headerData[0x07];
     newHeader.format       = headerData[0x09];
@@ -844,79 +843,78 @@ u32 PC_PlayAST(const char* filename, bool loop) {
         return 0;
     }
 
-    mutexLock(&g_astDecodeLock);
+    mutexLock(&rainfall::audio::g_astDecodeLock);
 
-    if (g_astFile) {
-        fclose(g_astFile);
+    if (rainfall::audio::g_astFile) {
+        fclose(rainfall::audio::g_astFile);
     }
-    g_astFile         = newFile;
-    g_astHeader       = newHeader;
-    snprintf(g_astPath, sizeof(g_astPath), "%s", filename);
-    g_astPlayedSamples = 0.0;
-    g_astLooping      = loop;
-    g_astCurrentBlock = 0;
-    g_astDecodePos    = 0;
-    g_astDecodeLen    = 0;
-    g_astResamplePos  = 0.0f;
-    g_astAdpcmL       = {0, 0, 0};
-    g_astAdpcmR       = {0, 0, 0};
-    g_astPlaying      = true;
-    g_astStreamVolume = 1.0f;
-    g_astOwner        = ++g_astTokenCounter;
-    decodeNextASTBlock();
+    rainfall::audio::g_astFile         = newFile;
+    rainfall::audio::g_astHeader       = newHeader;
+    snprintf(rainfall::audio::g_astPath, sizeof(rainfall::audio::g_astPath), "%s", filename);
+    rainfall::audio::g_astPlayedSamples = 0.0;
+    rainfall::audio::g_astLooping      = loop;
+    rainfall::audio::g_astCurrentBlock = 0;
+    rainfall::audio::g_astDecodePos    = 0;
+    rainfall::audio::g_astDecodeLen    = 0;
+    rainfall::audio::g_astResamplePos  = 0.0f;
+    rainfall::audio::g_astAdpcmL       = {0, 0, 0};
+    rainfall::audio::g_astAdpcmR       = {0, 0, 0};
+    rainfall::audio::g_astPlaying      = true;
+    rainfall::audio::g_astStreamVolume = 1.0f;
+    rainfall::audio::g_astOwner        = ++rainfall::audio::g_astTokenCounter;
+    rainfall::audio::decodeNextASTBlock();
 
-    mutexUnlock(&g_astDecodeLock);
-    return g_astOwner;
+    mutexUnlock(&rainfall::audio::g_astDecodeLock);
+    return rainfall::audio::g_astOwner;
 }
 
 void PC_StopAST(u32 token) {
-    if (token != 0 && token != g_astOwner) return;
-    mutexLock(&g_astDecodeLock);
-    g_astPlaying = false;
-    if (g_astFile) {
-        fclose(g_astFile);
-        g_astFile = nullptr;
+    if (token != 0 && token != rainfall::audio::g_astOwner) return;
+    mutexLock(&rainfall::audio::g_astDecodeLock);
+    rainfall::audio::g_astPlaying = false;
+    if (rainfall::audio::g_astFile) {
+        fclose(rainfall::audio::g_astFile);
+        rainfall::audio::g_astFile = nullptr;
     }
-    g_astDecodePos    = 0;
-    g_astDecodeLen    = 0;
-    g_astResamplePos  = 0.0f;
-    g_astOwner        = 0;
-    mutexUnlock(&g_astDecodeLock);
+    rainfall::audio::g_astDecodePos    = 0;
+    rainfall::audio::g_astDecodeLen    = 0;
+    rainfall::audio::g_astResamplePos  = 0.0f;
+    rainfall::audio::g_astOwner        = 0;
+    mutexUnlock(&rainfall::audio::g_astDecodeLock);
 }
 
-bool PC_IsASTPlaying() { return g_astPlaying; }
+bool PC_IsASTPlaying() { return rainfall::audio::g_astPlaying; }
 
 bool PC_GetASTPosition(PCASTPosition* out) {
     if (!out) return false;
-    mutexLock(&g_astDecodeLock);
-    const bool playing = g_astPlaying;
+    mutexLock(&rainfall::audio::g_astDecodeLock);
+    const bool playing = rainfall::audio::g_astPlaying;
     if (playing) {
-        out->token         = g_astOwner;
-        out->sampleRate    = g_astHeader.sampleRate;
-        out->playedSamples = (u64)g_astPlayedSamples;
-        snprintf(out->path, sizeof(out->path), "%s", g_astPath);
+        out->token         = rainfall::audio::g_astOwner;
+        out->sampleRate    = rainfall::audio::g_astHeader.sampleRate;
+        out->playedSamples = (u64)rainfall::audio::g_astPlayedSamples;
+        snprintf(out->path, sizeof(out->path), "%s", rainfall::audio::g_astPath);
     }
-    mutexUnlock(&g_astDecodeLock);
+    mutexUnlock(&rainfall::audio::g_astDecodeLock);
     return playing;
 }
 
 void PC_SetASTVolume(u32 token, float volume) {
-    if (token != 0 && token != g_astOwner) return;
+    if (token != 0 && token != rainfall::audio::g_astOwner) return;
     if (volume < 0.0f) volume = 0.0f;
     if (volume > 1.0f) volume = 1.0f;
-    g_astStreamVolume = volume;
+    rainfall::audio::g_astStreamVolume = volume;
 }
 
 void PC_FadeOutAST(u32 token, u16 directRelease) {
-    if (token != 0 && token != g_astOwner) return;
-    if (!g_astPlaying) return;
+    if (token != 0 && token != rainfall::audio::g_astOwner) return;
+    if (!rainfall::audio::g_astPlaying) return;
     PC_StopAST(0);
 }
 
 void PC_PauseAST(bool paused) {
     (void)paused;
 }
-} // namespace rainfall::audio
 
 
 namespace rainfall {

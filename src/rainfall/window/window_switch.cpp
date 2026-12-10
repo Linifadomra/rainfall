@@ -279,6 +279,10 @@ bool rainfall::window::eventIsResized(void*) {
     return false;
 }
 
+void rainfall::window::requestClose() {
+    rainfall::window::g_rfSwitchShouldClose.store(true, std::memory_order_release);
+}
+
 namespace rainfall::platform {
 static char s_dataDir[256] = "/switch/";
 }
