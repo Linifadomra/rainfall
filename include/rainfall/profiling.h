@@ -16,6 +16,7 @@
 #elif defined(RAINFALL_USE_INSTRUMENTS) && defined(__APPLE__)
 #include <cstdint>
 #include <os/signpost.h>
+#undef PLATFORM_IOS
 
 static inline os_log_t _rf_prof_log() {
     static os_log_t handle = os_log_create("org.linifadomra.courage_reborn.rainfall", OS_LOG_CATEGORY_POINTS_OF_INTEREST);
@@ -27,10 +28,10 @@ struct _RfScopedSignpost {
     const char* name = nullptr;
 
     explicit _RfScopedSignpost(const char* n) : name(n) {
-        os_log_t log = _rf_prof_log();
-        if (os_signpost_enabled(log)) {
-            id = os_signpost_id_generate(log);
-            os_signpost_interval_begin(log, id, "RFZone", "%{public}s", name);
+            os_log_t log = _rf_prof_log();
+            if (os_signpost_enabled(log)) {
+                id = os_signpost_id_generate(log);
+                os_signpost_interval_begin(log, id, "RFZone", "%{public}s", name);
         }
     }
 
