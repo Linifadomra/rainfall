@@ -1217,8 +1217,8 @@ static void dlReplayCachedDraw(const dl::CachedList* replayList, const dl::Cache
 } // namespace rainfall::gx
 
 
-#ifdef __GNUC__
 namespace rainfall::gx {
+#ifdef __GNUC__
 __attribute__((hot))
 #endif
 static void parseDisplayListInternal(const void* list, u32 nbytes, bool emitDraws, rainfall::dl::CachedList* replayList = nullptr, u64 replayBaseHandle = 0, u32 replayBaseOffset = 0, bool usePersistent = false) {
@@ -2887,9 +2887,9 @@ void replayDisplayListStateOnlyEx(rainfall::gx::State* state, GXBool nativeEndia
 namespace rainfall::dl {
 static constexpr size_t RF_DL_CACHE_MAX_ENTRIES = 4000;
 
-#ifdef __GNUC__
 } // namespace rainfall::dl
 
+#ifdef __GNUC__
 __attribute__((hot))
 #endif
 void GXCallDisplayList(const void* list, u32 nbytes) {

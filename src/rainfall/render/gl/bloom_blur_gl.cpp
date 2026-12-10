@@ -118,10 +118,13 @@ void bloomBlurGL(unsigned int texture, u16 width, u16 height, int radius) {
     glDisable(GL_SCISSOR_TEST);
     glDisable(GL_BLEND);
     glDisable(GL_CULL_FACE);
+    glDisable(GL_STENCIL_TEST);
+    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
     glUseProgram(s_program);
     glBindVertexArray(s_vao);
     glBindFramebuffer(GL_FRAMEBUFFER, s_fbo);
     glActiveTexture(GL_TEXTURE0);
+    glBindSampler(0, 0);
 
     blurPass(texture, s_temp, width, height, radius, true);
     blurPass(s_temp, texture, width, height, radius, false);
