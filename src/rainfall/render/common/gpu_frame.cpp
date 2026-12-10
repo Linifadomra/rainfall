@@ -140,14 +140,12 @@ u64 hashTexBindings(const TexBinding* texBindings, u8 numTexBindings) {
 
 namespace rainfall::frame {
 
-inline constexpr u32 kTexbindingsPoolInitialCapacity = (256u * 1024u);
-
-inline constexpr u32 kPaletteArenaInitialCapacity = (256u * 1024u);
 #if defined(__SWITCH__)
-#undef kTexbindingsPoolInitialCapacity
-#undef kPaletteArenaInitialCapacity
 inline constexpr u32 kTexbindingsPoolInitialCapacity = (64u * 1024u);
 inline constexpr u32 kPaletteArenaInitialCapacity = (64u * 1024u);
+#else
+inline constexpr u32 kTexbindingsPoolInitialCapacity = (256u * 1024u);
+inline constexpr u32 kPaletteArenaInitialCapacity = (256u * 1024u);
 #endif
 inline constexpr u32 kPaletteSnapshotsInitialCount = 256u;
 inline constexpr u32 kPaletteMaxEntries = 16384u;
