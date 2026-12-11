@@ -24,12 +24,12 @@ void switchShaderCacheDeko3d(u64 newSourceHash);
 void switchPipelineCacheDeko3d(u64 newSourceHash);
 } // namespace rainfall::gpu
 
-
-namespace {
-
 namespace rainfall::deko {
 inline constexpr u32 kCacheMagic = 0x31434b44u;
 } // namespace rainfall::deko
+
+
+namespace {
 
 struct GPUCachedShaderEntry {
     DkShader vs;
