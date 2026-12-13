@@ -24,8 +24,11 @@ jobs:
       matrix:
         target: [linux-x64, windows-x64, windows-x86, macos-cross]
     steps:
-      - name: Select build cache
-        run: command -v sprint-state >/dev/null && sprint-state select "$TARGET" || true
+      - name: Attach build cache
+        run: |
+          command -v sprint-state >/dev/null || exit 0
+          sprint-state attach || echo "::warning::build cache not attached, building cold"
+          sprint-state select "$TARGET" || echo "::warning::build cache not selected, building cold"
         env:
           TARGET: ${{ matrix.target }}
 
