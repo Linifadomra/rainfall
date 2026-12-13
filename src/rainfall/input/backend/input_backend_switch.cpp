@@ -245,6 +245,10 @@ bool rainfall::input::gamepadIsConnected(int device) {
     return s_connected;
 }
 
+int rainfall::input::gamepadTouchSlot() {
+    return rainfall::input::kNoGamepadDevice;
+}
+
 const char* rainfall::input::gamepadGetName(int device) {
     if (device != kSwitchDevice) return "";
     return "Switch Controller";
