@@ -1084,9 +1084,9 @@ std::string fragmentShader(const Config& config,
             if (!indOffsetGenerated) {
                 const std::string quantUV = "qUV" + std::to_string(stageIdx);
                 fs << "        float2 " << quantUV << ";\n";
-                fs << "        { float2 __qs = max(u_texSize[" << (int)stage.texMapId
+                fs << "        { float2 quantScale = max(u_texSize[" << (int)stage.texMapId
                    << "].xy, float2(1.0, 1.0)) * 128.0; " << quantUV << " = trunc(" << uvName
-                   << " * __qs) / __qs; }\n";
+                   << " * quantScale) / quantScale; }\n";
                 uvName = quantUV;
             }
             const std::string coordArg = indOffsetGenerated ? std::string("indOffset") : uvName;
