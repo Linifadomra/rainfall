@@ -421,6 +421,7 @@ static bool g_astLoopPending = false;
 static bool g_astEndPending = false;
 static char g_astPath[512] = {};
 static u64 g_astFramesSubmitted = 0;
+static u32 g_astSeekSerial = 0;
 
 static volatile float g_astFadeVolume = 1.0f;
 static volatile int   g_astFadeSamplesRemaining = 0;
@@ -669,6 +670,39 @@ static bool decodeNextASTBlock() {
 
     return true;
 }
+
+static bool astSeekToSample(u64 sample) {
+    if (!g_astFile || !g_astPlaying || g_astBlockSamples == 0) return false;
+
+    const u32 endSample = g_astLooping ? g_astLoopEnd : g_astHeader.totalSamples;
+    if (sample >= endSample) return false;
+
+    const u32 block = (u32)(sample / g_astBlockSamples);
+    s16 yn1L = 0, yn2L = 0, yn1R = 0, yn2R = 0;
+    if (!astReadBlockStartHistory(block, &yn1L, &yn2L, &yn1R, &yn2R) || !astSeekToBlock(block)) {
+        g_astPlaying = false;
+        return false;
+    }
+
+    g_astAdpcmL = {yn1L, yn2L, 0};
+    g_astAdpcmR = {yn1R, yn2R, 0};
+    g_astLoopPending = false;
+    g_astEndPending = false;
+    g_astDecodePos = 0;
+    g_astDecodeLen = 0;
+    if (!decodeNextASTBlock()) return false;
+
+    const u32 skipValues = (u32)(sample - (u64)block * g_astBlockSamples) * g_astHeader.channels;
+    g_astDecodePos = skipValues < g_astDecodeLen ? skipValues : g_astDecodeLen;
+    g_astFramesSubmitted = sample;
+    g_astSeekSerial++;
+#if HAS_SDL3
+    if (g_astOutputStream) {
+        SDL_ClearAudioStream(g_astOutputStream);
+    }
+#endif
+    return true;
+}
 } // namespace rainfall::audio
 
 
@@ -752,6 +786,7 @@ static int SDLCALL astPlaybackThreadProc(void* param) {
         }
         toPush = frames * 2;
         g_astDecodePos += frames * astChannels;
+        const u32 seekSerial = g_astSeekSerial;
         SDL_UnlockMutex(g_astDecodeLock);
 
         if (!SDL_PutAudioStreamData(astStream, scaledBuf, toPush * (int)sizeof(s16))) {
@@ -759,7 +794,11 @@ static int SDLCALL astPlaybackThreadProc(void* param) {
         }
 
         SDL_LockMutex(g_astDecodeLock);
-        g_astFramesSubmitted += (u64)frames;
+        if (seekSerial != g_astSeekSerial) {
+            SDL_ClearAudioStream(astStream);
+        } else {
+            g_astFramesSubmitted += (u64)frames;
+        }
         SDL_UnlockMutex(g_astDecodeLock);
 
         int maxQueued = spec.freq * spec.channels * (int)sizeof(s16) / 4;
@@ -1226,10 +1265,21 @@ bool PC_GetASTPosition(PCASTPosition* out) {
     }
     out->token = rainfall::audio::g_astOwner;
     out->sampleRate = rainfall::audio::g_astHeader.sampleRate;
+    out->totalSamples = rainfall::audio::g_astHeader.totalSamples;
     out->playedSamples = rainfall::audio::g_astFramesSubmitted > queuedFrames ? rainfall::audio::g_astFramesSubmitted - queuedFrames : 0;
     snprintf(out->path, sizeof(out->path), "%s", rainfall::audio::g_astPath);
     SDL_UnlockMutex(rainfall::audio::g_astDecodeLock);
     return true;
+}
+
+bool PC_SeekAST(u32 token, u64 sample) {
+    if (token != 0 && token != rainfall::audio::g_astOwner) return false;
+    if (!rainfall::audio::g_astPlaying || !rainfall::audio::g_astDecodeLock) return false;
+
+    SDL_LockMutex(rainfall::audio::g_astDecodeLock);
+    const bool sought = rainfall::audio::astSeekToSample(sample);
+    SDL_UnlockMutex(rainfall::audio::g_astDecodeLock);
+    return sought;
 }
 
 void PC_MixAST(s16* output, int numSamples) {

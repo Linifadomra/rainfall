@@ -15,6 +15,7 @@ enum class BackendKind {
 struct PCASTPosition {
     u32  token;
     u32  sampleRate;
+    u32  totalSamples;
     u64  playedSamples;
     char path[512];
 };
@@ -99,6 +100,8 @@ void PC_SetPCMSourceVolume(int handle, float volume);
 int PC_GetQueuedAudioFrames();
 
 bool PC_GetASTPosition(PCASTPosition* out);
+
+bool PC_SeekAST(u32 token, u64 sample);
 
 #ifdef __cplusplus
 }
