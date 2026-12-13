@@ -20,8 +20,11 @@ jobs:
     runs-on: [self-hosted, sprintrunner]
     timeout-minutes: 90
     steps:
-      - name: Select build cache
-        run: command -v sprint-state >/dev/null && sprint-state select pluviometer || true
+      - name: Attach build cache
+        run: |
+          command -v sprint-state >/dev/null || exit 0
+          sprint-state attach || echo "::warning::build cache not attached, building cold"
+          sprint-state select pluviometer || echo "::warning::build cache not selected, building cold"
 
       - name: Reclaim workspace ownership
         run: docker run --rm -v "$GITHUB_WORKSPACE":/ws alpine chown -R "$(id -u):$(id -g)" /ws || true
