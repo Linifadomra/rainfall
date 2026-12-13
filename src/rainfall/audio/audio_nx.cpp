@@ -382,6 +382,35 @@ static bool decodeNextASTBlock() {
 
 static float g_astResamplePos = 0.0f;
 
+static bool astSeekToSample(u64 sample) {
+    if (!g_astFile || !g_astPlaying || g_astHeader.channels == 0) return false;
+    if (sample >= g_astHeader.totalSamples) return false;
+
+    const u32 blockSamples = (g_astHeader.format == 0) ? (g_astHeader.blockSize * 16) / 9 : g_astHeader.blockSize / 2;
+    if (blockSamples == 0) return false;
+
+    const u32 block = (u32)(sample / blockSamples);
+    const long offset = (long)(0x40 + (long)block * (long)(g_astHeader.blockSize * g_astHeader.channels + 32));
+    if (fseek(g_astFile, offset, SEEK_SET) != 0) {
+        g_astPlaying = false;
+        return false;
+    }
+
+    g_astCurrentBlock = block;
+    g_astAdpcmL = {0, 0, 0};
+    g_astAdpcmR = {0, 0, 0};
+    g_astDecodePos = 0;
+    g_astDecodeLen = 0;
+    if (!decodeNextASTBlock()) return false;
+
+    const u32 channels = (g_astHeader.channels == 2) ? 2 : 1;
+    const u32 totalFrames = g_astDecodeLen / channels;
+    const u32 skipFrames = (u32)(sample - (u64)block * blockSamples);
+    g_astResamplePos = (float)(skipFrames < totalFrames ? skipFrames : 0);
+    g_astPlayedSamples = (double)sample;
+    return true;
+}
+
 void PC_MixAST(s16* output, int numSamples) {
     mutexLock(&g_astDecodeLock);
 
@@ -892,11 +921,20 @@ bool PC_GetASTPosition(PCASTPosition* out) {
     if (playing) {
         out->token         = rainfall::audio::g_astOwner;
         out->sampleRate    = rainfall::audio::g_astHeader.sampleRate;
+        out->totalSamples  = rainfall::audio::g_astHeader.totalSamples;
         out->playedSamples = (u64)rainfall::audio::g_astPlayedSamples;
         snprintf(out->path, sizeof(out->path), "%s", rainfall::audio::g_astPath);
     }
     mutexUnlock(&rainfall::audio::g_astDecodeLock);
     return playing;
+}
+
+bool PC_SeekAST(u32 token, u64 sample) {
+    if (token != 0 && token != rainfall::audio::g_astOwner) return false;
+    mutexLock(&rainfall::audio::g_astDecodeLock);
+    const bool sought = rainfall::audio::astSeekToSample(sample);
+    mutexUnlock(&rainfall::audio::g_astDecodeLock);
+    return sought;
 }
 
 void PC_SetASTVolume(u32 token, float volume) {
