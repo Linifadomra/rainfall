@@ -17,12 +17,17 @@
 #include <unistd.h>
 #include <pthread.h>
 #include <sched.h>
+#ifndef __SWITCH__
+#include <sys/mman.h>
+#endif
 #endif
 
 #include "dolphin/os.h"
 #include "dolphin/base/PPCArch.h"
 #include <rainfall/dbg.h>
 #include "rainfall/heap_diag.h"
+#include "rainfall/utility/memory_range.h"
+#include "rainfall/log.h"
 
 #include "dolphin/pad.h"
 #include "dolphin/mtx.h"
@@ -117,33 +122,78 @@ void OSTicksToCalendarTime(OSTime ticks, OSCalendarTime* cal) {
 
 // TODO: move to OSArena.c
 
-static std::array<std::byte, 256 * 1024 * 1024> s_arena;
+namespace rainfall::os {
+inline constexpr size_t kMem1ArenaSize = 256u * 1024u * 1024u;
+inline constexpr size_t kMem2ArenaSize = 64u * 1024u * 1024u;
+} // namespace rainfall::os
 
-static void* s_arenaLo = s_arena.data();
-static void* s_arenaHi = s_arena.data() + s_arena.size();
+namespace rainfall::os {
+struct ArenaBounds {
+    void* mem1Lo;
+    void* mem1Hi;
+    void* mem2Lo;
+    void* mem2Hi;
+};
+} // namespace rainfall::os
 
-void* OSGetMEM1ArenaLo() { return s_arenaLo; }
-void* OSGetMEM1ArenaHi() { return s_arenaHi; }
+#if defined(__SWITCH__)
+static std::array<std::byte, rainfall::os::kMem1ArenaSize> s_arena;
+static std::array<std::byte, rainfall::os::kMem2ArenaSize> s_arena2;
+#endif
 
-void* OSGetArenaLo() { return s_arenaLo; }
-void* OSGetArenaHi() { return s_arenaHi; }
+namespace rainfall::os {
+static void* allocateArena(size_t size) {
+#if defined(__SWITCH__)
+    return size == kMem1ArenaSize ? (void*)s_arena.data() : (void*)s_arena2.data();
+#elif defined(_WIN32)
+    return VirtualAlloc(nullptr, size, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+#else
+    void* mem = mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    return mem == MAP_FAILED ? nullptr : mem;
+#endif
+}
 
-void OSSetMEM1ArenaLo(void* addr) { s_arenaLo = addr; }
-void OSSetMEM1ArenaHi(void* addr) { s_arenaHi = addr; }
+static ArenaBounds createArenas() {
+    void* mem1 = allocateArena(kMem1ArenaSize);
+    void* mem2 = allocateArena(kMem2ArenaSize);
+    if (!mem1 || !mem2) {
+        rainfall::logging::error("os", "failed to allocate game memory arenas (%zu + %zu bytes)",
+                                 kMem1ArenaSize, kMem2ArenaSize);
+        abort();
+    }
+    rainfall::memoryrange::registerReadableRange(mem1, kMem1ArenaSize);
+    rainfall::memoryrange::registerReadableRange(mem2, kMem2ArenaSize);
+    ArenaBounds bounds;
+    bounds.mem1Lo = mem1;
+    bounds.mem1Hi = (u8*)mem1 + kMem1ArenaSize;
+    bounds.mem2Lo = mem2;
+    bounds.mem2Hi = (u8*)mem2 + kMem2ArenaSize;
+    return bounds;
+}
 
-void OSSetArenaLo(void* addr) { s_arenaLo = addr; }
-void OSSetArenaHi(void* addr) { s_arenaHi = addr; }
+static ArenaBounds& arenas() {
+    static ArenaBounds bounds = createArenas();
+    return bounds;
+}
+} // namespace rainfall::os
 
-static std::array<std::byte, 64 * 1024 * 1024> s_arena2;
+void* OSGetMEM1ArenaLo() { return rainfall::os::arenas().mem1Lo; }
+void* OSGetMEM1ArenaHi() { return rainfall::os::arenas().mem1Hi; }
 
-static void* s_arena2Lo = s_arena2.data();
-static void* s_arena2Hi = s_arena2.data() + s_arena2.size();
+void* OSGetArenaLo() { return rainfall::os::arenas().mem1Lo; }
+void* OSGetArenaHi() { return rainfall::os::arenas().mem1Hi; }
 
-void* OSGetMEM2ArenaLo() { return s_arena2Lo; }
-void* OSGetMEM2ArenaHi() { return s_arena2Hi; }
+void OSSetMEM1ArenaLo(void* addr) { rainfall::os::arenas().mem1Lo = addr; }
+void OSSetMEM1ArenaHi(void* addr) { rainfall::os::arenas().mem1Hi = addr; }
 
-void OSSetMEM2ArenaLo(void* addr) { s_arena2Lo = addr; }
-void OSSetMEM2ArenaHi(void* addr) { s_arena2Hi = addr; }
+void OSSetArenaLo(void* addr) { rainfall::os::arenas().mem1Lo = addr; }
+void OSSetArenaHi(void* addr) { rainfall::os::arenas().mem1Hi = addr; }
+
+void* OSGetMEM2ArenaLo() { return rainfall::os::arenas().mem2Lo; }
+void* OSGetMEM2ArenaHi() { return rainfall::os::arenas().mem2Hi; }
+
+void OSSetMEM2ArenaLo(void* addr) { rainfall::os::arenas().mem2Lo = addr; }
+void OSSetMEM2ArenaHi(void* addr) { rainfall::os::arenas().mem2Hi = addr; }
 
 // TODO: move to OSInterrupt.c
 
