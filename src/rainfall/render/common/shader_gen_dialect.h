@@ -26,4 +26,6 @@ std::string bootstrapPreamble(Lang language, bool fragment,
 
 std::string bloomBlurPreamble(Lang language, bool fragment);
 
+std::string expandGlslNames(std::string source);
+
 } // namespace rainfall::shader

@@ -2790,8 +2790,8 @@ bool rainfall::backend::GL::init(const rainfall::backend::InitParams* params) {
     rainfall::logging::info("gl", "GL version: %s", glVersionStr ? glVersionStr : "(unknown)");
     rainfall::logging::info("gl", "GL renderer: %s", glGetString(GL_RENDERER));
     #if RAINFALL_USE_GLES3
-    if (glMajor < 3 || (glMajor == 3 && glMinor < 2)) {
-        rainfall::logging::error("gl", "OpenGL ES 3.2 required (got %s)",
+    if (glMajor < 3 || (glMajor == 3 && glMinor < 1)) {
+        rainfall::logging::error("gl", "OpenGL ES 3.1 required (got %s)",
     #else
     if (glMajor < 3 || (glMajor == 3 && glMinor < 3)) {
         rainfall::logging::error("gl", "OpenGL 3.3 core required (got %s)",
@@ -2806,6 +2806,9 @@ bool rainfall::backend::GL::init(const rainfall::backend::InitParams* params) {
 
     reversedDepth = rainfall::gl::enableClipControl(glMajor, glMinor, glIsGles);
     rainfall::logging::info("gl", "reversed depth: %s", reversedDepth ? "on" : "off");
+#if RAINFALL_USE_GLES3
+    lodBiasInShader = true;
+#endif
 
     rainfall::gl::s_peekZWidth  = (u32)rainfall::gl::s_renderWidth;
     rainfall::gl::s_peekZHeight = (u32)rainfall::gl::s_renderHeight;
