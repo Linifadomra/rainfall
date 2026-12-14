@@ -662,7 +662,7 @@ std::string vertexShader(const Config& config,
 
     vs << "RF_VS_MAIN_END\n";
 
-    return vs.str();
+    return target.language == Lang::Glsl ? expandGlslNames(vs.str()) : vs.str();
 }
 
 static bool targetSupportsSceneDepth(const Target& target) {
@@ -1324,9 +1324,7 @@ std::string fragmentShader(const Config& config,
     }
 
     if (config.dstAlphaEnabled) {
-        float a = config.dstAlphaValue / 255.0f;
-        if(a == 0.0f) fs << "    prev.a = 0.0f;\n";
-        else fs << "    prev.a = " << a << ";\n";
+        fs << "    prev.a = " << (int)config.dstAlphaValue << ".0 / 255.0;\n";
     }
 
     if (config.pixelFmt == GX_PF_RGB565_Z16 || config.pixelFmt == GX_PF_RGBA6_Z24) {
@@ -1358,7 +1356,7 @@ std::string fragmentShader(const Config& config,
         fs << "    RF_FS_MAIN_END_PLAIN\n";
     }
 
-    return fs.str();
+    return target.language == Lang::Glsl ? expandGlslNames(fs.str()) : fs.str();
 }
 
 void injectCustomFragment(std::string& fsSource, const std::string& customFS,
@@ -1438,7 +1436,7 @@ std::string bootstrapVertex(const BootstrapTarget& target) {
     vs << "    RF_BOOT_VS_POSITION = RF_BOOT_MUL(u_projection, worldPos);\n";
     vs << "    RF_BOOT_VS_COLOR_OUT = RF_BOOT_INPUT(color0);\n";
     vs << "RF_BOOT_VS_END\n";
-    return vs.str();
+    return target.language == Lang::Glsl ? expandGlslNames(vs.str()) : vs.str();
 }
 
 std::string bootstrapFragment(const BootstrapTarget& target) {

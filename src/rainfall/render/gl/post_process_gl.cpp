@@ -119,8 +119,13 @@ static bool compileSlotProgramImpl(u32 idx) {
     try {
         spirv_cross::CompilerGLSL vsCompiler(reinterpret_cast<const uint32_t*>(vsSpirv), vsSpirvSize / sizeof(uint32_t));
         spirv_cross::CompilerGLSL::Options vsOpts;
+#if RAINFALL_USE_GLES3
+        vsOpts.version = 310;
+        vsOpts.es = true;
+#else
         vsOpts.version = 330;
         vsOpts.es = false;
+#endif
         vsOpts.enable_420pack_extension = false;
         vsCompiler.set_common_options(vsOpts);
         vsGLSL = vsCompiler.compile();
@@ -157,8 +162,13 @@ static bool compileSlotProgramImpl(u32 idx) {
 
         spirv_cross::CompilerGLSL fsCompiler(reinterpret_cast<const uint32_t*>(fsSpirv), fsSpirvSize / sizeof(uint32_t));
         spirv_cross::CompilerGLSL::Options fsOpts;
+#if RAINFALL_USE_GLES3
+        fsOpts.version = 310;
+        fsOpts.es = true;
+#else
         fsOpts.version = 330;
         fsOpts.es = false;
+#endif
         fsOpts.enable_420pack_extension = false;
         fsCompiler.set_common_options(fsOpts);
         fsCompiler.build_combined_image_samplers();

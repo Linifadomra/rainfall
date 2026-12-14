@@ -2,6 +2,7 @@
 #include "rainfall/render/gpu/gpu.h"
 
 // Per-backend unified preamble for a unified shader gen
+#include <regex>
 #include <string>
 
 namespace rainfall::shader {
@@ -62,13 +63,13 @@ const Token kShaderLangTokens[] = {
     { "#define RF_VS_INPUT_END\n",
       "#define RF_VS_INPUT_END };\n",
       "#define RF_VS_INPUT_END };\n" },
-    { "#define RF_ATTR(loc, type, name) layout(location = loc) in type a_##name;\n",
+    { "",
       "#define RF_ATTR(loc, type, name) type name : TEXCOORD##loc;\n",
       "#define RF_ATTR(loc, type, name) type name [[attribute(loc)]];\n" },
     { "#define RF_INSTANCE_DECL\n",
       "#define RF_INSTANCE_DECL uint instanceID : SV_InstanceID;\n",
       "#define RF_INSTANCE_DECL\n" },
-    { "#define RF_IN(name) a_##name\n",
+    { "",
       "#define RF_IN(name) input.name\n",
       "#define RF_IN(name) input.name\n" },
     { "#define RF_INSTANCE_ID gl_InstanceID\n",
@@ -80,13 +81,13 @@ const Token kShaderLangTokens[] = {
     { "#define RF_VS_OUTPUT_END\n",
       "#define RF_VS_OUTPUT_END };\n",
       "#define RF_VS_OUTPUT_END };\n" },
-    { "#define RF_OUT_DECL(type, name, sem) out type v_##name;\n",
+    { "",
       "#define RF_OUT_DECL(type, name, sem) type name : sem;\n",
       "#define RF_OUT_DECL(type, name, sem) type name [[user(sem)]];\n" },
     { "#define RF_OUT_POSITION_DECL\n",
       "#define RF_OUT_POSITION_DECL float4 position : SV_Position;\n",
       "#define RF_OUT_POSITION_DECL float4 position [[position]];\n" },
-    { "#define RF_OUT(name) v_##name\n",
+    { "",
       "#define RF_OUT(name) output.name\n",
       "#define RF_OUT(name) output.name\n" },
     { "#define RF_OUT_POSITION gl_Position\n",
@@ -131,10 +132,10 @@ const Token kShaderLangTokens[] = {
     { "#define RF_FS_POSITION_DECL\n",
       "#define RF_FS_POSITION_DECL float4 position : SV_Position;\n",
       "#define RF_FS_POSITION_DECL float4 position [[position]];\n" },
-    { "#define RF_FS_IN_DECL(type, name, sem) in type v_##name;\n",
+    { "",
       "#define RF_FS_IN_DECL(type, name, sem) type name : sem;\n",
       "#define RF_FS_IN_DECL(type, name, sem) type name [[user(sem)]];\n" },
-    { "#define RF_FS_IN(name) v_##name\n",
+    { "",
       "#define RF_FS_IN(name) input.name\n",
       "#define RF_FS_IN(name) input.name\n" },
     { "#define RF_FS_SCREEN_X gl_FragCoord.x\n",
@@ -615,7 +616,6 @@ std::string bootstrapPreamble(Lang language, bool fragment,
         out += "};\n\n";
         out += "layout(location = 6) in uint a_boneIdx;\n\n";
         out += "out vec4 v_color0;\n\n";
-        out += "#define RF_BOOT_INPUT(name) a_##name\n";
         out += "#define RF_BOOT_MUL(a, b) ((a) * (b))\n";
         out += drawArray ? "#define RF_BOOT_MODELVIEW u_draw[gl_InstanceID].modelView\n"
                          : "#define RF_BOOT_MODELVIEW u_modelView[0]\n";
@@ -632,6 +632,20 @@ std::string bootstrapPreamble(Lang language, bool fragment,
         out += "#define RF_BOOT_FS_END }\n";
     }
     return out;
+}
+
+std::string expandGlslNames(std::string source) {
+    static const std::pair<std::regex, const char*> rules[] = {
+        { std::regex(R"(\bRF_ATTR\(\s*(\d+)\s*,\s*(\w+)\s*,\s*(\w+)\s*\))"), "layout(location = $1) in $2 a_$3;" },
+        { std::regex(R"(\bRF_OUT_DECL\(\s*(\w+)\s*,\s*(\w+)\s*,\s*\w+\s*\))"), "out $1 v_$2;" },
+        { std::regex(R"(\bRF_FS_IN_DECL\(\s*(\w+)\s*,\s*(\w+)\s*,\s*\w+\s*\))"), "in $1 v_$2;" },
+        { std::regex(R"(\bRF_(?:IN|BOOT_INPUT)\(\s*(\w+)\s*\))"), "a_$1" },
+        { std::regex(R"(\bRF_(?:OUT|FS_IN)\(\s*(\w+)\s*\))"), "v_$1" },
+    };
+    for (const auto& [pattern, replacement] : rules) {
+        source = std::regex_replace(source, pattern, replacement);
+    }
+    return source;
 }
 
 std::string bloomBlurPreamble(Lang language, bool fragment) {
@@ -688,7 +702,11 @@ std::string bloomBlurPreamble(Lang language, bool fragment) {
     }
 
     // GLSL
+#if RAINFALL_USE_GLES3
+    out += "#version 310 es\nprecision highp float;\nprecision highp int;\nprecision highp sampler2D;\n";
+#else
     out += "#version 330 core\n";
+#endif
     if (!fragment) {
         out += "#define RF_BLUR_VS_MAIN void main() {\\\n"
                "    vec2 uv = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));\\\n"

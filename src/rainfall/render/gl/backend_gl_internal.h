@@ -10,7 +10,7 @@ inline constexpr int kInstUniformStreamSize = (4 * 1024 * 1024);
 inline constexpr int kFrameUniformStreamSize = (rainfall::gpu::kUniformBufferSize + (512 * 1024));
 inline constexpr int kMaxDrawInstances = rainfall::gpu::kMaxDrawInstances;
 #if RAINFALL_USE_GLES3
-inline constexpr const char* kGlslVersion = "#version 320 es\nprecision highp float;\nprecision highp sampler2D;\n";
+inline constexpr const char* kGlslVersion = "#version 310 es\nprecision highp float;\nprecision highp int;\nprecision highp sampler2D;\n";
 #else
 inline constexpr const char* kGlslVersion = "#version 330 core\n";
 #endif

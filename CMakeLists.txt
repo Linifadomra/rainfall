@@ -206,7 +206,9 @@ if(NOT RAINFALL_SWITCH_BUILD)
     target_link_libraries(rainfall PUBLIC SDL3::SDL3)
 endif()
 
-if(HAS_OPENGL)
+if(HAS_OPENGL AND RAINFALL_USE_GLES3)
+    target_link_libraries(rainfall PRIVATE glad)
+elseif(HAS_OPENGL)
     target_link_libraries(rainfall PRIVATE OpenGL::GL glad)
 endif()
 
