@@ -8,6 +8,7 @@
 #include "rainfall/input/backend/gyro/gyro_aim.h"
 #include "rainfall/input/backend/input_backend.h"
 #include "rainfall/input/backend/mouse/input_mouse.h"
+#include "rainfall/input/gamepad.h"
 #include "rainfall/input/local_source.hpp"
 #include "rainfall/input/wpad/wpad.h"
 
@@ -307,6 +308,24 @@ static rainfall::input::Binding getBinding(const rainfall::InputLocalState* stat
     return state->bindings[action * state->slotCount + slot];
 }
 
+static float getGamepadBindingValue(int device, rainfall::input::Binding binding) {
+    if (device == rainfall::input::kNoGamepadDevice) return 0.0f;
+    switch (binding.type) {
+        case rainfall::input::SourceType::GamepadButton:
+            return rainfall::input::gamepadButtonHeld(device, binding.code) ? 1.0f : 0.0f;
+        case rainfall::input::SourceType::GamepadAxisPos: {
+            float v = rainfall::input::gamepadAxisValue(device, binding.code);
+            return v > 0.0f ? v : 0.0f;
+        }
+        case rainfall::input::SourceType::GamepadAxisNeg: {
+            float v = rainfall::input::gamepadAxisValue(device, binding.code);
+            return v < 0.0f ? -v : 0.0f;
+        }
+        default:
+            return 0.0f;
+    }
+}
+
 static float getBindingValue(const rainfall::InputLocalState* state, rainfall::input::Binding binding) {
     switch (binding.type) {
         case rainfall::input::SourceType::Keyboard:
@@ -314,18 +333,17 @@ static float getBindingValue(const rainfall::InputLocalState* state, rainfall::i
             return rainfall::input::keyHeld(binding.code) ? 1.0f : 0.0f;
 
         case rainfall::input::SourceType::GamepadButton:
-            if (state->gamepadDeviceIndex == rainfall::input::kNoGamepadDevice) return 0.0f;
-            return rainfall::input::gamepadButtonHeld(state->gamepadDeviceIndex, binding.code) ? 1.0f : 0.0f;
-
-        case rainfall::input::SourceType::GamepadAxisPos: {
-            if (state->gamepadDeviceIndex == rainfall::input::kNoGamepadDevice) return 0.0f;
-            float v = rainfall::input::gamepadAxisValue(state->gamepadDeviceIndex, binding.code);
-            return v > 0.0f ? v : 0.0f;
-        }
+        case rainfall::input::SourceType::GamepadAxisPos:
         case rainfall::input::SourceType::GamepadAxisNeg: {
-            if (state->gamepadDeviceIndex == rainfall::input::kNoGamepadDevice) return 0.0f;
-            float v = rainfall::input::gamepadAxisValue(state->gamepadDeviceIndex, binding.code);
-            return v < 0.0f ? -v : 0.0f;
+            float value = getGamepadBindingValue(state->gamepadDeviceIndex, binding);
+            if (state->keyboardEnabled) {
+                const int touchSlot = rainfall::input::gamepadTouchSlot();
+                if (touchSlot != state->gamepadDeviceIndex) {
+                    float touchValue = getGamepadBindingValue(touchSlot, binding);
+                    if (touchValue > value) value = touchValue;
+                }
+            }
+            return value;
         }
         case rainfall::input::SourceType::MouseButton:
             return rainfall::input::isMouseButtonDown(binding.code) ? 1.0f : 0.0f;

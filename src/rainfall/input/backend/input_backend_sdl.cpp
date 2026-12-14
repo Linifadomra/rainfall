@@ -209,6 +209,14 @@ bool rainfall::input::gamepadIsConnected(int device) {
     return gamepads[device] != nullptr;
 }
 
+int rainfall::input::gamepadTouchSlot() {
+    for (int i = 0; i < rainfall::input::kMaxGamepads; i++) {
+        if (gamepads[i] && SDL_IsJoystickVirtual(SDL_GetJoystickID(SDL_GetGamepadJoystick(gamepads[i]))))
+            return i;
+    }
+    return rainfall::input::kNoGamepadDevice;
+}
+
 const char* rainfall::input::gamepadGetName(int device) {
     if (device < 0 || device >= rainfall::input::kMaxGamepads || !gamepads[device]) return "";
     const char* name = SDL_GetGamepadName(gamepads[device]);

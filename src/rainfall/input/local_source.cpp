@@ -126,8 +126,10 @@ void updateGamepadAssignments() {
         }
     }
 
+    const int touchSlot = rainfall::input::gamepadTouchSlot();
     for (int dev = 0; dev < input::kMaxGamepads; dev++) {
         if (!rainfall::input::gamepadIsConnected(dev)) continue;
+        if (dev == touchSlot) continue;
 
         bool claimed = false;
         for (int ch = 0; ch < input::kMaxGamepads; ch++) {

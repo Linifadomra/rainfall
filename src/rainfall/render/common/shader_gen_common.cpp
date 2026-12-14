@@ -315,9 +315,7 @@ std::string vertexShader(const Config& config,
     vs << "RF_OUT_DECL(float4, color0, COLOR0)\n";
     vs << "RF_OUT_DECL(float4, color1, COLOR1)\n";
     for (int i = 0; i < numTexCoords; i++) {
-        bool is3x4 = (i < config.numTexGens && config.texGens[i].type == GX_TG_MTX3x4);
-        vs << "RF_OUT_DECL(" << (is3x4 ? "float3" : "float2") << ", texCoord" << i
-           << ", TEXCOORD" << i << ")\n";
+        vs << "RF_OUT_DECL(float4, texCoord" << i << ", TEXCOORD" << i << ")\n";
     }
     if (target.velocityMRT)
         vs << "RF_OUT_DECL(float2, motionVec, TEXCOORD15)\n";
@@ -503,13 +501,21 @@ std::string vertexShader(const Config& config,
     }
     vs << "\n";
 
+    for (int i = 0; i < numTexCoords; i++) {
+        vs << "    RF_OUT(texCoord" << i << ") = float4(0.0, 0.0, 0.0, 0.0);\n";
+    }
+    auto texCoordOut = [&](int i) {
+        bool is3x4 = (i < config.numTexGens && config.texGens[i].type == GX_TG_MTX3x4);
+        return "RF_OUT(texCoord" + std::to_string(i) + ")" + (is3x4 ? ".xyz" : ".xy");
+    };
+
     int numTexGensClamped = config.numTexGens > 8 ? 8 : config.numTexGens;
     for (int i = 0; i < numTexGensClamped; i++) {
         const auto& tcg = config.texGens[i];
 
         if (tcg.type == GX_TG_SRTG) {
             std::string colorSrc = (tcg.src == GX_TG_COLOR1) ? "RF_OUT(color1)" : "RF_OUT(color0)";
-            vs << "    RF_OUT(texCoord" << i << ") = " << colorSrc << ".rg;\n";
+            vs << "    " << texCoordOut(i) << " = " << colorSrc << ".rg;\n";
             continue;
         }
 
@@ -627,22 +633,22 @@ std::string vertexShader(const Config& config,
             }
             std::string swiz = (tcg.type == GX_TG_MTX3x4) ? ".xyz" : ".xy";
             if (hasPost) {
-                vs << "        RF_OUT(texCoord" << i << ") = mul(u_ptTexMtx[" << postIdx
+                vs << "        " << texCoordOut(i) << " = mul(u_ptTexMtx[" << postIdx
                    << "], float4(preCoord, 1.0))" << swiz << ";\n";
             } else {
-                vs << "        RF_OUT(texCoord" << i << ") = preCoord" << swiz << ";\n";
+                vs << "        " << texCoordOut(i) << " = preCoord" << swiz << ";\n";
             }
             vs << "    }\n";
         } else {
-            vs << "    RF_OUT(texCoord" << i << ") = " << coordExpr << ";\n";
+            vs << "    " << texCoordOut(i) << " = " << coordExpr << ";\n";
         }
     }
 
     for (int i = numTexGensClamped; i < numTexCoords; i++) {
-        vs << "    RF_OUT(texCoord" << i << ") = RF_IN(tex" << (i > 1 ? 1 : i) << ");\n";
+        vs << "    " << texCoordOut(i) << " = RF_IN(tex" << (i > 1 ? 1 : i) << ");\n";
     }
     if (config.numTexGens == 0 && numTexCoords <= 1) {
-        vs << "    RF_OUT(texCoord0) = RF_IN(tex0);\n";
+        vs << "    RF_OUT(texCoord0).xy = RF_IN(tex0);\n";
     }
 
     if (target.velocityMRT) {
@@ -821,9 +827,7 @@ std::string fragmentShader(const Config& config,
     if (maxTexCoordUsedFS + 1 > numTexCoords) numTexCoords = maxTexCoordUsedFS + 1;
     if (numTexCoords > 8) numTexCoords = 8;
     for (int i = 0; i < numTexCoords; i++) {
-        bool is3x4 = (i < config.numTexGens && config.texGens[i].type == GX_TG_MTX3x4);
-        fs << "RF_FS_IN_DECL(" << (is3x4 ? "float3" : "float2") << ", texCoord" << i
-           << ", TEXCOORD" << i << ")\n";
+        fs << "RF_FS_IN_DECL(float4, texCoord" << i << ", TEXCOORD" << i << ")\n";
     }
     if (target.velocityMRT)
         fs << "RF_FS_IN_DECL(float2, motionVec, TEXCOORD15)\n";
@@ -921,7 +925,7 @@ std::string fragmentShader(const Config& config,
         if (is3x4) {
             fs << "    float2 texUV" << i << " = RF_FS_IN(texCoord" << i << ").xy / RF_FS_IN(texCoord" << i << ").zz;\n";
         } else {
-            fs << "    float2 texUV" << i << " = RF_FS_IN(texCoord" << i << ");\n";
+            fs << "    float2 texUV" << i << " = RF_FS_IN(texCoord" << i << ").xy;\n";
         }
     }
     fs << "    float4 prev = u_tevReg[0];\n";
@@ -1084,9 +1088,9 @@ std::string fragmentShader(const Config& config,
             if (!indOffsetGenerated) {
                 const std::string quantUV = "qUV" + std::to_string(stageIdx);
                 fs << "        float2 " << quantUV << ";\n";
-                fs << "        { float2 __qs = max(u_texSize[" << (int)stage.texMapId
+                fs << "        { float2 quantScale = max(u_texSize[" << (int)stage.texMapId
                    << "].xy, float2(1.0, 1.0)) * 128.0; " << quantUV << " = trunc(" << uvName
-                   << " * __qs) / __qs; }\n";
+                   << " * quantScale) / quantScale; }\n";
                 uvName = quantUV;
             }
             const std::string coordArg = indOffsetGenerated ? std::string("indOffset") : uvName;

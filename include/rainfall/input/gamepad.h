@@ -8,6 +8,7 @@
 namespace rainfall::input {
 
 bool gamepadIsConnected(int device);
+int gamepadTouchSlot();
 
 void gamepadInitAttached();
 
