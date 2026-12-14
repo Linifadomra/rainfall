@@ -36,6 +36,8 @@ int GLAD_GL_VERSION_3_1 = 0;
 int GLAD_GL_VERSION_3_2 = 0;
 int GLAD_GL_VERSION_3_3 = 0;
 int GLAD_GL_ARB_buffer_storage = 0;
+int GLAD_GL_ARB_clip_control = 0;
+int GLAD_GL_ARB_texture_filter_anisotropic = 0;
 int GLAD_GL_EXT_texture_filter_anisotropic = 0;
 
 
@@ -76,6 +78,7 @@ PFNGLCLEARCOLORPROC glad_glClearColor = NULL;
 PFNGLCLEARDEPTHPROC glad_glClearDepth = NULL;
 PFNGLCLEARSTENCILPROC glad_glClearStencil = NULL;
 PFNGLCLIENTWAITSYNCPROC glad_glClientWaitSync = NULL;
+PFNGLCLIPCONTROLPROC glad_glClipControl = NULL;
 PFNGLCOLORMASKPROC glad_glColorMask = NULL;
 PFNGLCOLORMASKIPROC glad_glColorMaski = NULL;
 PFNGLCOMPILESHADERPROC glad_glCompileShader = NULL;
@@ -774,6 +777,10 @@ static void glad_gl_load_GL_ARB_buffer_storage( GLADuserptrloadfunc load, void* 
     if(!GLAD_GL_ARB_buffer_storage) return;
     glad_glBufferStorage = (PFNGLBUFFERSTORAGEPROC) load(userptr, "glBufferStorage");
 }
+static void glad_gl_load_GL_ARB_clip_control( GLADuserptrloadfunc load, void* userptr) {
+    if(!GLAD_GL_ARB_clip_control) return;
+    glad_glClipControl = (PFNGLCLIPCONTROLPROC) load(userptr, "glClipControl");
+}
 
 
 
@@ -870,6 +877,8 @@ static int glad_gl_find_extensions_gl(void) {
     if (!glad_gl_get_extensions(&exts, &exts_i)) return 0;
 
     GLAD_GL_ARB_buffer_storage = glad_gl_has_extension(exts, exts_i, "GL_ARB_buffer_storage");
+    GLAD_GL_ARB_clip_control = glad_gl_has_extension(exts, exts_i, "GL_ARB_clip_control");
+    GLAD_GL_ARB_texture_filter_anisotropic = glad_gl_has_extension(exts, exts_i, "GL_ARB_texture_filter_anisotropic");
     GLAD_GL_EXT_texture_filter_anisotropic = glad_gl_has_extension(exts, exts_i, "GL_EXT_texture_filter_anisotropic");
 
     glad_gl_free_extensions(exts_i);
@@ -939,6 +948,7 @@ int gladLoadGLUserPtr( GLADuserptrloadfunc load, void *userptr) {
 
     if (!glad_gl_find_extensions_gl()) return 0;
     glad_gl_load_GL_ARB_buffer_storage(load, userptr);
+    glad_gl_load_GL_ARB_clip_control(load, userptr);
 
 
 
@@ -955,13 +965,6 @@ int gladLoadGL( GLADloadfunc load) {
  
 
 #ifdef GLAD_GL
-
-#if defined(__SWITCH__) || defined(GLAD_LOADER_LIBRARY_DISABLED)
-
-int gladLoaderLoadGL(void) { return 0; }
-void gladLoaderUnloadGL(void) {}
-
-#else
 
 #ifndef GLAD_LOADER_LIBRARY_C_
 #define GLAD_LOADER_LIBRARY_C_
@@ -1068,7 +1071,9 @@ static void* glad_gl_dlopen_handle(void) {
         "libGL-1.so",
   #endif
         "libGL.so.1",
-        "libGL.so"
+        "libGL.so",
+        "libEGL.so.1",
+        "libEGL.so"
     };
 #endif
 
@@ -1091,6 +1096,9 @@ static struct _glad_gl_userptr glad_gl_build_userptr(void *handle) {
 #else
     userptr.gl_get_proc_address_ptr =
         (GLADglprocaddrfunc) glad_dlsym_handle(handle, "glXGetProcAddressARB");
+    if (!userptr.gl_get_proc_address_ptr)
+        userptr.gl_get_proc_address_ptr =
+            (GLADglprocaddrfunc) glad_dlsym_handle(handle, "eglGetProcAddress");
 #endif
 
     return userptr;
@@ -1125,8 +1133,6 @@ void gladLoaderUnloadGL(void) {
         _glad_GL_loader_handle = NULL;
     }
 }
-
-#endif /* __SWITCH__ || GLAD_LOADER_LIBRARY_DISABLED */
 
 #endif /* GLAD_GL */
 

@@ -182,7 +182,11 @@ void rainfall::renderer::setBloomBlur(bool enabled) {
 }
 
 bool rainfall::renderer::isBloomBlurEnabled() {
+    #if RAINFALL_USE_GLES3
+    return false;
+    #else
     return s_bloomBlur.load(std::memory_order_acquire);
+    #endif
 }
 
 void rainfall::renderer::setPixelFormatEmulation(bool enabled) {

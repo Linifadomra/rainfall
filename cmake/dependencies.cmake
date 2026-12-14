@@ -113,9 +113,13 @@ endif()
 find_package(OpenGL QUIET)
 set(HAS_OPENGL FALSE)
 
-if(OpenGL_FOUND AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/external/glad/src/glad.c")
+if(OpenGL_FOUND AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/external/glad/src/gl.c" OR  EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/external/glad/src/gles2.c")
     if(NOT TARGET glad)
-        add_library(glad STATIC external/glad/src/glad.c)
+        if(RAINFALL_USE_GLES3)
+        add_library(glad STATIC external/glad/src/gles2.c external/glad/src/egl.c)
+        else()
+        add_library(glad STATIC external/glad/src/gl.c)
+        endif()
         target_include_directories(glad PUBLIC
             $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/external/glad/include>
             $<INSTALL_INTERFACE:include>)

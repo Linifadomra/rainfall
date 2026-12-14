@@ -1324,7 +1324,9 @@ std::string fragmentShader(const Config& config,
     }
 
     if (config.dstAlphaEnabled) {
-        fs << "    prev.a = " << (config.dstAlphaValue / 255.0f) << ";\n";
+        float a = config.dstAlphaValue / 255.0f;
+        if(a == 0.0f) fs << "    prev.a = 0.0f;\n";
+        else fs << "    prev.a = " << a << ";\n";
     }
 
     if (config.pixelFmt == GX_PF_RGB565_Z16 || config.pixelFmt == GX_PF_RGBA6_Z24) {

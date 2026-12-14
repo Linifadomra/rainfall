@@ -2789,8 +2789,13 @@ bool rainfall::backend::GL::init(const rainfall::backend::InitParams* params) {
     }
     rainfall::logging::info("gl", "GL version: %s", glVersionStr ? glVersionStr : "(unknown)");
     rainfall::logging::info("gl", "GL renderer: %s", glGetString(GL_RENDERER));
+    #if RAINFALL_USE_GLES3
+    if (glMajor < 3 || (glMajor == 3 && glMinor < 2)) {
+        rainfall::logging::error("gl", "OpenGL ES 3.2 required (got %s)",
+    #else
     if (glMajor < 3 || (glMajor == 3 && glMinor < 3)) {
         rainfall::logging::error("gl", "OpenGL 3.3 core required (got %s)",
+    #endif
                  glVersionStr ? glVersionStr : "unknown");
         rainfall::gl::releaseContext();
         rainfall::gl::s_window->destroyGLContext(rainfall::gl::s_glctx);

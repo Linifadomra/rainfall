@@ -350,7 +350,11 @@ void rainfall::dev::overlayInitGL(SDL_Window* window) {
     rainfall::dev::overlayInitCommon();
 
     ImGui_ImplSDL3_InitForOpenGL(window, nullptr);
+    #if RAINFALL_USE_GLES3
+    ImGui_ImplOpenGL3_Init("#version 300 es");
+    #else
     ImGui_ImplOpenGL3_Init("#version 330 core");
+    #endif
 
     s_backend = rainfall::dev::OverlayBackend::GL;
     rainfall::dev::overlayInitFinish();
