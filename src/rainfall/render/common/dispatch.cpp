@@ -11,25 +11,31 @@
 #include <atomic>
 #include <vector>
 #include <mutex>
-#include <string.h>
+#include <cstring>
 
 IRFBackend*            g_rfBackend     = nullptr;
-extern "C" {
-RFRendererSharedState  g_rfRenderState = {0};
-}
+rainfall::RendererSharedState  g_rfRenderState = {0};
 
+namespace rainfall::renderer {
 static std::atomic<u32> g_rfRendererResourceGeneration{0};
+} // namespace rainfall::renderer
+
 std::atomic<int> s_pendingVSync = -1;
 std::atomic<float> s_pendingRenderScale = -1.0f;
-static std::atomic<int> s_windowMode{RF_WINDOW_MODE_WINDOWED};
+namespace rainfall::renderer {
+static std::atomic<rainfall::WindowMode> s_windowMode{rainfall::WindowMode::Windowed};
 static std::atomic<bool> s_mirrorMode{false};
 static std::atomic<bool> s_bloomBlur{false};
+static std::atomic<bool> s_pixelFmtEmulation{false};
 static std::atomic<bool> s_frameRecording{false};
 static std::mutex s_depthCacheMutex;
 
-static RFWindow* g_rfActiveWindow = nullptr;
+static rainfall::Window* g_rfActiveWindow = nullptr;
+} // namespace rainfall::renderer
 
-extern "C" void rfRendererResetDepthCache(void) {
+
+namespace rainfall::renderer {
+void resetDepthCache() {
     std::lock_guard<std::mutex> lock(s_depthCacheMutex);
     g_rfRenderState.peekZSparseCount = 0;
     memset(g_rfRenderState.peekZSparsePx, 0,
@@ -40,18 +46,21 @@ extern "C" void rfRendererResetDepthCache(void) {
         depth = 1.0f;
     }
 }
+} // namespace rainfall::renderer
 
-extern "C" void rfSetActiveWindow(RFWindow* window) {
-    g_rfActiveWindow = window;
+
+void rainfall::window::setActive(rainfall::Window* window) {
+    rainfall::renderer::g_rfActiveWindow = window;
 }
 
-RFWindow& rfRendererGetWindow(void) {
-    static RFWindow s_fallback;
+rainfall::Window& rainfall::renderer::getWindow() {
+    static rainfall::Window s_fallback;
     return g_rfActiveWindow ? *g_rfActiveWindow : s_fallback;
 }
 
-static void rfFillBackendInitParams(const RFRendererConfig* cfg,
-                                    RFBackendInitParams*     out) {
+namespace rainfall::backend {
+static void fillBackendInitParams(const RendererConfig* cfg,
+                                    InitParams*     out) {
     memset(out, 0, sizeof(*out));
     out->gameWidth     = cfg->gameWidth     ? cfg->gameWidth     : 640;
     out->gameHeight    = cfg->gameHeight    ? cfg->gameHeight    : 480;
@@ -73,65 +82,65 @@ static void rfFillBackendInitParams(const RFRendererConfig* cfg,
     out->renderThreadUserData = cfg->renderThreadUserData;
 }
 
-static const char* rfBackendChoiceName(RFBackendChoice c) {
+static const char* backendChoiceName(Choice c) {
     switch (c) {
-        case RF_BACKEND_CHOICE_AUTO:    return "auto";
-        case RF_BACKEND_CHOICE_SDL3GPU: return "sdl3gpu";
-        case RF_BACKEND_CHOICE_OPENGL:  return "opengl";
-        case RF_BACKEND_CHOICE_DEKO3D:  return "deko3d";
+        case Choice::Auto:    return "auto";
+        case Choice::Sdl3gpu: return "sdl3gpu";
+        case Choice::Opengl:  return "opengl";
+        case Choice::Deko3d:  return "deko3d";
     }
     return "?";
 }
 
-IRFBackend* rfBackendSelect(RFBackendChoice          choice,
-                            const RFBackendInitParams* params) {
+IRFBackend* backendSelect(Choice          choice,
+                            const InitParams* params) {
     IRFBackend* backend = nullptr;
 
 #if HAS_SDL3_GPU
-    if (choice == RF_BACKEND_CHOICE_SDL3GPU || choice == RF_BACKEND_CHOICE_AUTO) {
-        backend = rfBackendCreate_SDL3();
+    if (choice == Choice::Sdl3gpu || choice == Choice::Auto) {
+        backend = rainfall::backend::createSDL3();
         if (backend) {
             if (backend->init(params)) {
-                RF_INFO("render", "backend = %s", backend->name);
+                rainfall::logging::info("render", "backend = %s", backend->name);
                 return backend;
             }
             backend->shutdown();
             backend = nullptr;
-            if (choice == RF_BACKEND_CHOICE_SDL3GPU) {
-                RF_ERROR("render", "hardcoded backend 'sdl3gpu' failed to init");
+            if (choice == Choice::Sdl3gpu) {
+                rainfall::logging::error("render", "hardcoded backend 'sdl3gpu' failed to init");
                 return nullptr;
             }
-        } else if (choice == RF_BACKEND_CHOICE_SDL3GPU) {
-            RF_ERROR("render", "backend 'sdl3gpu' is not built into this binary");
+        } else if (choice == Choice::Sdl3gpu) {
+            rainfall::logging::error("render", "backend 'sdl3gpu' is not built into this binary");
             return nullptr;
         }
     }
 #endif
 
 #if HAS_OPENGL_BACKEND
-    if (choice == RF_BACKEND_CHOICE_OPENGL || choice == RF_BACKEND_CHOICE_AUTO) {
-        backend = rfBackendCreate_GL();
+    if (choice == Choice::Opengl || choice == Choice::Auto) {
+        backend = rainfall::backend::createGL();
         if (backend) {
             if (backend->init(params)) {
-                RF_INFO("render", "backend = %s", backend->name);
+                rainfall::logging::info("render", "backend = %s", backend->name);
                 return backend;
             }
             backend->shutdown();
             backend = nullptr;
-            if (choice == RF_BACKEND_CHOICE_OPENGL) {
-                RF_ERROR("render", "hardcoded backend 'opengl' failed to init");
+            if (choice == Choice::Opengl) {
+                rainfall::logging::error("render", "hardcoded backend 'opengl' failed to init");
                 return nullptr;
             }
-        } else if (choice == RF_BACKEND_CHOICE_OPENGL) {
-            RF_ERROR("render", "backend 'opengl' is not built into this binary");
+        } else if (choice == Choice::Opengl) {
+            rainfall::logging::error("render", "backend 'opengl' is not built into this binary");
             return nullptr;
         }
     }
 #endif
 
 #if HAS_DEKO3D_BACKEND
-    if (choice == RF_BACKEND_CHOICE_DEKO3D || choice == RF_BACKEND_CHOICE_AUTO) {
-        backend = rfBackendCreate_Deko3d();
+    if (choice == Choice::Deko3d || choice == Choice::Auto) {
+        backend = rainfall::backend::createDeko3d();
         if (backend) {
             if (backend->init(params)) {
                 printf("[rainfall] backend = %s\n", backend->name);
@@ -139,12 +148,12 @@ IRFBackend* rfBackendSelect(RFBackendChoice          choice,
             }
             backend->shutdown();
             backend = nullptr;
-            if (choice == RF_BACKEND_CHOICE_DEKO3D) {
+            if (choice == Choice::Deko3d) {
                 fprintf(stderr,
                         "[rainfall] hardcoded backend 'deko3d' failed to init\n");
                 return nullptr;
             }
-        } else if (choice == RF_BACKEND_CHOICE_DEKO3D) {
+        } else if (choice == Choice::Deko3d) {
             fprintf(stderr,
                     "[rainfall] backend 'deko3d' is not built into this binary\n");
             return nullptr;
@@ -152,25 +161,27 @@ IRFBackend* rfBackendSelect(RFBackendChoice          choice,
     }
 #endif
 
-    if (choice == RF_BACKEND_CHOICE_AUTO) {
-        RF_ERROR("render", "auto-detect failed: no backend could initialize");
+    if (choice == Choice::Auto) {
+        rainfall::logging::error("render", "auto-detect failed: no backend could initialize");
     } else {
-        RF_ERROR("render", "unknown backend choice: %s",
-                 rfBackendChoiceName(choice));
+        rainfall::logging::error("render", "unknown backend choice: %s",
+                 rainfall::backend::backendChoiceName(choice));
     }
     return nullptr;
 }
+} // namespace rainfall::backend
 
-extern "C" bool rfRendererSetVSync(bool enabled) {
+
+bool rainfall::renderer::setVSync(bool enabled) {
     s_pendingVSync.store(enabled ? 1 : 0, std::memory_order_release);
     return true;
 }
 
-extern "C" void rfRendererSetBloomBlur(bool enabled) {
+void rainfall::renderer::setBloomBlur(bool enabled) {
     s_bloomBlur.store(enabled, std::memory_order_release);
 }
 
-extern "C" bool rfRendererIsBloomBlurEnabled(void) {
+bool rainfall::renderer::isBloomBlurEnabled() {
     #if RAINFALL_USE_GLES3
     return false;
     #else
@@ -178,19 +189,28 @@ extern "C" bool rfRendererIsBloomBlurEnabled(void) {
     #endif
 }
 
-extern "C" void rfRendererSetMirrorMode(bool enabled) {
+void rainfall::renderer::setPixelFormatEmulation(bool enabled) {
+    s_pixelFmtEmulation.store(enabled, std::memory_order_release);
+}
+
+bool rainfall::renderer::isPixelFormatEmulationEnabled() {
+    return s_pixelFmtEmulation.load(std::memory_order_acquire);
+}
+
+void rainfall::renderer::setMirrorMode(bool enabled) {
     s_mirrorMode.store(enabled, std::memory_order_release);
 }
 
-extern "C" bool rfRendererIsMirrorModeEnabled(void) {
+bool rainfall::renderer::isMirrorModeEnabled() {
     if (s_frameRecording.load(std::memory_order_acquire)) {
-        RFGPUFrameData* frameData = rfRendererGetFrameData();
+        rainfall::gpu::FrameData* frameData = rainfall::renderer::getFrameData();
         if (frameData) return frameData->mirrorMode != 0;
     }
     return s_mirrorMode.load(std::memory_order_acquire);
 }
 
-extern "C" void rfRendererPublishDepthSamples(u32 count, const s16* px,
+namespace rainfall::renderer {
+void publishDepthSamples(u32 count, const s16* px,
                                                 const s16* py,
                                                 const float* depth) {
     if (count == 0 || !px || !py || !depth) return;
@@ -208,7 +228,7 @@ extern "C" void rfRendererPublishDepthSamples(u32 count, const s16* px,
     g_rfRenderState.peekZSparseCount = count;
 }
 
-extern "C" u32 rfRendererCopyPublishedDepthSamples(u32 capacity, u32* px,
+u32 copyPublishedDepthSamples(u32 capacity, u32* px,
                                                      u32* py, float* depth) {
     std::lock_guard<std::mutex> lock(s_depthCacheMutex);
     u32 count = g_rfRenderState.peekZSparseCount;
@@ -225,15 +245,17 @@ extern "C" u32 rfRendererCopyPublishedDepthSamples(u32 capacity, u32* px,
     }
     return count;
 }
+} // namespace rainfall::renderer
 
-extern "C" bool rfRendererInit(const RFRendererConfig* config) {
+
+bool rainfall::renderer::init(const rainfall::RendererConfig* config) {
     if (!config) return false;
     if (g_rfBackend) {
-        RF_WARN("render", "rfRendererInit called twice");
+        rainfall::logging::warn("render", "renderer::init called twice");
         return false;
     }
 
-    rfRendererResetDepthCache();
+    rainfall::renderer::resetDepthCache();
 
     g_rfRenderState.gameWidth        = config->gameWidth   ? config->gameWidth   : 640;
     g_rfRenderState.gameHeight       = config->gameHeight  ? config->gameHeight  : 480;
@@ -243,20 +265,20 @@ extern "C" bool rfRendererInit(const RFRendererConfig* config) {
     g_rfRenderState.renderHeight     = (int)(g_rfRenderState.gameHeight * (config->renderScale > 0.0f ? config->renderScale : 1.0f));
     g_rfRenderState.gameAspectRatio  = (float)g_rfRenderState.gameWidth / (float)g_rfRenderState.gameHeight;
 
-    RFBackendInitParams params;
-    rfFillBackendInitParams(config, &params);
+    rainfall::backend::InitParams params;
+    rainfall::backend::fillBackendInitParams(config, &params);
 
-    g_rfBackend = rfBackendSelect(config->backendChoice, &params);
+    g_rfBackend = rainfall::backend::backendSelect(config->backendChoice, &params);
     if (!g_rfBackend) {
-        fprintf(stderr, "[rainfall] rfRendererInit backend select failed\n");
+        fprintf(stderr, "[rainfall] renderer::init backend select failed\n");
         fflush(stderr);
         return false;
     }
 
-    rfTexPackSetBackend(g_rfBackend->texturePackBackend());
+    rainfall::texturepack::texPackSetBackend(g_rfBackend->texturePackBackend());
 
-    rfRendererSetMirrorMode(config->mirrorMode);
-    rfPostProcessInit();
+    rainfall::renderer::setMirrorMode(config->mirrorMode);
+    rainfall::postprocess::init();
 
     g_rfRendererResourceGeneration++;
     if (g_rfRendererResourceGeneration == 0) {
@@ -267,76 +289,83 @@ extern "C" bool rfRendererInit(const RFRendererConfig* config) {
     return true;
 }
 
-extern "C" void rfRendererShutdown(void) {
-    rfPostProcessShutdown();
-    rfTexPackSetBackend(nullptr);
+void rainfall::renderer::shutdown() {
+    rainfall::postprocess::shutdown();
+    rainfall::texturepack::texPackSetBackend(nullptr);
     if (g_rfBackend) {
         g_rfBackend->shutdown();
         g_rfBackend = nullptr;
     }
     g_rfRenderState.initialized = false;
     s_frameRecording.store(false, std::memory_order_release);
-    rfRendererResetDepthCache();
-    rfRendererSetMirrorMode(false);
+    rainfall::renderer::resetDepthCache();
+    rainfall::renderer::setMirrorMode(false);
 }
 
-extern "C" bool rfRendererBeginFrame(void) {
-    RF_ZONE_NAMED("rfRendererBeginFrame");
+bool rainfall::renderer::beginFrame() {
+    RF_ZONE_NAMED("renderer::beginFrame");
     if (!g_rfBackend) return false;
-    rfWidescreenUpdate();
+    rainfall::widescreen::update();
     if (!g_rfBackend->beginFrame()) return false;
 
-    RFGPUFrameData* frameData = rfRendererGetFrameData();
+    rainfall::gpu::FrameData* frameData = rainfall::renderer::getFrameData();
     if (!frameData) return false;
     frameData->mirrorMode = s_mirrorMode.load(std::memory_order_acquire) ? 1 : 0;
     s_frameRecording.store(true, std::memory_order_release);
     return true;
 }
 
-extern "C" void rfRendererEndFrame(void) {
-    RF_ZONE_NAMED("rfRendererEndFrame");
+void rainfall::renderer::endFrame() {
+    RF_ZONE_NAMED("renderer::endFrame");
     if (!g_rfBackend) return;
     s_frameRecording.store(false, std::memory_order_release);
     g_rfBackend->endFrame();
 }
 
-extern "C" bool rfRendererProcessEvents(void) {
+bool rainfall::renderer::processEvents() {
     if (!g_rfBackend) return false;
     return g_rfBackend->processEvents();
 }
 
-extern "C" int  rfRendererGetRenderWidth(void)  { return g_rfRenderState.renderWidth;  }
-extern "C" int  rfRendererGetRenderHeight(void) { return g_rfRenderState.renderHeight; }
-extern "C" int  rfRendererGetWindowWidth(void)  { return g_rfRenderState.windowWidth;  }
-extern "C" int  rfRendererGetWindowHeight(void) { return g_rfRenderState.windowHeight; }
-extern "C" int  rfRendererGetGameWidth(void)    { return g_rfRenderState.gameWidth;    }
-extern "C" int  rfRendererGetGameHeight(void)   { return g_rfRenderState.gameHeight;   }
+bool rainfall::renderer::requestScreenshot(rainfall::ScreenshotCallback callback, void* user) {
+    return g_rfBackend && callback && g_rfBackend->requestScreenshot(callback, user);
+}
 
-extern "C" void rfRendererGetViewport(int* x, int* y, int* w, int* h) {
+int  rainfall::renderer::getRenderWidth()  { return g_rfRenderState.renderWidth;  }
+int  rainfall::renderer::getRenderHeight() { return g_rfRenderState.renderHeight; }
+int  rainfall::renderer::getWindowWidth()  { return g_rfRenderState.windowWidth;  }
+int  rainfall::renderer::getWindowHeight() { return g_rfRenderState.windowHeight; }
+int  rainfall::renderer::getGameWidth()    { return g_rfRenderState.gameWidth;    }
+int  rainfall::renderer::getGameHeight()   { return g_rfRenderState.gameHeight;   }
+
+void rainfall::renderer::getViewport(int* x, int* y, int* w, int* h) {
     if (x) *x = g_rfRenderState.viewportX;
     if (y) *y = g_rfRenderState.viewportY;
     if (w) *w = g_rfRenderState.viewportWidth;
     if (h) *h = g_rfRenderState.viewportHeight;
 }
 
-extern "C" bool rfRendererIsInitialized(void)   { return g_rfRenderState.initialized;       }
-extern "C" const char* rfRendererGetBackend(void) { return g_rfRenderState.backendName;      }
-extern "C" bool rfRendererDepthIsSampleable(void) { return g_rfRenderState.depthIsSampleable; }
-extern "C" bool rfRendererHasStencil(void)      { return g_rfRenderState.hasStencil;        }
+bool rainfall::renderer::isInitialized()   { return g_rfRenderState.initialized;       }
+const char* rainfall::renderer::getBackend() { return g_rfRenderState.backendName;      }
+bool rainfall::renderer::depthIsSampleable() { return g_rfRenderState.depthIsSampleable; }
+bool rainfall::renderer::hasStencil()      { return g_rfRenderState.hasStencil;        }
 
-extern "C" float* rfRendererGetCPUDepthBuffer(void) { return g_rfRenderState.cpuDepthBuffer; }
-extern "C" u32 rfRendererGetDepthBufferWidth(void)  { return g_rfRenderState.peekZWidth;     }
-extern "C" u32 rfRendererGetDepthBufferHeight(void) { return g_rfRenderState.peekZHeight;    }
+float* rainfall::renderer::getCPUDepthBuffer() { return g_rfRenderState.cpuDepthBuffer; }
+u32 rainfall::renderer::getDepthBufferWidth()  { return g_rfRenderState.peekZWidth;     }
+u32 rainfall::renderer::getDepthBufferHeight() { return g_rfRenderState.peekZHeight;    }
 
+namespace rainfall::renderer {
 static const int s_peekZSlotMatchDistSq = 32 * 32;
+} // namespace rainfall::renderer
 
-extern "C" float rfRendererReadDepth(u16 x, u16 y, bool* hit) {
+
+float rainfall::renderer::readDepth(u16 x, u16 y, bool* hit) {
     float result = 1.0f;
     int bestDistSq = 999999;
     int bestIdx = -1;
 
-    RFGPUFrameData* frameData = rfRendererGetFrameData();
-    u32 slot = frameData ? frameData->peekZRequestCount : RF_GPU_PEEKZ_MAX;
+    rainfall::gpu::FrameData* frameData = rainfall::renderer::getFrameData();
+    u32 slot = frameData ? frameData->peekZRequestCount : rainfall::gpu::kPeekzMax;
 
     {
         std::lock_guard<std::mutex> lock(s_depthCacheMutex);
@@ -367,7 +396,7 @@ extern "C" float rfRendererReadDepth(u16 x, u16 y, bool* hit) {
 
     if (hit) *hit = (bestIdx != -1);
 
-    if (frameData && frameData->peekZRequestCount < RF_GPU_PEEKZ_MAX) {
+    if (frameData && frameData->peekZRequestCount < rainfall::gpu::kPeekzMax) {
         u8 idx = frameData->peekZRequestCount++;
         frameData->peekZRequestX[idx] = (s16)x;
         frameData->peekZRequestY[idx] = (s16)y;
@@ -377,21 +406,21 @@ extern "C" float rfRendererReadDepth(u16 x, u16 y, bool* hit) {
     return result;
 }
 
-extern "C" void rfRendererGetStats(u32* drawCount, u32* preMergeCount, u32* vertexBytes) {
+void rainfall::renderer::getStats(u32* drawCount, u32* preMergeCount, u32* vertexBytes) {
     if (drawCount)    *drawCount    = g_rfRenderState.lastDrawCount;
     if (preMergeCount) *preMergeCount = g_rfRenderState.lastPreMergeCount;
     if (vertexBytes)  *vertexBytes  = g_rfRenderState.lastVertexBytes;
 }
 
-extern "C" void rfRendererGetDebugStats(float* renderFrameMs, float* gameThreadWaitMs,
-                                        u32* gameThreadWaitCount, float* renderThreadWaitMs) {
+void rainfall::renderer::getDebugStats(float* renderFrameMs, float* gameThreadWaitMs,
+                                       u32* gameThreadWaitCount, float* renderThreadWaitMs) {
     if (renderFrameMs)       *renderFrameMs = g_rfRenderState.lastRenderFrameMs;
     if (gameThreadWaitMs)    *gameThreadWaitMs = g_rfRenderState.lastGameThreadWaitMs;
     if (gameThreadWaitCount) *gameThreadWaitCount = g_rfRenderState.lastGameThreadWaitCount;
     if (renderThreadWaitMs)  *renderThreadWaitMs = g_rfRenderState.lastRenderThreadWaitMs;
 }
 
-extern "C" void rfRendererSetGameAspectRatio(float aspect) {
+void rainfall::renderer::setGameAspectRatio(float aspect) {
     if (aspect > 0.01f) {
         g_rfRenderState.gameAspectRatio = aspect;
     }
@@ -400,23 +429,26 @@ extern "C" void rfRendererSetGameAspectRatio(float aspect) {
     }
 }
 
+namespace rainfall::renderer {
 static std::atomic<int> s_clipDepthRemapEnabled{0};
+} // namespace rainfall::renderer
 
-extern "C" void rfRendererSetClipDepthRemapEnabled(int enabled) {
+
+void rainfall::renderer::setClipDepthRemapEnabled(int enabled) {
     s_clipDepthRemapEnabled.store(enabled ? 1 : 0, std::memory_order_relaxed);
 }
 
-extern "C" int rfRendererClipDepthRemapEnabled(void) {
+int rainfall::renderer::clipDepthRemapEnabled() {
     return s_clipDepthRemapEnabled.load(std::memory_order_relaxed);
 }
 
-extern "C" int rfRendererReversedDepthActive(void) {
+int rainfall::renderer::reversedDepthActive() {
     return (g_rfBackend != nullptr && g_rfBackend->reversedDepth) ? 1 : 0;
 }
 
-extern "C" void rfRendererSetWindowMode(int mode) {
-    if (mode < RF_WINDOW_MODE_WINDOWED || mode > RF_WINDOW_MODE_FULLSCREEN) {
-        mode = RF_WINDOW_MODE_WINDOWED;
+void rainfall::renderer::setWindowMode(rainfall::WindowMode mode) {
+    if (mode < rainfall::WindowMode::Windowed || mode > rainfall::WindowMode::Fullscreen) {
+        mode = rainfall::WindowMode::Windowed;
     }
     s_windowMode.store(mode, std::memory_order_relaxed);
     if (!g_rfRenderState.initialized) {
@@ -426,103 +458,120 @@ extern "C" void rfRendererSetWindowMode(int mode) {
     int h = g_rfRenderState.windowHeight;
     if (w <= 0) w = 1280;
     if (h <= 0) h = 720;
-    rfRendererGetWindow().applyWindowMode(static_cast<RFWindowMode>(mode), w, h);
+    rainfall::renderer::getWindow().applyWindowMode(mode, w, h);
 }
 
-extern "C" int rfRendererGetWindowMode(void) {
+rainfall::WindowMode rainfall::renderer::getWindowMode() {
     return s_windowMode.load(std::memory_order_relaxed);
 }
 
-extern "C" bool rfRendererSetRenderScale(float scale) {
+bool rainfall::renderer::setRenderScale(float scale) {
     s_pendingRenderScale.store(scale, std::memory_order_release);
     return true;
 }
 
-extern "C" RFGPUFrameData* rfRendererGetFrameData(void) {
+rainfall::gpu::FrameData* rainfall::renderer::getFrameData() {
     return g_rfRenderState.frameData;
 }
 
-extern "C" u32 rfRendererGetResourceGeneration(void) {
+namespace rainfall::renderer {
+u32 getResourceGeneration() {
     return g_rfRendererResourceGeneration.load(std::memory_order_acquire);
 }
 
-extern "C" void rfRendererBumpResourceGeneration(void) {
+void bumpResourceGeneration() {
     u32 next = g_rfRendererResourceGeneration.fetch_add(1, std::memory_order_acq_rel) + 1;
     if (next == 0) {
         g_rfRendererResourceGeneration.store(1, std::memory_order_release);
     }
 }
+} // namespace rainfall::renderer
 
-struct RFDeferredReleaseEntry {
+
+namespace rainfall {
+struct DeferredReleaseEntry {
     void (*callback)(void*);
     void* userdata;
 };
-static std::vector<RFDeferredReleaseEntry, RFHostAllocator<RFDeferredReleaseEntry> > s_deferredReleases;
+} // namespace rainfall
+namespace rainfall::renderer {
+static std::vector<rainfall::DeferredReleaseEntry, rainfall::HostAllocator<rainfall::DeferredReleaseEntry> > s_deferredReleases;
 static std::mutex s_deferredReleasesMutex;
 static std::atomic<size_t> s_deferredReleasesCount{0};
+} // namespace rainfall::renderer
 
-extern "C" void rfDeferRelease(void (*callback)(void*), void* userdata) {
+
+namespace rainfall::deferred {
+void deferRelease(void (*callback)(void*), void* userdata) {
     if (!callback) return;
     {
-        std::lock_guard<std::mutex> lock(s_deferredReleasesMutex);
+        std::lock_guard<std::mutex> lock(rainfall::renderer::s_deferredReleasesMutex);
         try {
-            s_deferredReleases.push_back({callback, userdata});
+            rainfall::renderer::s_deferredReleases.push_back({callback, userdata});
         } catch (const std::bad_alloc&) {
             callback(userdata);
             return;
         }
     }
-    s_deferredReleasesCount.fetch_add(1, std::memory_order_release);
+    rainfall::renderer::s_deferredReleasesCount.fetch_add(1, std::memory_order_release);
 }
 
-extern "C" void rfFlushDeferredReleases(void) {
-    if (s_deferredReleasesCount.load(std::memory_order_acquire) == 0) {
+void flushDeferredReleases() {
+    if (rainfall::renderer::s_deferredReleasesCount.load(std::memory_order_acquire) == 0) {
         return;
     }
 
-    static std::vector<RFDeferredReleaseEntry, RFHostAllocator<RFDeferredReleaseEntry> > s_localReleases;
+    static std::vector<DeferredReleaseEntry, HostAllocator<DeferredReleaseEntry> > s_localReleases;
     s_localReleases.clear();
 
     {
-        std::lock_guard<std::mutex> lock(s_deferredReleasesMutex);
-        if (s_deferredReleases.empty()) {
-            s_deferredReleasesCount.store(0, std::memory_order_release);
+        std::lock_guard<std::mutex> lock(rainfall::renderer::s_deferredReleasesMutex);
+        if (rainfall::renderer::s_deferredReleases.empty()) {
+            rainfall::renderer::s_deferredReleasesCount.store(0, std::memory_order_release);
             return;
         }
-        s_localReleases.swap(s_deferredReleases);
-        s_deferredReleasesCount.store(0, std::memory_order_release);
+        s_localReleases.swap(rainfall::renderer::s_deferredReleases);
+        rainfall::renderer::s_deferredReleasesCount.store(0, std::memory_order_release);
     }
     for (const auto& entry : s_localReleases) {
         entry.callback(entry.userdata);
     }
 }
+} // namespace rainfall::deferred
 
+
+namespace rainfall::renderer {
 static std::recursive_mutex s_gpuDeviceMutex;
+} // namespace rainfall::renderer
 
-extern "C" void rfGPUDeviceLock(void) {
-    s_gpuDeviceMutex.lock();
+
+namespace rainfall::gpu {
+void deviceLock() {
+    rainfall::renderer::s_gpuDeviceMutex.lock();
 }
 
-extern "C" void rfGPUDeviceUnlock(void) {
-    s_gpuDeviceMutex.unlock();
+void deviceUnlock() {
+    rainfall::renderer::s_gpuDeviceMutex.unlock();
 }
 
-extern "C" void rfGPUSetCustomHLSLSources(const char* vsSource, const char* fsSource) {
+void setCustomHLSLSources(const char* vsSource, const char* fsSource) {
     if (g_rfBackend) {
         g_rfBackend->setCustomHLSLSources(vsSource, fsSource);
     }
 }
 
-extern "C" void rfGPUSetCustomHLSLSource(const char* source) {
-    rfGPUSetCustomHLSLSources(nullptr, source);
+void setCustomHLSLSource(const char* source) {
+    rainfall::gpu::setCustomHLSLSources(nullptr, source);
 }
 
-extern "C" void rfGPUShaderPrecompileCustomHLSLSources(const char* vsSource, const char* fsSource) {
+void shaderPrecompileCustomHLSLSources(const char* vsSource, const char* fsSource) {
     if (g_rfBackend) {
         g_rfBackend->precompileCustomHLSLSources(vsSource, fsSource);
     }
 }
 
-extern "C" void rfGPUShaderPrecompileCustomHLSL(const char* customHLSL) {
-    rfGPUShaderPrecompileCustomHLSLSources(nullptr, customHLSL);
+void shaderPrecompileCustomHLSL(const char* customHLSL) {
+    rainfall::gpu::shaderPrecompileCustomHLSLSources(nullptr, customHLSL);
 }
+} // namespace rainfall::gpu
+

@@ -58,7 +58,7 @@ Result SearchHandle(
 
 Handle* FindHandle(OSModuleInfo* module);
 
-void RegisterHandle(OSModuleInfo* module, Handle* handle); 
-void UnregisterHandle(OSModuleInfo* module);
+void registerHandle(OSModuleInfo* module, Handle* handle); 
+void unregisterHandle(OSModuleInfo* module);
 
 } // namespace rainfall::module

@@ -5,80 +5,87 @@
 #include <dolphin/types.h>
 #include <rainfall/input/input.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+namespace rainfall::input {
+inline constexpr int kKeyCount = 512;
+inline constexpr int kMouseButtonCount = 8;
+inline constexpr int kGamepadButtonCount = 32;
+inline constexpr int kGamepadAxisCount = 16;
+inline constexpr int kMaxGamepads = 4;
+} // namespace rainfall::input
 
-#define RF_INPUT_KEY_COUNT            512
-#define RF_INPUT_MOUSE_BUTTON_COUNT   8
-#define RF_INPUT_GAMEPAD_BUTTON_COUNT 32
-#define RF_INPUT_GAMEPAD_AXIS_COUNT   16
-#define RF_INPUT_MAX_GAMEPADS         4
+namespace rainfall::input {
+inline constexpr int kKeyUnknown = 0;
+} // namespace rainfall::input
 
-#define RF_INPUT_KEY_UNKNOWN 0
-
-struct RFGamepadState {
-    bool  buttons[RF_INPUT_GAMEPAD_BUTTON_COUNT];
-    float axes[RF_INPUT_GAMEPAD_AXIS_COUNT];
+namespace rainfall {
+struct GamepadState {
+    bool  buttons[input::kGamepadButtonCount];
+    float axes[input::kGamepadAxisCount];
     bool  connected;
 };
+} // namespace rainfall
 
-struct RFInputState {
-    bool  keys[RF_INPUT_KEY_COUNT];
-    bool  mouseButtons[RF_INPUT_MOUSE_BUTTON_COUNT];
+namespace rainfall {
+struct InputState {
+    bool  keys[input::kKeyCount];
+    bool  mouseButtons[input::kMouseButtonCount];
     float mouseX, mouseY;
     float mouseDeltaX, mouseDeltaY;
     float scrollY;
-    RFGamepadState gamepads[RF_INPUT_MAX_GAMEPADS];
+    rainfall::GamepadState gamepads[input::kMaxGamepads];
     float gyroX, gyroY, gyroZ;       ///< radians/sec
     float accelX, accelY, accelZ;    ///< m/s^2
 };
+} // namespace rainfall
 
-struct RFInputContext {
-    RF_InputDevice activeDevice;
+namespace rainfall {
+struct InputContext {
+    input::Device activeDevice;
 };
+} // namespace rainfall
 
-bool rfInputIsBindingHeld(RF_InputBinding binding);
+namespace rainfall::input {
 
-bool  rfInputKeyHeld(int code);
-bool  rfInputGamepadButtonHeld(int device, int code);
-float rfInputGamepadAxisValue(int device, int code);
-bool  rfInputIsGamepadConnected(int device);
+bool isBindingHeld(Binding binding);
 
-int rfInputGetGamepadDeviceCount(void);
+bool  keyHeld(int code);
+bool  gamepadButtonHeld(int device, int code);
+float gamepadAxisValue(int device, int code);
+bool  isGamepadConnected(int device);
 
-bool rfInputIsWindowFocused(void);
-void rfInputSetRelativeMouseMode(bool enabled);
-void rfInputGetMouseDelta(float* dx, float* dy);
-void rfInputGetMousePosition(float* x, float* y);
-bool rfInputIsMouseButtonDown(int button);
-void rfInputSetMouseModeEnabled(bool enabled);
-bool rfInputIsMouseModeEnabled(void);
-bool rfInputUseMouse(void);
-bool rfInputUseGyro(void);
-bool rfInputGetPointerOnScreen(float* outX, float* outY);
-bool rfInputGetAccelerationG(float* outX, float* outY, float* outZ);
+int getGamepadDeviceCount();
 
-void rfInput_SetGyroUseMouse(bool enabled);
-bool rfInputMouseIsGyroSource(void);
-void rfInputMouseGyroTick(void);
+bool isWindowFocused();
+void setRelativeMouseMode(bool enabled);
+void getMouseDelta(float* dx, float* dy);
+void getMousePosition(float* x, float* y);
+bool isMouseButtonDown(int button);
+void setMouseModeEnabled(bool enabled);
+bool isMouseModeEnabled();
+bool useMouse();
+bool useGyro();
+bool getPointerOnScreen(float* outX, float* outY);
+bool getAccelerationG(float* outX, float* outY, float* outZ);
 
-void rfInputProcessEvent(void* event);
+void setGyroUseMouse(bool enabled);
+bool mouseIsGyroSource();
+void mouseGyroTick();
+void gamepadRefreshDevices();
 
-void rfInputClearData(void);
+void processEvent(void* event);
 
-bool rfInputPollLastPressedKey(int* outKey);
-bool rfInputPollLastScancode(int* outScancode);
+void clearData();
 
-bool rfInputPollLastGamepadButton(int* outDevice, int* outButton);
-bool rfInputPollLastGamepadAxis(int* outDevice, int* outAxis, bool* outPositive);
-bool rfInputPollLastGamepadInput(int* outDevice, RF_InputBinding* out);
+bool pollLastPressedKey(int* outKey);
+bool pollLastScancode(int* outScancode);
 
-extern RFInputState   s_input;
-extern RFInputContext s_inputContext;
+bool pollLastGamepadButton(int* outDevice, int* outButton);
+bool pollLastGamepadAxis(int* outDevice, int* outAxis, bool* outPositive);
+bool pollLastGamepadInput(int* outDevice, Binding* out);
 
-#ifdef __cplusplus
-}
-#endif
+} // namespace rainfall::input
+
+extern rainfall::InputState   s_input;
+extern rainfall::InputContext s_inputContext;
 
 #endif /* RAINFALL_INPUT_BACKEND_H */

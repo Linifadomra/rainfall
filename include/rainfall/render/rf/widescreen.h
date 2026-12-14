@@ -5,35 +5,33 @@
 
 #include "dolphin/types.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+namespace rainfall::widescreen {
+inline constexpr int kOrthoPillarbox = 0;
+inline constexpr int kOrthoFullWidth = 1;
+} // namespace rainfall::widescreen
 
-#define RF_WIDESCREEN_ORTHO_PILLARBOX  0
-#define RF_WIDESCREEN_ORTHO_FULL_WIDTH 1
+namespace rainfall::widescreen {
 
-void rfWidescreenSetEnabled(int enabled);
-int rfWidescreenIsEnabled(void);
+void setEnabled(int enabled);
+int isEnabled();
 
-void rfWidescreenSetBaseAspect(float aspect);
-float rfWidescreenGetBaseAspect(void);
+void setBaseAspect(float aspect);
+float getBaseAspect();
 
-void rfWidescreenSetMaxAspect(float aspect);
+void setMaxAspect(float aspect);
 
-void rfWidescreenUpdate(void);
+void update();
 
-float rfWidescreenGetAspect(void);
-float rfWidescreenGetScale(void);
-float rfWidescreenAdjustAspect(float baseAspect);
+float getAspect();
+float getScale();
+float adjustAspect(float baseAspect);
 
-void rfWidescreenSetOrthoMode(int mode);
-int rfWidescreenGetOrthoMode(void);
+void setOrthoMode(int mode);
+int getOrthoMode();
 
-int rfWidescreenApplyOrtho(float mtx[4][4]);
-int rfWidescreenApplyPerspective(float mtx[4][4]);
+int applyOrtho(float mtx[4][4]);
+int applyPerspective(float mtx[4][4]);
 
-#ifdef __cplusplus
-}
-#endif
+} // namespace rainfall::widescreen
 
 #endif

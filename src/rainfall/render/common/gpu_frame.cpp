@@ -3,10 +3,10 @@
 #include "rainfall/render/gpu/rf_overflow_log.h"
 #include "rainfall/heap_diag.h"
 #include "rainfall/log.h"
-#include <string.h>
+#include <cstring>
 #include <thread>
 #include <chrono>
-#include <stdlib.h>
+#include <cstdlib>
 #include <atomic>
 #include <algorithm>
 #include <vector>
@@ -20,42 +20,49 @@
 #endif
 #include "rainfall/render/common/gpu_threaded_internal.h"
 
-RFOverflowStats g_rfOverflowStats = {};
+rainfall::OverflowStats g_rfOverflowStats = {};
 
+namespace rainfall::renderthread {
 std::atomic<unsigned int> g_rfAsyncPipelineBuilds { 0 };
 
 static int s_motionVelocityMRT = 0;
+} // namespace rainfall::renderthread
+
 
 namespace rainfall::gpu {
 
-int asyncPipelinePending(void) {
-    return g_rfAsyncPipelineBuilds.load(std::memory_order_relaxed) != 0 ? 1 : 0;
+int asyncPipelinePending() {
+    return rainfall::renderthread::g_rfAsyncPipelineBuilds.load(std::memory_order_relaxed) != 0 ? 1 : 0;
 }
 
-void setMotionVelocityMRT(int enabled) { s_motionVelocityMRT = enabled ? 1 : 0; }
-int motionVelocityMRTEnabled(void) { return s_motionVelocityMRT; }
+void setMotionVelocityMRT(int enabled) { rainfall::renderthread::s_motionVelocityMRT = enabled ? 1 : 0; }
+int motionVelocityMRTEnabled() { return rainfall::renderthread::s_motionVelocityMRT; }
 
 } // namespace rainfall::gpu
 
+namespace rainfall::renderthread {
 std::atomic<unsigned int> g_rfRenderThreadFramesDone { 0 };
 std::atomic<unsigned int> g_rfRenderThreadFramesSubmitted { 0 };
 
 static std::mutex s_rfRenderThreadIdleMutex;
 static std::condition_variable s_rfRenderThreadIdleCv;
+} // namespace rainfall::renderthread
 
-extern "C" unsigned int rfRenderThreadFramesDone(void) {
+
+namespace rainfall::renderthread {
+unsigned int framesDone() {
     return g_rfRenderThreadFramesDone.load(std::memory_order_acquire);
 }
 
-extern "C" unsigned int rfRenderThreadFramesSubmitted(void) {
+unsigned int framesSubmitted() {
     return g_rfRenderThreadFramesSubmitted.load(std::memory_order_acquire);
 }
 
-void rfRenderThreadNoteFrameSubmitted(void) {
+void noteFrameSubmitted() {
     g_rfRenderThreadFramesSubmitted.fetch_add(1, std::memory_order_release);
 }
 
-void rfRenderThreadNoteFrameDone(void) {
+void noteFrameDone() {
     {
         std::lock_guard<std::mutex> lock(s_rfRenderThreadIdleMutex);
         g_rfRenderThreadFramesDone.fetch_add(1, std::memory_order_release);
@@ -63,7 +70,7 @@ void rfRenderThreadNoteFrameDone(void) {
     s_rfRenderThreadIdleCv.notify_all();
 }
 
-extern "C" void rfRenderThreadWaitIdle(void) {
+void waitIdle() {
     const unsigned int target = g_rfRenderThreadFramesSubmitted.load(std::memory_order_acquire);
     if ((int)(g_rfRenderThreadFramesDone.load(std::memory_order_acquire) - target) >= 0) {
         return;
@@ -75,7 +82,7 @@ extern "C" void rfRenderThreadWaitIdle(void) {
         if (std::chrono::steady_clock::now() >= deadline) {
             static unsigned int s_timeoutCount = 0;
             if ((s_timeoutCount++ % 16) == 0) {
-                RF_WARN("render", "rfRenderThreadWaitIdle TIMED OUT (submitted=%u done=%u); "
+                rainfall::logging::warn("render", "renderthread::waitIdle TIMED OUT (submitted=%u done=%u); "
                         "proceeding while the render thread may still be reading game memory",
                         target, g_rfRenderThreadFramesDone.load(std::memory_order_acquire));
             }
@@ -84,10 +91,12 @@ extern "C" void rfRenderThreadWaitIdle(void) {
         std::this_thread::sleep_for(std::chrono::microseconds(200));
     }
 }
+} // namespace rainfall::renderthread
+
 
 namespace rainfall::gpu {
 
-static inline u64 rfGPUHashMix64(u64 value) {
+static inline u64 hashMix64(u64 value) {
     value ^= value >> 33;
     value *= 0xff51afd7ed558ccdULL;
     value ^= value >> 33;
@@ -115,15 +124,15 @@ u64 hashBytes64(const void* data, u32 size, u64 seed) {
         hash *= 0x100000001b3ULL;
     }
 
-    return rfGPUHashMix64(hash);
+    return hashMix64(hash);
 }
 
-u64 hashTexBindings(const RFGPUTexBinding* texBindings, u8 numTexBindings) {
+u64 hashTexBindings(const TexBinding* texBindings, u8 numTexBindings) {
     if (!texBindings || numTexBindings == 0) {
         return 0;
     }
     return hashBytes64(texBindings,
-                            (u32)numTexBindings * (u32)sizeof(RFGPUTexBinding),
+                            (u32)numTexBindings * (u32)sizeof(TexBinding),
                             0xcbf29ce484222325ULL ^ numTexBindings);
 }
 
@@ -131,19 +140,17 @@ u64 hashTexBindings(const RFGPUTexBinding* texBindings, u8 numTexBindings) {
 
 namespace rainfall::frame {
 
-#define RF_GPU_TEXBINDINGS_POOL_INITIAL_CAPACITY  (256u * 1024u)
-
-#define RF_GPU_PALETTE_ARENA_INITIAL_CAPACITY   (256u * 1024u)
 #if defined(__SWITCH__)
-#undef RF_GPU_TEXBINDINGS_POOL_INITIAL_CAPACITY
-#undef RF_GPU_PALETTE_ARENA_INITIAL_CAPACITY
-#define RF_GPU_TEXBINDINGS_POOL_INITIAL_CAPACITY  (64u * 1024u)
-#define RF_GPU_PALETTE_ARENA_INITIAL_CAPACITY   (64u * 1024u)
+inline constexpr u32 kTexbindingsPoolInitialCapacity = (64u * 1024u);
+inline constexpr u32 kPaletteArenaInitialCapacity = (64u * 1024u);
+#else
+inline constexpr u32 kTexbindingsPoolInitialCapacity = (256u * 1024u);
+inline constexpr u32 kPaletteArenaInitialCapacity = (256u * 1024u);
 #endif
-#define RF_GPU_PALETTE_SNAPSHOTS_INITIAL_COUNT  256u
-#define RF_GPU_PALETTE_MAX_ENTRIES              16384u
+inline constexpr u32 kPaletteSnapshotsInitialCount = 256u;
+inline constexpr u32 kPaletteMaxEntries = 16384u;
 
-void init(RFGPUFrameData* frame, u32 ringSize, u32 uniformSize, u32 maxCommands) {
+void init(gpu::FrameData* frame, u32 ringSize, u32 uniformSize, u32 maxCommands) {
     memset(frame, 0, sizeof(*frame));
 
     frame->cpuBufferCapacity = ringSize;
@@ -157,7 +164,7 @@ void init(RFGPUFrameData* frame, u32 ringSize, u32 uniformSize, u32 maxCommands)
     frame->cpuIndexBuffer = (u8*)malloc(frame->indexBufferCapacity);
     if (!frame->cpuIndexBuffer) {
         free(frame->cpuBuffer);
-        frame->cpuBuffer = NULL;
+        frame->cpuBuffer = nullptr;
         frame->cpuBufferCapacity = 0;
         return;
     }
@@ -166,77 +173,77 @@ void init(RFGPUFrameData* frame, u32 ringSize, u32 uniformSize, u32 maxCommands)
     frame->uniformBuffer = (u8*)malloc(frame->uniformBufferCapacity);
     if (!frame->uniformBuffer) {
         free(frame->cpuBuffer);
-        frame->cpuBuffer = NULL;
+        frame->cpuBuffer = nullptr;
         frame->cpuBufferCapacity = 0;
         return;
     }
 
     frame->commandCapacity = maxCommands;
-    frame->commands = (RFGPUDrawCommand*)malloc(frame->commandCapacity * sizeof(RFGPUDrawCommand));
+    frame->commands = (gpu::DrawCommand*)malloc(frame->commandCapacity * sizeof(gpu::DrawCommand));
     if (!frame->commands) {
         free(frame->cpuBuffer);
         free(frame->uniformBuffer);
-        frame->cpuBuffer = NULL;
+        frame->cpuBuffer = nullptr;
         frame->cpuBufferCapacity = 0;
-        frame->uniformBuffer = NULL;
+        frame->uniformBuffer = nullptr;
         frame->uniformBufferCapacity = 0;
         return;
     }
 
-    frame->renderCommandBufferCapacity = RF_GPU_RENDER_COMMAND_BUFFER_SIZE;
+    frame->renderCommandBufferCapacity = gpu::kRenderCommandBufferSize;
     frame->renderCommandBuffer = (u8*)malloc(frame->renderCommandBufferCapacity);
     if (!frame->renderCommandBuffer) {
         free(frame->commands);
         free(frame->cpuBuffer);
         free(frame->uniformBuffer);
-        frame->commands = NULL;
+        frame->commands = nullptr;
         frame->commandCapacity = 0;
-        frame->cpuBuffer = NULL;
+        frame->cpuBuffer = nullptr;
         frame->cpuBufferCapacity = 0;
-        frame->uniformBuffer = NULL;
+        frame->uniformBuffer = nullptr;
         frame->uniformBufferCapacity = 0;
         return;
     }
 
-    frame->texBindingsPoolCapacity = RF_GPU_TEXBINDINGS_POOL_INITIAL_CAPACITY;
+    frame->texBindingsPoolCapacity = kTexbindingsPoolInitialCapacity;
     frame->texBindingsPool = (u8*)malloc(frame->texBindingsPoolCapacity);
     if (!frame->texBindingsPool) {
         free(frame->renderCommandBuffer);
         free(frame->commands);
         free(frame->cpuBuffer);
         free(frame->uniformBuffer);
-        frame->renderCommandBuffer = NULL;
+        frame->renderCommandBuffer = nullptr;
         frame->renderCommandBufferCapacity = 0;
-        frame->commands = NULL;
+        frame->commands = nullptr;
         frame->commandCapacity = 0;
-        frame->cpuBuffer = NULL;
+        frame->cpuBuffer = nullptr;
         frame->cpuBufferCapacity = 0;
-        frame->uniformBuffer = NULL;
+        frame->uniformBuffer = nullptr;
         frame->uniformBufferCapacity = 0;
         return;
     }
     frame->texBindingsPoolWriteOffset = 0;
-    frame->cachedTexBindingsOffset = RF_GPU_TEXBINDINGS_OFFSET_NONE;
+    frame->cachedTexBindingsOffset = gpu::kTexbindingsOffsetNone;
     frame->cachedTexBindingsCount = 0;
 
-    frame->paletteArenaCapacity = RF_GPU_PALETTE_ARENA_INITIAL_CAPACITY;
+    frame->paletteArenaCapacity = kPaletteArenaInitialCapacity;
     frame->paletteArena = (u8*)malloc(frame->paletteArenaCapacity);
     frame->paletteArenaWriteOffset = 0;
-    frame->paletteSnapshotCapacity = RF_GPU_PALETTE_SNAPSHOTS_INITIAL_COUNT;
-    frame->paletteSnapshots = (RFGPUPaletteSnapshotHeader*)malloc(
-        frame->paletteSnapshotCapacity * sizeof(RFGPUPaletteSnapshotHeader));
+    frame->paletteSnapshotCapacity = kPaletteSnapshotsInitialCount;
+    frame->paletteSnapshots = (gpu::PaletteSnapshotHeader*)malloc(
+        frame->paletteSnapshotCapacity * sizeof(gpu::PaletteSnapshotHeader));
     frame->paletteSnapshotCount = 0;
     if (!frame->paletteArena || !frame->paletteSnapshots) {
         free(frame->paletteArena);
         free(frame->paletteSnapshots);
-        frame->paletteArena = NULL;
-        frame->paletteSnapshots = NULL;
+        frame->paletteArena = nullptr;
+        frame->paletteSnapshots = nullptr;
         frame->paletteArenaCapacity = 0;
         frame->paletteSnapshotCapacity = 0;
     }
 }
 
-void shutdown(RFGPUFrameData* frame) {
+void shutdown(gpu::FrameData* frame) {
     free(frame->cpuBuffer);
     free(frame->cpuIndexBuffer);
     free(frame->uniformBuffer);
@@ -248,7 +255,7 @@ void shutdown(RFGPUFrameData* frame) {
     memset(frame, 0, sizeof(*frame));
 }
 
-void reset(RFGPUFrameData* frame) {
+void reset(gpu::FrameData* frame) {
     frame->cpuWriteOffset = 0;
     frame->indexWriteOffset = 0;
     frame->uniformWriteOffset = 0;
@@ -258,7 +265,7 @@ void reset(RFGPUFrameData* frame) {
     frame->efbCopyCount = 0;
     frame->renderCommandWriteOffset = 0;
     frame->texBindingsPoolWriteOffset = 0;
-    frame->cachedTexBindingsOffset = RF_GPU_TEXBINDINGS_OFFSET_NONE;
+    frame->cachedTexBindingsOffset = gpu::kTexbindingsOffsetNone;
     frame->cachedTexBindingsCount = 0;
     frame->cachedDrawVtxOffset = 0xFFFFFFFF;
     frame->cachedBoneVtxOffset = 0xFFFFFFFF;
@@ -275,56 +282,56 @@ void reset(RFGPUFrameData* frame) {
     frame->clearColor[3] = 1.0f;
     frame->needsDepthReadback = 0;
     frame->peekZRequestCount = 0;
-    frame->imguiDrawData = NULL;
+    frame->imguiDrawData = nullptr;
     frame->mirrorMode = 0;
 }
 
 #if RF_GPU_STATE_VTX_DEDUP
-static u32 rfGPUFrameFindStateVtx(const RFGPUFrameData* frame, const void* src, u64 hash) {
+static u32 frameFindStateVtx(const gpu::FrameData* frame, const void* src, u64 hash) {
     for (u32 i = 0; i < frame->stateVtxDedupCount; i++) {
         if (frame->stateVtxDedupHashes[i] != hash) continue;
         const u32 off = frame->stateVtxDedupOffsets[i];
-        if (memcmp(frame->uniformBuffer + off, src, sizeof(RFGPUStateVtxUniforms)) == 0) {
+        if (memcmp(frame->uniformBuffer + off, src, sizeof(gpu::StateVtxUniforms)) == 0) {
             return off;
         }
     }
     return 0xFFFFFFFF;
 }
 
-static void rfGPUFrameRecordStateVtx(RFGPUFrameData* frame, u32 offset, u64 hash) {
-    if (frame->stateVtxDedupCount >= RF_GPU_STATE_VTX_DEDUP_MAX) return;
+static void frameRecordStateVtx(gpu::FrameData* frame, u32 offset, u64 hash) {
+    if (frame->stateVtxDedupCount >= gpu::kStateVtxDedupMax) return;
     frame->stateVtxDedupOffsets[frame->stateVtxDedupCount] = offset;
     frame->stateVtxDedupHashes[frame->stateVtxDedupCount] = hash;
     frame->stateVtxDedupCount++;
 }
 #endif
 
-static u32 rfGPUFrameAllocTexBindings(RFGPUFrameData* frame,
-                                      const RFGPUTexBinding* src,
+static u32 frameAllocTexBindings(gpu::FrameData* frame,
+                                      const gpu::TexBinding* src,
                                       u8 numTexBindings) {
     if (!frame || !src || numTexBindings == 0) {
-        return RF_GPU_TEXBINDINGS_OFFSET_NONE;
+        return gpu::kTexbindingsOffsetNone;
     }
 
-    if (frame->cachedTexBindingsOffset != RF_GPU_TEXBINDINGS_OFFSET_NONE &&
+    if (frame->cachedTexBindingsOffset != gpu::kTexbindingsOffsetNone &&
         frame->cachedTexBindingsCount == numTexBindings) {
         const u8* prev = frame->texBindingsPool + frame->cachedTexBindingsOffset;
-        if (memcmp(prev, src, (size_t)numTexBindings * sizeof(RFGPUTexBinding)) == 0) {
+        if (memcmp(prev, src, (size_t)numTexBindings * sizeof(gpu::TexBinding)) == 0) {
             return frame->cachedTexBindingsOffset;
         }
     }
 
-    if (frame->texBindingsPoolWriteOffset + RF_GPU_TEXBINDINGS_SLOT_STRIDE >
+    if (frame->texBindingsPoolWriteOffset + gpu::kTexbindingsSlotStride >
         frame->texBindingsPoolCapacity) {
         u32 newCap = frame->texBindingsPoolCapacity;
-        while (newCap < frame->texBindingsPoolWriteOffset + RF_GPU_TEXBINDINGS_SLOT_STRIDE) {
+        while (newCap < frame->texBindingsPoolWriteOffset + gpu::kTexbindingsSlotStride) {
             newCap *= 2;
         }
         u8* newBuf = (u8*)realloc(frame->texBindingsPool, newCap);
         if (!newBuf) {
             g_rfOverflowStats.texBindingsAllocFail++;
             RF_OVERFLOW_WARN("texBindings pool realloc failed: newCap=%u (textures unbound)", newCap);
-            return RF_GPU_TEXBINDINGS_OFFSET_NONE;
+            return gpu::kTexbindingsOffsetNone;
         }
         frame->texBindingsPool = newBuf;
         frame->texBindingsPoolCapacity = newCap;
@@ -332,38 +339,38 @@ static u32 rfGPUFrameAllocTexBindings(RFGPUFrameData* frame,
 
     const u32 offset = frame->texBindingsPoolWriteOffset;
     u8* dst = frame->texBindingsPool + offset;
-    const u32 activeBytes = (u32)numTexBindings * (u32)sizeof(RFGPUTexBinding);
+    const u32 activeBytes = (u32)numTexBindings * (u32)sizeof(gpu::TexBinding);
     memcpy(dst, src, activeBytes);
-    if (activeBytes < RF_GPU_TEXBINDINGS_SLOT_STRIDE) {
-        memset(dst + activeBytes, 0, RF_GPU_TEXBINDINGS_SLOT_STRIDE - activeBytes);
+    if (activeBytes < gpu::kTexbindingsSlotStride) {
+        memset(dst + activeBytes, 0, gpu::kTexbindingsSlotStride - activeBytes);
     }
 
-    frame->texBindingsPoolWriteOffset += RF_GPU_TEXBINDINGS_SLOT_STRIDE;
+    frame->texBindingsPoolWriteOffset += gpu::kTexbindingsSlotStride;
     frame->cachedTexBindingsOffset = offset;
     frame->cachedTexBindingsCount = numTexBindings;
     return offset;
 }
 
-u16 snapshotPalette(RFGPUFrameData* frame, const u8* rgba, u16 numEntries, u8 format) {
+u16 snapshotPalette(gpu::FrameData* frame, const u8* rgba, u16 numEntries, u8 format) {
     if (!frame || !frame->paletteArena || !frame->paletteSnapshots || !rgba || numEntries == 0) {
-        return RF_GPU_PALETTE_SNAPSHOT_NONE;
+        return gpu::kPaletteSnapshotNone;
     }
-    if (numEntries > RF_GPU_PALETTE_MAX_ENTRIES) {
-        numEntries = (u16)RF_GPU_PALETTE_MAX_ENTRIES;
+    if (numEntries > kPaletteMaxEntries) {
+        numEntries = (u16)kPaletteMaxEntries;
     }
 
     const u32 bytes = (u32)numEntries * 4u;
     const u64 contentHash = rainfall::gpu::hashBytes64(rgba, bytes, 0x9e3779b97f4a7c15ULL ^ numEntries);
 
     for (u32 i = 0; i < frame->paletteSnapshotCount; i++) {
-        const RFGPUPaletteSnapshotHeader& h = frame->paletteSnapshots[i];
+        const gpu::PaletteSnapshotHeader& h = frame->paletteSnapshots[i];
         if (h.contentHash == contentHash && h.numEntries == numEntries && h.format == format) {
             return (u16)i;
         }
     }
 
-    if (frame->paletteSnapshotCount >= RF_GPU_PALETTE_SNAPSHOT_NONE) {
-        return RF_GPU_PALETTE_SNAPSHOT_NONE;
+    if (frame->paletteSnapshotCount >= gpu::kPaletteSnapshotNone) {
+        return gpu::kPaletteSnapshotNone;
     }
 
     if (frame->paletteArenaWriteOffset + bytes > frame->paletteArenaCapacity) {
@@ -371,7 +378,7 @@ u16 snapshotPalette(RFGPUFrameData* frame, const u8* rgba, u16 numEntries, u8 fo
         while (newCap < frame->paletteArenaWriteOffset + bytes) newCap *= 2;
         u8* newBuf = (u8*)realloc(frame->paletteArena, newCap);
         if (!newBuf) {
-            return RF_GPU_PALETTE_SNAPSHOT_NONE;
+            return gpu::kPaletteSnapshotNone;
         }
         frame->paletteArena = newBuf;
         frame->paletteArenaCapacity = newCap;
@@ -379,10 +386,10 @@ u16 snapshotPalette(RFGPUFrameData* frame, const u8* rgba, u16 numEntries, u8 fo
 
     if (frame->paletteSnapshotCount >= frame->paletteSnapshotCapacity) {
         u32 newCap = frame->paletteSnapshotCapacity ? frame->paletteSnapshotCapacity * 2 : 64u;
-        RFGPUPaletteSnapshotHeader* newArr = (RFGPUPaletteSnapshotHeader*)realloc(
-            frame->paletteSnapshots, newCap * sizeof(RFGPUPaletteSnapshotHeader));
+        gpu::PaletteSnapshotHeader* newArr = (gpu::PaletteSnapshotHeader*)realloc(
+            frame->paletteSnapshots, newCap * sizeof(gpu::PaletteSnapshotHeader));
         if (!newArr) {
-            return RF_GPU_PALETTE_SNAPSHOT_NONE;
+            return gpu::kPaletteSnapshotNone;
         }
         frame->paletteSnapshots = newArr;
         frame->paletteSnapshotCapacity = newCap;
@@ -393,7 +400,7 @@ u16 snapshotPalette(RFGPUFrameData* frame, const u8* rgba, u16 numEntries, u8 fo
     frame->paletteArenaWriteOffset += bytes;
 
     const u16 idx = (u16)frame->paletteSnapshotCount;
-    RFGPUPaletteSnapshotHeader& h = frame->paletteSnapshots[idx];
+    gpu::PaletteSnapshotHeader& h = frame->paletteSnapshots[idx];
     h.contentHash = contentHash;
     h.rgbaOffset = rgbaOffset;
     h.numEntries = numEntries;
@@ -403,19 +410,19 @@ u16 snapshotPalette(RFGPUFrameData* frame, const u8* rgba, u16 numEntries, u8 fo
     return idx;
 }
 
-const u8* getPaletteSnapshot(const RFGPUFrameData* frame, u16 idx,
+const u8* getPaletteSnapshot(const gpu::FrameData* frame, u16 idx,
                                        u8* outFormat, u16* outEntries, u64* outHash) {
     if (!frame || !frame->paletteSnapshots || idx >= frame->paletteSnapshotCount) {
-        return NULL;
+        return nullptr;
     }
-    const RFGPUPaletteSnapshotHeader& h = frame->paletteSnapshots[idx];
+    const gpu::PaletteSnapshotHeader& h = frame->paletteSnapshots[idx];
     if (outFormat) *outFormat = h.format;
     if (outEntries) *outEntries = h.numEntries;
     if (outHash) *outHash = h.contentHash;
     return frame->paletteArena + h.rgbaOffset;
 }
 
-void setClearColor(RFGPUFrameData* frame, float r, float g, float b, float a) {
+void setClearColor(gpu::FrameData* frame, float r, float g, float b, float a) {
     if (!frame) return;
     frame->clearColor[0] = r;
     frame->clearColor[1] = g;
@@ -423,7 +430,7 @@ void setClearColor(RFGPUFrameData* frame, float r, float g, float b, float a) {
     frame->clearColor[3] = a;
 }
 
-void growRenderCommand(RFGPUFrameData* frame, u32 needed) {
+void growRenderCommand(gpu::FrameData* frame, u32 needed) {
     if (!frame || needed == 0) {
         return;
     }
@@ -434,7 +441,7 @@ void growRenderCommand(RFGPUFrameData* frame, u32 needed) {
     }
     u32 newCap = frame->renderCommandBufferCapacity;
     if (newCap == 0) {
-        newCap = RF_GPU_RENDER_COMMAND_BUFFER_SIZE;
+        newCap = gpu::kRenderCommandBufferSize;
     }
     u32 prevCap = 0;
     while (newCap < needed) {
@@ -457,15 +464,15 @@ void growRenderCommand(RFGPUFrameData* frame, u32 needed) {
     frame->renderCommandBufferCapacity = newCap;
 }
 
-u8* allocRenderCommandBytes(RFGPUFrameData* frame, u32 size) {
+u8* allocRenderCommandBytes(gpu::FrameData* frame, u32 size) {
     if (!frame || !frame->renderCommandBuffer || size == 0) {
-        return NULL;
+        return nullptr;
     }
     if (frame->renderCommandWriteOffset + size > frame->renderCommandBufferCapacity) {
         growRenderCommand(frame, frame->renderCommandWriteOffset + size);
         if (!frame->renderCommandBuffer ||
             frame->renderCommandWriteOffset + size > frame->renderCommandBufferCapacity) {
-            return NULL;
+            return nullptr;
         }
     }
     u8* ptr = frame->renderCommandBuffer + frame->renderCommandWriteOffset;
@@ -473,17 +480,17 @@ u8* allocRenderCommandBytes(RFGPUFrameData* frame, u32 size) {
     return ptr;
 }
 
-u8* allocVertices(RFGPUFrameData* frame, u32 numVerts, u32* outOffset) {
-    u32 size = numVerts * RF_GPU_FIXED_VERTEX_STRIDE;
+u8* allocVertices(gpu::FrameData* frame, u32 numVerts, u32* outOffset) {
+    u32 size = numVerts * gpu::kFixedVertexStride;
 
     if (frame->cpuWriteOffset + size > frame->cpuBufferCapacity) {
-        const u32 kMaxVertexRing = RF_GPU_RING_BUFFER_SIZE;
+        const u32 kMaxVertexRing = gpu::kRingBufferSize;
         u32 need = frame->cpuWriteOffset + size;
         if (need > kMaxVertexRing) {
             g_rfOverflowStats.vertexRingExhausted++;
             RF_OVERFLOW_WARN("vertex ring exhausted: used=%u cap=%u need=%u (draw dropped)",
                              frame->cpuWriteOffset, frame->cpuBufferCapacity, size);
-            return NULL;
+            return nullptr;
         }
         u32 newCap = frame->cpuBufferCapacity ? frame->cpuBufferCapacity : (1024u * 1024u);
         while (newCap < need) {
@@ -497,7 +504,7 @@ u8* allocVertices(RFGPUFrameData* frame, u32 numVerts, u32* outOffset) {
         if (!newBuf) {
             g_rfOverflowStats.vertexRingGrowFail++;
             RF_OVERFLOW_WARN("vertex ring grow failed: need=%u newCap=%u", size, newCap);
-            return NULL;
+            return nullptr;
         }
         frame->cpuBuffer = newBuf;
         frame->cpuBufferCapacity = newCap;
@@ -510,13 +517,13 @@ u8* allocVertices(RFGPUFrameData* frame, u32 numVerts, u32* outOffset) {
     return ptr;
 }
 
-void trimVertices(RFGPUFrameData* frame, u32 reservedVerts, u32 actualVerts) {
-    u32 trimBytes = (reservedVerts - actualVerts) * RF_GPU_FIXED_VERTEX_STRIDE;
+void trimVertices(gpu::FrameData* frame, u32 reservedVerts, u32 actualVerts) {
+    u32 trimBytes = (reservedVerts - actualVerts) * gpu::kFixedVertexStride;
     if (trimBytes > 0 && frame->cpuWriteOffset >= trimBytes)
         frame->cpuWriteOffset -= trimBytes;
 }
 
-u32* allocIndices(RFGPUFrameData* frame, u32 numIndices, u32* outByteOffset) {
+u32* allocIndices(gpu::FrameData* frame, u32 numIndices, u32* outByteOffset) {
     u32 size = numIndices * 4;
 
     if (frame->indexWriteOffset + size > frame->indexBufferCapacity) {
@@ -527,7 +534,7 @@ u32* allocIndices(RFGPUFrameData* frame, u32 numIndices, u32* outByteOffset) {
             if (!newBuf) {
                 g_rfOverflowStats.vertexRingGrowFail++;
                 RF_OVERFLOW_WARN("index ring grow failed: need=%u newCap=%u", size, newCap);
-                return NULL;
+                return nullptr;
             }
             frame->cpuIndexBuffer = newBuf;
             frame->indexBufferCapacity = newCap;
@@ -535,7 +542,7 @@ u32* allocIndices(RFGPUFrameData* frame, u32 numIndices, u32* outByteOffset) {
             g_rfOverflowStats.vertexRingExhausted++;
             RF_OVERFLOW_WARN("index ring exhausted mid-frame: used=%u cap=%u need=%u (draw dropped)",
                              frame->indexWriteOffset, frame->indexBufferCapacity, size);
-            return NULL;
+            return nullptr;
         }
     }
 
@@ -546,20 +553,20 @@ u32* allocIndices(RFGPUFrameData* frame, u32 numIndices, u32* outByteOffset) {
     return ptr;
 }
 
-void trimIndices(RFGPUFrameData* frame, u32 reservedIndices, u32 actualIndices) {
+void trimIndices(gpu::FrameData* frame, u32 reservedIndices, u32 actualIndices) {
     u32 trimBytes = (reservedIndices - actualIndices) * 4;
     if (trimBytes > 0 && frame->indexWriteOffset >= trimBytes)
         frame->indexWriteOffset -= trimBytes;
 }
 
-void setLastDrawIndexed(RFGPUFrameData* frame, u32 indexByteOffset, u32 indexCount) {
+void setLastDrawIndexed(gpu::FrameData* frame, u32 indexByteOffset, u32 indexCount) {
     if (!frame || frame->commandCount == 0) return;
-    RFGPUDrawCommand& cmd = frame->commands[frame->commandCount - 1];
+    gpu::DrawCommand& cmd = frame->commands[frame->commandCount - 1];
     cmd.indexOffset = indexByteOffset;
     cmd.indexCount = indexCount;
 }
 
-static u32 rfGPUFrameAllocUniform(RFGPUFrameData* frame, u32 size) {
+static u32 frameAllocUniform(gpu::FrameData* frame, u32 size) {
     u32 aligned = (size + 15) & ~15u;
     if (frame->uniformWriteOffset + aligned > frame->uniformBufferCapacity) {
         u32 newCap = frame->uniformBufferCapacity;
@@ -578,7 +585,7 @@ static u32 rfGPUFrameAllocUniform(RFGPUFrameData* frame, u32 size) {
     return offset;
 }
 
-static bool rfGPUFrameEnsureDrawCommandCapacity(RFGPUFrameData* frame) {
+static bool frameEnsureDrawCommandCapacity(gpu::FrameData* frame) {
     if (!frame) {
         return false;
     }
@@ -596,8 +603,8 @@ static bool rfGPUFrameEnsureDrawCommandCapacity(RFGPUFrameData* frame) {
     if (newCap > kMaxDrawCommands) {
         newCap = kMaxDrawCommands;
     }
-    RFGPUDrawCommand* grown =
-        (RFGPUDrawCommand*)realloc(frame->commands, newCap * sizeof(RFGPUDrawCommand));
+    gpu::DrawCommand* grown =
+        (gpu::DrawCommand*)realloc(frame->commands, newCap * sizeof(gpu::DrawCommand));
     if (!grown) {
         g_rfOverflowStats.drawCommandArrayFull++;
         RF_OVERFLOW_WARN("draw command array grow failed: cap=%u (draw dropped)",
@@ -609,25 +616,25 @@ static bool rfGPUFrameEnsureDrawCommandCapacity(RFGPUFrameData* frame) {
     return true;
 }
 
-void addDrawCommand(RFGPUFrameData* frame,
+void addDrawCommand(gpu::FrameData* frame,
                                u64 vertexBufferHandle,
                                u32 vertexOffset, u32 vertexCount, u8 primitiveType,
                                u64 shaderHash,
-                               const RFShaderConfig* shaderConfig,
-                               const RFGPUDrawVtxUniforms* drawVtxUniforms,
-                               const RFGPUBoneVtxUniforms* boneVtxUniforms,
+                               const shader::Config* shaderConfig,
+                               const gpu::DrawVtxUniforms* drawVtxUniforms,
+                               const gpu::BoneVtxUniforms* boneVtxUniforms,
                                int boneVtxDirty,
-                               const RFGPUStateVtxUniforms* stateVtxUniforms,
+                               const gpu::StateVtxUniforms* stateVtxUniforms,
                                int stateVtxDirty,
-                               const RFGPUFragUniforms* fragUniforms,
+                               const gpu::FragUniforms* fragUniforms,
                                int fragDirty,
-                               const RFGPUFragPaletteUniforms* fragPaletteUniforms,
-                               const RFGPURenderState* renderState,
-                               const RFGPUTexBinding* texBindings, u8 numTexBindings,
-                               const RFGPUViewport* viewport, const RFGPUScissor* scissor,
+                               const gpu::FragPaletteUniforms* fragPaletteUniforms,
+                               const gpu::RenderState* renderState,
+                               const gpu::TexBinding* texBindings, u8 numTexBindings,
+                               const gpu::Viewport* viewport, const gpu::Scissor* scissor,
                                u8 orthographicProjection,
                                u64 cachedPipelineKey) {
-    if (!rfGPUFrameEnsureDrawCommandCapacity(frame)) {
+    if (!frameEnsureDrawCommandCapacity(frame)) {
         return;
     }
 
@@ -637,9 +644,9 @@ void addDrawCommand(RFGPUFrameData* frame,
             frame->cachedShaderConfigHash == shaderHash) {
             shaderConfigOff = frame->cachedShaderConfigOffset;
         } else {
-            shaderConfigOff = rfGPUFrameAllocUniform(frame, sizeof(RFShaderConfig));
+            shaderConfigOff = frameAllocUniform(frame, sizeof(shader::Config));
             if (shaderConfigOff == 0xFFFFFFFF) return;
-            memcpy(frame->uniformBuffer + shaderConfigOff, shaderConfig, sizeof(RFShaderConfig));
+            memcpy(frame->uniformBuffer + shaderConfigOff, shaderConfig, sizeof(shader::Config));
             frame->cachedShaderConfigOffset = shaderConfigOff;
             frame->cachedShaderConfigHash = shaderHash;
         }
@@ -648,22 +655,22 @@ void addDrawCommand(RFGPUFrameData* frame,
     u32 drawOff;
     if (drawVtxUniforms && frame->cachedDrawVtxOffset != 0xFFFFFFFF) {
         const void* prev = frame->uniformBuffer + frame->cachedDrawVtxOffset;
-        if (memcmp(prev, drawVtxUniforms, sizeof(RFGPUDrawVtxUniforms)) == 0) {
+        if (memcmp(prev, drawVtxUniforms, sizeof(gpu::DrawVtxUniforms)) == 0) {
             drawOff = frame->cachedDrawVtxOffset;
         } else {
-            drawOff = rfGPUFrameAllocUniform(frame, sizeof(RFGPUDrawVtxUniforms));
+            drawOff = frameAllocUniform(frame, sizeof(gpu::DrawVtxUniforms));
             if (drawOff == 0xFFFFFFFF) return;
-            memcpy(frame->uniformBuffer + drawOff, drawVtxUniforms, sizeof(RFGPUDrawVtxUniforms));
+            memcpy(frame->uniformBuffer + drawOff, drawVtxUniforms, sizeof(gpu::DrawVtxUniforms));
             frame->cachedDrawVtxOffset = drawOff;
         }
     } else {
-        drawOff = rfGPUFrameAllocUniform(frame, sizeof(RFGPUDrawVtxUniforms));
+        drawOff = frameAllocUniform(frame, sizeof(gpu::DrawVtxUniforms));
         if (drawOff == 0xFFFFFFFF) return;
         if (drawVtxUniforms) {
-            memcpy(frame->uniformBuffer + drawOff, drawVtxUniforms, sizeof(RFGPUDrawVtxUniforms));
+            memcpy(frame->uniformBuffer + drawOff, drawVtxUniforms, sizeof(gpu::DrawVtxUniforms));
         } else {
-            RFGPUDrawVtxUniforms* du = (RFGPUDrawVtxUniforms*)(frame->uniformBuffer + drawOff);
-            memset(du, 0, sizeof(RFGPUDrawVtxUniforms));
+            gpu::DrawVtxUniforms* du = (gpu::DrawVtxUniforms*)(frame->uniformBuffer + drawOff);
+            memset(du, 0, sizeof(gpu::DrawVtxUniforms));
             du->modelView[0] = du->modelView[5] = du->modelView[10] = du->modelView[15] = 1.0f;
             du->normalMtx[0][0] = du->normalMtx[1][1] = du->normalMtx[2][2] = 1.0f;
         }
@@ -675,9 +682,9 @@ void addDrawCommand(RFGPUFrameData* frame,
         if (!boneVtxDirty && frame->cachedBoneVtxOffset != 0xFFFFFFFFu) {
             boneOff = frame->cachedBoneVtxOffset;
         } else {
-            boneOff = rfGPUFrameAllocUniform(frame, sizeof(RFGPUBoneVtxUniforms));
+            boneOff = frameAllocUniform(frame, sizeof(gpu::BoneVtxUniforms));
             if (boneOff == 0xFFFFFFFFu) return;
-            memcpy(frame->uniformBuffer + boneOff, boneVtxUniforms, sizeof(RFGPUBoneVtxUniforms));
+            memcpy(frame->uniformBuffer + boneOff, boneVtxUniforms, sizeof(gpu::BoneVtxUniforms));
             frame->cachedBoneVtxOffset = boneOff;
         }
     }
@@ -691,14 +698,14 @@ void addDrawCommand(RFGPUFrameData* frame,
     }
     else if (stateVtxUniforms && frame->cachedStateVtxOffset != 0xFFFFFFFF &&
                memcmp(frame->uniformBuffer + frame->cachedStateVtxOffset,
-                      stateVtxUniforms, sizeof(RFGPUStateVtxUniforms)) == 0) {
+                      stateVtxUniforms, sizeof(gpu::StateVtxUniforms)) == 0) {
         stateOff = frame->cachedStateVtxOffset;
     }
 #if RF_GPU_STATE_VTX_DEDUP
     else if (stateVtxUniforms) {
-        stateHash = hashBytes64(stateVtxUniforms, sizeof(RFGPUStateVtxUniforms),
+        stateHash = hashBytes64(stateVtxUniforms, sizeof(gpu::StateVtxUniforms),
                                      0x9e3779b97f4a7c15ULL);
-        stateOff = rfGPUFrameFindStateVtx(frame, stateVtxUniforms, stateHash);
+        stateOff = frameFindStateVtx(frame, stateVtxUniforms, stateHash);
         if (stateOff != 0xFFFFFFFF) {
             frame->cachedStateVtxOffset = stateOff;
         }
@@ -706,16 +713,16 @@ void addDrawCommand(RFGPUFrameData* frame,
 #endif
 
     if (stateOff == 0xFFFFFFFF) {
-        stateOff = rfGPUFrameAllocUniform(frame, sizeof(RFGPUStateVtxUniforms));
+        stateOff = frameAllocUniform(frame, sizeof(gpu::StateVtxUniforms));
         if (stateOff == 0xFFFFFFFF) return;
         if (stateVtxUniforms) {
-            memcpy(frame->uniformBuffer + stateOff, stateVtxUniforms, sizeof(RFGPUStateVtxUniforms));
+            memcpy(frame->uniformBuffer + stateOff, stateVtxUniforms, sizeof(gpu::StateVtxUniforms));
 #if RF_GPU_STATE_VTX_DEDUP
-            rfGPUFrameRecordStateVtx(frame, stateOff, stateHash);
+            frameRecordStateVtx(frame, stateOff, stateHash);
 #endif
         } else {
-            RFGPUStateVtxUniforms* su = (RFGPUStateVtxUniforms*)(frame->uniformBuffer + stateOff);
-            memset(su, 0, sizeof(RFGPUStateVtxUniforms));
+            gpu::StateVtxUniforms* su = (gpu::StateVtxUniforms*)(frame->uniformBuffer + stateOff);
+            memset(su, 0, sizeof(gpu::StateVtxUniforms));
             su->projection[0] = su->projection[5] = su->projection[10] = su->projection[15] = 1.0f;
             for (int i = 0; i < 10; i++) {
                 su->texMtx[i][0] = su->texMtx[i][5] = su->texMtx[i][10] = su->texMtx[i][15] = 1.0f;
@@ -731,29 +738,29 @@ void addDrawCommand(RFGPUFrameData* frame,
 #if RF_GPU_STATE_VTX_DEDUP
     else if (fragUniforms && frame->cachedFragOffset != 0xFFFFFFFF &&
                memcmp(frame->uniformBuffer + frame->cachedFragOffset,
-                      fragUniforms, sizeof(RFGPUFragUniforms)) == 0) {
+                      fragUniforms, sizeof(gpu::FragUniforms)) == 0) {
         fragOff = frame->cachedFragOffset;
     }
 #endif
     else {
-        fragOff = rfGPUFrameAllocUniform(frame, sizeof(RFGPUFragUniforms));
+        fragOff = frameAllocUniform(frame, sizeof(gpu::FragUniforms));
         if (fragOff == 0xFFFFFFFF) return;
         if (fragUniforms) {
-            memcpy(frame->uniformBuffer + fragOff, fragUniforms, sizeof(RFGPUFragUniforms));
+            memcpy(frame->uniformBuffer + fragOff, fragUniforms, sizeof(gpu::FragUniforms));
         } else {
-            memset(frame->uniformBuffer + fragOff, 0, sizeof(RFGPUFragUniforms));
+            memset(frame->uniformBuffer + fragOff, 0, sizeof(gpu::FragUniforms));
         }
         frame->cachedFragOffset = fragOff;
     }
 
     u32 palOff = 0xFFFFFFFF;
     if (fragPaletteUniforms) {
-        palOff = rfGPUFrameAllocUniform(frame, sizeof(RFGPUFragPaletteUniforms));
+        palOff = frameAllocUniform(frame, sizeof(gpu::FragPaletteUniforms));
         if (palOff == 0xFFFFFFFF) return;
-        memcpy(frame->uniformBuffer + palOff, fragPaletteUniforms, sizeof(RFGPUFragPaletteUniforms));
+        memcpy(frame->uniformBuffer + palOff, fragPaletteUniforms, sizeof(gpu::FragPaletteUniforms));
     }
 
-    RFGPUDrawCommand& cmd = frame->commands[frame->commandCount++];
+    gpu::DrawCommand& cmd = frame->commands[frame->commandCount++];
     cmd.vertexBufferHandle = vertexBufferHandle;
     cmd.vertexOffset = vertexOffset;
     cmd.vertexCount = vertexCount;
@@ -762,6 +769,8 @@ void addDrawCommand(RFGPUFrameData* frame,
     cmd.primitiveType = primitiveType;
     cmd.orthographicProjection  = orthographicProjection;
     cmd.flags = 0;
+    if (shaderHash != 0 && shaderConfig && shaderConfig->efbIndirectDepthMask)
+        cmd.flags |= gpu::kSceneDepth;
     cmd.shaderHash = shaderHash;
     cmd.shaderConfigOffset = shaderConfigOff;
     cmd.drawVtxUniformOffset = drawOff;
@@ -779,9 +788,9 @@ void addDrawCommand(RFGPUFrameData* frame,
     cmd.resolvedPipeline = nullptr;
 
     if (renderState) {
-        memcpy(&cmd.renderState, renderState, sizeof(RFGPURenderState));
+        memcpy(&cmd.renderState, renderState, sizeof(gpu::RenderState));
     } else {
-        memset(&cmd.renderState, 0, sizeof(RFGPURenderState));
+        memset(&cmd.renderState, 0, sizeof(gpu::RenderState));
         cmd.renderState.depthFunc = 3;
         cmd.renderState.depthTest = 1;
         cmd.renderState.depthWrite = 1;
@@ -790,9 +799,9 @@ void addDrawCommand(RFGPUFrameData* frame,
     }
     cmd.numTexBindings = numTexBindings;
     if (texBindings && cmd.numTexBindings > 0) {
-        cmd.texBindingsOffset = rfGPUFrameAllocTexBindings(frame, texBindings, cmd.numTexBindings);
+        cmd.texBindingsOffset = frameAllocTexBindings(frame, texBindings, cmd.numTexBindings);
     } else {
-        cmd.texBindingsOffset = RF_GPU_TEXBINDINGS_OFFSET_NONE;
+        cmd.texBindingsOffset = gpu::kTexbindingsOffsetNone;
     }
     if (viewport) {
         cmd.viewport = *viewport;
@@ -808,23 +817,23 @@ void addDrawCommand(RFGPUFrameData* frame,
     cmd.texBindingsHash = 0;
 }
 
-void addDrawCommandClone(RFGPUFrameData* frame,
+void addDrawCommandClone(gpu::FrameData* frame,
                                     u64 vertexBufferHandle,
                                     u32 vertexOffset, u32 vertexCount,
                                     u8 primitiveType) {
     if (!frame) return;
     if (frame->commandCount == 0) return;
-    if (!rfGPUFrameEnsureDrawCommandCapacity(frame)) return;
+    if (!frameEnsureDrawCommandCapacity(frame)) return;
 
-    const RFGPUDrawCommand& src = frame->commands[frame->commandCount - 1];
-    RFGPUDrawCommand& cmd = frame->commands[frame->commandCount];
+    const gpu::DrawCommand& src = frame->commands[frame->commandCount - 1];
+    gpu::DrawCommand& cmd = frame->commands[frame->commandCount];
 
     cmd = src;
     cmd.vertexBufferHandle = vertexBufferHandle;
     cmd.vertexOffset = vertexOffset;
     cmd.vertexCount = vertexCount;
     cmd.resolvedPipeline = nullptr;
-    cmd.flags = (u8)(src.flags | RF_DRAW_FLAG_CLONED_FROM_PREV);
+    cmd.flags = (u8)(src.flags | gpu::kClonedFromPrev);
 
     if (primitiveType != src.primitiveType) {
         cmd.primitiveType = primitiveType;
@@ -837,46 +846,46 @@ void addDrawCommandClone(RFGPUFrameData* frame,
     frame->commandCount++;
 }
 
-void finalizeCommands(RFGPUFrameData* frame) {
+void finalizeCommands(gpu::FrameData* frame) {
     if (!frame) return;
-    RFGPUDrawCommand* cmds = frame->commands;
+    gpu::DrawCommand* cmds = frame->commands;
     const u32 count = frame->commandCount;
     if (count == 0) return;
 
-    u32 lastHashedOffset = RF_GPU_TEXBINDINGS_OFFSET_NONE - 1;
+    u32 lastHashedOffset = gpu::kTexbindingsOffsetNone - 1;
     u64 lastHash = 0;
     for (u32 i = 0; i < count; i++) {
-        RFGPUDrawCommand& cmd = cmds[i];
+        gpu::DrawCommand& cmd = cmds[i];
         if (cmd.numTexBindings == 0 ||
-            cmd.texBindingsOffset == RF_GPU_TEXBINDINGS_OFFSET_NONE) {
+            cmd.texBindingsOffset == gpu::kTexbindingsOffsetNone) {
             cmd.texBindingsHash = 0;
             } else if (cmd.texBindingsOffset == lastHashedOffset) {
                 cmd.texBindingsHash = lastHash;
             } else {
-                const RFGPUTexBinding* bindings =
-                    (const RFGPUTexBinding*)(frame->texBindingsPool + cmd.texBindingsOffset);
+                const gpu::TexBinding* bindings =
+                    (const gpu::TexBinding*)(frame->texBindingsPool + cmd.texBindingsOffset);
                 lastHash = rainfall::gpu::hashTexBindings(bindings, cmd.numTexBindings);
                 lastHashedOffset = cmd.texBindingsOffset;
                 cmd.texBindingsHash = lastHash;
             }
-        cmd.flags |= RF_DRAW_FLAG_HASH_FINALIZED;
+        cmd.flags |= gpu::kHashFinalized;
     }
 }
 
-RFGPUFrameData* getData(RFGPUFrameData* frame) {
+gpu::FrameData* getData(gpu::FrameData* frame) {
     return frame;
 }
 
-u32 mergeCommands(RFGPUFrameData* frame) {
+u32 mergeCommands(gpu::FrameData* frame) {
     u32 cmdCount = frame->commandCount;
     if (cmdCount < 2) return 0;
 
-    RFGPUDrawCommand* cmds = frame->commands;
+    gpu::DrawCommand* cmds = frame->commands;
     u32 merged = 0;
     u32 copyIdx = 0;
 
     for (u32 i = 0; i < cmdCount - 1; ) {
-        RFGPUDrawCommand& base = cmds[i];
+        gpu::DrawCommand& base = cmds[i];
         if (base.vertexCount == 0 || base.primitiveType != 0) {
             i++;
             continue;
@@ -891,7 +900,7 @@ u32 mergeCommands(RFGPUFrameData* frame) {
 
         u32 j = i + 1;
         while (j < mergeLimit) {
-            RFGPUDrawCommand& next = cmds[j];
+            gpu::DrawCommand& next = cmds[j];
             if (next.vertexCount == 0) { j++; continue; }
 
             if (next.pipelineKey != base.pipelineKey) break;
@@ -902,41 +911,41 @@ u32 mergeCommands(RFGPUFrameData* frame) {
             if (next.stateVtxUniformOffset != base.stateVtxUniformOffset) break;
             if (next.fragUniformOffset != base.fragUniformOffset) break;
             if (next.fragPaletteUniformOffset != base.fragPaletteUniformOffset) break;
-            if (memcmp(&next.renderState, &base.renderState, sizeof(RFGPURenderState)) != 0) break;
+            if (memcmp(&next.renderState, &base.renderState, sizeof(gpu::RenderState)) != 0) break;
             if (next.numTexBindings != base.numTexBindings) break;
             if (next.numTexBindings > 0) {
-                if (next.texBindingsOffset == RF_GPU_TEXBINDINGS_OFFSET_NONE ||
-                    base.texBindingsOffset == RF_GPU_TEXBINDINGS_OFFSET_NONE) break;
-                if ((base.flags & RF_DRAW_FLAG_HASH_FINALIZED) &&
-                    (next.flags & RF_DRAW_FLAG_HASH_FINALIZED) &&
+                if (next.texBindingsOffset == gpu::kTexbindingsOffsetNone ||
+                    base.texBindingsOffset == gpu::kTexbindingsOffsetNone) break;
+                if ((base.flags & gpu::kHashFinalized) &&
+                    (next.flags & gpu::kHashFinalized) &&
                     next.texBindingsHash != base.texBindingsHash) {
                     break;
                 }
                 if (next.texBindingsOffset != base.texBindingsOffset) {
-                    const RFGPUTexBinding* nextBindings =
-                        (const RFGPUTexBinding*)(frame->texBindingsPool + next.texBindingsOffset);
-                    const RFGPUTexBinding* baseBindings =
-                        (const RFGPUTexBinding*)(frame->texBindingsPool + base.texBindingsOffset);
+                    const gpu::TexBinding* nextBindings =
+                        (const gpu::TexBinding*)(frame->texBindingsPool + next.texBindingsOffset);
+                    const gpu::TexBinding* baseBindings =
+                        (const gpu::TexBinding*)(frame->texBindingsPool + base.texBindingsOffset);
                     const size_t bindingBytes =
-                        (size_t)next.numTexBindings * sizeof(RFGPUTexBinding);
+                        (size_t)next.numTexBindings * sizeof(gpu::TexBinding);
                     if (memcmp(nextBindings, baseBindings, bindingBytes) != 0) break;
                 }
             } else {
                 if (next.texBindingsOffset != base.texBindingsOffset &&
-                    next.texBindingsOffset != RF_GPU_TEXBINDINGS_OFFSET_NONE &&
-                    base.texBindingsOffset != RF_GPU_TEXBINDINGS_OFFSET_NONE) {
+                    next.texBindingsOffset != gpu::kTexbindingsOffsetNone &&
+                    base.texBindingsOffset != gpu::kTexbindingsOffsetNone) {
                     break;
                 }
             }
-            if (memcmp(&next.viewport, &base.viewport, sizeof(RFGPUViewport)) != 0) break;
-            if (memcmp(&next.scissor, &base.scissor, sizeof(RFGPUScissor)) != 0) break;
+            if (memcmp(&next.viewport, &base.viewport, sizeof(gpu::Viewport)) != 0) break;
+            if (memcmp(&next.scissor, &base.scissor, sizeof(gpu::Scissor)) != 0) break;
             if (next.orthographicProjection != base.orthographicProjection) break;
 
             if ((base.indexCount > 0) != (next.indexCount > 0)) break;
             if (base.indexCount > 0) {
                 if (next.indexOffset != base.indexOffset + base.indexCount * 4) break;
             } else {
-                u32 expectedOffset = base.vertexOffset + base.vertexCount * RF_GPU_FIXED_VERTEX_STRIDE;
+                u32 expectedOffset = base.vertexOffset + base.vertexCount * gpu::kFixedVertexStride;
                 if (next.vertexOffset != expectedOffset) break;
             }
 
@@ -953,18 +962,18 @@ u32 mergeCommands(RFGPUFrameData* frame) {
     return merged;
 }
 
-void tripleBufferInit(RFGPUFrameTripleBuffer* tripleBuffer,
+void tripleBufferInit(gpu::FrameTripleBuffer* tripleBuffer,
                                  u32 ringSize, u32 uniformSize, u32 maxCommands) {
     if (!tripleBuffer) return;
     memset(tripleBuffer, 0, sizeof(*tripleBuffer));
-    for (u32 i = 0; i < RF_GPU_FRAME_QUEUE_DEPTH; i++) {
+    for (u32 i = 0; i < gpu::kFrameQueueDepth; i++) {
         init(&tripleBuffer->frames[i], ringSize, uniformSize, maxCommands);
     }
 }
 
-void tripleBufferShutdown(RFGPUFrameTripleBuffer* tripleBuffer) {
+void tripleBufferShutdown(gpu::FrameTripleBuffer* tripleBuffer) {
     if (!tripleBuffer) return;
-    for (u32 i = 0; i < RF_GPU_FRAME_QUEUE_DEPTH; i++) {
+    for (u32 i = 0; i < gpu::kFrameQueueDepth; i++) {
         shutdown(&tripleBuffer->frames[i]);
     }
     memset(tripleBuffer, 0, sizeof(*tripleBuffer));

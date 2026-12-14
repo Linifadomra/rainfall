@@ -2,25 +2,37 @@
 
 #include "dolphin/types.h"
 
-typedef void (*PCPCMSourceFn)(void* user, s16* out, int numStereoFrames);
+using PCPCMSourceFn = void (*)(void* user, s16* out, int numStereoFrames);
 
-typedef enum RFAudioBackendKind {
-    RF_AUDIO_BACKEND_KIND_NONE = 0,
-    RF_AUDIO_BACKEND_KIND_SDL3 = 1,
-    RF_AUDIO_BACKEND_KIND_NX   = 2,
-} RFAudioBackendKind;
+namespace rainfall::audio {
+enum class BackendKind {
+    None = 0,
+    Sdl3 = 1,
+    Nx = 2,
+};
+} // namespace rainfall::audio
 
-typedef enum RFAudioBackendChoice {
-    RF_AUDIO_BACKEND_CHOICE_AUTO = 0,
-    RF_AUDIO_BACKEND_CHOICE_SDL3 = 1,
-    RF_AUDIO_BACKEND_CHOICE_NX   = 2,
-} RFAudioBackendChoice;
+struct PCASTPosition {
+    u32  token;
+    u32  sampleRate;
+    u32  totalSamples;
+    u64  playedSamples;
+    char path[512];
+};
+
+namespace rainfall::audio {
+enum class BackendChoice {
+    Auto = 0,
+    Sdl3 = 1,
+    Nx = 2,
+};
+} // namespace rainfall::audio
 
 #ifdef __cplusplus
 
 class IRFAudioBackend {
 public:
-    RFAudioBackendKind kind = RF_AUDIO_BACKEND_KIND_NONE;
+    rainfall::audio::BackendKind kind = rainfall::audio::BackendKind::None;
     const char*        name = nullptr;
 
     virtual ~IRFAudioBackend() = default;
@@ -41,14 +53,22 @@ public:
     virtual int  getQueuedAudioFrames() = 0;
 };
 
-IRFAudioBackend* rfAudioBackendCreate_SDL3();
-IRFAudioBackend* rfAudioBackendCreate_NX();
-
-IRFAudioBackend* rfAudioBackendSelect(RFAudioBackendChoice choice);
-
 extern IRFAudioBackend* g_rfAudioBackend;
 
-IRFAudioBackend& rfAudioBackend();
+namespace rainfall::audio {
+
+IRFAudioBackend* backendCreateSDL3();
+IRFAudioBackend* backendCreateNX();
+
+IRFAudioBackend* backendSelect(BackendChoice choice);
+
+IRFAudioBackend& backend();
+
+void mixerLock();
+
+void mixerUnlock();
+
+} // namespace rainfall::audio
 
 extern "C" {
 #endif
@@ -59,7 +79,7 @@ int PC_SubmitPCMPanned(const s16* samples, int numFrames, int channels, float vo
 
 void PC_SetPCMPan(int handle, float pan);
 
-int PC_GetFreePCMStreams(void);
+int PC_GetFreePCMStreams();
 
 void PC_StopPCM(int handle);
 
@@ -67,13 +87,9 @@ void PC_SetPCMVolume(int handle, float volume);
 
 bool PC_IsPCMPlaying(int handle);
 
-void PC_StopAllPCM(void);
+void PC_StopAllPCM();
 
-void PC_DspPanic(void);
-
-void rfAudioMixerLock(void);
-
-void rfAudioMixerUnlock(void);
+void PC_DspPanic();
 
 int PC_AddPCMSource(PCPCMSourceFn callback, void* user);
 
@@ -81,7 +97,11 @@ void PC_RemovePCMSource(int handle);
 
 void PC_SetPCMSourceVolume(int handle, float volume);
 
-int PC_GetQueuedAudioFrames(void);
+int PC_GetQueuedAudioFrames();
+
+bool PC_GetASTPosition(PCASTPosition* out);
+
+bool PC_SeekAST(u32 token, u64 sample);
 
 #ifdef __cplusplus
 }

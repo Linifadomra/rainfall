@@ -10,21 +10,24 @@
 #include <cstdio>
 #include <cstring>
 
-#define RF_SWITCH_DEFAULT_WIDTH  1280
-#define RF_SWITCH_DEFAULT_HEIGHT 720
+namespace rainfall::window {
+inline constexpr int kDefaultWidth = 1280;
+inline constexpr int kDefaultHeight = 720;
+} // namespace rainfall::window
 
-#define RF_SWITCH_HEAP_RESERVE (64ull * 1024 * 1024)
+namespace rainfall::window {
+inline constexpr u64 kHeapReserve = (64ull * 1024 * 1024);
+} // namespace rainfall::window
 
-extern "C" std::atomic<bool> g_rfSwitchHasFocus;
-extern "C" std::atomic<bool> g_rfSwitchShouldClose;
+namespace rainfall::window {
 std::atomic<bool> g_rfSwitchHasFocus{true};
 std::atomic<bool> g_rfSwitchShouldClose{false};
+} // namespace rainfall::window
 
-#ifdef __cplusplus
+
 extern "C" {
-#endif
 
-void __libnx_initheap(void) {
+void __libnx_initheap() {
     extern char* fake_heap_start;
     extern char* fake_heap_end;
 
@@ -34,8 +37,8 @@ void __libnx_initheap(void) {
     svcGetInfo(&used, InfoType_UsedMemorySize, CUR_PROCESS_HANDLE, 0);
 
     u64 available = (total > used) ? (total - used) : 0;
-    u64 budget = (available > RF_SWITCH_HEAP_RESERVE)
-                     ? (available - RF_SWITCH_HEAP_RESERVE)
+    u64 budget = (available > rainfall::window::kHeapReserve)
+                     ? (available - rainfall::window::kHeapReserve)
                      : 0;
 
     u64 spare = budget & ~u64(0x1FFFFF);
@@ -75,9 +78,7 @@ void __libnx_initheap(void) {
     fake_heap_end   = end;
 }
 
-#ifdef __cplusplus
 }
-#endif
 
 namespace {
 
@@ -86,33 +87,33 @@ NWindow* asNWindow(void* w) {
 }
 
 bool s_libnxWindowReady = false;
-int s_windowWidth = RF_SWITCH_DEFAULT_WIDTH;
-int s_windowHeight = RF_SWITCH_DEFAULT_HEIGHT;
+int s_windowWidth = rainfall::window::kDefaultWidth;
+int s_windowHeight = rainfall::window::kDefaultHeight;
 
 }
 
-extern "C" void rfWindowConfigureGLAttributes(void) {
+void rainfall::window::configureGLAttributes() {
 }
 
-RFWindow::~RFWindow() {
+rainfall::Window::~Window() {
     destroy();
 }
 
-bool RFWindow::create(const char* title, int width, int height, u32 flags) {
+bool rainfall::Window::create(const char* title, int width, int height, u32 flags) {
     assert(!m_window && "Window is already initialized");
     (void)title;
     (void)flags;
 
     if (width <= 0) {
-        width = RF_SWITCH_DEFAULT_WIDTH;
+        width = rainfall::window::kDefaultWidth;
     }
     if (height <= 0) {
-        height = RF_SWITCH_DEFAULT_HEIGHT;
+        height = rainfall::window::kDefaultHeight;
     }
 
     NWindow* window = nwindowGetDefault();
     if (!window) {
-        RF_ERROR("window", "nwindowGetDefault failed");
+        rainfall::logging::error("window", "nwindowGetDefault failed");
         return false;
     }
 
@@ -129,7 +130,7 @@ bool RFWindow::create(const char* title, int width, int height, u32 flags) {
     if (!sameSize) {
         if (R_FAILED(nwindowSetDimensions(window, static_cast<u32>(width),
                                           static_cast<u32>(height)))) {
-            RF_ERROR("window", "nwindowSetDimensions failed");
+            rainfall::logging::error("window", "nwindowSetDimensions failed");
             return false;
         }
     }
@@ -137,24 +138,24 @@ bool RFWindow::create(const char* title, int width, int height, u32 flags) {
     s_windowWidth = width;
     s_windowHeight = height;
     m_window = window;
-    g_rfSwitchHasFocus.store(true, std::memory_order_release);
-    g_rfSwitchShouldClose.store(false, std::memory_order_release);
+    rainfall::window::g_rfSwitchHasFocus.store(true, std::memory_order_release);
+    rainfall::window::g_rfSwitchShouldClose.store(false, std::memory_order_release);
     return true;
 }
 
-void RFWindow::destroy() {
+void rainfall::Window::destroy() {
     m_window = nullptr;
 }
 
-bool RFWindow::isValid() const {
+bool rainfall::Window::isValid() const {
     return m_window != nullptr;
 }
 
-void* RFWindow::getNativeHandle() const {
+void* rainfall::Window::getNativeHandle() const {
     return m_window;
 }
 
-void RFWindow::getSize(int* w, int* h) const {
+void rainfall::Window::getSize(int* w, int* h) const {
     if (!m_window) {
         if (w) {
             *w = 0;
@@ -172,11 +173,11 @@ void RFWindow::getSize(int* w, int* h) const {
     }
 }
 
-void RFWindow::getSizeInPixels(int* w, int* h) const {
+void rainfall::Window::getSizeInPixels(int* w, int* h) const {
     getSize(w, h);
 }
 
-void RFWindow::setSize(int w, int h) {
+void rainfall::Window::setSize(int w, int h) {
     if (!m_window) {
         return;
     }
@@ -187,60 +188,60 @@ void RFWindow::setSize(int w, int h) {
     }
 }
 
-void RFWindow::setPosition(int, int) {
+void rainfall::Window::setPosition(int, int) {
 }
 
-void RFWindow::centerOnScreen() {
+void rainfall::Window::centerOnScreen() {
 }
 
-void RFWindow::setFullscreen(bool) {
+void rainfall::Window::setFullscreen(bool) {
 }
 
-void RFWindow::setBordered(bool) {
+void rainfall::Window::setBordered(bool) {
 }
 
-void RFWindow::applyWindowMode(RFWindowMode, int w, int h) {
+void rainfall::Window::applyWindowMode(rainfall::WindowMode, int w, int h) {
     setSize(w, h);
 }
 
-bool RFWindow::hasInputFocus() const {
-    return g_rfSwitchHasFocus.load(std::memory_order_acquire);
+bool rainfall::Window::hasInputFocus() const {
+    return rainfall::window::g_rfSwitchHasFocus.load(std::memory_order_acquire);
 }
 
-bool RFWindow::setRelativeMouseMode(bool) {
+bool rainfall::Window::setRelativeMouseMode(bool) {
     return false;
 }
 
-bool RFWindow::getRelativeMouseMode() const {
+bool rainfall::Window::getRelativeMouseMode() const {
     return false;
 }
 
-void* RFWindow::createGLContext() {
+void* rainfall::Window::createGLContext() {
     return nullptr;
 }
 
-bool RFWindow::makeGLCurrent(void*) {
+bool rainfall::Window::makeGLCurrent(void*) {
     return false;
 }
 
-void RFWindow::releaseGLCurrent() {
+void rainfall::Window::releaseGLCurrent() {
 }
 
-void RFWindow::destroyGLContext(void*) {
+void rainfall::Window::destroyGLContext(void*) {
 }
 
-bool RFWindow::setGLSwapInterval(void*, int) {
+bool rainfall::Window::setGLSwapInterval(void*, int) {
     return false;
 }
 
-void RFWindow::swapGLBuffers() {
+void rainfall::Window::swapGLBuffers() {
 }
 
-void* RFWindow::getGLProcAddress(const char*) {
+void* rainfall::Window::getGLProcAddress(const char*) {
     return nullptr;
 }
 
-extern "C" bool rfWindowInitSubsystem(void) {
+bool rainfall::window::initSubsystem() {
     if (s_libnxWindowReady) {
         return true;
     }
@@ -248,14 +249,14 @@ extern "C" bool rfWindowInitSubsystem(void) {
     return true;
 }
 
-extern "C" void rfWindowQuitSubsystem(void) {
+void rainfall::window::quitSubsystem() {
     s_libnxWindowReady = false;
 }
 
 extern "C" void nxOnSwitchAppletPumped(void) __attribute__((weak));
 
-extern "C" bool rfWindowPollEvent(void (*onEvent)(void* event, void* userdata),
-                                  void* userdata) {
+bool rainfall::window::pollEvent(void (*onEvent)(void* event, void* userdata),
+                                 void* userdata) {
     if (onEvent) {
         onEvent(nullptr, userdata);
     }
@@ -271,41 +272,53 @@ extern "C" bool rfWindowPollEvent(void (*onEvent)(void* event, void* userdata),
     return true;
 }
 
-extern "C" void rfWindowPumpOSMessages(void) {
+void rainfall::window::pumpOSMessages() {
 }
 
-extern "C" bool rfWindowEventIsResized(void*) {
+bool rainfall::window::eventIsResized(void*) {
     return false;
 }
 
-extern "C" const char* rfPlatformGetBasePath(void) {
-    return "sdmc:/switch/tpnx/";
+void rainfall::window::requestClose() {
+    rainfall::window::g_rfSwitchShouldClose.store(true, std::memory_order_release);
 }
 
-extern "C" const char* rfPlatformGetPrefPath(const char*, const char*) {
-    return "sdmc:/switch/tpnx/";
+namespace rainfall::platform {
+static char s_dataDir[256] = "/switch/";
 }
 
-extern "C" void rfPlatformFree(const char*) {
+void rainfall::platform::setDataDir(const char* dir) {
+    if (dir && dir[0]) snprintf(s_dataDir, sizeof(s_dataDir), "%s", dir);
 }
 
-extern "C" u64 rfPlatformGetPerformanceCounter(void) {
+const char* rainfall::platform::getBasePath() {
+    return s_dataDir;
+}
+
+const char* rainfall::platform::getPrefPath(const char*, const char*) {
+    return s_dataDir;
+}
+
+void rainfall::platform::freePath(const char*) {
+}
+
+u64 rainfall::platform::getPerformanceCounter() {
     return armGetSystemTick();
 }
 
-extern "C" u64 rfPlatformGetPerformanceFrequency(void) {
+u64 rainfall::platform::getPerformanceFrequency() {
     return armGetSystemTickFreq();
 }
 
-extern "C" u64 rfPlatformGetTicks(void) {
+u64 rainfall::platform::getTicks() {
     return armTicksToNs(armGetSystemTick()) / 1000000ull;
 }
 
-extern "C" u64 rfPlatformGetTicksNS(void) {
+u64 rainfall::platform::getTicksNS() {
     return armTicksToNs(armGetSystemTick());
 }
 
-extern "C" void rfPlatformDelayNS(u64 nanoseconds) {
+void rainfall::platform::delayNS(u64 nanoseconds) {
     if (nanoseconds == 0) {
         return;
     }

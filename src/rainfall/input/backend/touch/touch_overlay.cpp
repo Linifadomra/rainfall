@@ -1,9 +1,10 @@
 #include "rainfall/input/backend/touch/touch_overlay.h"
 
 #include <SDL3/SDL.h>
-#include <math.h>
+#include <cmath>
 #include <rainfall/input/backend/gyro/gyro_aim.h>
 
+namespace rainfall::touchOverlay {
 enum {
     VBTN_A = 0, VBTN_B, VBTN_X, VBTN_Y,
     VBTN_BACK, VBTN_GUIDE, VBTN_START,
@@ -133,8 +134,10 @@ static void releaseStick(int idx) {
     SDL_SetJoystickVirtualAxis(s_virtualJoy, ax, 0);
     SDL_SetJoystickVirtualAxis(s_virtualJoy, ay, 0);
 }
+} // namespace rainfall::touchOverlay
 
-void TouchOverlay_Install(void) {
+
+void rainfall::touchOverlay::install() {
     if (s_virtualId != 0) return;
     if (!SDL_WasInit(SDL_INIT_GAMEPAD) && !SDL_InitSubSystem(SDL_INIT_GAMEPAD)) return;
 
@@ -151,7 +154,7 @@ void TouchOverlay_Install(void) {
     s_virtualJoy = SDL_OpenJoystick(s_virtualId);
 }
 
-void TouchOverlay_Shutdown(void) {
+void rainfall::touchOverlay::shutdown() {
     if (s_virtualJoy) {
         SDL_CloseJoystick(s_virtualJoy);
         s_virtualJoy = nullptr;
@@ -162,9 +165,9 @@ void TouchOverlay_Shutdown(void) {
     }
 }
 
-void TouchOverlay_SetVisible(bool) {}
+void rainfall::touchOverlay::setVisible(bool) {}
 
-void TouchOverlay_ResetState(void) {
+void rainfall::touchOverlay::resetState() {
     if (!s_virtualJoy) return;
     SDL_SetJoystickVirtualAxis(s_virtualJoy, VAXIS_LX, 0);
     SDL_SetJoystickVirtualAxis(s_virtualJoy, VAXIS_LY, 0);
@@ -180,13 +183,13 @@ void TouchOverlay_ResetState(void) {
     }
 }
 
-void TouchOverlay_SetScreenSize(float w, float h, float safeL, float safeT, float safeR, float safeB) {
+void rainfall::touchOverlay::setScreenSize(float w, float h, float safeL, float safeT, float safeR, float safeB) {
     s_screenW = w;
     s_screenH = h;
     rebuildLayout(w, h, safeL, safeT, safeR, safeB);
 }
 
-void TouchOverlay_OnTouchDown(int touchId, float x, float y) {
+void rainfall::touchOverlay::onTouchDown(int touchId, float x, float y) {
     int idx = controlAt(x, y);
     if (idx < 0) return;
     Control& c = s_controls[idx];
@@ -203,7 +206,7 @@ void TouchOverlay_OnTouchDown(int touchId, float x, float y) {
     }
 }
 
-void TouchOverlay_OnTouchMove(int touchId, float x, float y) {
+void rainfall::touchOverlay::onTouchMove(int touchId, float x, float y) {
     for (int i = 0; i < s_controlCount; i++) {
         Control& c = s_controls[i];
         if (c.touchId != touchId) continue;
@@ -214,7 +217,7 @@ void TouchOverlay_OnTouchMove(int touchId, float x, float y) {
     }
 }
 
-void TouchOverlay_OnTouchUp(int touchId) {
+void rainfall::touchOverlay::onTouchUp(int touchId) {
     for (int i = 0; i < s_controlCount; i++) {
         Control& c = s_controls[i];
         if (c.touchId != touchId) continue;
@@ -230,13 +233,13 @@ void TouchOverlay_OnTouchUp(int touchId) {
     }
 }
 
-void TouchOverlay_FeedGyro(float rx, float ry, float dt) {
-    GyroAim_FeedRotationRate(rx, ry, dt, 0.0f, 0.0f, 0.0f);
+void rainfall::touchOverlay::feedGyro(float rx, float ry, float dt) {
+    rainfall::gyroAim::feedRotationRate(rx, ry, dt, 0.0f, 0.0f, 0.0f);
 }
 
-int TouchOverlay_GetControlCount(void) { return s_controlCount; }
+int rainfall::touchOverlay::getControlCount() { return s_controlCount; }
 
-void TouchOverlay_GetControlRect(int idx, TouchOverlay_ControlRect* out) {
+void rainfall::touchOverlay::getControlRect(int idx, TouchOverlay_ControlRect* out) {
     if (!out) return;
     if (idx < 0 || idx >= s_controlCount) {
         out->x = out->y = out->w = out->h = 0;

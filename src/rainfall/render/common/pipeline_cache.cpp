@@ -2,18 +2,18 @@
 #include "rainfall/render/gpu/gpu.h"
 #include "rainfall/render/gx_internal/internal.h"
 
-RFPipelineCache g_rfPipelineCache;
+rainfall::PipelineCache g_rfPipelineCache;
 
-void RFPipelineCache::init(RFPipelineCacheCallbacks callbacks) {
+void rainfall::PipelineCache::init(rainfall::PipelineCacheCallbacks callbacks) {
     m_callbacks = callbacks;
 }
 
-void RFPipelineCache::shutdown() {
+void rainfall::PipelineCache::shutdown() {
     clear();
-    m_callbacks = RFPipelineCacheCallbacks{};
+    m_callbacks = rainfall::PipelineCacheCallbacks{};
 }
 
-u64 RFPipelineCache::hashKey(u64 shaderHash, u8 primType, const RFGPURenderState* state) {
+u64 rainfall::PipelineCache::hashKey(u64 shaderHash, u8 primType, const rainfall::gpu::RenderState* state) {
     u64 stateKey = 0;
     if (state) {
         stateKey |= (u64)state->colorWrite      << 0;
@@ -38,8 +38,8 @@ u64 RFPipelineCache::hashKey(u64 shaderHash, u8 primType, const RFGPURenderState
     return h ^ stateKey;
 }
 
-void* RFPipelineCache::getOrCreate(u64 shaderHash, u8 primType, const RFGPURenderState* state,
-                                   const RFShaderConfig* shaderConfig) {
+void* rainfall::PipelineCache::getOrCreate(u64 shaderHash, u8 primType, const rainfall::gpu::RenderState* state,
+                                           const rainfall::shader::Config* shaderConfig) {
     u64 key = hashKey(shaderHash, primType, state);
     void* cached = nullptr;
     if (find(key, &cached)) return cached;
@@ -52,18 +52,18 @@ void* RFPipelineCache::getOrCreate(u64 shaderHash, u8 primType, const RFGPURende
     return pipeline;
 }
 
-bool RFPipelineCache::find(u64 key, void** outPipeline) const {
+bool rainfall::PipelineCache::find(u64 key, void** outPipeline) const {
     auto it = m_cache.find(key);
     if (it == m_cache.end()) return false;
     if (outPipeline) *outPipeline = it->second;
     return true;
 }
 
-void RFPipelineCache::insert(u64 key, void* pipeline) {
+void rainfall::PipelineCache::insert(u64 key, void* pipeline) {
     m_cache[key] = pipeline;
 }
 
-void RFPipelineCache::switchCache(u64 newSourceHash) {
+void rainfall::PipelineCache::switchCache(u64 newSourceHash) {
     m_multiCaches[m_currentSourceHash] = std::move(m_cache);
     m_cache.clear();
 
@@ -75,7 +75,7 @@ void RFPipelineCache::switchCache(u64 newSourceHash) {
     m_currentSourceHash = newSourceHash;
 }
 
-void RFPipelineCache::clear() {
+void rainfall::PipelineCache::clear() {
     if (m_callbacks.destroyPipeline) {
         for (auto& entry : m_cache) {
             m_callbacks.destroyPipeline(entry.second);

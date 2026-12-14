@@ -7,21 +7,26 @@
 #include <cstdio>
 #include <cstring>
 
-extern "C" void rfInputBackend_NoteActiveDevice(RF_InputDevice device);
-extern "C" void rfInputBackend_NoteGamepadConnected(int device, bool connected);
-extern "C" void rfInputBackend_NoteGamepadButton(int device, int button, bool down);
-extern "C" void rfInputBackend_NoteGamepadAxis(int device, int axis, float value);
-extern "C" void rfInputBackend_NoteGamepadBindingButton(int device, int button);
-extern "C" void rfInputBackend_NoteGamepadAxisPoll(int device, int axis, bool positive);
-extern "C" void rfInputBackend_NoteGyro(float x, float y, float z, u64 timestampNs);
-extern "C" void rfInputBackend_NoteAccel(float x, float y, float z);
-
-extern "C" bool rfInputMouseIsGyroSource(void) { return false; }
-extern "C" void rfInputMouseGyroTick(void) {}
-extern "C" void rfInput_SetGyroUseMouse(bool) {}
-extern "C" bool rfInputGetPointerOnScreen(float*, float*) { return false; }
+namespace rainfall::input {
+void noteActiveDevice(Device device);
+void noteGamepadConnected(int device, bool connected);
+void noteGamepadButton(int device, int button, bool down);
+void noteGamepadAxis(int device, int axis, float value);
+void noteGamepadBindingButton(int device, int button);
+void noteGamepadAxisPoll(int device, int axis, bool positive);
+void noteGyro(float x, float y, float z, u64 timestampNs);
+void noteAccel(float x, float y, float z);
+} // namespace rainfall::input
 
 
+bool rainfall::input::mouseIsGyroSource() { return false; }
+void rainfall::input::mouseGyroTick() {}
+void rainfall::input::gamepadRefreshDevices() {}
+void rainfall::input::setGyroUseMouse(bool) {}
+bool rainfall::input::getPointerOnScreen(float*, float*) { return false; }
+
+
+namespace rainfall::input {
 namespace {
 
 /* SDL-compatible button/axis indices used by pc Switch bindings. */
@@ -86,7 +91,7 @@ HidVibrationDeviceHandle s_vibHandles[2];
 int  s_vibHandleCount  = 0;
 bool s_vibHandlesValid = false;
 
-void rfGamepadInitVibration(void) {
+void initVibration() {
     s_vibHandlesValid = false;
     s_vibHandleCount = 0;
 
@@ -110,7 +115,7 @@ void rfGamepadInitVibration(void) {
     s_vibHandlesValid = true;
 }
 
-void rfInputInitPad() {
+void initPad() {
     if (s_padInitialised) return;
     padConfigureInput(1, HidNpadStyleSet_NpadStandard);
     padInitializeDefault(&s_pad);
@@ -128,19 +133,19 @@ void rfInputInitPad() {
     for (int i = 0; i < s_sixaxisCount; ++i) {
         hidStartSixAxisSensor(s_sixaxis[i]);
     }
-    rfGamepadInitVibration();
+    initVibration();
     s_padInitialised = true;
 }
 
-void rfInputPollSixAxis() {
+void pollSixAxis() {
     if (s_sixaxisCount == 0) return;
     HidSixAxisSensorState state{};
     if (hidGetSixAxisSensorStates(s_sixaxis[0], &state, 1) != 1) return;
-    rfInputBackend_NoteGyro(state.angular_velocity.x,
+    rainfall::input::noteGyro(state.angular_velocity.x,
                             state.angular_velocity.y,
                             state.angular_velocity.z,
                             armTicksToNs(state.sampling_number));
-    rfInputBackend_NoteAccel(state.acceleration.x,
+    rainfall::input::noteAccel(state.acceleration.x,
                              state.acceleration.y,
                              state.acceleration.z);
 }
@@ -153,12 +158,13 @@ static float stickToAxis(s32 raw) {
     return v;
 }
 
-} // namespace
+}
+} // namespace rainfall::input
 
-extern "C" void rfInputProcessEvent(void* event) {
+void rainfall::input::processEvent(void* event) {
     (void)event;
     if (!s_padInitialised) {
-        rfInputInitPad();
+        initPad();
     }
 
     padUpdate(&s_pad);
@@ -167,17 +173,17 @@ extern "C" void rfInputProcessEvent(void* event) {
     if (!connected) {
         for (int i = 0; i < kBtnCount; ++i) {
             if (s_prevButtons[i]) {
-                rfInputBackend_NoteGamepadButton(kSwitchDevice, i, false);
+                rainfall::input::noteGamepadButton(kSwitchDevice, i, false);
                 s_prevButtons[i] = false;
             }
         }
         for (int a = 0; a < 6; ++a) {
-            rfInputBackend_NoteGamepadAxis(kSwitchDevice, a, 0.0f);
+            rainfall::input::noteGamepadAxis(kSwitchDevice, a, 0.0f);
             s_prevAxes[a] = 0.0f;
         }
         if (s_connected) {
             s_connected = false;
-            rfInputBackend_NoteGamepadConnected(kSwitchDevice, false);
+            rainfall::input::noteGamepadConnected(kSwitchDevice, false);
         }
         return;
     }
@@ -186,18 +192,18 @@ extern "C" void rfInputProcessEvent(void* event) {
         s_connected = true;
         memset(s_prevButtons, 0, sizeof(s_prevButtons));
         memset(s_prevAxes, 0, sizeof(s_prevAxes));
-        rfInputBackend_NoteGamepadConnected(kSwitchDevice, true);
+        rainfall::input::noteGamepadConnected(kSwitchDevice, true);
     }
 
     const u64 down = padGetButtons(&s_pad);
 
     for (const ButtonMap& m : kButtonMap) {
         const bool isDown = (down & m.hidMask) != 0;
-        rfInputBackend_NoteGamepadButton(kSwitchDevice, m.sdlBtn, isDown);
+        rainfall::input::noteGamepadButton(kSwitchDevice, m.sdlBtn, isDown);
         if (isDown) {
-            rfInputBackend_NoteActiveDevice(RF_INPUT_DEVICE_GAMEPAD);
+            rainfall::input::noteActiveDevice(rainfall::input::Device::Gamepad);
             if (!s_prevButtons[m.sdlBtn]) {
-                rfInputBackend_NoteGamepadBindingButton(kSwitchDevice, m.sdlBtn);
+                rainfall::input::noteGamepadBindingButton(kSwitchDevice, m.sdlBtn);
             }
         }
         s_prevButtons[m.sdlBtn] = isDown;
@@ -222,33 +228,33 @@ extern "C" void rfInputProcessEvent(void* event) {
     for (int ga = 0; ga < 6; ++ga) {
         const float v = axes[ga];
         if (std::fabs(v) > 1e-3f) {
-            rfInputBackend_NoteActiveDevice(RF_INPUT_DEVICE_GAMEPAD);
+            rainfall::input::noteActiveDevice(rainfall::input::Device::Gamepad);
         }
-        rfInputBackend_NoteGamepadAxis(kSwitchDevice, ga, v);
+        rainfall::input::noteGamepadAxis(kSwitchDevice, ga, v);
         if (std::fabs(v) > 0.6f && std::fabs(s_prevAxes[ga]) <= 0.6f) {
-            rfInputBackend_NoteGamepadAxisPoll(kSwitchDevice, ga, v > 0.0f);
+            rainfall::input::noteGamepadAxisPoll(kSwitchDevice, ga, v > 0.0f);
         }
         s_prevAxes[ga] = v;
     }
 
-    rfInputPollSixAxis();
+    pollSixAxis();
 }
 
-extern "C" bool rfGamepadIsConnected(int device) {
+bool rainfall::input::gamepadIsConnected(int device) {
     if (device != kSwitchDevice) return false;
     return s_connected;
 }
 
-extern "C" const char* rfGamepadGetName(int device) {
+const char* rainfall::input::gamepadGetName(int device) {
     if (device != kSwitchDevice) return "";
     return "Switch Controller";
 }
 
-extern "C" void rfGamepadInitAttached(void) {
-    rfInputInitPad();
+void rainfall::input::gamepadInitAttached() {
+    initPad();
 }
 
-extern "C" void rfGamepadRumble(int device, u16 lowFreq, u16 highFreq, u32 durationMs) {
+void rainfall::input::gamepadRumble(int device, u16 lowFreq, u16 highFreq, u32 durationMs) {
     (void)device;
     if (!s_padInitialised || !s_vibHandlesValid || s_vibHandleCount == 0)
         return;
@@ -269,7 +275,7 @@ extern "C" void rfGamepadRumble(int device, u16 lowFreq, u16 highFreq, u32 durat
     (void)durationMs;
 }
 
-extern "C" void rfGamepadStopRumble(int device) {
+void rainfall::input::gamepadStopRumble(int device) {
     (void)device;
     if (!s_padInitialised || !s_vibHandlesValid || s_vibHandleCount == 0)
         return;

@@ -3,7 +3,7 @@
 #ifndef MACROS_H
 #define MACROS_H
 
-#include <string.h>
+#include <cstring>
 #include <sys/stat.h>
 
 #ifdef _MSC_VER
@@ -15,7 +15,7 @@
 #endif
 
 #ifdef _MSC_VER
-#include <stdlib.h>
+#include <cstdlib>
 #define BSWAP16(x) _byteswap_ushort(x)
 #define BSWAP32(x) _byteswap_ulong(x)
 #define BSWAP64(x) _byteswap_uint64(x)

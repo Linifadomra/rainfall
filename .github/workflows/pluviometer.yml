@@ -1,0 +1,107 @@
+name: Pluviometer
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: pluviometer-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  pluviometer:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.head.repo.fork
+    runs-on: [self-hosted, sprintrunner]
+    timeout-minutes: 90
+    steps:
+      - name: Attach build cache
+        run: |
+          command -v sprint-state >/dev/null || exit 0
+          sprint-state attach || echo "::warning::build cache not attached, building cold"
+          sprint-state select pluviometer || echo "::warning::build cache not selected, building cold"
+
+      - name: Reclaim workspace ownership
+        run: docker run --rm -v "$GITHUB_WORKSPACE":/ws alpine chown -R "$(id -u):$(id -g)" /ws || true
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Run on this commit
+        working-directory: docker
+        env:
+          PLUVIOMETER_OUT: ${{ runner.temp }}/pluviometer-head
+        run: |
+          rm -rf "$PLUVIOMETER_OUT" && mkdir -p "$PLUVIOMETER_OUT"
+          docker compose build pluviometer
+          docker compose run --rm pluviometer
+          cat "$PLUVIOMETER_OUT/table.txt" || true
+
+      - name: Run on the base commit
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PLUVIOMETER_OUT: ${{ runner.temp }}/pluviometer-base
+        run: |
+          rm -rf "$PLUVIOMETER_OUT" && mkdir -p "$PLUVIOMETER_OUT"
+          base="$RUNNER_TEMP/base"
+          git worktree prune
+          git worktree add --detach "$base" "$BASE_SHA"
+          git -C "$base" submodule update --init --recursive || true
+          (cd "$base/docker" && docker compose -p rainfall-pluviometer-base run --rm --build pluviometer) || true
+          git worktree remove --force "$base" || true
+          git worktree prune
+
+      - name: Write the pull request report
+        id: report
+        if: always() && github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          head="$RUNNER_TEMP/pluviometer-head"
+          base="$RUNNER_TEMP/pluviometer-base"
+          status=0
+          python3 pluviometer/tools/pr_report.py "$head/results.json" --base "$base/results.json" \
+            --base-sha "$BASE_SHA" --head-sha "$HEAD_SHA" > "$RUNNER_TEMP/comment.md" || status=$?
+          cat "$RUNNER_TEMP/comment.md"
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+
+      - name: Comment on the pull request
+        if: always() && github.event_name == 'pull_request'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require("fs");
+            const body = fs.readFileSync(process.env.RUNNER_TEMP + "/comment.md", "utf8");
+            const marker = "<!-- pluviometer-ci -->";
+            const { owner, repo } = context.repo;
+            const issue_number = context.issue.number;
+            const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number });
+            const mine = comments.find((c) => c.body && c.body.includes(marker));
+            if (mine) {
+              await github.rest.issues.updateComment({ owner, repo, comment_id: mine.id, body });
+            } else {
+              await github.rest.issues.createComment({ owner, repo, issue_number, body });
+            }
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pluviometer
+          path: |
+            ${{ runner.temp }}/pluviometer-head/
+            ${{ runner.temp }}/pluviometer-base/results.json
+
+      - name: Fail on regressions
+        if: github.event_name == 'pull_request' && steps.report.outputs.status != '0'
+        run: exit 1

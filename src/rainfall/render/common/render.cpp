@@ -1,23 +1,57 @@
 #include "rainfall/render/rf/render.hpp"
 #include "rainfall/render/rf/renderer.h"
 #include "rainfall/render/gx_internal/internal.h"
+#include "rainfall/render/backend.h"
+#include "rainfall/render/gx_internal/device.hpp"
+#include <atomic>
 
 namespace rainfall::render {
 
 void setMirrored(bool val) {
-    rfRendererSetMirrorMode(val);
+    rainfall::renderer::setMirrorMode(val);
 }
 
 bool isMirrored() {
-    return rfRendererIsMirrorModeEnabled();
+    return rainfall::renderer::isMirrorModeEnabled();
 }
 
 void setItem3DDrawMode(bool val) {
-    rfGXSetItem3DDrawMode(val ? GX_TRUE : GX_FALSE);
+    rainfall::gx::setItem3DDrawMode(val ? GX_TRUE : GX_FALSE);
 }
 
 bool isItem3DDrawMode() {
-    return rfGXIsItem3DDrawMode() != GX_FALSE;
+    return rainfall::gx::isItem3DDrawMode() != GX_FALSE;
+}
+
+void setEfbCopyFallback(const void* dest, const void* fallbackDest) {
+    rainfall::gx::setEfbCopyFallback(dest, fallbackDest);
+}
+
+static std::atomic<bool> s_depthAwareRefraction{false};
+
+void setDepthAwareRefraction(bool enabled) {
+    s_depthAwareRefraction.store(enabled, std::memory_order_release);
+}
+
+bool isDepthAwareRefractionEnabled() {
+    return s_depthAwareRefraction.load(std::memory_order_acquire);
+}
+
+bool supportsDepthAwareRefraction() {
+    return isDepthAwareRefractionEnabled() && g_rfBackend &&
+           g_rfBackend->supportsDepthAwareRefraction();
+}
+
+void saveEfbColor() {
+    rainfall::gx::getDevice().EfbColorSnapshot(efb::kCopyKindSaveColor);
+}
+
+void restoreEfbColor() {
+    rainfall::gx::getDevice().EfbColorSnapshot(efb::kCopyKindRestoreColor);
+}
+
+void setForceNoDepthWrite(bool val) {
+    rainfall::gx::getDevice().SetForceNoDepthWrite(val);
 }
 
 } // namespace rainfall::render

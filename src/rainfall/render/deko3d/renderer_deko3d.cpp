@@ -2,11 +2,14 @@
 #include "dolphin/gx.h"
 #include "rainfall/render/gx_internal/internal.h"
 #include "rainfall/render/gpu/gpu.h"
+#include "rainfall/render/gpu/peekz_ring.h"
 #include "rainfall/render/gpu/viewport_math.h"
 #include "rainfall/render/common/efb_copy_policy.h"
 #include "rainfall/render/common/efb_frame_split.h"
+#include "rainfall/render/common/shader_gen_common.h"
 #include "rainfall/render/texture/texture_cache.h"
 #include "rainfall/window.h"
+#include "rainfall/render/rf/renderer.h"
 
 #include "backend_deko3d.h"
 #include "backend_deko3d_internal.h"
@@ -18,6 +21,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <string>
 #include <atomic>
 
 using namespace rainfall::frame;
@@ -36,13 +40,13 @@ static bool g_graphicsReady = false;
 
 static bool s_initialized = false;
 static bool s_pipelinesReady = false;
-static RFBackendInitParams s_initParams = {};
+static rainfall::backend::InitParams s_initParams = {};
 static void (*s_onEvent)(void*) = nullptr;
 static void (*s_getClearColor)(float*, float*, float*, float*) = nullptr;
 static void (*s_onDeko3dPresentOverlay)(void*, int, int) = nullptr;
 
-static RFWindow s_window;
-static RFGPUFrameData s_frameData = {};
+static rainfall::Window s_window;
+static rainfall::gpu::FrameData s_frameData = {};
 
 static int s_renderWidth = 640;
 static int s_renderHeight = 480;
@@ -75,8 +79,14 @@ static float* s_cpuDepthBuffer = nullptr;
 static u32 s_peekZWidth = 0;
 static u32 s_peekZHeight = 0;
 
-static DkMemBlock s_depthReadbackMem = nullptr;
-static u32 s_depthReadbackCapacity = 0;
+static DkMemBlock s_depthReadbackMem[rainfall::gpu::kPeekzDlSlots] = {};
+static u32 s_depthReadbackCapacity[rainfall::gpu::kPeekzDlSlots] = {};
+static rainfall::gpu::PeekzRing s_peekZRing = {};
+
+static int peekZAcquireDlSlot() {
+    const int slot = rainfall::gpu::peekzRingAcquire(s_peekZRing);
+    return slot >= 0 && s_depthReadbackMem[slot] ? slot : -1;
+}
 
 static DkFence s_frameFence = {};
 static bool s_frameFenceValid = false;
@@ -108,7 +118,7 @@ static u32 deko3dDiagMix(u32 hash, uintptr_t value) {
     return hash * 16777619u;
 }
 
-static void deko3dDiagBeginFrame(const RFGPUFrameData* frameData) {
+static void deko3dDiagBeginFrame(const rainfall::gpu::FrameData* frameData) {
     s_diagFrameNumber++;
     s_diagTraceEfbThisFrame = false;
     if (!frameData) {
@@ -118,7 +128,7 @@ static void deko3dDiagBeginFrame(const RFGPUFrameData* frameData) {
     u32 signature = 2166136261u;
     signature = deko3dDiagMix(signature, frameData->efbCopyCount);
     for (u32 i = 0; i < frameData->efbCopyCount; i++) {
-        const RFGPUEFBCopyCmd& copy = frameData->efbCopies[i];
+        const rainfall::gpu::EFBCopyCmd& copy = frameData->efbCopies[i];
         signature = deko3dDiagMix(signature, reinterpret_cast<uintptr_t>(copy.destPtr));
         signature = deko3dDiagMix(signature, copy.afterCommandIndex);
         signature = deko3dDiagMix(signature,
@@ -149,7 +159,7 @@ static inline u32 alignUpU32(u32 value, u32 alignment) {
     return (value + alignment - 1u) & ~(alignment - 1u);
 }
 
-static void waitFrameFence(void) {
+static void waitFrameFence() {
     if (!s_frameFenceValid) {
         return;
     }
@@ -157,12 +167,12 @@ static void waitFrameFence(void) {
     s_frameFenceValid = false;
 }
 
-static void recycleFrameResources(void) {
+static void recycleFrameResources() {
     waitFrameFence();
-    deko3d_textureFlushDeferredDestroy();
+    rainfall::deko3d::textureFlushDeferredDestroy();
     if (s_frameResourcesNeedReset) {
         deko3dResetCmdBuf();
-        deko3d_textureStagingReset();
+        rainfall::deko3d::textureStagingReset();
         s_frameResourcesNeedReset = false;
     }
 }
@@ -179,7 +189,7 @@ static void recalculateViewport(int windowWidth, int windowHeight) {
         return;
     }
     const float gameAspect = s_gameAspectRatio.load(std::memory_order_relaxed);
-    RFLetterboxViewport vp = rfComputeLetterboxViewport(windowWidth, windowHeight, gameAspect);
+    rainfall::LetterboxViewport vp = rainfall::viewport::computeLetterboxViewport(windowWidth, windowHeight, gameAspect);
 
     s_viewportX = vp.x;
     s_viewportY = vp.y;
@@ -194,7 +204,7 @@ static void recalculateViewport(int windowWidth, int windowHeight) {
     g_rfRenderState.windowHeight = windowHeight;
 }
 
-static void refreshWindowViewportFromWindow(void) {
+static void refreshWindowViewportFromWindow() {
     if (!s_window) {
         return;
     }
@@ -216,7 +226,7 @@ static void refreshWindowViewportFromWindow(void) {
     recalculateViewport(newW, newH);
 }
 
-static void snapshotFrameClearColor(RFGPUFrameData* frameData) {
+static void snapshotFrameClearColor(rainfall::gpu::FrameData* frameData) {
     if (!frameData) {
         return;
     }
@@ -264,7 +274,7 @@ static bool createRenderTargetImage(DkDevice device, u32 width, u32 height, DkIm
     return true;
 }
 
-static void destroyOffscreenTargets(void) {
+static void destroyOffscreenTargets() {
     if (s_offscreenColorMem) {
         deko3dDestroyMemBlock(s_offscreenColorMem);
         s_offscreenColorMem = nullptr;
@@ -279,7 +289,7 @@ static void destroyOffscreenTargets(void) {
     s_offscreenDepthLayout = {};
 }
 
-static void createOffscreenTargets(void) {
+static void createOffscreenTargets() {
     destroyOffscreenTargets();
 
     DkDevice device = deko3dGetDevice();
@@ -304,7 +314,7 @@ static void createOffscreenTargets(void) {
     }
 }
 
-static void destroyDepthToIA8Pipeline(void) {
+static void destroyDepthToIA8Pipeline() {
     s_depthToIA8VS = {};
     s_depthToIA8FS = {};
     if (s_depthCopyUniformMem) {
@@ -313,42 +323,27 @@ static void destroyDepthToIA8Pipeline(void) {
     }
 }
 
-static void registerOffscreenDepthSampling(void) {
+static void registerOffscreenDepthSampling() {
     s_offscreenDepthTexIndex =
-        deko3d_registerTransientImageDescriptor(&s_offscreenDepthImage, true);
-    s_depthCopySamplerIndex = deko3d_getDefaultSamplerIndex();
+        rainfall::deko3d::registerTransientImageDescriptor(&s_offscreenDepthImage, true);
+    s_depthCopySamplerIndex = rainfall::deko3d::getDefaultSamplerIndex();
 }
 
-static void createDepthToIA8Pipeline(void) {
+static void createDepthToIA8Pipeline() {
     destroyDepthToIA8Pipeline();
 
-    static const char* vsSrc =
-        "#version 460\n"
-        "void main() {\n"
-        "    vec2 uv = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);\n"
-        "    gl_Position = vec4(uv * 2.0 - 1.0, 0.0, 1.0);\n"
-        "}\n";
+    rainfall::shader::DepthToIA8Target target;
+    target.language = rainfall::shader::Lang::Glsl;
+    target.explicitBindings = true;
+    target.flipDepth = false;
 
-    static const char* fsSrc =
-        "#version 460\n"
-        "layout(binding = 0) uniform sampler2D uDepthTex;\n"
-        "layout(binding = 1, std140) uniform DepthCopyParams {\n"
-        "    vec4 uSrcRect;\n"
-        "    vec2 uDstSize;\n"
-        "};\n"
-        "layout(location = 0) out vec4 fragColor;\n"
-        "void main() {\n"
-        "    vec2 dstUV = gl_FragCoord.xy / uDstSize;\n"
-        "    vec2 srcUV = uSrcRect.xy + dstUV * uSrcRect.zw;\n"
-        "    float depth = texture(uDepthTex, srcUV).r;\n"
-        "    float z16 = depth * 65535.0;\n"
-        "    float intensity = floor(z16 / 256.0) / 255.0;\n"
-        "    float alpha = mod(z16, 256.0) / 255.0;\n"
-        "    fragColor = vec4(intensity, intensity, intensity, alpha);\n"
-        "}\n";
+    std::string vsSrc = std::string("#version 460\n") +
+                        rainfall::shader::depthToIA8Vertex(target);
+    std::string fsSrc = std::string("#version 460\n") +
+                        rainfall::shader::depthToIA8Fragment(target);
 
-    if (!compileShaderStage(pipeline_stage_vertex, vsSrc, &s_depthToIA8VS) ||
-        !compileShaderStage(pipeline_stage_fragment, fsSrc, &s_depthToIA8FS)) {
+    if (!compileShaderStage(pipeline_stage_vertex, vsSrc.c_str(), &s_depthToIA8VS) ||
+        !compileShaderStage(pipeline_stage_fragment, fsSrc.c_str(), &s_depthToIA8FS)) {
         fprintf(stderr, "[deko3d] failed to compile depth-to-IA8 shaders\n");
         return;
     }
@@ -365,17 +360,18 @@ static void createDepthToIA8Pipeline(void) {
         256, DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached, "depth copy uniform");
 }
 
-static void ensureDepthReadbackBuffer(u32 capacityBytes) {
-    if (s_depthReadbackMem && s_depthReadbackCapacity >= capacityBytes) {
+static void ensureDepthReadbackBuffer(int slot, u32 capacityBytes) {
+    if (slot < 0 || slot >= rainfall::gpu::kPeekzDlSlots) return;
+    if (s_depthReadbackMem[slot] && s_depthReadbackCapacity[slot] >= capacityBytes) {
         return;
     }
-    if (s_depthReadbackMem) {
-        deko3dDestroyMemBlock(s_depthReadbackMem);
-        s_depthReadbackMem = nullptr;
+    if (s_depthReadbackMem[slot]) {
+        deko3dDestroyMemBlock(s_depthReadbackMem[slot]);
+        s_depthReadbackMem[slot] = nullptr;
     }
-    s_depthReadbackCapacity = deko3dAlignMemBlockSize(capacityBytes);
-    s_depthReadbackMem = deko3dCreateMemBlock(
-        s_depthReadbackCapacity, DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached,
+    s_depthReadbackCapacity[slot] = deko3dAlignMemBlockSize(capacityBytes);
+    s_depthReadbackMem[slot] = deko3dCreateMemBlock(
+        s_depthReadbackCapacity[slot], DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached,
         "depth readback");
 }
 
@@ -400,10 +396,18 @@ static void clearOffscreen(DkCmdBuf cmdbuf, float r, float g, float b, float a) 
     dkCmdBufClearDepthStencil(cmdbuf, true, 1.0f, 0, 0);
 }
 
+static float gameBaseWidth() {
+    return s_initParams.gameWidth > 0 ? static_cast<float>(s_initParams.gameWidth) : 640.0f;
+}
+
+static float gameBaseHeight() {
+    return s_initParams.gameHeight > 0 ? static_cast<float>(s_initParams.gameHeight) : 480.0f;
+}
+
 static void clearOffscreenEFBRegion(DkCmdBuf cmdbuf, u16 srcX, u16 srcY, u16 srcW, u16 srcH,
                                     float r, float g, float b, float a) {
-    const float scaleX = static_cast<float>(s_renderWidth) / 640.0f;
-    const float scaleY = static_cast<float>(s_renderHeight) / 480.0f;
+    const float scaleX = static_cast<float>(s_renderWidth) / gameBaseWidth();
+    const float scaleY = static_cast<float>(s_renderHeight) / gameBaseHeight();
 
     int scX = static_cast<int>(srcX * scaleX);
     int scYTop = static_cast<int>(srcY * scaleY);
@@ -443,10 +447,10 @@ static void clearOffscreenEFBRegion(DkCmdBuf cmdbuf, u16 srcX, u16 srcY, u16 src
     dkCmdBufClearColorFloat(cmdbuf, 0, DkColorMask_RGBA, r, g, b, a);
     dkCmdBufSetScissors(cmdbuf, 0, &fullScissor, 1);
 
-    rfDeko3dInvalidateCachedDrawState();
+    rainfall::deko3d::invalidateCachedDrawState();
 }
 
-static void uploadFrameVertices(const RFGPUFrameData* frame) {
+static void uploadFrameVertices(const rainfall::gpu::FrameData* frame) {
     if (!frame) {
         return;
     }
@@ -477,7 +481,7 @@ static void uploadFrameVertices(const RFGPUFrameData* frame) {
     }
 }
 
-static void flushDrawRangeToOffscreen(RFGPUFrameData* frameData, u32 startCmd, u32 endCmd,
+static void flushDrawRangeToOffscreen(rainfall::gpu::FrameData* frameData, u32 startCmd, u32 endCmd,
                                       bool clear, float clearR, float clearG, float clearB,
                                       float clearA) {
     DkCmdBuf cmdbuf = deko3dGetCmdBuf();
@@ -498,33 +502,33 @@ static void flushDrawRangeToOffscreen(RFGPUFrameData* frameData, u32 startCmd, u
     DkMemBlock vtxMem = deko3dGetVertexMemBlock();
     u32 vtxSize = vtxMem ? dkMemBlockGetSize(vtxMem) : 0;
     DkGpuAddr vtxAddr = vtxMem ? dkMemBlockGetGpuAddr(vtxMem) : DK_GPU_ADDR_INVALID;
-    rfDeko3dFlushDrawCommandRangeInternal(vtxAddr, vtxSize, frameData, startCmd, endCmd,
+    rainfall::deko3d::flushDrawCommandRangeInternal(vtxAddr, vtxSize, frameData, startCmd, endCmd,
                                         s_flushVpX, s_flushVpY, s_flushVpW, s_flushVpH);
 }
 
-static void primeFrameEFBTextures(const RFGPUFrameData* frameData) {
+static void primeFrameEFBTextures(const rainfall::gpu::FrameData* frameData) {
     if (!frameData) {
         return;
     }
     for (u32 i = 0; i < frameData->efbCopyCount; i++) {
-        const RFGPUEFBCopyCmd& efb = frameData->efbCopies[i];
+        const rainfall::gpu::EFBCopyCmd& efb = frameData->efbCopies[i];
         if (!efb.destPtr) {
             continue;
         }
-        deko3d_efbGetOrCreate(efb.destPtr, efb.dstW, efb.dstH, efb.isDepth);
-        deko3d_efbNoteIsCtf(efb.destPtr, efb.isCtf);
+        rainfall::deko3d::efbGetOrCreate(efb.destPtr, efb.dstW, efb.dstH, efb.isDepth);
+        rainfall::deko3d::efbNoteIsCtf(efb.destPtr, efb.isCtf);
     }
 }
 
-static void executeColorCopyBlit(const RFGPUEFBCopyCmd& efb, u32 destTexIndex) {
+static void executeColorCopyBlit(const rainfall::gpu::EFBCopyCmd& efb, u32 destTexIndex) {
     DkImage destImage;
-    if (!deko3d_lookupTextureImage(destTexIndex, &destImage)) {
+    if (!rainfall::deko3d::lookupTextureImage(destTexIndex, &destImage)) {
         return;
     }
 
     u16 destW = 0;
     u16 destH = 0;
-    if (!deko3d_lookupTextureExtents(destTexIndex, &destW, &destH, nullptr) ||
+    if (!rainfall::deko3d::lookupTextureExtents(destTexIndex, &destW, &destH, nullptr) ||
         destW == 0 || destH == 0) {
         destW = static_cast<u16>(s_renderWidth);
         destH = static_cast<u16>(s_renderHeight);
@@ -532,8 +536,8 @@ static void executeColorCopyBlit(const RFGPUEFBCopyCmd& efb, u32 destTexIndex) {
 
     const int gameW = s_initParams.gameWidth > 0 ? s_initParams.gameWidth : 640;
     const int gameH = s_initParams.gameHeight > 0 ? s_initParams.gameHeight : 480;
-    RFEfbScaledSrcRect src = {};
-    rfEfbCopyScaleSrcRect(efb.srcX, efb.srcY, efb.srcW, efb.srcH, s_renderWidth, s_renderHeight,
+    rainfall::efb::ScaledSrcRect src = {};
+    rainfall::efb::copyScaleSrcRect(efb.srcX, efb.srcY, efb.srcW, efb.srcH, s_renderWidth, s_renderHeight,
                           gameW, gameH, &src);
     if (src.w <= 0 || src.h <= 0) {
         return;
@@ -546,35 +550,35 @@ static void executeColorCopyBlit(const RFGPUEFBCopyCmd& efb, u32 destTexIndex) {
     dstView.mipLevelOffset = 0;
     dstView.mipLevelCount = 1;
 
-    DkImageRect srcRect = rfDkImageRect2D(static_cast<u32>(src.x), static_cast<u32>(src.yBottom),
+    DkImageRect srcRect = rainfall::deko3d::dkImageRect2D(static_cast<u32>(src.x), static_cast<u32>(src.yBottom),
                                           static_cast<u32>(src.w), static_cast<u32>(src.h));
-    DkImageRect dstRect = rfDkImageRect2D(0, 0, destW, destH);
+    DkImageRect dstRect = rainfall::deko3d::dkImageRect2D(0, 0, destW, destH);
 
     DkCmdBuf cmdbuf = deko3dGetCmdBuf();
-    u32 blitFlags = rfEfbCopyUseNearestFilter(efb.nearestFilter)
+    u32 blitFlags = rainfall::efb::copyUseNearestFilter(efb.nearestFilter)
                         ? DkBlitFlag_FilterNearest
                         : DkBlitFlag_FilterLinear;
     blitFlags |= DkBlitFlag_FlipY;
     dkCmdBufBlitImage(cmdbuf, &srcView, &srcRect, &dstView, &dstRect, blitFlags, 0);
 
-    rfDeko3dInvalidateCachedDrawState();
+    rainfall::deko3d::invalidateCachedDrawState();
 }
 
-static void executeDepthCopyIA8(const RFGPUEFBCopyCmd& efb, u32 destTexIndex) {
+static void executeDepthCopyIA8(const rainfall::gpu::EFBCopyCmd& efb, u32 destTexIndex) {
     if (!dkShaderIsValid(&s_depthToIA8VS) || !dkShaderIsValid(&s_depthToIA8FS) ||
         !s_depthCopyUniformMem) {
         return;
     }
 
     DkImage destImage;
-    if (!deko3d_lookupTextureImage(destTexIndex, &destImage)) {
+    if (!rainfall::deko3d::lookupTextureImage(destTexIndex, &destImage)) {
         return;
     }
 
     const int gameW = s_initParams.gameWidth > 0 ? s_initParams.gameWidth : 640;
     const int gameH = s_initParams.gameHeight > 0 ? s_initParams.gameHeight : 480;
-    RFEfbScaledSrcRect src = {};
-    rfEfbCopyScaleSrcRect(efb.srcX, efb.srcY, efb.srcW, efb.srcH, s_renderWidth, s_renderHeight,
+    rainfall::efb::ScaledSrcRect src = {};
+    rainfall::efb::copyScaleSrcRect(efb.srcX, efb.srcY, efb.srcW, efb.srcH, s_renderWidth, s_renderHeight,
                           gameW, gameH, &src);
     if (src.w <= 0 || src.h <= 0) {
         return;
@@ -635,34 +639,37 @@ static void executeDepthCopyIA8(const RFGPUEFBCopyCmd& efb, u32 destTexIndex) {
     dkCmdBufBindUniformBuffers(cmdbuf, DkStage_Fragment, 1, &uniformBuf, 1);
 
     dkCmdBufDraw(cmdbuf, DkPrimitive_Triangles, 3, 1, 0, 0);
-    rfDeko3dInvalidateCachedDrawState();
-    rfDeko3dInvalidateRasterStateAfterPass();
+    rainfall::deko3d::invalidateCachedDrawState();
+    rainfall::deko3d::invalidateRasterStateAfterPass();
 }
 
-static void recordDepthReadbackCopies(DkCmdBuf cmdbuf) {
-    if (!s_cpuDepthBuffer || !s_depthReadbackMem) {
+static void recordDepthReadbackCopies(DkCmdBuf cmdbuf, const rainfall::gpu::FrameData* frameData,
+                                      int slot) {
+    if (!s_cpuDepthBuffer || !frameData || slot < 0 || slot >= rainfall::gpu::kPeekzDlSlots) {
         return;
     }
 
-    u32 sparseCount = g_rfRenderState.peekZSparseCount;
+    u32 sparseCount = frameData->peekZRequestCount;
     if (sparseCount == 0) {
         return;
     }
-    if (sparseCount > 64) {
-        sparseCount = 64;
+    if (sparseCount > rainfall::gpu::kPeekzMax) {
+        sparseCount = rainfall::gpu::kPeekzMax;
     }
 
-    const float scX = static_cast<float>(s_renderWidth) / 640.0f;
-    const float scY = static_cast<float>(s_renderHeight) / 480.0f;
-    const u32 bytesNeeded = sparseCount * sizeof(float);
-    ensureDepthReadbackBuffer(bytesNeeded);
+    const float scX = static_cast<float>(s_renderWidth) / gameBaseWidth();
+    const float scY = static_cast<float>(s_renderHeight) / gameBaseHeight();
+    ensureDepthReadbackBuffer(slot, sparseCount * sizeof(float));
+    if (!s_depthReadbackMem[slot]) {
+        return;
+    }
 
     DkImageView srcView;
     dkImageViewDefaults(&srcView, &s_offscreenDepthImage);
 
     for (u32 i = 0; i < sparseCount; i++) {
-        u32 px = static_cast<u32>(g_rfRenderState.peekZSparsePx[i] * scX);
-        u32 pyTop = static_cast<u32>(g_rfRenderState.peekZSparsePyTop[i] * scY);
+        u32 px = static_cast<u32>(frameData->peekZRequestX[i] * scX);
+        u32 pyTop = static_cast<u32>(frameData->peekZRequestY[i] * scY);
         if (px >= static_cast<u32>(s_renderWidth)) {
             px = static_cast<u32>(s_renderWidth) - 1;
         }
@@ -671,30 +678,46 @@ static void recordDepthReadbackCopies(DkCmdBuf cmdbuf) {
         }
 
         const u32 py = static_cast<u32>(s_renderHeight) - 1u - pyTop;
-        DkImageRect srcRect = rfDkImageRect2D(px, py, 1, 1);
+        DkImageRect srcRect = rainfall::deko3d::dkImageRect2D(px, py, 1, 1);
 
         DkCopyBuf dst = {};
-        dst.addr = dkMemBlockGetGpuAddr(s_depthReadbackMem) + i * sizeof(float);
+        dst.addr = dkMemBlockGetGpuAddr(s_depthReadbackMem[slot]) + i * sizeof(float);
         dst.rowLength = 1;
         dst.imageHeight = 1;
 
         dkCmdBufCopyImageToBuffer(cmdbuf, &srcView, &srcRect, &dst, 0);
     }
+
+    rainfall::gpu::peekzRingStore(s_peekZRing, slot, frameData, sparseCount);
+    rainfall::gpu::peekzRingCommit(s_peekZRing);
 }
 
-static void resolveDepthReadbackFromCPU(void) {
-    u32 sparseCount = g_rfRenderState.peekZSparseCount;
-    if (sparseCount == 0 || !s_cpuDepthBuffer || !s_depthReadbackMem) {
+static void resolvePendingDepthReadback() {
+    if (!s_cpuDepthBuffer || s_peekZRing.inFlight == 0) {
         return;
     }
-    if (sparseCount > 64) {
-        sparseCount = 64;
-    }
 
-    float* values = static_cast<float*>(dkMemBlockGetCpuAddr(s_depthReadbackMem));
-    for (u32 i = 0; i < sparseCount; i++) {
-        g_rfRenderState.peekZSparseDepth[i] = values[i];
-        s_cpuDepthBuffer[i] = values[i];
+    while (s_peekZRing.inFlight > 0) {
+        const int slot = s_peekZRing.read;
+        if (!s_depthReadbackMem[slot]) {
+            rainfall::gpu::peekzRingPop(s_peekZRing);
+            continue;
+        }
+
+        u32 sparseCount = s_peekZRing.count[slot];
+        if (sparseCount > rainfall::gpu::kPeekzMax) {
+            sparseCount = rainfall::gpu::kPeekzMax;
+        }
+
+        float* values = static_cast<float*>(dkMemBlockGetCpuAddr(s_depthReadbackMem[slot]));
+        float depth[rainfall::gpu::kPeekzMax];
+        for (u32 i = 0; i < sparseCount; i++) {
+            depth[i] = values[i];
+            s_cpuDepthBuffer[i] = values[i];
+        }
+        rainfall::renderer::publishDepthSamples(sparseCount, s_peekZRing.px[slot],
+                                      s_peekZRing.py[slot], depth);
+        rainfall::gpu::peekzRingPop(s_peekZRing);
     }
 }
 
@@ -719,9 +742,9 @@ static void presentOffscreen(DkCmdBuf cmdbuf, int swapchainSlot) {
     const int dstX1 = s_viewportX + s_viewportWidth;
     const int dstY1 = dstY0 + s_viewportHeight;
 
-    DkImageRect srcRect = rfDkImageRect2D(0, 0, static_cast<u32>(s_renderWidth),
+    DkImageRect srcRect = rainfall::deko3d::dkImageRect2D(0, 0, static_cast<u32>(s_renderWidth),
                                           static_cast<u32>(s_renderHeight));
-    DkImageRect dstRect = rfDkImageRect2D(static_cast<u32>(dstX0), static_cast<u32>(dstY0),
+    DkImageRect dstRect = rainfall::deko3d::dkImageRect2D(static_cast<u32>(dstX0), static_cast<u32>(dstY0),
                                            static_cast<u32>(dstX1 - dstX0),
                                            static_cast<u32>(dstY1 - dstY0));
 
@@ -758,8 +781,8 @@ static void applyRenderScale(float scale) {
     free(s_cpuDepthBuffer);
     s_peekZWidth = static_cast<u32>(s_renderWidth);
     s_peekZHeight = static_cast<u32>(s_renderHeight);
-    s_cpuDepthBuffer = static_cast<float*>(calloc(64, sizeof(float)));
-    for (u32 i = 0; i < 64; i++) {
+    s_cpuDepthBuffer = static_cast<float*>(calloc(rainfall::gpu::kPeekzMax, sizeof(float)));
+    for (u32 i = 0; i < rainfall::gpu::kPeekzMax; i++) {
         s_cpuDepthBuffer[i] = 1.0f;
         g_rfRenderState.peekZSparseDepth[i] = 1.0f;
     }
@@ -777,12 +800,13 @@ static void applyRenderScale(float scale) {
     s_flushVpH = s_renderHeight;
 }
 
-static void rfDeko3dProcessFrame(RFGPUFrameData* frameData) {
+static void processFrame(rainfall::gpu::FrameData* frameData) {
     if (!frameData || !g_graphicsReady) {
         return;
     }
 
     recycleFrameResources();
+    resolvePendingDepthReadback();
 
     refreshWindowViewportFromWindow();
 
@@ -791,7 +815,7 @@ static void rfDeko3dProcessFrame(RFGPUFrameData* frameData) {
         applyRenderScale(pendingScale);
     }
 
-    rfDeko3dSetInstancingAllowed(true);
+    rainfall::deko3d::setInstancingAllowed(true);
 
     s_lastPreMergeCount = frameData->commandCount;
     s_lastVertexBytes = frameData->cpuWriteOffset;
@@ -806,9 +830,9 @@ static void rfDeko3dProcessFrame(RFGPUFrameData* frameData) {
     if (frameData->commandCount > 0) {
         uploadFrameVertices(frameData);
     }
-    rfDeko3dFlushPersistentVertexUploads();
+    rainfall::deko3d::flushPersistentVertexUploads();
 
-    deko3d_textureFlushUploads();
+    rainfall::deko3d::textureFlushUploads();
     primeFrameEFBTextures(frameData);
 
     const float clearR = frameData->clearColor[0];
@@ -818,10 +842,10 @@ static void rfDeko3dProcessFrame(RFGPUFrameData* frameData) {
 
     const bool hasEFBCopies = frameData->efbCopyCount > 0;
     if (frameData->commandCount > 0 && s_pipelinesReady) {
-        rfDeko3dInvalidateCachedDrawState();
-        rfDeko3dPrepareUniformStreamsForFrame(frameData);
+        rainfall::deko3d::invalidateCachedDrawState();
+        rainfall::deko3d::prepareUniformStreamsForFrame(frameData);
         if (!hasEFBCopies) {
-            rfDeko3dPrepareDrawCommandRange(frameData, 0, frameData->commandCount);
+            rainfall::deko3d::prepareDrawCommandRange(frameData, 0, frameData->commandCount);
         }
     }
 
@@ -840,12 +864,12 @@ static void rfDeko3dProcessFrame(RFGPUFrameData* frameData) {
         float efbClearA = 0.0f;
 
         while (cmdStart < frameData->commandCount || efbIdx < frameData->efbCopyCount) {
-            u32 curEfb = RF_EFB_SPLIT_NONE;
-            u32 cmdEnd = rfEfbSplitFindNext(frameData->efbCopies, frameData->efbCopyCount,
+            u32 curEfb = rainfall::efb::kSplitNone;
+            u32 cmdEnd = rainfall::efb::splitFindNext(frameData->efbCopies, frameData->efbCopyCount,
                                             frameData->commandCount, cmdStart, efbIdx, &curEfb);
 
             if (cmdStart < cmdEnd) {
-                rfDeko3dPrepareDrawCommandRange(frameData, cmdStart, cmdEnd);
+                rainfall::deko3d::prepareDrawCommandRange(frameData, cmdStart, cmdEnd);
                 if (efbClearPending) {
                     clearOffscreenEFBRegion(deko3dGetCmdBuf(), efbClearX, efbClearY, efbClearW,
                                             efbClearH, efbClearR, efbClearG, efbClearB,
@@ -867,12 +891,12 @@ static void rfDeko3dProcessFrame(RFGPUFrameData* frameData) {
                 efbClearPending = false;
             }
 
-            if (curEfb != RF_EFB_SPLIT_NONE) {
-                const RFGPUEFBCopyCmd& efb = frameData->efbCopies[curEfb];
+            if (curEfb != rainfall::efb::kSplitNone) {
+                const rainfall::gpu::EFBCopyCmd& efb = frameData->efbCopies[curEfb];
                 const u32 destTexIndex = static_cast<u32>(
                     reinterpret_cast<uintptr_t>(
-                        deko3d_efbGetOrCreate(efb.destPtr, efb.dstW, efb.dstH, efb.isDepth)));
-                deko3d_efbNoteIsCtf(efb.destPtr, efb.isCtf);
+                        rainfall::deko3d::efbGetOrCreate(efb.destPtr, efb.dstW, efb.dstH, efb.isDepth)));
+                rainfall::deko3d::efbNoteIsCtf(efb.destPtr, efb.isCtf);
 
                 DkCmdBuf cmdbuf = deko3dGetCmdBuf();
                 dkCmdBufBarrier(cmdbuf, DkBarrier_Primitives, DkInvalidateFlags_Image);
@@ -884,7 +908,7 @@ static void rfDeko3dProcessFrame(RFGPUFrameData* frameData) {
                     executeColorCopyBlit(efb, destTexIndex);
                 }
                 dkCmdBufBarrier(cmdbuf, DkBarrier_Primitives, DkInvalidateFlags_Image);
-                rfDeko3dInvalidateRasterStateAfterPass();
+                rainfall::deko3d::invalidateRasterStateAfterPass();
 
                 if (efb.clear) {
                     efbClearPending = true;
@@ -906,7 +930,7 @@ static void rfDeko3dProcessFrame(RFGPUFrameData* frameData) {
         }
 
         if (cmdStart < frameData->commandCount) {
-            rfDeko3dPrepareDrawCommandRange(frameData, cmdStart, frameData->commandCount);
+            rainfall::deko3d::prepareDrawCommandRange(frameData, cmdStart, frameData->commandCount);
             if (efbClearPending) {
                 clearOffscreenEFBRegion(deko3dGetCmdBuf(), efbClearX, efbClearY, efbClearW,
                                         efbClearH, efbClearR, efbClearG, efbClearB, efbClearA);
@@ -924,16 +948,18 @@ static void rfDeko3dProcessFrame(RFGPUFrameData* frameData) {
     const int slot = dkQueueAcquireImage(deko3dGetQueue(), g_swapchain);
     if (slot < 0) {
         deko3dResetCmdBuf();
-        deko3d_textureStagingReset();
+        rainfall::deko3d::textureStagingReset();
         s_frameResourcesNeedReset = false;
         return;
     }
 
-    const bool needPeekZ = g_rfRenderState.peekZSparseCount > 0;
     dkCmdBufBarrier(deko3dGetCmdBuf(), DkBarrier_Primitives, DkInvalidateFlags_Image);
-    recordDepthReadbackCopies(deko3dGetCmdBuf());
+    const int dlSlot = peekZAcquireDlSlot();
+    if (dlSlot >= 0 && frameData->peekZRequestCount > 0) {
+        recordDepthReadbackCopies(deko3dGetCmdBuf(), frameData, dlSlot);
+    }
     presentOffscreen(deko3dGetCmdBuf(), slot);
-    rfDeko3dSignalUniformStreamFences(deko3dGetCmdBuf());
+    rainfall::deko3d::signalUniformStreamFences(deko3dGetCmdBuf());
     signalFrameFence(deko3dGetCmdBuf());
 
     DkCmdList frameList = dkCmdBufFinishList(deko3dGetCmdBuf());
@@ -944,26 +970,20 @@ static void rfDeko3dProcessFrame(RFGPUFrameData* frameData) {
         dkImageViewDefaults(&overlayView, &g_framebuffers[slot]);
         s_onDeko3dPresentOverlay(&overlayView, static_cast<int>(g_fbWidth),
                                  static_cast<int>(g_fbHeight));
-        rfDeko3dInvalidateCachedDrawState();
+        rainfall::deko3d::invalidateCachedDrawState();
     }
 
     dkQueuePresentImage(deko3dGetQueue(), g_swapchain, slot);
 
-    /* PeekZ needs same-frame CPU results; otherwise defer the fence wait + cmd/
-     * staging recycle to the start of the next frame so the GPU can overlap. */
     s_frameResourcesNeedReset = true;
-    if (needPeekZ) {
-        recycleFrameResources();
-        resolveDepthReadbackFromCPU();
-    }
 
-    rfTextureCacheFlushDeferred();
+    rainfall::texturecache::flushDeferred();
     if (g_rfBackend) {
         g_rfBackend->efbFlushDeferredDestroy();
     }
 }
 
-static void deko3d_onWindowEvent(void* event, void* userdata) {
+static void onWindowEvent(void* event, void* userdata) {
     (void)userdata;
     if (s_onEvent) {
         s_onEvent(event);
@@ -1018,11 +1038,11 @@ void deko3dGraphicsInitialize(NWindow* window, u32 width, u32 height) {
     g_graphicsReady = true;
 }
 
-void deko3dGraphicsUpdate(void) {
-    /* Present path is merged into RFBackendDeko3d::endFrame via rfDeko3dProcessFrame. */
+void deko3dGraphicsUpdate() {
+    /* Present path is merged into backend::Deko3d::endFrame via processFrame. */
 }
 
-void deko3dGraphicsShutdown(void) {
+void deko3dGraphicsShutdown() {
     if (!g_graphicsReady) {
         return;
     }
@@ -1035,7 +1055,7 @@ void deko3dGraphicsShutdown(void) {
     g_graphicsReady = false;
 }
 
-bool RFBackendDeko3d::init(const RFBackendInitParams* params) {
+bool rainfall::backend::Deko3d::init(const rainfall::backend::InitParams* params) {
     if (s_initialized) {
         return true;
     }
@@ -1052,14 +1072,9 @@ bool RFBackendDeko3d::init(const RFBackendInitParams* params) {
     const int gameH = params->gameHeight > 0 ? params->gameHeight : 480;
     const int winW = params->windowWidth > 0 ? params->windowWidth : 1280;
     const int winH = params->windowHeight > 0 ? params->windowHeight : 720;
-    const float winAspect = (winH > 0) ? static_cast<float>(winW) / static_cast<float>(winH)
-                                       : 4.0f / 3.0f;
 
-    int renderW = gameW;
-    int renderH = gameH;
-    if (winAspect > 4.0f / 3.0f + 0.01f) {
-        renderW = static_cast<int>(gameH * winAspect);
-    }
+    const int renderW = gameW;
+    const int renderH = gameH;
     s_gameW = renderW;
     s_gameH = gameH;
     s_gameAspectRatio.store(static_cast<float>(renderW) / static_cast<float>(renderH),
@@ -1090,27 +1105,27 @@ bool RFBackendDeko3d::init(const RFBackendInitParams* params) {
     g_rfRenderState.peekZWidth = 0;
     g_rfRenderState.peekZHeight = 0;
 
-    if (!rfWindowInitSubsystem()) {
-        fprintf(stderr, "[deko3d] rfWindowInitSubsystem failed\n");
+    if (!rainfall::window::initSubsystem()) {
+        fprintf(stderr, "[deko3d] window::initSubsystem failed\n");
         return false;
     }
 
-    const u32 windowFlags = RF_WINDOW_FLAG_RESIZABLE;
+    const u32 windowFlags = rainfall::window_flags::Resizable;
     const char* title = params->windowTitle ? params->windowTitle : "Rainfall";
     if (!s_window.create(title, winW, winH, windowFlags)) {
-        fprintf(stderr, "[deko3d] RFWindow::create failed\n");
-        rfWindowQuitSubsystem();
+        fprintf(stderr, "[deko3d] Window::create failed\n");
+        rainfall::window::quitSubsystem();
         return false;
     }
 
-    rfSetActiveWindow(&s_window);
+    rainfall::window::setActive(&s_window);
 
     deko3dContextInit();
     if (!deko3dContextIsReady()) {
         fprintf(stderr, "[deko3d] deko3dContextInit failed\n");
         s_window.destroy();
-        rfSetActiveWindow(nullptr);
-        rfWindowQuitSubsystem();
+        rainfall::window::setActive(nullptr);
+        rainfall::window::quitSubsystem();
         return false;
     }
 
@@ -1124,27 +1139,31 @@ bool RFBackendDeko3d::init(const RFBackendInitParams* params) {
 
     s_peekZWidth = static_cast<u32>(s_renderWidth);
     s_peekZHeight = static_cast<u32>(s_renderHeight);
-    s_cpuDepthBuffer = static_cast<float*>(calloc(64, sizeof(float)));
+    s_cpuDepthBuffer = static_cast<float*>(calloc(rainfall::gpu::kPeekzMax, sizeof(float)));
     if (!s_cpuDepthBuffer) {
         fprintf(stderr, "[deko3d] failed to allocate CPU depth buffer\n");
         shutdown();
         return false;
     }
-    for (u32 i = 0; i < 64; i++) {
+    for (u32 i = 0; i < rainfall::gpu::kPeekzMax; i++) {
         s_cpuDepthBuffer[i] = 1.0f;
         g_rfRenderState.peekZSparseDepth[i] = 1.0f;
     }
 
-    ensureDepthReadbackBuffer(64 * sizeof(float));
+    rainfall::gpu::peekzRingReset(s_peekZRing);
+    for (int i = 0; i < rainfall::gpu::kPeekzDlSlots; i++) {
+        ensureDepthReadbackBuffer(i, rainfall::gpu::kPeekzMax * sizeof(float));
+    }
 
-    rainfall::frame::init(&s_frameData, RF_GPU_RING_BUFFER_SIZE, RF_GPU_UNIFORM_BUFFER_SIZE,
-                   RF_GPU_MAX_DRAW_COMMANDS);
+    rainfall::frame::init(&s_frameData, rainfall::gpu::kRingBufferSize, rainfall::gpu::kUniformBufferSize,
+                   rainfall::gpu::kMaxDrawCommands);
     reset(&s_frameData);
     snapshotFrameClearColor(&s_frameData);
     g_rfRenderState.frameData = &s_frameData;
-    rfSetGPUFrameData(&s_frameData);
+    rainfall::gpu::setGPUFrameData(&s_frameData);
 
-    rfDeko3dBackendBootstrapInit();
+    rainfall::deko3d::backendBootstrapInit();
+    rainfall::deko3d::setGameBase(static_cast<float>(gameW), static_cast<float>(gameH));
     shaderInit();
     registerOffscreenDepthSampling();
 
@@ -1179,7 +1198,7 @@ bool RFBackendDeko3d::init(const RFBackendInitParams* params) {
     return true;
 }
 
-void RFBackendDeko3d::shutdown() {
+void rainfall::backend::Deko3d::shutdown() {
     if (!s_initialized) {
         return;
     }
@@ -1187,19 +1206,22 @@ void RFBackendDeko3d::shutdown() {
     recycleFrameResources();
     dkQueueWaitIdle(deko3dGetQueue());
 
-    rfTextureCacheFlushDeferred();
-    deko3d_textureFlushDeferredDestroy();
-    rfDeko3dBackendBootstrapShutdown();
+    rainfall::texturecache::flushDeferred();
+    rainfall::deko3d::textureFlushDeferredDestroy();
+    rainfall::deko3d::backendBootstrapShutdown();
     shaderShutdown();
 
     destroyDepthToIA8Pipeline();
     destroyOffscreenTargets();
 
-    if (s_depthReadbackMem) {
-        deko3dDestroyMemBlock(s_depthReadbackMem);
-        s_depthReadbackMem = nullptr;
-        s_depthReadbackCapacity = 0;
+    for (int i = 0; i < rainfall::gpu::kPeekzDlSlots; i++) {
+        if (s_depthReadbackMem[i]) {
+            deko3dDestroyMemBlock(s_depthReadbackMem[i]);
+            s_depthReadbackMem[i] = nullptr;
+        }
+        s_depthReadbackCapacity[i] = 0;
     }
+    rainfall::gpu::peekzRingReset(s_peekZRing);
 
     if (s_cpuDepthBuffer) {
         free(s_cpuDepthBuffer);
@@ -1212,12 +1234,12 @@ void RFBackendDeko3d::shutdown() {
     rainfall::frame::shutdown(&s_frameData);
 
     s_window.destroy();
-    rfSetActiveWindow(nullptr);
-    rfWindowQuitSubsystem();
+    rainfall::window::setActive(nullptr);
+    rainfall::window::quitSubsystem();
 
     g_rfRenderState.frameData = nullptr;
     g_rfRenderState.cpuDepthBuffer = nullptr;
-    rfSetGPUFrameData(nullptr);
+    rainfall::gpu::setGPUFrameData(nullptr);
 
     s_frameFenceValid = false;
     s_frameResourcesNeedReset = false;
@@ -1225,7 +1247,7 @@ void RFBackendDeko3d::shutdown() {
     s_initialized = false;
 }
 
-bool RFBackendDeko3d::beginFrame() {
+bool rainfall::backend::Deko3d::beginFrame() {
     if (!s_initialized) {
         return false;
     }
@@ -1234,58 +1256,58 @@ bool RFBackendDeko3d::beginFrame() {
     return true;
 }
 
-void RFBackendDeko3d::endFrame() {
+void rainfall::backend::Deko3d::endFrame() {
     if (!s_initialized) {
         return;
     }
     snapshotFrameClearColor(&s_frameData);
-    rfDeko3dProcessFrame(&s_frameData);
-    rfDeko3dSetInstancingAllowed(true);
+    processFrame(&s_frameData);
+    rainfall::deko3d::setInstancingAllowed(true);
 }
 
-bool RFBackendDeko3d::processEvents() {
+bool rainfall::backend::Deko3d::processEvents() {
     if (!s_initialized) {
         return false;
     }
-    const bool alive = rfWindowPollEvent(deko3d_onWindowEvent, nullptr);
+    const bool alive = rainfall::window::pollEvent(onWindowEvent, nullptr);
     return alive;
 }
 
-void RFBackendDeko3d::setWindowViewport(int x, int y, int w, int h) {
+void rainfall::backend::Deko3d::setWindowViewport(int x, int y, int w, int h) {
     s_flushVpX = x;
     s_flushVpY = y;
     s_flushVpW = w;
     s_flushVpH = h;
 }
 
-void RFBackendDeko3d::setGameAspectRatio(float aspect) {
+void rainfall::backend::Deko3d::setGameAspectRatio(float aspect) {
     if (aspect > 0.01f) {
         s_gameAspectRatio.store(aspect, std::memory_order_relaxed);
         g_rfRenderState.gameAspectRatio = aspect;
     }
 }
 
-bool RFBackendDeko3d::depthIsSampleable() {
+bool rainfall::backend::Deko3d::depthIsSampleable() {
     return g_rfRenderState.depthIsSampleable;
 }
 
-bool RFBackendDeko3d::hasStencil() {
+bool rainfall::backend::Deko3d::hasStencil() {
     return g_rfRenderState.hasStencil;
 }
 
-float* RFBackendDeko3d::getCPUDepthBuffer() {
+float* rainfall::backend::Deko3d::getCPUDepthBuffer() {
     return g_rfRenderState.cpuDepthBuffer;
 }
 
-u32 RFBackendDeko3d::getDepthBufferWidth() {
+u32 rainfall::backend::Deko3d::getDepthBufferWidth() {
     return g_rfRenderState.peekZWidth;
 }
 
-u32 RFBackendDeko3d::getDepthBufferHeight() {
+u32 rainfall::backend::Deko3d::getDepthBufferHeight() {
     return g_rfRenderState.peekZHeight;
 }
 
-void RFBackendDeko3d::getStats(u32* drawCount, u32* preMergeCount, u32* vertexBytes) {
+void rainfall::backend::Deko3d::getStats(u32* drawCount, u32* preMergeCount, u32* vertexBytes) {
     if (drawCount) {
         *drawCount = g_rfRenderState.lastDrawCount;
     }
@@ -1297,6 +1319,14 @@ void RFBackendDeko3d::getStats(u32* drawCount, u32* preMergeCount, u32* vertexBy
     }
 }
 
-RFGPUHandle RFBackendDeko3d::getNativeDevice() {
-    return static_cast<RFGPUHandle>(reinterpret_cast<uintptr_t>(deko3dGetDevice()));
+rainfall::gpu::Handle rainfall::backend::Deko3d::getNativeDevice() {
+    return static_cast<rainfall::gpu::Handle>(reinterpret_cast<uintptr_t>(deko3dGetDevice()));
+}
+
+void* rainfall::renderer::getDevice() {
+    return deko3dGetDevice();
+}
+
+void* rainfall::renderer::getQueue() {
+    return deko3dGetQueue();
 }

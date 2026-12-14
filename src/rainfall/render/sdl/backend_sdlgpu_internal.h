@@ -5,22 +5,33 @@
 #include "rainfall/render/gpu/gpu.h"
 
 #if PLATFORM_ANDROID || PLATFORM_IOS
-#define RF_SDL_MAX_DRAW_INSTANCES 1
+namespace rainfall::sdlgpu {
+inline constexpr int kMaxDrawInstances = 1;
+} // namespace rainfall::sdlgpu
 #else
-#define RF_SDL_MAX_DRAW_INSTANCES RF_GPU_MAX_DRAW_INSTANCES
+namespace rainfall::sdlgpu {
+inline constexpr int kMaxDrawInstances = rainfall::gpu::kMaxDrawInstances;
+} // namespace rainfall::sdlgpu
 #endif
 
-extern "C" {
-bool sdlgpu_rendererInit(const RFBackendInitParams* params);
-void sdlgpu_rendererShutdown();
-void rfSDLGPURendererQuiesce(void);
-bool sdlgpu_rendererBeginFrame();
-void sdlgpu_rendererEndFrame();
-bool sdlgpu_rendererProcessEvents();
-void sdlgpu_setGameAspectRatio(float aspect);
 
-bool sdlgpu_allocPersistentVertices(const void* data, u32 size,
+namespace rainfall::sdlgpu {
+bool rendererInit(const rainfall::backend::InitParams* params);
+void rendererShutdown();
+
+void rendererQuiesce();
+
+bool rendererBeginFrame();
+void rendererEndFrame();
+bool rendererProcessEvents();
+void setGameAspectRatio(float aspect);
+bool supportsDepthAwareRefraction();
+bool requestScreenshot(rainfall::ScreenshotCallback callback, void* user);
+
+bool allocPersistentVertices(const void* data, u32 size,
                                     u64* outBufferHandle, u32* outOffset);
-void sdlgpu_resetPersistentVertices(void* state);
-void* sdlgpu_getIndexBuffer(void);
-}
+void resetPersistentVertices(void* state);
+void* getIndexBuffer();
+} // namespace rainfall::sdlgpu
+
+

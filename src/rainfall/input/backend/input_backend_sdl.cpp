@@ -3,28 +3,35 @@
 #include "rainfall/input/backend/gyro/gyro_aim.h"
 #include "rainfall/input/gamepad.h"
 #include "rainfall/input/hooks.h"
+#include "rainfall/input/input.hpp"
 #include "rainfall/render/rf/renderer.h"
 #include "rainfall/log.h"
 
 #include <SDL3/SDL.h>
 
-extern "C" void rfInputBackend_NoteActiveDevice(RF_InputDevice device);
-extern "C" void rfInputBackend_NoteKeyDown(int scancode);
-extern "C" void rfInputBackend_NoteKeyUp(int scancode);
-extern "C" void rfInputBackend_NoteGamepadConnected(int device, bool connected);
-extern "C" void rfInputBackend_NoteGamepadButton(int device, int button, bool down);
-extern "C" void rfInputBackend_NoteGamepadAxis(int device, int axis, float value);
-extern "C" void rfInputBackend_NoteGamepadBindingButton(int device, int button);
-extern "C" void rfInputBackend_NoteGamepadAxisPoll(int device, int axis, bool positive);
-extern "C" void rfInputBackend_NoteGyro(float x, float y, float z, u64 timestampNs);
-extern "C" void rfInputBackend_NoteAccel(float x, float y, float z);
+#include <utility>
 
+namespace rainfall::input {
+void noteActiveDevice(Device device);
+void noteKeyDown(int scancode);
+void noteKeyUp(int scancode);
+void noteGamepadConnected(int device, bool connected);
+void noteGamepadButton(int device, int button, bool down);
+void noteGamepadAxis(int device, int axis, float value);
+void noteGamepadBindingButton(int device, int button);
+void noteGamepadAxisPoll(int device, int axis, bool positive);
+void noteGyro(float x, float y, float z, u64 timestampNs);
+void noteAccel(float x, float y, float z);
+} // namespace rainfall::input
+
+
+namespace rainfall::input {
 namespace {
 
-SDL_Gamepad* gamepads[RF_INPUT_MAX_GAMEPADS] = {};
+SDL_Gamepad* gamepads[rainfall::input::kMaxGamepads] = {};
 
 int findSlotForJoystick(SDL_JoystickID which) {
-    for (int i = 0; i < RF_INPUT_MAX_GAMEPADS; i++) {
+    for (int i = 0; i < rainfall::input::kMaxGamepads; i++) {
         if (gamepads[i] && SDL_GetJoystickID(SDL_GetGamepadJoystick(gamepads[i])) == which)
             return i;
     }
@@ -32,13 +39,13 @@ int findSlotForJoystick(SDL_JoystickID which) {
 }
 
 int findFreeSlot() {
-    for (int i = 0; i < RF_INPUT_MAX_GAMEPADS; i++)
+    for (int i = 0; i < rainfall::input::kMaxGamepads; i++)
         if (!gamepads[i]) return i;
     return -1;
 }
 
-RF_InputDevice gamepadDeviceFor(SDL_JoystickID which) {
-    return SDL_IsJoystickVirtual(which) ? RF_INPUT_DEVICE_TOUCH : RF_INPUT_DEVICE_GAMEPAD;
+rainfall::input::Device gamepadDeviceFor(SDL_JoystickID which) {
+    return SDL_IsJoystickVirtual(which) ? rainfall::input::Device::Touch : rainfall::input::Device::Gamepad;
 }
 
 void enableGamepadGyro(SDL_Gamepad* pad) {
@@ -83,21 +90,24 @@ void applyGamepadOverride(SDL_JoystickID which) {
     }
 }
 
-void openGamepad(SDL_JoystickID which) {
+void openGamepad(SDL_JoystickID which, int preferredSlot = -1) {
     if (findSlotForJoystick(which) >= 0) return; // already open
 
-    int slot = findFreeSlot();
+    int slot = preferredSlot >= 0 ? preferredSlot : findFreeSlot();
     if (slot < 0) return; // all device slots occupied
 
     applyGamepadOverride(which);
 
     SDL_Gamepad* pad = SDL_OpenGamepad(which);
-    if (!pad) return;
+    if (!pad) {
+        rainfall::logging::debug("input", "SDL_OpenGamepad failed for id %u (%s), will retry", (unsigned)which, SDL_GetError());
+        return;
+    }
 
     gamepads[slot] = pad;
     enableGamepadGyro(pad);
-    rfInputBackend_NoteGamepadConnected(slot, true);
-    RF_DEBUG("input", "gamepad opened in slot %d", slot);
+    rainfall::input::noteGamepadConnected(slot, true);
+    rainfall::logging::debug("input", "gamepad opened in slot %d", slot);
 }
 
 void closeGamepad(SDL_JoystickID which) {
@@ -106,64 +116,68 @@ void closeGamepad(SDL_JoystickID which) {
 
     SDL_CloseGamepad(gamepads[slot]);
     gamepads[slot] = nullptr;
-    rfInputBackend_NoteGamepadConnected(slot, false);
+    rainfall::input::noteGamepadConnected(slot, false);
 }
 
 u64 lastGyroMotionNs = 0;
+u64 lastRefreshNs  = 0;
+
+constexpr u64 kRefreshIntervalNs = 1000000000ull;
 
 void mouseMotion(float x, float y, float dx, float dy) {
-    rfInputBackend_NoteActiveDevice(RF_INPUT_DEVICE_KEYBOARD_MOUSE);
+    rainfall::input::noteActiveDevice(rainfall::input::Device::KeyboardMouse);
     int vx, vy, vw, vh;
-    rfRendererGetViewport(&vx, &vy, &vw, &vh);
+    rainfall::renderer::getViewport(&vx, &vy, &vw, &vh);
     mouseUpdateTransform(vx, vy, vw, vh);
     mouseSetDelta(dx, dy);
     mouseUpdatePosWithTransform(x, y);
 
-    if (rfInputMouseIsGyroSource()) {
+    if (rainfall::input::mouseIsGyroSource()) {
         u64 nowNs = SDL_GetTicksNS();
         float dt = lastGyroMotionNs > 0 ? (float)(nowNs - lastGyroMotionNs) * 1e-9f : 1.0f / 60.0f;
         lastGyroMotionNs = nowNs;
         if (dt > 0.25f) dt = 0.25f;
 
-        float sens = rfInput_GetGyroMouseSensitivity();
-        GyroAim_FeedRotationRate(dx * sens, dy * sens, dt, 0.0f, 0.0f, 0.0f);
+        float sens = rainfall::input::getGyroMouseSensitivity();
+        rainfall::gyroAim::feedRotationRate(dx * sens, dy * sens, dt, 0.0f, 0.0f, 0.0f);
     }
 }
 
 void mouseButtonDown(int button) {
-    rfInputBackend_NoteActiveDevice(RF_INPUT_DEVICE_KEYBOARD_MOUSE);
+    rainfall::input::noteActiveDevice(rainfall::input::Device::KeyboardMouse);
     mouseButton b = mapButton(button);
     mouseSetButtons(mouseGetButtons() | b);
 }
 
 void mouseButtonUp(int button) {
-    rfInputBackend_NoteActiveDevice(RF_INPUT_DEVICE_KEYBOARD_MOUSE);
+    rainfall::input::noteActiveDevice(rainfall::input::Device::KeyboardMouse);
     mouseButton b = mapButton(button);
     mouseSetButtons(mouseGetButtons() & ~b);
 }
 
 void mouseWheel(float y) {
-    rfInputBackend_NoteActiveDevice(RF_INPUT_DEVICE_KEYBOARD_MOUSE);
+    rainfall::input::noteActiveDevice(rainfall::input::Device::KeyboardMouse);
     mouseSetScroll(y);
 }
 
 void keyDown(SDL_Keycode key) {
-    rfInputBackend_NoteActiveDevice(RF_INPUT_DEVICE_KEYBOARD_MOUSE);
-    SDL_Scancode sc = SDL_GetScancodeFromKey(key, NULL);
-    rfInputBackend_NoteKeyDown((int)sc);
+    rainfall::input::noteActiveDevice(rainfall::input::Device::KeyboardMouse);
+    SDL_Scancode sc = SDL_GetScancodeFromKey(key, nullptr);
+    rainfall::input::noteKeyDown((int)sc);
 }
 
 void keyUp(SDL_Keycode key) {
-    rfInputBackend_NoteActiveDevice(RF_INPUT_DEVICE_KEYBOARD_MOUSE);
-    SDL_Scancode sc = SDL_GetScancodeFromKey(key, NULL);
-    rfInputBackend_NoteKeyUp((int)sc);
+    rainfall::input::noteActiveDevice(rainfall::input::Device::KeyboardMouse);
+    SDL_Scancode sc = SDL_GetScancodeFromKey(key, nullptr);
+    rainfall::input::noteKeyUp((int)sc);
 }
 
-} // namespace
+}
+} // namespace rainfall::input
 
-extern "C" void rfInput_SetGyroUseMouse(bool enabled) { gyroUseMouse = enabled; }
+void rainfall::input::setGyroUseMouse(bool enabled) { gyroUseMouse = enabled; }
 
-extern "C" bool rfInputGetPointerOnScreen(float* outX, float* outY) {
+bool rainfall::input::getPointerOnScreen(float* outX, float* outY) {
     SDL_Window* window = SDL_GetMouseFocus();
     if (window == nullptr) return false;
 
@@ -176,7 +190,7 @@ extern "C" bool rfInputGetPointerOnScreen(float* outX, float* outY) {
     if (windowW <= 0 || windowH <= 0) return false;
 
     int vx, vy, vw, vh;
-    rfRendererGetViewport(&vx, &vy, &vw, &vh);
+    rainfall::renderer::getViewport(&vx, &vy, &vw, &vh);
     if (vw <= 0 || vh <= 0) return false;
 
     const float px = mouseX * (float)pixelW / (float)windowW;
@@ -186,53 +200,123 @@ extern "C" bool rfInputGetPointerOnScreen(float* outX, float* outY) {
     return true;
 }
 
-extern "C" bool rfInputMouseIsGyroSource(void) {
-    return gyroUseMouse && GyroAim_IsEnabled();
+bool rainfall::input::mouseIsGyroSource() {
+    return gyroUseMouse && rainfall::gyroAim::isEnabled();
 }
 
-extern "C" bool rfGamepadIsConnected(int device) {
-    if (device < 0 || device >= RF_INPUT_MAX_GAMEPADS) return false;
+bool rainfall::input::gamepadIsConnected(int device) {
+    if (device < 0 || device >= rainfall::input::kMaxGamepads) return false;
     return gamepads[device] != nullptr;
 }
 
-extern "C" const char* rfGamepadGetName(int device) {
-    if (device < 0 || device >= RF_INPUT_MAX_GAMEPADS || !gamepads[device]) return "";
+const char* rainfall::input::gamepadGetName(int device) {
+    if (device < 0 || device >= rainfall::input::kMaxGamepads || !gamepads[device]) return "";
     const char* name = SDL_GetGamepadName(gamepads[device]);
     return name ? name : "";
 }
 
-extern "C" void rfGamepadInitAttached(void) {
+void rainfall::input::gamepadInitAttached() {
     int count = 0;
     SDL_JoystickID* pads = SDL_GetGamepads(&count);
     if (pads) {
-        for (int i = 0; i < count && i < RF_INPUT_MAX_GAMEPADS; i++) {
+        for (int i = 0; i < count && i < rainfall::input::kMaxGamepads; i++) {
             openGamepad(pads[i]);
         }
         SDL_free(pads);
     }
 }
 
-extern "C" void rfGamepadRumble(int device, u16 lowFreq, u16 highFreq, u32 durationMs) {
-    if (device < 0 || device >= RF_INPUT_MAX_GAMEPADS || !gamepads[device]) return;
+void rainfall::input::gamepadRefreshDevices() {
+    const u64 nowNs = SDL_GetTicksNS();
+    if (nowNs - lastRefreshNs < kRefreshIntervalNs) return;
+    lastRefreshNs = nowNs;
+
+    for (int i = 0; i < rainfall::input::kMaxGamepads; i++) {
+        if (gamepads[i] && !SDL_GamepadConnected(gamepads[i])) {
+            SDL_CloseGamepad(gamepads[i]);
+            gamepads[i] = nullptr;
+            rainfall::input::noteGamepadConnected(i, false);
+        }
+    }
+
+    int count = 0;
+    SDL_JoystickID* pads = SDL_GetGamepads(&count);
+    if (pads) {
+        for (int i = 0; i < count; i++) {
+            openGamepad(pads[i]);
+        }
+        SDL_free(pads);
+    }
+}
+
+void rainfall::input::gamepadRumble(int device, u16 lowFreq, u16 highFreq, u32 durationMs) {
+    if (device < 0 || device >= rainfall::input::kMaxGamepads || !gamepads[device]) return;
     SDL_RumbleGamepad(gamepads[device], lowFreq, highFreq, durationMs);
 }
 
-extern "C" void rfGamepadStopRumble(int device) {
-    if (device < 0 || device >= RF_INPUT_MAX_GAMEPADS || !gamepads[device]) return;
+void rainfall::input::gamepadStopRumble(int device) {
+    if (device < 0 || device >= rainfall::input::kMaxGamepads || !gamepads[device]) return;
     SDL_RumbleGamepad(gamepads[device], 0, 0, 0);
 }
 
-extern "C" void rfInputMouseGyroTick(void) {
-    if (!rfInputMouseIsGyroSource()) return;
+void rainfall::input::mouseGyroTick() {
+    if (!rainfall::input::mouseIsGyroSource()) return;
     if (lastGyroMotionNs == 0) return;
     u64 nowNs = SDL_GetTicksNS();
     float idleSec = (float)(nowNs - lastGyroMotionNs) * 1e-9f;
     if (idleSec < 0.05f) return;
-    GyroAim_FeedRotationRate(0.0f, 0.0f, idleSec, 0.0f, 0.0f, 0.0f);
+    rainfall::gyroAim::feedRotationRate(0.0f, 0.0f, idleSec, 0.0f, 0.0f, 0.0f);
     lastGyroMotionNs = nowNs;
 }
 
-void rfInputProcessEvent(void* eventPtr) {
+namespace rainfall::input {
+
+bool swapGamepadSlots(int a, int b) {
+    if (a < 0 || a >= kMaxGamepads ||
+        b < 0 || b >= kMaxGamepads) return false;
+    if (a == b) return true;
+
+    std::swap(gamepads[a], gamepads[b]);
+
+    // reset the per-slot state so held buttons don't carry over
+    rainfall::input::noteGamepadConnected(a, false);
+    rainfall::input::noteGamepadConnected(b, false);
+
+    rainfall::input::noteGamepadConnected(a, gamepads[a] != nullptr);
+    rainfall::input::noteGamepadConnected(b, gamepads[b] != nullptr);
+    return true;
+}
+
+void assignGamepadToSlot(std::uint32_t joystickId, int slot) {
+    if (slot < 0 || slot >= kMaxGamepads) return;
+
+    const SDL_JoystickID which = static_cast<SDL_JoystickID>(joystickId);
+
+    // if the gamepad already has a slot, swap with the target even if the target is empty
+    int source = findSlotForJoystick(which);
+    if (source == slot) return;
+    if (source >= 0) {
+        swapGamepadSlots(source, slot);
+        rainfall::logging::debug("input", "Swapped controllers in port %d and %d", source, slot);
+        return;
+    }
+
+    // all slots are full, so replace the controller in the target slot
+    if (gamepads[slot]) {
+        closeGamepad(SDL_GetGamepadID(gamepads[slot]));
+    }
+    openGamepad(which, slot);
+}
+
+std::uint32_t gamepadIdForSlot(int slot) {
+    if (slot < 0 || slot >= kMaxGamepads) return 0;
+    if (!gamepads[slot]) return 0;
+    return SDL_GetGamepadID(gamepads[slot]);
+}
+
+} // namespace rainfall::input
+
+void rainfall::input::processEvent(void* eventPtr) {
     if (!eventPtr) return;
     SDL_Event* event = static_cast<SDL_Event*>(eventPtr);
 
@@ -246,26 +330,26 @@ void rfInputProcessEvent(void* eventPtr) {
         case SDL_EVENT_GAMEPAD_BUTTON_DOWN: {
             int slot = findSlotForJoystick(event->gbutton.which);
             if (slot < 0) break;
-            rfInputBackend_NoteActiveDevice(gamepadDeviceFor(event->gbutton.which));
-            rfInputBackend_NoteGamepadButton(slot, event->gbutton.button, true);
-            rfInputBackend_NoteGamepadBindingButton(slot, event->gbutton.button);
+            rainfall::input::noteActiveDevice(gamepadDeviceFor(event->gbutton.which));
+            rainfall::input::noteGamepadButton(slot, event->gbutton.button, true);
+            rainfall::input::noteGamepadBindingButton(slot, event->gbutton.button);
             break;
         }
         case SDL_EVENT_GAMEPAD_BUTTON_UP: {
             int slot = findSlotForJoystick(event->gbutton.which);
             if (slot < 0) break;
-            rfInputBackend_NoteActiveDevice(gamepadDeviceFor(event->gbutton.which));
-            rfInputBackend_NoteGamepadButton(slot, event->gbutton.button, false);
+            rainfall::input::noteActiveDevice(gamepadDeviceFor(event->gbutton.which));
+            rainfall::input::noteGamepadButton(slot, event->gbutton.button, false);
             break;
         }
         case SDL_EVENT_GAMEPAD_AXIS_MOTION: {
             int slot = findSlotForJoystick(event->gaxis.which);
             if (slot < 0) break;
-            rfInputBackend_NoteActiveDevice(gamepadDeviceFor(event->gaxis.which));
-            rfInputBackend_NoteGamepadAxis(slot, event->gaxis.axis,
+            rainfall::input::noteActiveDevice(gamepadDeviceFor(event->gaxis.which));
+            rainfall::input::noteGamepadAxis(slot, event->gaxis.axis,
                 event->gaxis.value / (float)SDL_JOYSTICK_AXIS_MAX);
             if (event->gaxis.value > 20000 || event->gaxis.value < -20000) {
-                rfInputBackend_NoteGamepadAxisPoll(slot, event->gaxis.axis, event->gaxis.value > 0);
+                rainfall::input::noteGamepadAxisPoll(slot, event->gaxis.axis, event->gaxis.value > 0);
             }
             break;
         }
@@ -290,19 +374,19 @@ void rfInputProcessEvent(void* eventPtr) {
             break;
         case SDL_EVENT_SENSOR_UPDATE:
             if (event->sensor.which == SDL_SENSOR_GYRO) {
-                rfInputBackend_NoteGyro(event->sensor.data[0], event->sensor.data[1],
+                rainfall::input::noteGyro(event->sensor.data[0], event->sensor.data[1],
                                         event->sensor.data[2], event->sensor.sensor_timestamp);
             } else if (event->gsensor.sensor == SDL_SENSOR_ACCEL) {
-                rfInputBackend_NoteAccel(event->gsensor.data[0], event->gsensor.data[1],
+                rainfall::input::noteAccel(event->gsensor.data[0], event->gsensor.data[1],
                                         event->gsensor.data[2]);
             }
             break;
         case SDL_EVENT_GAMEPAD_SENSOR_UPDATE:
             if (event->gsensor.sensor == SDL_SENSOR_GYRO) {
-                rfInputBackend_NoteGyro(event->gsensor.data[0], event->gsensor.data[1],
+                rainfall::input::noteGyro(event->gsensor.data[0], event->gsensor.data[1],
                                         event->gsensor.data[2], event->gsensor.sensor_timestamp);
             } else if (event->gsensor.sensor == SDL_SENSOR_ACCEL) {
-                rfInputBackend_NoteAccel(event->gsensor.data[0], event->gsensor.data[1],
+                rainfall::input::noteAccel(event->gsensor.data[0], event->gsensor.data[1],
                                         event->gsensor.data[2]);
             }
             break;

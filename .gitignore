@@ -13,3 +13,14 @@ external/SDL_shadercross
 xml/
 docs/source/api
 docker/out/
+
+
+/SDL_shadercross/
+/_dxc/
+/Makefile
+/CTestTestfile.cmake
+/cmake_install.cmake
+/SPIRV-Tools*Config.cmake
+/test/Makefile
+/test/CTestTestfile.cmake
+/test/cmake_install.cmake

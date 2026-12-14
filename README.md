@@ -10,6 +10,9 @@ Rainfall is a cross-platform compatibility layer for GameCube/Wii decompilation 
 
 Originally made for [Courage Reborn](https://github.com/Linifadomra/Courage-Reborn/)
 
+> [!NOTE]
+> This project works with decompiled Nintendo SDK code, and AI tools may reproduce proprietary code from their training data. AI-generated or otherwise automated contributions will be rejected. Contributors should be able to explain any work they submit.
+
 **Supported platforms:** Windows, Linux, macOS, iOS, Android, Switch
 
 ### Graphics & Rendering

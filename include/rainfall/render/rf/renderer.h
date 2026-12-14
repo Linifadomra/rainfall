@@ -8,26 +8,19 @@
 #include "rainfall/render/backend.h"
 #include "rainfall/window.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
-#define RF_WINDOW_MODE_WINDOWED   0
-#define RF_WINDOW_MODE_BORDERLESS 1
-#define RF_WINDOW_MODE_FULLSCREEN 2
-
-typedef struct RFRendererConfig {
+namespace rainfall {
+struct RendererConfig {
     int gameWidth;
     int gameHeight;
     int windowWidth;
     int windowHeight;
     float renderScale;
-    int windowMode;
+    rainfall::WindowMode windowMode;
     const char* windowTitle;
     const char* gpuDriver;
     const char* shaderCacheDir;
 
-    RFBackendChoice backendChoice;
+    backend::Choice backendChoice;
 
     void (*getClearColor)(float* r, float* g, float* b, float* a);
     void (*onEvent)(void* event);
@@ -42,80 +35,85 @@ typedef struct RFRendererConfig {
 
     void (*onDeko3dPresentOverlay)(void* colorTargetView, int fbWidth, int fbHeight);
 
-    RFWindow* hostWindow;
+    rainfall::Window* hostWindow;
 
     bool mirrorMode;
 
     void (*onRenderThreadStart)(void* userData);
     void* renderThreadUserData;
-} RFRendererConfig;
+};
+} // namespace rainfall
 
-bool rfRendererInit(const RFRendererConfig* config);
-void rfRendererShutdown(void);
-bool rfRendererBeginFrame(void);
-void rfRendererEndFrame(void);
-bool rfRendererProcessEvents(void);
-bool rfRendererSetVSync(bool enabled);
-bool rfRendererSetRenderScale(float scale);
+namespace rainfall::renderer {
 
-void rfRendererSetMirrorMode(bool enabled);
+bool init(const RendererConfig* config);
+void shutdown();
+bool beginFrame();
+void endFrame();
+bool processEvents();
+bool setVSync(bool enabled);
+bool setRenderScale(float scale);
 
-bool rfRendererIsMirrorModeEnabled(void);
+void setMirrorMode(bool enabled);
 
-void rfRendererSetBloomBlur(bool enabled);
+bool isMirrorModeEnabled();
 
-bool rfRendererIsBloomBlurEnabled(void);
+void setBloomBlur(bool enabled);
 
-float rfRendererReadDepth(u16 x, u16 y, bool* hit);
+bool isBloomBlurEnabled();
 
-void* rfRendererGetDevice(void);
-void* rfRendererGetCommandBuffer(void);
-void* rfRendererGetOffscreenColor(void);
-void* rfRendererGetDepthTexture(void);
-void* rfRendererGetVertexBuffer(void);
-int   rfRendererGetDepthFormat(void);
-int   rfRendererGetColorFormat(void);
+void setPixelFormatEmulation(bool enabled);
 
-typedef void (*RFScreenshotCallback)(const unsigned char* rgba, int width, int height, void* user);
-bool rfRendererRequestScreenshot(RFScreenshotCallback callback, void* user);
+bool isPixelFormatEmulationEnabled();
 
-int rfRendererGetRenderWidth(void);
-int rfRendererGetRenderHeight(void);
-int rfRendererGetWindowWidth(void);
-int rfRendererGetWindowHeight(void);
-int rfRendererGetGameWidth(void);
-int rfRendererGetGameHeight(void);
-void rfRendererGetViewport(int* x, int* y, int* w, int* h);
-bool rfRendererIsInitialized(void);
-const char* rfRendererGetBackend(void);
+float readDepth(u16 x, u16 y, bool* hit);
 
-bool rfRendererDepthIsSampleable(void);
-bool rfRendererHasStencil(void);
+void* getDevice();
+void* getQueue();
+void* getCommandBuffer();
+void* getOffscreenColor();
+void* getDepthTexture();
+void* getVertexBuffer();
+int   getDepthFormat();
+int   getColorFormat();
 
-float* rfRendererGetCPUDepthBuffer(void);
-u32 rfRendererGetDepthBufferWidth(void);
-u32 rfRendererGetDepthBufferHeight(void);
+bool requestScreenshot(ScreenshotCallback callback, void* user);
 
-RFGPUFrameData* rfRendererGetFrameData(void);
+int getRenderWidth();
+int getRenderHeight();
+int getWindowWidth();
+int getWindowHeight();
+int getGameWidth();
+int getGameHeight();
+void getViewport(int* x, int* y, int* w, int* h);
+bool isInitialized();
+const char* getBackend();
 
-void rfRendererGetStats(u32* drawCount, u32* preMergeCount, u32* vertexBytes);
-void rfRendererGetDebugStats(float* renderFrameMs, float* gameThreadWaitMs,
+bool depthIsSampleable();
+bool hasStencil();
+
+float* getCPUDepthBuffer();
+u32 getDepthBufferWidth();
+u32 getDepthBufferHeight();
+
+gpu::FrameData* getFrameData();
+
+void getStats(u32* drawCount, u32* preMergeCount, u32* vertexBytes);
+void getDebugStats(float* renderFrameMs, float* gameThreadWaitMs,
                              u32* gameThreadWaitCount, float* renderThreadWaitMs);
 
-void rfRendererSetGameAspectRatio(float aspect);
+void setGameAspectRatio(float aspect);
 
-void rfRendererSetClipDepthRemapEnabled(int enabled);
-int rfRendererClipDepthRemapEnabled(void);
+void setClipDepthRemapEnabled(int enabled);
+int clipDepthRemapEnabled();
 
-int rfRendererReversedDepthActive(void);
+int reversedDepthActive();
 
-void rfRendererSetWindowMode(int mode);
-int rfRendererGetWindowMode(void);
+void setWindowMode(rainfall::WindowMode mode);
+rainfall::WindowMode getWindowMode();
 
-#ifdef __cplusplus
-}
+Window& getWindow();
 
-RFWindow& rfRendererGetWindow(void);
-#endif
+} // namespace rainfall::renderer
 
 #endif

@@ -2,11 +2,31 @@
 #include "rainfall/render/gx_internal/shader.h"
 #include "rainfall/render/gx_internal/texture.h"
 #include "rainfall/render/gpu/gpu.h"
+#include "rainfall/render/rf/renderer.h"
+#include "rainfall/render/rf/render.hpp"
+#include "rainfall/render/backend.h"
+#include <atomic>
 
 namespace rainfall::gx {
 
-void Device::GetShaderConfig(RFShaderConfig* config, int uniformMtx) {
-    memset(config, 0, sizeof(RFShaderConfig));
+static std::atomic<const void*> s_efbFallbackSource{nullptr};
+static std::atomic<const void*> s_efbFallbackDest{nullptr};
+
+void setEfbCopyFallback(const void* source, const void* fallback) {
+    s_efbFallbackSource.store(source, std::memory_order_release);
+    s_efbFallbackDest.store(fallback, std::memory_order_release);
+}
+
+const void* getEfbCopyFallbackSource() {
+    return s_efbFallbackSource.load(std::memory_order_acquire);
+}
+
+const void* getEfbCopyFallback() {
+    return s_efbFallbackDest.load(std::memory_order_acquire);
+}
+
+void Device::GetShaderConfig(shader::Config* config, int uniformMtx) {
+    memset(config, 0, sizeof(shader::Config));
 
     config->numTevStages = m_submitState.numTevStages;
     if (config->numTevStages == 0)
@@ -16,7 +36,7 @@ void Device::GetShaderConfig(RFShaderConfig* config, int uniformMtx) {
 
     for (int i = 0; i < config->numTevStages; i++) {
         const auto& src = m_submitState.tevStages[i];
-        RFShaderTevStageConfig& dst = config->tevStages[i];
+        shader::TevStageConfig& dst = config->tevStages[i];
 
         dst.color.a = (u8)src.colorIn.a;
         dst.color.b = (u8)src.colorIn.b;
@@ -52,7 +72,30 @@ void Device::GetShaderConfig(RFShaderConfig* config, int uniformMtx) {
 
     config->texIndexedSampling = 0;
     config->texIndexedLinear = 0;
+    config->texEfbLuma = 0;
+    config->texEfbLumaAlpha = 0;
+    config->texEfbLuma4 = 0;
+    config->texCoordManualMask = 0;
+    for (int i = 0; i < m_submitState.numTevStages && i < GX_MAX_TEVSTAGE; i++) {
+        const u8 tm = (u8)m_submitState.tevStages[i].texMapId;
+        const u8 tc = (u8)m_submitState.tevStages[i].texCoordId;
+        if (tm >= 8 || tc >= 8)
+            continue;
+        const TexCoordScale& sc = m_submitState.texCoordScales[tc];
+        const TexObjState& tex = m_submitState.textures[tm];
+        if (sc.hwActive == 2 && tex.valid && (sc.scaleS != tex.width || sc.scaleT != tex.height))
+            config->texCoordManualMask |= (u8)(1u << tc);
+    }
     for (int i = 0; i < 8; i++) {
+        if (m_submitState.textures[i].valid || m_submitState.textures[i].gpuTexture) {
+            const u8 lumaMode = m_submitState.textures[i].efbLumaMode;
+            if (lumaMode == 1 || lumaMode == 3)
+                config->texEfbLuma |= (1 << i);
+            else if (lumaMode == 2 || lumaMode == 4)
+                config->texEfbLumaAlpha |= (1 << i);
+            if (lumaMode >= 3)
+                config->texEfbLuma4 |= (1 << i);
+        }
         if (m_submitState.textures[i].valid && m_submitState.textures[i].useIndexedSampling) {
             config->texIndexedSampling |= (1 << i);
             if (m_submitState.textures[i].indexedLinear)
@@ -66,7 +109,7 @@ void Device::GetShaderConfig(RFShaderConfig* config, int uniformMtx) {
     if (config->numIndStages > 0) {
         for (int i = 0; i < config->numTevStages; i++) {
             const auto& src = m_submitState.tevStages[i];
-            RFShaderTevStageConfig& dst = config->tevStages[i];
+            shader::TevStageConfig& dst = config->tevStages[i];
             dst.indTexStage = (u8)src.indTexStage;
             dst.indTexFormat = (u8)src.indTexFormat;
             dst.indTexBiasSel = (u8)src.indTexBiasSel;
@@ -74,6 +117,16 @@ void Device::GetShaderConfig(RFShaderConfig* config, int uniformMtx) {
             dst.indTexWrapS = (u8)src.indTexWrapS;
             dst.indTexWrapT = (u8)src.indTexWrapT;
             dst.indTexAddPrev = (u8)src.indTexAddPrev;
+            if (dst.indTexMtxId != GX_ITM_OFF && dst.indTexStage < config->numIndStages &&
+                dst.texMapId < 8 && dst.indTexWrapS == GX_ITW_OFF &&
+                dst.indTexWrapT == GX_ITW_OFF && rainfall::render::isDepthAwareRefractionEnabled() && g_rfBackend &&
+                g_rfBackend->supportsDepthAwareRefraction()) {
+                const TexObjState& tex = m_submitState.textures[dst.texMapId];
+                const void* fallbackSource = getEfbCopyFallbackSource();
+                if (tex.valid && tex.data && !tex.useIndexedSampling && fallbackSource &&
+                    tex.data == fallbackSource && getEfbCopyFallback())
+                    config->efbIndirectDepthMask |= (u8)(1u << dst.texMapId);
+            }
         }
     }
     for (int i = 0; i < config->numIndStages; i++) {
@@ -99,7 +152,7 @@ void Device::GetShaderConfig(RFShaderConfig* config, int uniformMtx) {
             && src == GX_TG_POS
             && postMtx == GX_PTIDENTITY
             && !normalize
-            && i < RF_MAX_TEXMTX
+            && i < kTexmtx
             && m_submitState.texMtxValid[i]) {
             mtx = (u8)(GX_TEXMTX0 + i * 3);
         }
@@ -118,6 +171,8 @@ void Device::GetShaderConfig(RFShaderConfig* config, int uniformMtx) {
     }
 
     config->fogType = (u8)m_submitState.fog.type;
+    config->fogRangeAdj =
+        (m_submitState.fog.type != GX_FOG_NONE && m_submitState.fog.rangeAdjEnable) ? 1 : 0;
 
     config->dstAlphaEnabled = state::dstAlphaOverrideActive(&m_submitState) ? 1 : 0;
     config->dstAlphaValue = m_submitState.dstAlpha;
@@ -133,9 +188,9 @@ void Device::GetShaderConfig(RFShaderConfig* config, int uniformMtx) {
     }
 
     if (m_submitState.vtxDesc[GX_VA_CLR0] != GX_NONE)
-        config->vtxAttrMask |= RF_SHADER_VTX_CLR0;
+        config->vtxAttrMask |= shader::kVtxClr0;
     if (m_submitState.vtxDesc[GX_VA_CLR1] != GX_NONE)
-        config->vtxAttrMask |= RF_SHADER_VTX_CLR1;
+        config->vtxAttrMask |= shader::kVtxClr1;
 
     bool alphaEnabled =
         (m_submitState.alphaCompare.comp0 != GX_ALWAYS || m_submitState.alphaCompare.comp1 != GX_ALWAYS);
@@ -150,10 +205,11 @@ void Device::GetShaderConfig(RFShaderConfig* config, int uniformMtx) {
     config->zTexFmt = (u8)m_submitState.zTexture.fmt;
     config->zTexBias = m_submitState.zTexture.bias;
     config->zCompLoc = (u8)m_submitState.zCompLoc;
+    config->pixelFmt = rainfall::renderer::isPixelFormatEmulationEnabled() ? m_submitState.pixel.fmt : (u8)GX_PF_RGB8_Z24;
 
     config->preTransformedPos = m_submitState.usePreTransformedPos ? 1 : 0;
     config->useBones = (m_submitState.vtxDesc[GX_VA_PNMTXIDX] == GX_DIRECT && uniformMtx < 0) ? 1 : 0;
-    for (int i = 0; i < RF_VTX_TEXMTX_SLOTS; i++) {
+    for (int i = 0; i < gpu::kTexmtxSlots; i++) {
         if (m_submitState.vtxDesc[GX_VA_TEX0MTXIDX + i] == GX_DIRECT)
             config->texMtxIdxMask |= (u8)(1 << i);
     }

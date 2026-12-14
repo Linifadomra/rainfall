@@ -1,6 +1,7 @@
 #include "rainfall/render/gpu/shader_cache_envelope.h"
 
-std::string rfShaderCacheGetTargetHookTag(const std::string& source, const std::string& defaultTag) {
+namespace rainfall::shadercache {
+std::string getTargetHookTag(const std::string& source, const std::string& defaultTag) {
     size_t pos = source.find("// TARGET:");
     if (pos == std::string::npos) {
         pos = source.find("// TARGET ");
@@ -24,3 +25,5 @@ std::string rfShaderCacheGetTargetHookTag(const std::string& source, const std::
     }
     return defaultTag;
 }
+} // namespace rainfall::shadercache
+

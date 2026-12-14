@@ -122,7 +122,7 @@ protected:
     void writeHeader(u8 header[kGciHeaderSize], const File& file) override {}
 };
 
-inline int TranslateResult(Result result) {
+inline int translateResult(Result result) {
     switch (result) {
     case Result::Ok:
         return CARD_RESULT_READY;

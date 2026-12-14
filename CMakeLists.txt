@@ -4,17 +4,6 @@
 
 cmake_minimum_required(VERSION 3.20)
 
-if(NOT DEFINED CMAKE_TOOLCHAIN_FILE)
-    if(DEFINED ENV{VCPKG_COURAGE_REBORN}
-       AND EXISTS "$ENV{VCPKG_COURAGE_REBORN}/scripts/buildsystems/vcpkg.cmake")
-        set(CMAKE_TOOLCHAIN_FILE "$ENV{VCPKG_COURAGE_REBORN}/scripts/buildsystems/vcpkg.cmake"
-            CACHE FILEPATH "vcpkg toolchain (from VCPKG_COURAGE_REBORN env)")
-    elseif(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../../pc/vcpkg/scripts/buildsystems/vcpkg.cmake")
-        set(CMAKE_TOOLCHAIN_FILE "${CMAKE_CURRENT_SOURCE_DIR}/../../pc/vcpkg/scripts/buildsystems/vcpkg.cmake"
-            CACHE FILEPATH "vcpkg toolchain (CR pc/vcpkg fallback)")
-    endif()
-endif()
-
 project(rainfall VERSION 0.1.0 LANGUAGES C CXX)
 if(APPLE)
     enable_language(OBJCXX)
@@ -27,7 +16,7 @@ if(APPLE)
     set(CMAKE_OBJCXX_STANDARD 20)
 endif()
 
-option(RAINFALL_BUILD_TESTS "Build test suite" OFF)
+option(RAINFALL_BUILD_PLUVIOMETER "Build the comparison suite" OFF)
 option(RAINFALL_DEV_MODE "Enable development mode (validation, debug overlay, capture, crash dumps)" OFF)
 option(RAINFALL_DEV_IMGUI "Enable development mode ImGUI (REQUIRES DEV_MODE TO TAKE EFFECT)" OFF)
 option(RAINFALL_INCLUDE_GX_API "Include GX API implementations (disable if host provides them)" ON)
@@ -36,6 +25,7 @@ option(RAINFALL_OBJECT "Build rainfall as an object library (.obj/.o)" OFF)
 option(RAINFALL_POST_PROCESSING "Enable post-processing for Rainfall" OFF)
 option(RAINFALL_USE_INICPP "Use vendored INI-cpp from Rainfall" OFF)
 option(RAINFALL_USE_TRACY "Enable Tracy profiler instrumentation (host must provide Tracy::TracyClient)" OFF)
+option(RAINFALL_FETCH_SDL3 "Download SDL3 when it is not found" ON)
 option(RAINFALL_USE_SDL3_GPU "Enable the SDL3GPU renderer pipeline / subsystem. Requires SDL Shadercross" ON)
 option(RAINFALL_USE_GLES3 "Utilize OpenGL ES 3.2 instead of OpenGL 3.3 Core" OFF)
 option(RAINFALL_HOST_USES_SSYSTEM "Host uses the SSystem library" OFF)
@@ -220,9 +210,9 @@ if(HAS_OPENGL)
     target_link_libraries(rainfall PRIVATE OpenGL::GL glad)
 endif()
 
-if(RAINFALL_BUILD_TESTS)
+if(RAINFALL_BUILD_PLUVIOMETER)
     enable_testing()
-    add_subdirectory(test)
+    add_subdirectory(pluviometer pluviometer-obj)
 endif()
 
 if(RAINFALL_USE_INICPP)
@@ -267,6 +257,19 @@ if(HAS_SHADERCROSS AND RAINFALL_USE_SDL3_GPU)
             add_custom_command(TARGET ${TARGET_EXE} POST_BUILD
                 COMMAND ${CMAKE_COMMAND} -E copy_if_different
                     "$<TARGET_FILE:DirectXShaderCompiler::dxil>" "$<TARGET_FILE_DIR:${TARGET_EXE}>"
+            )
+        endif()
+
+        if(NOT TARGET dxcompiler AND NOT TARGET DirectXShaderCompiler::dxcompiler AND TARGET SDL3_shadercross::vendored::dxcompiler)
+            add_custom_command(TARGET ${TARGET_EXE} POST_BUILD
+                COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                    "$<TARGET_FILE:SDL3_shadercross::vendored::dxcompiler>" "$<TARGET_FILE_DIR:${TARGET_EXE}>"
+            )
+        endif()
+        if(NOT TARGET dxildll AND NOT TARGET DirectXShaderCompiler::dxil AND TARGET SDL3_shadercross::vendored::dxildll)
+            add_custom_command(TARGET ${TARGET_EXE} POST_BUILD
+                COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                    "$<TARGET_FILE:SDL3_shadercross::vendored::dxildll>" "$<TARGET_FILE_DIR:${TARGET_EXE}>"
             )
         endif()
     endfunction()

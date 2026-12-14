@@ -7,18 +7,21 @@
 #include <condition_variable>
 #include <mutex>
 
-enum RFGPUThreadedFrameSlotState {
-    RF_GPU_FRAME_FREE = 0,
-    RF_GPU_FRAME_WRITING,
-    RF_GPU_FRAME_QUEUED,
-    RF_GPU_FRAME_READING,
+namespace rainfall::gpu {
+enum class ThreadedFrameSlotState {
+    Free = 0,
+    Writing,
+    Queued,
+    Reading,
 };
+} // namespace rainfall::gpu
 
-struct RFGPUThreadedSubmissionState {
+namespace rainfall::gpu {
+struct ThreadedSubmissionState {
     std::mutex frameMutex;
     std::condition_variable frameCv;
-    RFGPUThreadedFrameSlotState frameStates[RF_GPU_FRAME_QUEUE_DEPTH];
-    u32 frameSubmitQueue[RF_GPU_FRAME_QUEUE_DEPTH];
+    ThreadedFrameSlotState frameStates[kFrameQueueDepth];
+    u32 frameSubmitQueue[kFrameQueueDepth];
     u32 frameSubmitQueueHead;
     u32 frameSubmitQueueCount;
     u32 currentWriteFrame;
@@ -35,14 +38,21 @@ struct RFGPUThreadedSubmissionState {
     double renderFrameAccumMs;
     u32 renderFrameAccumCount;
 };
+} // namespace rainfall::gpu
 
-void rfRenderThreadNoteFrameSubmitted(void);
-void rfRenderThreadNoteFrameDone(void);
+namespace rainfall::renderthread {
+void noteFrameSubmitted();
+void noteFrameDone();
+} // namespace rainfall::renderthread
 
-float rfGPUThreadedNsToMs(u64 ns);
-void rfGPUThreadedSubmissionStateReset(RFGPUThreadedSubmissionState* state);
-u32 rfGPUThreadedAcquireWriteFrameIndexBlocking(RFGPUThreadedSubmissionState* state);
-bool rfGPUThreadedTryDequeueFrameIndexLocked(RFGPUThreadedSubmissionState* state, u32* outIndex);
-void rfGPUThreadedEnqueueFrameLocked(RFGPUThreadedSubmissionState* state, u32 frameIndex);
-void rfGPUThreadedPublishGameThreadStats(RFGPUThreadedSubmissionState* state, u64 nowNs);
-void rfGPUThreadedPublishRenderThreadStats(RFGPUThreadedSubmissionState* state, u64 nowNs);
+
+namespace rainfall::gpu {
+float threadedNsToMs(u64 ns);
+void threadedSubmissionStateReset(ThreadedSubmissionState* state);
+u32 threadedAcquireWriteFrameIndexBlocking(ThreadedSubmissionState* state);
+bool threadedTryDequeueFrameIndexLocked(ThreadedSubmissionState* state, u32* outIndex);
+void threadedEnqueueFrameLocked(ThreadedSubmissionState* state, u32 frameIndex);
+void threadedPublishGameThreadStats(ThreadedSubmissionState* state, u64 nowNs);
+void threadedPublishRenderThreadStats(ThreadedSubmissionState* state, u64 nowNs);
+} // namespace rainfall::gpu
+

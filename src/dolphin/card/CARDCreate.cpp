@@ -28,7 +28,7 @@ s32 CARDCreate(
 
     if (result != card::Result::Ok) {
         card::FreeFileSlot(fileNo);
-        return card::TranslateResult(result);
+        return card::translateResult(result);
     }
 
     fileInfo->chan = chan;
