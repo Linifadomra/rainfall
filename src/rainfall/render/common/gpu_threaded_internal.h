@@ -43,6 +43,7 @@ struct ThreadedSubmissionState {
 namespace rainfall::renderthread {
 void noteFrameSubmitted();
 void noteFrameDone();
+void noteRenderThreadActive(bool active);
 } // namespace rainfall::renderthread
 
 

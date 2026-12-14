@@ -370,6 +370,7 @@ struct GFRenderThreadGuard {
             s_renderThread.detach();
         }
         s_threadedState.renderThreadRunning = false;
+        rainfall::renderthread::noteRenderThreadActive(false);
     }
 };
 static GFRenderThreadGuard s_renderThreadGuard;
@@ -2895,6 +2896,7 @@ bool rainfall::backend::GL::init(const rainfall::backend::InitParams* params) {
     rainfall::gl::releaseContext();
     rainfall::gl::s_renderThread = std::thread(rainfall::gl::renderThreadMain);
     rainfall::gl::s_threadedState.renderThreadRunning = true;
+    rainfall::renderthread::noteRenderThreadActive(true);
 
     rainfall::gl::s_pipelinesReady = true;
     return true;
@@ -2912,6 +2914,7 @@ void rainfall::backend::GL::shutdown() {
         rainfall::gl::s_renderThread.join();
     }
     rainfall::gl::s_threadedState.renderThreadRunning = false;
+    rainfall::renderthread::noteRenderThreadActive(false);
 
     rainfall::frame::tripleBufferShutdown(&rainfall::gl::s_frameQueue);
 

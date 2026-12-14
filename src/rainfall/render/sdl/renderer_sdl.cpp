@@ -675,6 +675,7 @@ struct SFRenderThreadGuard {
             s_renderThread.detach();
         }
         s_threadedState.renderThreadRunning = false;
+        rainfall::renderthread::noteRenderThreadActive(false);
     }
 };
 static SFRenderThreadGuard s_renderThreadGuard;
@@ -2419,6 +2420,7 @@ bool rendererInit(const backend::InitParams* params) {
     s_pipelinesReady = true;
     s_renderThread = std::thread(rainfall::sdlgpu::renderThreadMain);
     s_threadedState.renderThreadRunning = true;
+    rainfall::renderthread::noteRenderThreadActive(true);
 
     return true;
 }
@@ -2433,6 +2435,7 @@ static void stopRenderThread() {
         s_renderThread.join();
     }
     s_threadedState.renderThreadRunning = false;
+    rainfall::renderthread::noteRenderThreadActive(false);
     if (s_gpuDevice) {
         SDL_WaitForGPUIdle(s_gpuDevice);
     }

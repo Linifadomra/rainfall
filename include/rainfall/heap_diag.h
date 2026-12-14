@@ -22,7 +22,7 @@ void invalidateRange(uintptr_t start, uintptr_t end);
 namespace rainfall::renderthread {
 unsigned int framesDone();
 unsigned int framesSubmitted();
-void waitIdle();
+bool waitIdle(unsigned int timeoutMs = 500);
 } // namespace rainfall::renderthread
 
 
