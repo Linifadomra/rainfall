@@ -703,7 +703,7 @@ std::string bloomBlurPreamble(Lang language, bool fragment) {
 
     // GLSL
 #if RAINFALL_USE_GLES3
-    out += "#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp sampler2D;\n";
+    out += "#version 310 es\nprecision highp float;\nprecision highp int;\nprecision highp sampler2D;\n";
 #else
     out += "#version 330 core\n";
 #endif
