@@ -374,9 +374,9 @@ struct GFRenderThreadGuard {
 };
 static GFRenderThreadGuard s_renderThreadGuard;
 
-static u32 s_lastDrawCount     = 0;
-static u32 s_lastPreMergeCount = 0;
-static u32 s_lastVertexBytes   = 0;
+static std::atomic<u32> s_lastDrawCount{0};
+static std::atomic<u32> s_lastPreMergeCount{0};
+static std::atomic<u32> s_lastVertexBytes{0};
 
 static int s_flushVpX = 0, s_flushVpY = 0, s_flushVpW = 640, s_flushVpH = 480;
 
@@ -2405,9 +2405,9 @@ static void processFrame(gpu::FrameData* frameData) {
 
     refreshWindowViewportFromWindow();
 
-    g_rfRenderState.lastDrawCount     = s_lastDrawCount;
-    g_rfRenderState.lastPreMergeCount = s_lastPreMergeCount;
-    g_rfRenderState.lastVertexBytes   = s_lastVertexBytes;
+    g_rfRenderState.lastDrawCount     = s_lastDrawCount.load(std::memory_order_relaxed);
+    g_rfRenderState.lastPreMergeCount = s_lastPreMergeCount.load(std::memory_order_relaxed);
+    g_rfRenderState.lastVertexBytes   = s_lastVertexBytes.load(std::memory_order_relaxed);
 
     if (frameData->commandCount > 0 && (frameData->cpuWriteOffset > 0 || frameData->indexWriteOffset > 0)) {
         uploadFrameVertices(frameData);

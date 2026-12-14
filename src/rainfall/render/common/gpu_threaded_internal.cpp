@@ -65,7 +65,10 @@ void threadedPublishRenderThreadStats(ThreadedSubmissionState* state, u64 nowNs)
         (state->renderFrameAccumCount > 0)
             ? (float)(state->renderFrameAccumMs / (double)state->renderFrameAccumCount)
             : 0.0f;
-    g_rfRenderState.lastRenderThreadWaitMs = (float)state->renderThreadWaitAccumMs;
+    g_rfRenderState.lastRenderThreadWaitMs =
+        (state->renderFrameAccumCount > 0)
+            ? (float)(state->renderThreadWaitAccumMs / (double)state->renderFrameAccumCount)
+            : 0.0f;
     state->renderFrameAccumMs = 0.0;
     state->renderFrameAccumCount = 0;
     state->renderThreadWaitAccumMs = 0.0;

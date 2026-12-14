@@ -679,9 +679,9 @@ struct SFRenderThreadGuard {
 };
 static SFRenderThreadGuard s_renderThreadGuard;
 
-static u32 s_lastDrawCount = 0;
-static u32 s_lastPreMergeCount = 0;
-static u32 s_lastVertexBytes = 0;
+static std::atomic<u32> s_lastDrawCount{0};
+static std::atomic<u32> s_lastPreMergeCount{0};
+static std::atomic<u32> s_lastVertexBytes{0};
 
 static int s_gameW = 640;
 static int s_gameH = 456;
@@ -1022,7 +1022,6 @@ static void snapshotFrameClearColor(rainfall::gpu::FrameData* frameData) {
 }
 } // namespace rainfall::sdlgpu
 
-
 namespace rainfall::sdlgpu {
 static void primeFrameEFBTextures(const gpu::FrameData* frameData) {
     if (!frameData || !s_gpuDevice) return;
@@ -1139,12 +1138,8 @@ static bool acquireFrameCommandBuffer() {
         return false;
     }
     if (!s_offscreenColorSlots[s_curSlot]) {
-        if (!rainfall::sdlgpu::acquireSwapchainForPresent()) {
-            gpu::DeviceScopeLock lock;
-            SDL_SubmitGPUCommandBuffer(s_cmdBuf);
-            s_cmdBuf = nullptr;
+        if (!rainfall::sdlgpu::acquireSwapchainForPresent())
             return false;
-        }
     }
     return true;
 }
@@ -1396,12 +1391,8 @@ static u32 fillSceneColorTargets(SDL_GPUColorTargetInfo out[2],
 }
 
 static bool presentOffscreen(bool mirror) {
-    if (!s_swapchainTexture && !rainfall::sdlgpu::acquireSwapchainForPresent()) {
-        gpu::DeviceScopeLock lock;
-        SDL_SubmitGPUCommandBuffer(s_cmdBuf);
-        s_cmdBuf = nullptr;
+    if (!s_swapchainTexture && !rainfall::sdlgpu::acquireSwapchainForPresent())
         return false;
-    }
     SDL_GPUTexture* blitSrc = s_offscreenColorSlots[s_curSlot];
 #if RF_POST_PROCESSING
     rainfall::postprocess::sdl3SetDepthTexture(s_depthTextureSlots[s_curSlot], s_depthIsSampleable);
@@ -1488,14 +1479,14 @@ static void processFrame(gpu::FrameData* frameData) {
     rainfall::dev::captureBeginFrame();
 #endif
 
-    g_rfRenderState.lastPreMergeCount = s_lastPreMergeCount;
-    g_rfRenderState.lastVertexBytes = s_lastVertexBytes;
+    g_rfRenderState.lastPreMergeCount = s_lastPreMergeCount.load(std::memory_order_relaxed);
+    g_rfRenderState.lastVertexBytes = s_lastVertexBytes.load(std::memory_order_relaxed);
 
     rainfall::gpu::textureFlushUploads();
     rainfall::sdlgpu::primeFrameEFBTextures(frameData);
     rainfall::gpu::prepareAllDrawCommands(frameData);
     rainfall::gpu::textureFlushUploads();
-    g_rfRenderState.lastDrawCount = s_lastDrawCount;
+    g_rfRenderState.lastDrawCount = s_lastDrawCount.load(std::memory_order_relaxed);
 
     if (frameData->commandCount > 0 && frameData->cpuWriteOffset > 0 &&
         s_vertexBuffer && s_transferBuffer) {
