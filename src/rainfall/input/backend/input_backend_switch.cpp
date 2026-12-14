@@ -1,5 +1,6 @@
 #include "rainfall/input/backend/input_backend.h"
 #include "rainfall/input/gamepad.h"
+#include "rainfall/input/hooks.h"
 
 #include <switch.h>
 
