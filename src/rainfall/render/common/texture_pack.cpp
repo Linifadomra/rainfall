@@ -17,7 +17,7 @@
 
 uint32_t pcEmbeddedBlobByteSize(const void* ptr);
 
-u64 rainfall::texpack::hashImage(const void* imagePtr, u16 width, u16 height, u8 format)
+static u32 imageByteSize(const void* imagePtr, u16 width, u16 height, u8 format)
 {
     if (!imagePtr || width == 0 || height == 0) {
         return 0;
@@ -29,6 +29,15 @@ u64 rainfall::texpack::hashImage(const void* imagePtr, u16 width, u16 height, u8
     const u32 blobCap = pcEmbeddedBlobByteSize(imagePtr);
     if (blobCap > 0 && blobCap < dataSize) {
         dataSize = blobCap;
+    }
+    return dataSize;
+}
+
+u64 rainfall::texpack::hashImage(const void* imagePtr, u16 width, u16 height, u8 format)
+{
+    const u32 dataSize = imageByteSize(imagePtr, width, height, format);
+    if (dataSize == 0) {
+        return 0;
     }
     return (u64)XXH64(imagePtr, (size_t)dataSize, 0);
 }
@@ -145,8 +154,7 @@ struct PackEntry {
 using PackIndex = std::unordered_map<PackKey, PackEntry, PackKeyHash, std::equal_to<PackKey>,
                            rainfall::HostAllocator<std::pair<const PackKey, PackEntry> > >;
 
-using UniqueByTexHashMap = std::unordered_map<u64, PackKey, std::hash<u64>, std::equal_to<u64>,
-                           rainfall::HostAllocator<std::pair<const u64, PackKey> > >;
+using TexHashSet = std::unordered_set<u64, std::hash<u64>, std::equal_to<u64>, rainfall::HostAllocator<u64> >;
 
 struct TexturePack {
     rainfall::PackString name;
@@ -154,7 +162,7 @@ struct TexturePack {
     int priority;
     bool enabled;
     PackIndex index;
-    UniqueByTexHashMap uniqueByTexHash;
+    TexHashSet paletteVariantTexHashes;
 };
 
 struct GPUEntry {
@@ -194,9 +202,19 @@ volatile bool s_hasPacks = false;
 u32  s_overrideHits = 0;
 u32  s_unsupportedWarned = 0;
 
-u64 s_tlutRawHash[rainfall::texturecache::kMaxPalettes] = { 0 };
+struct PaletteRecord {
+    std::shared_ptr<const std::vector<u8> > raw;
+    u64 legacyHash;
+};
+
+constexpr u64 kPaletteContentSeed = 0x9e3779b97f4a7c15ULL;
+constexpr size_t kPaletteContentMaxEntries = 8192;
+constexpr size_t kPaletteContentMaxBytes = 16u * 1024u * 1024u;
+
+PaletteRecord s_tlutRecord[rainfall::texturecache::kMaxPalettes];
 std::mutex s_tlutMutex;
-std::unordered_map<u64, u64> s_rawHashByPaletteContent;
+std::unordered_map<u64, PaletteRecord> s_paletteByContent;
+size_t s_paletteByContentBytes = 0;
 thread_local u64 t_currentPaletteHash = 0;
 
 thread_local u32 t_currentTlutIdx = 0;
@@ -624,14 +642,10 @@ bool loadPackFromDir(TexturePack& pack, const fs::path& dirPath)
         }
     }
 
-    pack.uniqueByTexHash.clear();
-    std::unordered_map<u64, u32> variantCount;
+    pack.paletteVariantTexHashes.clear();
     for (const auto& kv : pack.index) {
-        variantCount[kv.first.texHash]++;
-    }
-    for (const auto& kv : pack.index) {
-        if (variantCount[kv.first.texHash] == 1) {
-            pack.uniqueByTexHash.emplace(kv.first.texHash, kv.first);
+        if (kv.first.tlutHash != 0) {
+            pack.paletteVariantTexHashes.insert(kv.first.texHash);
         }
     }
 
@@ -814,6 +828,80 @@ void* buildOverrideTexture(const PackEntry& entry, u32* outMipLevels, u16* outW,
     return tex;
 }
 
+u64 paletteContentHash(const u8* rgba, u32 entries)
+{
+    return rainfall::gpu::hashBytes64(rgba, entries * 4u, kPaletteContentSeed ^ entries);
+}
+
+PaletteRecord lookupPalette(u32 tlutIdx, u64 contentHash)
+{
+    std::lock_guard<std::mutex> lock(s_tlutMutex);
+    if (contentHash != 0) {
+        const auto found = s_paletteByContent.find(contentHash);
+        if (found != s_paletteByContent.end()) {
+            return found->second;
+        }
+    }
+    if (tlutIdx < rainfall::texturecache::kMaxPalettes) {
+        return s_tlutRecord[tlutIdx];
+    }
+    return PaletteRecord{};
+}
+
+bool scanPaletteIndexRange(const u8* data, u32 size, u8 format, u32* outMin, u32* outMax)
+{
+    u32 minIndex = 0xffff;
+    u32 maxIndex = 0;
+    switch (format) {
+    case GX_TF_C4:
+        for (u32 i = 0; i < size; i++) {
+            const u32 lowNibble = data[i] & 0xf;
+            const u32 highNibble = data[i] >> 4;
+            minIndex = std::min({ minIndex, lowNibble, highNibble });
+            maxIndex = std::max({ maxIndex, lowNibble, highNibble });
+        }
+        break;
+    case GX_TF_C8:
+        for (u32 i = 0; i < size; i++) {
+            minIndex = std::min<u32>(minIndex, data[i]);
+            maxIndex = std::max<u32>(maxIndex, data[i]);
+        }
+        break;
+    case GX_TF_C14X2:
+        for (u32 i = 0; i < size; i += 2) {
+            const u32 halfword = ((u32)data[i] << 8) & 0x3fff;
+            minIndex = std::min(minIndex, halfword);
+            maxIndex = std::max(maxIndex, halfword);
+        }
+        break;
+    default:
+        return false;
+    }
+    *outMin = minIndex;
+    *outMax = maxIndex;
+    return true;
+}
+
+u64 dolphinTlutHash(const PaletteRecord& palette, const void* imagePtr, u32 imageSize, u8 format)
+{
+    if (!palette.raw || palette.raw->empty() || imageSize == 0) {
+        return 0;
+    }
+    u32 minIndex = 0;
+    u32 maxIndex = 0;
+    if (!scanPaletteIndexRange((const u8*)imagePtr, imageSize, format, &minIndex, &maxIndex)) {
+        return 0;
+    }
+    const u32 entryCount = (u32)(palette.raw->size() / 2);
+    if (minIndex >= entryCount) {
+        return 0;
+    }
+    if (maxIndex >= entryCount) {
+        maxIndex = entryCount - 1;
+    }
+    return (u64)XXH64(palette.raw->data() + 2u * minIndex, 2u * (maxIndex + 1u - minIndex), 0);
+}
+
 void* overrideCallback(const void* imagePtr, u16 width, u16 height, u8 format,
                                  u16* outWidth, u16* outHeight, u32* outMipLevels)
 {
@@ -833,16 +921,16 @@ void* overrideCallback(const void* imagePtr, u16 width, u16 height, u8 format,
     }
 
     u64 tlutHash = 0;
+    u64 legacyTlutHash = 0;
     if (Rainfall::isTexFormatPaletted(format) && t_currentFormat == format &&
         t_currentTlutIdx < rainfall::texturecache::kMaxPalettes) {
-        std::lock_guard<std::mutex> tlutLock(s_tlutMutex);
-        auto byContent = s_rawHashByPaletteContent.find(t_currentPaletteHash);
-        tlutHash = (t_currentPaletteHash != 0 && byContent != s_rawHashByPaletteContent.end())
-                       ? byContent->second
-                       : s_tlutRawHash[t_currentTlutIdx];
+        const PaletteRecord palette = lookupPalette(t_currentTlutIdx, t_currentPaletteHash);
+        tlutHash = dolphinTlutHash(palette, imagePtr, imageByteSize(imagePtr, width, height, format), format);
+        legacyTlutHash = palette.legacyHash;
     }
 
     const PackKey key{ texHash, tlutHash };
+    const PackKey legacyKey{ texHash, legacyTlutHash };
     const PackKey fallbackKey{ texHash, 0 };
 
     auto cached = s_gpuCache.find(key);
@@ -856,14 +944,11 @@ void* overrideCallback(const void* imagePtr, u16 width, u16 height, u8 format,
             continue;
         }
         auto entryIt = pack.index.find(key);
-        if (entryIt == pack.index.end() && tlutHash != 0) {
-            entryIt = pack.index.find(fallbackKey);
+        if (entryIt == pack.index.end() && legacyTlutHash != 0 && legacyTlutHash != tlutHash) {
+            entryIt = pack.index.find(legacyKey);
         }
-        if (entryIt == pack.index.end() && Rainfall::isTexFormatPaletted(format)) {
-            auto unique = pack.uniqueByTexHash.find(texHash);
-            if (unique != pack.uniqueByTexHash.end()) {
-                entryIt = pack.index.find(unique->second);
-            }
+        if (entryIt == pack.index.end() && (tlutHash != 0 || legacyTlutHash != 0)) {
+            entryIt = pack.index.find(fallbackKey);
         }
         if (entryIt == pack.index.end()) {
             continue;
@@ -895,6 +980,22 @@ void* overrideCallback(const void* imagePtr, u16 width, u16 height, u8 format,
             rainfall::logging::warn("texpack", "(suppressing further override logs)");
         }
         return tex;
+    }
+
+    if (tlutHash != 0 || legacyTlutHash != 0) {
+        static u32 s_paletteMissLogs = 0;
+        if (s_paletteMissLogs < 16) {
+            for (const TexturePack& pack : s_packs) {
+                if (pack.enabled && pack.paletteVariantTexHashes.count(texHash)) {
+                    s_paletteMissLogs++;
+                    rainfall::logging::warn("texpack",
+                            "palette variant not found in '%s': tex=%016llx tlut=%016llx legacy=%016llx fmt=%u",
+                            pack.name.c_str(), (unsigned long long)texHash,
+                            (unsigned long long)tlutHash, (unsigned long long)legacyTlutHash, (unsigned)format);
+                    break;
+                }
+            }
+        }
     }
 
     return nullptr;
@@ -929,22 +1030,40 @@ void rainfall::texpack::noteTlutData(u32 tlutIdx, const void* data, u32 byteSize
     if (tlutIdx >= rainfall::texturecache::kMaxPalettes || !data || byteSize == 0) {
         return;
     }
-    const u64 rawHash = (u64)XXH64(data, (size_t)byteSize, 0);
+    const u64 legacyHash = (u64)XXH64(data, (size_t)byteSize, 0);
+    const bool hasContent = rgba && entries > 0;
+    const u64 contentHash = hasContent ? paletteContentHash(rgba, entries) : 0;
 
     std::lock_guard<std::mutex> lock(s_tlutMutex);
-    s_tlutRawHash[tlutIdx] = rawHash;
-    if (!rgba || entries == 0) {
+    PaletteRecord record;
+    if (hasContent) {
+        const auto found = s_paletteByContent.find(contentHash);
+        if (found != s_paletteByContent.end() && found->second.legacyHash == legacyHash &&
+            found->second.raw && found->second.raw->size() == byteSize) {
+            record = found->second;
+        }
+    }
+    if (!record.raw) {
+        const u8* bytes = (const u8*)data;
+        record.raw = std::make_shared<const std::vector<u8> >(bytes, bytes + byteSize);
+        record.legacyHash = legacyHash;
+    }
+    s_tlutRecord[tlutIdx] = record;
+    if (!hasContent) {
         return;
     }
-    if (s_rawHashByPaletteContent.size() > 8192) {
-        s_rawHashByPaletteContent.clear();
+    if (s_paletteByContent.size() > kPaletteContentMaxEntries ||
+        s_paletteByContentBytes > kPaletteContentMaxBytes) {
+        s_paletteByContent.clear();
+        s_paletteByContentBytes = 0;
     }
-    const u64 seed = 0x9e3779b97f4a7c15ULL;
-    s_rawHashByPaletteContent[rainfall::gpu::hashBytes64(rgba, (u32)entries * 4u, seed ^ entries)] =
-        rawHash;
+    s_paletteByContent[contentHash] = record;
+    s_paletteByContentBytes += byteSize;
     const u32 clamped[2] = { entries < 16u ? entries : 16u, entries < 256u ? entries : 256u };
     for (u32 n : clamped) {
-        s_rawHashByPaletteContent.emplace(rainfall::gpu::hashBytes64(rgba, n * 4u, seed ^ n), rawHash);
+        if (s_paletteByContent.emplace(paletteContentHash(rgba, n), record).second) {
+            s_paletteByContentBytes += byteSize;
+        }
     }
 }
 
@@ -1214,16 +1333,11 @@ void rainfall::texpack::dumpTexture(const void* imagePtr, u16 width, u16 height,
 
     u64 tlutHash = 0;
     if (Rainfall::isTexFormatPaletted(format) && tlutIdx < rainfall::texturecache::kMaxPalettes) {
-        std::lock_guard<std::mutex> tlutLock(s_tlutMutex);
-        tlutHash = s_tlutRawHash[tlutIdx];
-        if (paletteRGBA && paletteEntries > 0) {
-            const u64 contentHash = rainfall::gpu::hashBytes64(
-                paletteRGBA, (u32)paletteEntries * 4u, 0x9e3779b97f4a7c15ULL ^ paletteEntries);
-            auto byContent = s_rawHashByPaletteContent.find(contentHash);
-            if (byContent != s_rawHashByPaletteContent.end()) {
-                tlutHash = byContent->second;
-            }
-        }
+        const u64 contentHash = (paletteRGBA && paletteEntries > 0)
+                                    ? paletteContentHash(paletteRGBA, paletteEntries)
+                                    : 0;
+        const PaletteRecord palette = lookupPalette(tlutIdx, contentHash);
+        tlutHash = dolphinTlutHash(palette, imagePtr, imageByteSize(imagePtr, width, height, format), format);
     }
 
     {
