@@ -195,12 +195,16 @@ static int SDLCALL audioThreadProc(void* param) {
             pumps++;
 
             if (SDL_GetAtomicInt(&g_dmaEnabledAtomic) && g_dmaCallback) {
+                const bool gated = PC_BeginInterruptCallback() != FALSE;
                 g_inDMACallback = true;
                 {
                     std::lock_guard<std::mutex> mixerLock(g_audioMixerMutex);
                     g_dmaCallback();
                 }
                 g_inDMACallback = false;
+                if (gated) {
+                    PC_EndInterruptCallback();
+                }
                 if (SDL_GetAtomicInt(&g_dmaEnabledAtomic) && g_dmaStartAddr && g_dmaLength) {
                     s16* dmaData = (s16*)g_dmaStartAddr;
                     u32 numStereoFrames = g_dmaLength / (sizeof(s16) * 2);

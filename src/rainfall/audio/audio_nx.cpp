@@ -16,9 +16,6 @@
 #include "rainfall/audio/audio.h"
 #include "audio_engine_pc.h"
 
-extern "C" BOOL PC_BeginInterruptCallback();
-extern "C" void PC_EndInterruptCallback();
-
 namespace rainfall::audio {
 static const s16 ADPCM_COEF[16][2] = {
     {0x0000, 0x0000},
