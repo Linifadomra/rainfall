@@ -879,6 +879,8 @@ rainfall::Texture rainfall::TextureCache::decodeEntryOutsideLock(const void* ima
             result.hasMipmaps = (ovMipLevels > 1) ? 1 : 0;
             result.decodedLevels = (u8)((ovMipLevels > 255) ? 255 : ovMipLevels);
             result.isOverride = 1;
+            result.isPaletted = Rainfall::isTexFormatPaletted(format);
+            result.paletteFormat = paletteFormat;
             result.tlutIdx = tlutIdx;
             result.paletteHash = paletteHash;
             result.dataHash = computeDataHash(imagePtr, width, height, format);
