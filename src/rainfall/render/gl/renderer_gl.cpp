@@ -2994,9 +2994,12 @@ bool rainfall::backend::GL::beginFrame() {
     if (!rainfall::gl::s_initialized) return false;
 #if RAINFALL_DEV_MODE
     rainfall::dev::statsBeginFrame();
+#endif
+    if (rainfall::gl::s_threadedState.currentWriteFrame == 0xFFFFFFFFu) return false;
+#if RAINFALL_DEV_MODE
     rainfall::dev::overlayBeginFrame();
 #endif
-    return rainfall::gl::s_threadedState.currentWriteFrame != 0xFFFFFFFFu;
+    return true;
 }
 
 void rainfall::backend::GL::endFrame() {

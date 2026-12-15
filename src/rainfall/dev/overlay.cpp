@@ -101,6 +101,7 @@ static void overlayUploadPendingTextures(ImDrawData* drawData) {
     if (s_backend == rainfall::dev::OverlayBackend::GL) {
 #if HAS_OPENGL_BACKEND
         if (!rainfall::gl::acquireContext()) return;
+        ImGui_ImplOpenGL3_NewFrame();
         for (ImTextureData* tex : *drawData->Textures) {
             if (tex->Status != ImTextureStatus_OK)
                 ImGui_ImplOpenGL3_UpdateTexture(tex);

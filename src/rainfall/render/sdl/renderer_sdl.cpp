@@ -2606,10 +2606,6 @@ void rendererShutdown() {
 bool rendererBeginFrame() {
     if (!s_initialized || !s_gpuDevice) return false;
 
-#if RAINFALL_DEV_MODE
-    rainfall::dev::overlayBeginFrame();
-#endif
-
     rainfall::sdlgpu::resolvePendingDepthDownload();
 
     SDL_GPUFence* screenshotFence = nullptr;
@@ -2677,7 +2673,12 @@ bool rendererBeginFrame() {
         }
     }
 
-    return s_threadedState.currentWriteFrame != 0xFFFFFFFFu;
+    if (s_threadedState.currentWriteFrame == 0xFFFFFFFFu) return false;
+
+#if RAINFALL_DEV_MODE
+    rainfall::dev::overlayBeginFrame();
+#endif
+    return true;
 }
 
 void rendererEndFrame() {

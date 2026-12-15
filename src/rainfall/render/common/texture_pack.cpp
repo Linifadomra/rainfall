@@ -943,15 +943,26 @@ void* overrideCallback(const void* imagePtr, u16 width, u16 height, u8 format,
         if (!pack.enabled) {
             continue;
         }
+        PackKey matchedKey = key;
         auto entryIt = pack.index.find(key);
         if (entryIt == pack.index.end() && legacyTlutHash != 0 && legacyTlutHash != tlutHash) {
             entryIt = pack.index.find(legacyKey);
+            matchedKey = legacyKey;
         }
         if (entryIt == pack.index.end() && (tlutHash != 0 || legacyTlutHash != 0)) {
             entryIt = pack.index.find(fallbackKey);
+            matchedKey = fallbackKey;
         }
         if (entryIt == pack.index.end()) {
             continue;
+        }
+
+        if (matchedKey != key) {
+            const auto matchedCached = s_gpuCache.find(matchedKey);
+            if (matchedCached != s_gpuCache.end()) {
+                if (outMipLevels) *outMipLevels = matchedCached->second.mipLevels;
+                return matchedCached->second.texture;
+            }
         }
 
         u32 mipLevels = 1;
@@ -964,7 +975,7 @@ void* overrideCallback(const void* imagePtr, u16 width, u16 height, u8 format,
         GPUEntry ge;
         ge.texture      = tex;
         ge.mipLevels    = mipLevels;
-        s_gpuCache[key] = ge;
+        s_gpuCache[matchedKey] = ge;
 
         if (outMipLevels) *outMipLevels = mipLevels;
         if (outWidth) *outWidth = newW;
@@ -1036,6 +1047,7 @@ void rainfall::texpack::noteTlutData(u32 tlutIdx, const void* data, u32 byteSize
 
     std::lock_guard<std::mutex> lock(s_tlutMutex);
     PaletteRecord record;
+    bool newRaw = false;
     if (hasContent) {
         const auto found = s_paletteByContent.find(contentHash);
         if (found != s_paletteByContent.end() && found->second.legacyHash == legacyHash &&
@@ -1047,6 +1059,7 @@ void rainfall::texpack::noteTlutData(u32 tlutIdx, const void* data, u32 byteSize
         const u8* bytes = (const u8*)data;
         record.raw = std::make_shared<const std::vector<u8> >(bytes, bytes + byteSize);
         record.legacyHash = legacyHash;
+        newRaw = true;
     }
     s_tlutRecord[tlutIdx] = record;
     if (!hasContent) {
@@ -1058,12 +1071,12 @@ void rainfall::texpack::noteTlutData(u32 tlutIdx, const void* data, u32 byteSize
         s_paletteByContentBytes = 0;
     }
     s_paletteByContent[contentHash] = record;
-    s_paletteByContentBytes += byteSize;
     const u32 clamped[2] = { entries < 16u ? entries : 16u, entries < 256u ? entries : 256u };
     for (u32 n : clamped) {
-        if (s_paletteByContent.emplace(paletteContentHash(rgba, n), record).second) {
-            s_paletteByContentBytes += byteSize;
-        }
+        s_paletteByContent.emplace(paletteContentHash(rgba, n), record);
+    }
+    if (newRaw) {
+        s_paletteByContentBytes += byteSize;
     }
 }
 
