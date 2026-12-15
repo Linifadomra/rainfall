@@ -1074,9 +1074,26 @@ namespace {
     u8* rgbaData;
 }; 
 
+ struct PendingPackLevel {
+    u8* data;
+    u32 size;
+    u16 width;
+    u16 height;
+}; 
+
+ struct PendingPackUpload {
+    GLuint texture;
+    GLenum internalFormat;
+    bool compressed;
+    bool generateMips;
+    u32 totalLevels;
+    std::vector<PendingPackLevel> levels;
+}; 
+
 std::mutex s_pendingTexCreateMutex;
 std::vector<PendingTexCreate> s_pendingTexCreates;
 std::mutex s_pendingTexUploadsMutex;
+std::vector<PendingPackUpload> s_pendingPackUploads;
 }
 static std::vector<PendingTexUpload, rainfall::HostAllocator<PendingTexUpload> > s_pendingTexUploads;
 } // namespace rainfall::gl
@@ -1090,17 +1107,40 @@ static bool textureHasPendingUpload(GLuint texId) {
         if (pending.texture == texId)
             return true;
     }
+    for (const auto& pending : s_pendingPackUploads) {
+        if (pending.texture == texId)
+            return true;
+    }
     return false;
 }
 
 static void textureFlushUploadsInternal() {
     std::vector<PendingTexUpload, HostAllocator<PendingTexUpload> > pending;
+    std::vector<PendingPackUpload> pendingPacks;
     {
         std::lock_guard<std::mutex> lock(s_pendingTexUploadsMutex);
-        if (s_pendingTexUploads.empty()) {
+        if (s_pendingTexUploads.empty() && s_pendingPackUploads.empty()) {
             return;
         }
         pending.swap(s_pendingTexUploads);
+        pendingPacks.swap(s_pendingPackUploads);
+    }
+    for (auto& p : pendingPacks) {
+        glBindTexture(GL_TEXTURE_2D, p.texture);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, 0);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, (GLint)p.totalLevels - 1);
+        for (size_t i = 0; i < p.levels.size(); i++) {
+            const PendingPackLevel& level = p.levels[i];
+            if (p.compressed) {
+                glCompressedTexImage2D(GL_TEXTURE_2D, (GLint)i, p.internalFormat, level.width, level.height, 0,
+                                       (GLsizei)level.size, level.data);
+            } else {
+                glTexImage2D(GL_TEXTURE_2D, (GLint)i, GL_RGBA8, level.width, level.height, 0,
+                             GL_RGBA, GL_UNSIGNED_BYTE, level.data);
+            }
+            free(level.data);
+        }
+        if (p.generateMips) glGenerateMipmap(GL_TEXTURE_2D);
     }
     for (auto& p : pending) {
         glBindTexture(GL_TEXTURE_2D, p.texture);
@@ -1119,7 +1159,7 @@ static void textureFlushUploadsInternal() {
 
 static bool textureHasPendingUploads() {
     std::lock_guard<std::mutex> lock(s_pendingTexUploadsMutex);
-    return !s_pendingTexUploads.empty();
+    return !s_pendingTexUploads.empty() || !s_pendingPackUploads.empty();
 }
 
 static bool textureLevel0HasStorage(GLuint texId) {
@@ -1240,6 +1280,49 @@ static GLuint textureCreatePooled(u16 width, u16 height, const u8* rgbaData, int
     {
         std::lock_guard<std::mutex> lock(s_pendingTexUploadsMutex);
         s_pendingTexUploads.push_back(pending);
+    }
+    return tex;
+}
+
+unsigned int packTextureCreatePooled(unsigned int internalFormat, const PackTexUpload& upload) {
+    if (upload.levelCount == 0) return 0;
+
+    PendingPackUpload pending = {};
+    pending.internalFormat = internalFormat;
+    pending.compressed     = upload.format != rainfall::texpack::TexFormat::Rgba8;
+    pending.generateMips   = upload.generateMips;
+    pending.totalLevels    = upload.totalLevels;
+    pending.levels.reserve(upload.levelCount);
+    for (u32 i = 0; i < upload.levelCount; i++) {
+        const u32 size = upload.levelSize[i];
+        u8* copy = (u8*)malloc(size);
+        if (!copy) {
+            for (const PendingPackLevel& level : pending.levels) free(level.data);
+            return 0;
+        }
+        memcpy(copy, upload.levelData[i], size);
+        PendingPackLevel level = {};
+        level.data   = copy;
+        level.size   = size;
+        level.width  = upload.levelWidth[i] > 0 ? upload.levelWidth[i] : 1;
+        level.height = upload.levelHeight[i] > 0 ? upload.levelHeight[i] : 1;
+        pending.levels.push_back(level);
+    }
+
+    GLuint tex = 0;
+    {
+        std::lock_guard<std::mutex> lock(s_texNamePoolMutex);
+        if (s_texNamePool.empty()) {
+            for (const PendingPackLevel& level : pending.levels) free(level.data);
+            return 0;
+        }
+        tex = s_texNamePool.back();
+        s_texNamePool.pop_back();
+    }
+    pending.texture = tex;
+    {
+        std::lock_guard<std::mutex> lock(s_pendingTexUploadsMutex);
+        s_pendingPackUploads.push_back(std::move(pending));
     }
     return tex;
 }

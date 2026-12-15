@@ -3,6 +3,7 @@
 #include "dolphin/types.h"
 #include "rainfall/render/backend.h"
 #include "rainfall/render/gpu/gpu.h"
+#include "rainfall/render/texture/texture_pack_backend.h"
 
 namespace rainfall::gl {
 inline constexpr int kDrawUniformStreamSize = (32 * 1024 * 1024);
@@ -37,6 +38,7 @@ bool tryAcquireContext();
 void releaseContext();
 bool isContextHeld();
 void flushDeferredTextureCreates();
+unsigned int packTextureCreatePooled(unsigned int internalFormat, const PackTexUpload& upload);
 void invalidateCachedDrawState();
 void invalidateRasterStateAfterPass();
 void invalidateFlushTextureCache();

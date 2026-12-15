@@ -127,14 +127,13 @@ public:
         if (internalFormat == 0) {
             return nullptr;
         }
-        if (!rainfall::gl::acquireContext()) {
-            return nullptr;
+        if (!rainfall::gl::isContextHeld()) {
+            return (void*)(uintptr_t)rainfall::gl::packTextureCreatePooled(internalFormat, upload);
         }
 
         GLuint tex = 0;
         glGenTextures(1, &tex);
         if (!tex) {
-            rainfall::gl::releaseContext();
             return nullptr;
         }
 
@@ -159,7 +158,6 @@ public:
         }
 
         glBindTexture(GL_TEXTURE_2D, 0);
-        rainfall::gl::releaseContext();
         return (void*)(uintptr_t)tex;
     }
 

@@ -12,6 +12,11 @@
 #include "rainfall/render/common/gpu_threaded_internal.h"
 #include "backend_gl_internal.h"
 #include "backend_gl.h"
+
+namespace rainfall::deferred {
+void flushDeferredReleases();
+} // namespace rainfall::deferred
+
 #include "rainfall/heap_diag.h"
 #include "rainfall/log.h"
 #include "rainfall/dev/dev.h"
@@ -2547,6 +2552,7 @@ static void processFrame(gpu::FrameData* frameData) {
 
     rainfall::texturecache::flushDeferred();
     g_rfBackend->efbFlushDeferredDestroy();
+    rainfall::deferred::flushDeferredReleases();
 }
 
 static void renderThreadMain() {
@@ -2935,6 +2941,7 @@ void rainfall::backend::GL::shutdown() {
         rainfall::gl::destroyPersistentVertexPages();
 
         rainfall::texturecache::flushDeferred();
+        rainfall::deferred::flushDeferredReleases();
         rainfall::gl::backendBootstrapShutdown();
         rainfall::gl::deleteOffscreenTargets();
 
