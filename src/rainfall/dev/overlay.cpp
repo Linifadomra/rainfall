@@ -31,6 +31,7 @@
 #include "imgui_impl_sdlgpu3.h"
 #if HAS_OPENGL_BACKEND
 #include "imgui_impl_opengl3.h"
+#include "../render/gl/backend_gl_internal.h"
 #endif
 #endif
 
@@ -86,7 +87,6 @@ static float getFPS() {
 
 namespace rainfall::dev {
 static void overlayUploadPendingTextures(ImDrawData* drawData) {
-    if (s_backend != rainfall::dev::OverlayBackend::SDLGPU) return;
     if (!drawData || drawData->Textures == nullptr) return;
 
     bool needsUpload = false;
@@ -97,6 +97,18 @@ static void overlayUploadPendingTextures(ImDrawData* drawData) {
         }
     }
     if (!needsUpload) return;
+
+    if (s_backend == rainfall::dev::OverlayBackend::GL) {
+#if HAS_OPENGL_BACKEND
+        if (!rainfall::gl::acquireContext()) return;
+        for (ImTextureData* tex : *drawData->Textures) {
+            if (tex->Status != ImTextureStatus_OK)
+                ImGui_ImplOpenGL3_UpdateTexture(tex);
+        }
+        rainfall::gl::releaseContext();
+#endif
+        return;
+    }
 
     rainfall::gpu::DeviceScopeLock lock;
     for (ImTextureData* tex : *drawData->Textures) {
@@ -432,13 +444,8 @@ static void overlayNewFrameForBackend() {
     }
 
 #ifdef RAINFALL_HAS_IMGUI
-    if (s_backend == OverlayBackend::GL) {
-#if HAS_OPENGL_BACKEND
-        ImGui_ImplOpenGL3_NewFrame();
-#endif
-    } else {
+    if (s_backend != OverlayBackend::GL)
         ImGui_ImplSDLGPU3_NewFrame();
-    }
     ImGui_ImplSDL3_NewFrame();
     ImGui::NewFrame();
     s_frameStarted = true;
@@ -490,6 +497,7 @@ void* rainfall::dev::overlayEndFrameUI() {
 
     ImDrawData* clone = IM_NEW(ImDrawData)();
     *clone = *drawData;
+    clone->Textures = nullptr;
     clone->CmdLists.Data = nullptr;
     clone->CmdLists.Size = clone->CmdLists.Capacity = 0;
     for (int i = 0; i < drawData->CmdLists.Size; i++)
@@ -1309,6 +1317,7 @@ void rainfall::dev::overlayRenderGL(void* drawDataPtr) {
 #if defined(RAINFALL_HAS_IMGUI) && HAS_OPENGL_BACKEND
     ImDrawData* drawData = (ImDrawData*)drawDataPtr;
     if (drawData && drawData->TotalVtxCount > 0) {
+        ImGui_ImplOpenGL3_NewFrame();
         ImGui_ImplOpenGL3_RenderDrawData(drawData);
     }
 #else

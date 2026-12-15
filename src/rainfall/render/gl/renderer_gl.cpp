@@ -2584,6 +2584,10 @@ static void renderThreadMain() {
 
         if (!rainfall::gl::acquireContext()) {
             rainfall::logging::error("gl", "SDL_GL_MakeCurrent failed on render thread");
+#if RAINFALL_DEV_MODE
+            rainfall::dev::overlayFreeDrawData(s_frameQueue.frames[frameIndex].imguiDrawData);
+            s_frameQueue.frames[frameIndex].imguiDrawData = nullptr;
+#endif
             {
                 std::lock_guard<std::mutex> lock(s_threadedState.frameMutex);
                 s_threadedState.frameStates[frameIndex] = gpu::ThreadedFrameSlotState::Free;
@@ -2595,11 +2599,6 @@ static void renderThreadMain() {
 
         u64 frameStartNs = rainfall::platform::getTicksNS();
         gpu::FrameData* processedFrame = &s_frameQueue.frames[frameIndex];
-
-#if RAINFALL_DEV_MODE
-        rainfall::dev::overlayBeginFrame();
-        processedFrame->imguiDrawData = rainfall::dev::overlayEndFrameUI();
-#endif
 
         rainfall::gl::processFrame(processedFrame);
 
@@ -2995,6 +2994,7 @@ bool rainfall::backend::GL::beginFrame() {
     if (!rainfall::gl::s_initialized) return false;
 #if RAINFALL_DEV_MODE
     rainfall::dev::statsBeginFrame();
+    rainfall::dev::overlayBeginFrame();
 #endif
     return rainfall::gl::s_threadedState.currentWriteFrame != 0xFFFFFFFFu;
 }
@@ -3014,6 +3014,9 @@ void rainfall::backend::GL::endFrame() {
     rainfall::gl::s_lastDrawCount = submitFrame->commandCount - merged;
     submitFrame->postMergeCommandCount = rainfall::gl::s_lastDrawCount;
 
+#if RAINFALL_DEV_MODE
+    submitFrame->imguiDrawData = rainfall::dev::overlayEndFrameUI();
+#endif
     {
         std::lock_guard<std::mutex> lock(rainfall::gl::s_threadedState.frameMutex);
         rainfall::gpu::threadedEnqueueFrameLocked(&rainfall::gl::s_threadedState, submittedFrame);
