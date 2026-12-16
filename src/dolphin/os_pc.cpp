@@ -249,18 +249,20 @@ BOOL OSJamMessage(OSMessageQueue* queue, OSMessage msg, s32 flags) {
     if (!queue || !queue->messages)
         return FALSE;
 
-#ifndef _WIN32
+#ifdef _WIN32
+    EnterCriticalSection((CRITICAL_SECTION*)queue->cs);
+#else
     pthread_mutex_t* m = (pthread_mutex_t*)queue->mutex[0];
     pthread_cond_t* c = (pthread_cond_t*)queue->cond[0];
     pthread_mutex_lock(m);
 #endif
 
     if (queue->count >= queue->capacity) {
-#ifndef _WIN32
+#ifdef _WIN32
+        LeaveCriticalSection((CRITICAL_SECTION*)queue->cs);
+#else
         pthread_mutex_unlock(m);
 #endif
-        if (flags == OS_MESSAGE_NOBLOCK)
-            return FALSE;
         return FALSE;
     }
 
@@ -268,7 +270,10 @@ BOOL OSJamMessage(OSMessageQueue* queue, OSMessage msg, s32 flags) {
     queue->messages[queue->head] = msg;
     queue->count++;
 
-#ifndef _WIN32
+#ifdef _WIN32
+    WakeAllConditionVariable((CONDITION_VARIABLE*)queue->cv);
+    LeaveCriticalSection((CRITICAL_SECTION*)queue->cs);
+#else
     pthread_cond_broadcast(c);
     pthread_mutex_unlock(m);
 #endif

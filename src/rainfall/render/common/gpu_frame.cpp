@@ -43,6 +43,7 @@ int motionVelocityMRTEnabled() { return rainfall::renderthread::s_motionVelocity
 namespace rainfall::renderthread {
 std::atomic<unsigned int> g_rfRenderThreadFramesDone { 0 };
 std::atomic<unsigned int> g_rfRenderThreadFramesSubmitted { 0 };
+std::atomic<bool> g_rfRenderThreadActive { false };
 
 static std::mutex s_rfRenderThreadIdleMutex;
 static std::condition_variable s_rfRenderThreadIdleCv;
@@ -70,26 +71,36 @@ void noteFrameDone() {
     s_rfRenderThreadIdleCv.notify_all();
 }
 
-void waitIdle() {
+void noteRenderThreadActive(bool active) {
+    {
+        std::lock_guard<std::mutex> lock(s_rfRenderThreadIdleMutex);
+        g_rfRenderThreadActive.store(active, std::memory_order_release);
+    }
+    s_rfRenderThreadIdleCv.notify_all();
+}
+
+bool waitIdle(unsigned int timeoutMs) {
     const unsigned int target = g_rfRenderThreadFramesSubmitted.load(std::memory_order_acquire);
-    if ((int)(g_rfRenderThreadFramesDone.load(std::memory_order_acquire) - target) >= 0) {
-        return;
+    auto isIdle = [target]() {
+        return !g_rfRenderThreadActive.load(std::memory_order_acquire) ||
+               (int)(g_rfRenderThreadFramesDone.load(std::memory_order_acquire) - target) >= 0;
+    };
+    if (isIdle()) {
+        return true;
     }
 
-    const std::chrono::steady_clock::time_point deadline =
-        std::chrono::steady_clock::now() + std::chrono::milliseconds(500);
-    while ((int)(g_rfRenderThreadFramesDone.load(std::memory_order_acquire) - target) < 0) {
-        if (std::chrono::steady_clock::now() >= deadline) {
-            static unsigned int s_timeoutCount = 0;
-            if ((s_timeoutCount++ % 16) == 0) {
-                rainfall::logging::warn("render", "renderthread::waitIdle TIMED OUT (submitted=%u done=%u); "
-                        "proceeding while the render thread may still be reading game memory",
-                        target, g_rfRenderThreadFramesDone.load(std::memory_order_acquire));
-            }
-            return;
-        }
-        std::this_thread::sleep_for(std::chrono::microseconds(200));
+    std::unique_lock<std::mutex> lock(s_rfRenderThreadIdleMutex);
+    if (s_rfRenderThreadIdleCv.wait_for(lock, std::chrono::milliseconds(timeoutMs), isIdle)) {
+        return true;
     }
+
+    static unsigned int s_timeoutCount = 0;
+    if ((s_timeoutCount++ % 16) == 0) {
+        rainfall::logging::warn("render", "renderthread::waitIdle TIMED OUT (submitted=%u done=%u); "
+                "the render thread may still be reading game memory",
+                target, g_rfRenderThreadFramesDone.load(std::memory_order_acquire));
+    }
+    return false;
 }
 } // namespace rainfall::renderthread
 

@@ -12,7 +12,113 @@
 #include <string>
 #include <vector>
 
+#if defined(_WIN32)
+#include "rainfall/utility/pc_windows.h"
+#include <io.h>
+#elif !defined(__SWITCH__)
+#include <fcntl.h>
+#include <unistd.h>
+#endif
+
 namespace rainfall::card {
+
+#if defined(_WIN32)
+static std::wstring utf8ToWide(const std::string& text)
+{
+    if (text.empty())
+        return {};
+    UINT codePage = CP_UTF8;
+    DWORD flags = MB_ERR_INVALID_CHARS;
+    int length = MultiByteToWideChar(codePage, flags, text.c_str(), static_cast<int>(text.size()), nullptr, 0);
+    if (length <= 0) {
+        codePage = CP_ACP;
+        flags = 0;
+        length = MultiByteToWideChar(codePage, flags, text.c_str(), static_cast<int>(text.size()), nullptr, 0);
+    }
+    if (length <= 0)
+        return {};
+    std::wstring wide(static_cast<size_t>(length), L'\0');
+    MultiByteToWideChar(codePage, flags, text.c_str(), static_cast<int>(text.size()), wide.data(), length);
+    return wide;
+}
+#endif
+
+static FILE* openFile(const std::string& path, const char* mode)
+{
+#if defined(_WIN32)
+    const std::wstring widePath = utf8ToWide(path);
+    if (widePath.empty())
+        return nullptr;
+    const std::wstring wideMode(mode, mode + std::strlen(mode));
+    return _wfopen(widePath.c_str(), wideMode.c_str());
+#else
+    return std::fopen(path.c_str(), mode);
+#endif
+}
+
+static bool syncFile(FILE* file)
+{
+    if (std::fflush(file) != 0)
+        return false;
+#if defined(_WIN32)
+    return _commit(_fileno(file)) == 0;
+#elif !defined(__SWITCH__)
+    return fsync(fileno(file)) == 0;
+#else
+    return true;
+#endif
+}
+
+static void syncParentDirectory(const std::string& path)
+{
+#if !defined(_WIN32) && !defined(__SWITCH__)
+    const size_t slash = path.find_last_of('/');
+    const std::string directory = slash == std::string::npos ? "." : (slash == 0 ? "/" : path.substr(0, slash));
+    const int fd = open(directory.c_str(), O_RDONLY);
+    if (fd >= 0) {
+        fsync(fd);
+        close(fd);
+    }
+#else
+    (void)path;
+#endif
+}
+
+static bool removeFile(const std::string& path)
+{
+#if defined(_WIN32)
+    const std::wstring widePath = utf8ToWide(path);
+    return !widePath.empty() && _wremove(widePath.c_str()) == 0;
+#else
+    return std::remove(path.c_str()) == 0;
+#endif
+}
+
+static bool replaceFile(const std::string& from, const std::string& to)
+{
+#if defined(_WIN32)
+    const std::wstring wideFrom = utf8ToWide(from);
+    const std::wstring wideTo = utf8ToWide(to);
+    if (wideFrom.empty() || wideTo.empty())
+        return false;
+    return MoveFileExW(wideFrom.c_str(), wideTo.c_str(),
+                       MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
+#else
+    std::error_code ec;
+    std::filesystem::rename(from, to, ec);
+#if defined(__SWITCH__)
+    if (ec) {
+        std::remove(to.c_str());
+        ec.clear();
+        std::filesystem::rename(from, to, ec);
+    }
+#endif
+    if (ec)
+        return false;
+    syncParentDirectory(to);
+    return true;
+#endif
+}
 
 static NullMemcardBackend s_nullBackend;
 static MemcardBackend* s_backend = &s_nullBackend;
@@ -97,7 +203,7 @@ Result MemcardBackend::open(int channel, std::string_view name, File& file)
     if (path.empty())
         return Result::Unsupported;
 
-    FILE* f = std::fopen(path.c_str(), "rb");
+    FILE* f = openFile(path, "rb");
     if (!f)
         return Result::NoFile;
 
@@ -177,7 +283,7 @@ Result MemcardBackend::create(int channel, std::string_view name, size_t size, F
     if (path.empty())
         return Result::Unsupported;
 
-    FILE* existing = std::fopen(path.c_str(), "rb");
+    FILE* existing = openFile(path, "rb");
     if (existing) {
         std::fclose(existing);
         return Result::FileExists;
@@ -208,7 +314,7 @@ Result MemcardBackend::flush(File& file)
 
     const std::string tmpPath = file.gciPath + ".tmp";
 
-    FILE* f = std::fopen(tmpPath.c_str(), "wb");
+    FILE* f = openFile(tmpPath, "wb");
     if (!f)
         return Result::IoError;
 
@@ -216,26 +322,17 @@ Result MemcardBackend::flush(File& file)
     if (ok && !diskCopy.empty())
         ok = std::fwrite(diskCopy.data(), 1, diskCopy.size(), f) == diskCopy.size();
     if (ok)
-        ok = std::fflush(f) == 0;
+        ok = syncFile(f);
 
     std::fclose(f);
 
     if (!ok) {
-        std::remove(tmpPath.c_str());
+        removeFile(tmpPath);
         return Result::IoError;
     }
 
-    std::error_code ec;
-    std::filesystem::rename(tmpPath, file.gciPath, ec);
-#if defined(__SWITCH__)
-    if (ec) {
-        std::remove(file.gciPath.c_str());
-        ec.clear();
-        std::filesystem::rename(tmpPath, file.gciPath, ec);
-    }
-#endif
-    if (ec) {
-        std::remove(tmpPath.c_str());
+    if (!replaceFile(tmpPath, file.gciPath)) {
+        removeFile(tmpPath);
         return Result::IoError;
     }
 
@@ -294,7 +391,7 @@ Result MemcardBackend::remove(int channel, std::string_view name)
     if (path.empty())
         return Result::Unsupported;
 
-    if (std::remove(path.c_str()) != 0)
+    if (!removeFile(path))
         return Result::NoFile;
 
     return Result::Ok;

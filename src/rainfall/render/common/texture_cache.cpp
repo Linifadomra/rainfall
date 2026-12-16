@@ -9,8 +9,10 @@
 uint32_t pcEmbeddedBlobByteSize(const void* ptr);
 void pcEmbeddedTexClampDims(const void* ptr, uint8_t format, uint16_t* width, uint16_t* height);
 #include <rainfall/heap_diag.h>
+#include <rainfall/utility/memory_range.h>
 #include <rainfall/phase.h>
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdlib>
 #include <mutex>
@@ -37,9 +39,77 @@ void pcEmbeddedTexClampDims(const void* ptr, uint8_t format, uint16_t* width, ui
 
 rainfall::TextureCache g_rfTextureCache;
 
-namespace rainfall::crash {
+namespace rainfall::memoryrange {
+inline constexpr int kMaxReadableRanges = 8;
+inline constexpr int kReadableSpanCacheSize = 8;
+} // namespace rainfall::memoryrange
+
+namespace rainfall::memoryrange {
+struct ReadableRangeTable {
+    std::mutex registerMutex;
+    std::atomic<uintptr_t> base[kMaxReadableRanges];
+    std::atomic<uintptr_t> end[kMaxReadableRanges];
+    std::atomic<int> count;
+};
+} // namespace rainfall::memoryrange
+
+namespace rainfall::memoryrange {
+struct ReadableSpanCache {
+    uintptr_t base[kReadableSpanCacheSize];
+    uintptr_t end[kReadableSpanCacheSize];
+    unsigned next;
+};
+} // namespace rainfall::memoryrange
+
+namespace rainfall::memoryrange {
+static ReadableRangeTable s_readableRanges;
+
+void registerReadableRange(const void* base, size_t size) {
+    if (!base || size == 0) return;
+    std::lock_guard<std::mutex> lock(s_readableRanges.registerMutex);
+    const int slot = s_readableRanges.count.load(std::memory_order_relaxed);
+    if (slot >= kMaxReadableRanges) return;
+    const uintptr_t begin = (uintptr_t)base;
+    s_readableRanges.base[slot].store(begin, std::memory_order_relaxed);
+    s_readableRanges.end[slot].store(begin + size, std::memory_order_relaxed);
+    s_readableRanges.count.store(slot + 1, std::memory_order_release);
+}
+
+static bool registeredRangeContains(uintptr_t begin, uintptr_t end) {
+    const int count = s_readableRanges.count.load(std::memory_order_acquire);
+    for (int i = 0; i < count; i++) {
+        if (begin >= s_readableRanges.base[i].load(std::memory_order_relaxed) &&
+            end <= s_readableRanges.end[i].load(std::memory_order_relaxed))
+            return true;
+    }
+    return false;
+}
+
+static bool spanCacheContains(const ReadableSpanCache& cache, uintptr_t begin, uintptr_t end) {
+    for (int i = 0; i < kReadableSpanCacheSize; i++) {
+        if (begin >= cache.base[i] && end <= cache.end[i])
+            return true;
+    }
+    return false;
+}
+
+static void spanCacheInsert(ReadableSpanCache* cache, uintptr_t begin, uintptr_t end) {
+    const unsigned slot = cache->next % kReadableSpanCacheSize;
+    cache->base[slot] = begin;
+    cache->end[slot] = end;
+    cache->next = slot + 1;
+}
+} // namespace rainfall::memoryrange
+
+namespace rainfall::memoryrange {
 bool memoryIsReadable(const void* ptr, size_t len) {
     if (!ptr || len == 0) return false;
+    {
+        const uintptr_t begin = (uintptr_t)ptr;
+        const uintptr_t end = begin + len;
+        if (end < begin) return false;
+        if (registeredRangeContains(begin, end)) return true;
+    }
 #if defined(__APPLE__)
     vm_address_t addr = (vm_address_t)ptr;
     vm_size_t region = (vm_size_t)len;
@@ -52,32 +122,27 @@ bool memoryIsReadable(const void* ptr, size_t len) {
     if (kr != KERN_SUCCESS) return false;
     return (addr <= (vm_address_t)ptr) && (info.protection & VM_PROT_READ);
 #elif defined(_WIN32)
-    static thread_local const uint8_t* s_okBase = nullptr;
-    static thread_local const uint8_t* s_okEnd = nullptr;
+    static thread_local ReadableSpanCache s_spanCache = {};
 
-    const uint8_t* p = (const uint8_t*)ptr;
-    const uint8_t* end = p + len;
-    if (end < p) return false;
-    if (s_okBase && p >= s_okBase && end <= s_okEnd) return true;
+    const uintptr_t begin = (uintptr_t)ptr;
+    const uintptr_t end = begin + len;
+    if (spanCacheContains(s_spanCache, begin, end)) return true;
 
-    const uint8_t* cur = p;
+    uintptr_t spanBegin = 0;
+    uintptr_t cur = begin;
     while (cur < end) {
         MEMORY_BASIC_INFORMATION mbi;
-        if (VirtualQuery(cur, &mbi, sizeof(mbi)) == 0) return false;
+        if (VirtualQuery((const void*)cur, &mbi, sizeof(mbi)) == 0) return false;
         if (mbi.State != MEM_COMMIT) return false;
         if (mbi.Protect & PAGE_GUARD) return false;
         const DWORD prot = mbi.Protect & 0xFF;
         if (prot == PAGE_NOACCESS || prot == 0) return false;
-        const uint8_t* regionEnd = (const uint8_t*)mbi.BaseAddress + mbi.RegionSize;
+        const uintptr_t regionEnd = (uintptr_t)mbi.BaseAddress + mbi.RegionSize;
         if (regionEnd <= cur) return false;
-        if (cur == p) {
-            s_okBase = (const uint8_t*)mbi.BaseAddress;
-            s_okEnd = regionEnd;
-        } else if (regionEnd > s_okEnd) {
-            s_okEnd = regionEnd;
-        }
+        if (cur == begin) spanBegin = (uintptr_t)mbi.BaseAddress;
         cur = regionEnd;
     }
+    spanCacheInsert(&s_spanCache, spanBegin, cur);
     return true;
 #elif !defined(__SWITCH__)
     constexpr uintptr_t kPageShift = 12;
@@ -100,7 +165,7 @@ bool memoryIsReadable(const void* ptr, size_t len) {
     return true;
 #endif
 }
-} // namespace rainfall::crash
+} // namespace rainfall::memoryrange
 
 
 namespace rainfall::texturecache {
@@ -411,7 +476,7 @@ void* rainfall::TextureCache::getOrDecodeImpl(const void* imagePtr, u16 width, u
         const u32 blobCap = pcEmbeddedBlobByteSize(imagePtr);
         if (blobCap > 0 && blobCap < probeBytes) probeBytes = blobCap;
     }
-    if (probeBytes == 0 || !rainfall::crash::memoryIsReadable(imagePtr, probeBytes)) {
+    if (probeBytes == 0 || !rainfall::memoryrange::memoryIsReadable(imagePtr, probeBytes)) {
         static std::atomic<u32> s_unreadableLogs{0};
         if (s_unreadableLogs.fetch_add(1, std::memory_order_relaxed) < 32) {
             rainfall::logging::error("texture",
@@ -814,6 +879,8 @@ rainfall::Texture rainfall::TextureCache::decodeEntryOutsideLock(const void* ima
             result.hasMipmaps = (ovMipLevels > 1) ? 1 : 0;
             result.decodedLevels = (u8)((ovMipLevels > 255) ? 255 : ovMipLevels);
             result.isOverride = 1;
+            result.isPaletted = Rainfall::isTexFormatPaletted(format);
+            result.paletteFormat = paletteFormat;
             result.tlutIdx = tlutIdx;
             result.paletteHash = paletteHash;
             result.dataHash = computeDataHash(imagePtr, width, height, format);

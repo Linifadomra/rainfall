@@ -184,13 +184,13 @@ struct RendererSharedState {
     int viewportX, viewportY, viewportWidth, viewportHeight;
     float gameAspectRatio;
 
-    u32 lastDrawCount;
-    u32 lastPreMergeCount;
-    u32 lastVertexBytes;
-    float lastRenderFrameMs;
-    float lastGameThreadWaitMs;
-    float lastRenderThreadWaitMs;
-    u32 lastGameThreadWaitCount;
+    std::atomic<u32> lastDrawCount;
+    std::atomic<u32> lastPreMergeCount;
+    std::atomic<u32> lastVertexBytes;
+    std::atomic<float> lastRenderFrameMs;
+    std::atomic<float> lastGameThreadWaitMs;
+    std::atomic<float> lastRenderThreadWaitMs;
+    std::atomic<u32> lastGameThreadWaitCount;
 
     bool initialized;
     char backendName[32];

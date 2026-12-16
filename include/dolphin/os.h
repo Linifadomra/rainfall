@@ -70,6 +70,8 @@ void OSInit(void);
 BOOL OSDisableInterrupts(void);
 BOOL OSEnableInterrupts(void);
 BOOL OSRestoreInterrupts(BOOL enable);
+BOOL PC_BeginInterruptCallback(void);
+void PC_EndInterruptCallback(void);
 
 // =============================================================================
 // Dolphin OS

@@ -152,7 +152,7 @@ public:
     void releaseTexture(void* texture) override
     {
         if (texture) {
-            rainfall::deferred::deferRelease(releaseTextureCallback, texture);
+            rainfall::gpu::textureDeferRelease((SDL_GPUTexture*)texture);
         }
     }
 }; 

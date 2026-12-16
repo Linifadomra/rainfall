@@ -10,6 +10,7 @@
 #include "rainfall/render/texture/texture_pack.h"
 #include "rainfall/render/rf/renderer.h"
 #include "rainfall/log.h"
+#include <atomic>
 #include "rainfall/input/hooks.h"
 #include "rainfall/input/gamepad.h"
 #include "rainfall/input/input.hpp"
@@ -30,6 +31,7 @@
 #include "imgui_impl_sdlgpu3.h"
 #if HAS_OPENGL_BACKEND
 #include "imgui_impl_opengl3.h"
+#include "../render/gl/backend_gl_internal.h"
 #endif
 #endif
 
@@ -62,10 +64,10 @@ static float s_fpsHistory[FPS_HISTORY_LEN]       = {};
 static float s_renderMsHistory[FPS_HISTORY_LEN]  = {};
 static int   s_perfHistIdx     = 0;
 static int   s_perfHistCount   = 0;
-static float s_lastRenderMs    = 0.0f;
-static float s_lastRenderWaitMs = 0.0f;
-static u32   s_lastDraws       = 0;
-static u32   s_lastPreMerge    = 0;
+static std::atomic<float> s_lastRenderMs{0.0f};
+static std::atomic<float> s_lastRenderWaitMs{0.0f};
+static std::atomic<u32>   s_lastDraws{0};
+static std::atomic<u32>   s_lastPreMerge{0};
 
 static void (*s_hostOverlayCallback)() = nullptr;
 static void (*s_hostFrameCallback)() = nullptr;
@@ -85,7 +87,6 @@ static float getFPS() {
 
 namespace rainfall::dev {
 static void overlayUploadPendingTextures(ImDrawData* drawData) {
-    if (s_backend != rainfall::dev::OverlayBackend::SDLGPU) return;
     if (!drawData || drawData->Textures == nullptr) return;
 
     bool needsUpload = false;
@@ -96,6 +97,19 @@ static void overlayUploadPendingTextures(ImDrawData* drawData) {
         }
     }
     if (!needsUpload) return;
+
+    if (s_backend == rainfall::dev::OverlayBackend::GL) {
+#if HAS_OPENGL_BACKEND
+        if (!rainfall::gl::acquireContext()) return;
+        ImGui_ImplOpenGL3_NewFrame();
+        for (ImTextureData* tex : *drawData->Textures) {
+            if (tex->Status != ImTextureStatus_OK)
+                ImGui_ImplOpenGL3_UpdateTexture(tex);
+        }
+        rainfall::gl::releaseContext();
+#endif
+        return;
+    }
 
     rainfall::gpu::DeviceScopeLock lock;
     for (ImTextureData* tex : *drawData->Textures) {
@@ -431,13 +445,8 @@ static void overlayNewFrameForBackend() {
     }
 
 #ifdef RAINFALL_HAS_IMGUI
-    if (s_backend == OverlayBackend::GL) {
-#if HAS_OPENGL_BACKEND
-        ImGui_ImplOpenGL3_NewFrame();
-#endif
-    } else {
+    if (s_backend != OverlayBackend::GL)
         ImGui_ImplSDLGPU3_NewFrame();
-    }
     ImGui_ImplSDL3_NewFrame();
     ImGui::NewFrame();
     s_frameStarted = true;
@@ -489,6 +498,7 @@ void* rainfall::dev::overlayEndFrameUI() {
 
     ImDrawData* clone = IM_NEW(ImDrawData)();
     *clone = *drawData;
+    clone->Textures = nullptr;
     clone->CmdLists.Data = nullptr;
     clone->CmdLists.Size = clone->CmdLists.Capacity = 0;
     for (int i = 0; i < drawData->CmdLists.Size; i++)
@@ -1251,9 +1261,10 @@ static void drawFPSCounter() {
 
             ImGui::Text("Loop:        %.2f ms", lastLoop);
             ImGui::Text("Render:      %.2f ms", lastRender);
-            ImGui::Text("Render wait: %.2f ms", s_lastRenderWaitMs);
+            ImGui::Text("Render wait: %.2f ms", s_lastRenderWaitMs.load(std::memory_order_relaxed));
             ImGui::Text("Delta:       %.4f", s_deltaTime);
-            ImGui::Text("Draws:       %u -> %u", s_lastPreMerge, s_lastDraws);
+            ImGui::Text("Draws:       %u -> %u", s_lastPreMerge.load(std::memory_order_relaxed),
+                        s_lastDraws.load(std::memory_order_relaxed));
 
             ImGui::Spacing();
 
@@ -1307,6 +1318,7 @@ void rainfall::dev::overlayRenderGL(void* drawDataPtr) {
 #if defined(RAINFALL_HAS_IMGUI) && HAS_OPENGL_BACKEND
     ImDrawData* drawData = (ImDrawData*)drawDataPtr;
     if (drawData && drawData->TotalVtxCount > 0) {
+        ImGui_ImplOpenGL3_NewFrame();
         ImGui_ImplOpenGL3_RenderDrawData(drawData);
     }
 #else
@@ -1327,16 +1339,16 @@ void rainfall::dev::overlaySetFpsCounterVisible(bool visible) { s_showFPSCounter
 void rainfall::dev::overlayPushFrameSample(float loopMs) {
     s_loopMsHistory[s_perfHistIdx]  = loopMs;
     s_fpsHistory[s_perfHistIdx]     = getFPS();
-    s_renderMsHistory[s_perfHistIdx] = s_lastRenderMs;
+    s_renderMsHistory[s_perfHistIdx] = s_lastRenderMs.load(std::memory_order_relaxed);
     s_perfHistIdx = (s_perfHistIdx + 1) % FPS_HISTORY_LEN;
     if (s_perfHistCount < FPS_HISTORY_LEN) s_perfHistCount++;
 }
 
 void rainfall::dev::overlaySetRenderStats(float renderMs, float renderWaitMs, u32 draws, u32 preMerge) {
-    s_lastRenderMs     = renderMs;
-    s_lastRenderWaitMs = renderWaitMs;
-    s_lastDraws        = draws;
-    s_lastPreMerge     = preMerge;
+    s_lastRenderMs.store(renderMs, std::memory_order_relaxed);
+    s_lastRenderWaitMs.store(renderWaitMs, std::memory_order_relaxed);
+    s_lastDraws.store(draws, std::memory_order_relaxed);
+    s_lastPreMerge.store(preMerge, std::memory_order_relaxed);
 }
 
 bool rainfall::dev::overlayWantsInput() {
