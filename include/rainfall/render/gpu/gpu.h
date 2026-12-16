@@ -7,17 +7,10 @@
 #include "rainfall/render/gx_internal/shader.h"
 #include <cstring>
 
-#if PLATFORM_ANDROID || PLATFORM_IOS
-namespace rainfall::gpu {
-inline constexpr int kRingBufferSize = (8 * 1024 * 1024);
-inline constexpr int kMaxDrawCommands = 16384;
-} // namespace rainfall::gpu
-#else
 namespace rainfall::gpu {
 inline constexpr int kRingBufferSize = (32 * 1024 * 1024);
 inline constexpr int kMaxDrawCommands = 65536;
 } // namespace rainfall::gpu
-#endif
 namespace rainfall::gpu {
 inline constexpr int kUniformBufferSize = (4 * 1024 * 1024);
 inline constexpr int kRenderCommandBufferSize = (4 * 1024 * 1024);
