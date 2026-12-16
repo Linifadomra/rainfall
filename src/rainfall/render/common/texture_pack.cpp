@@ -868,8 +868,8 @@ bool scanPaletteIndexRange(const u8* data, u32 size, u8 format, u32* outMin, u32
         }
         break;
     case GX_TF_C14X2:
-        for (u32 i = 0; i < size; i += 2) {
-            const u32 halfword = ((u32)data[i] << 8) & 0x3fff;
+        for (u32 i = 0; i + 1 < size; i += 2) {
+            const u32 halfword = (((u32)data[i] << 8) | data[i + 1]) & 0x3fff;
             minIndex = std::min(minIndex, halfword);
             maxIndex = std::max(maxIndex, halfword);
         }
