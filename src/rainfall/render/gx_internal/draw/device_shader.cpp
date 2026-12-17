@@ -5,6 +5,7 @@
 #include "rainfall/render/rf/renderer.h"
 #include "rainfall/render/rf/render.hpp"
 #include "rainfall/render/backend.h"
+#include "rainfall/render/texture/texture_cache.h"
 #include <atomic>
 
 namespace rainfall::gx {
@@ -75,6 +76,7 @@ void Device::GetShaderConfig(shader::Config* config, int uniformMtx) {
     config->texEfbLuma = 0;
     config->texEfbLumaAlpha = 0;
     config->texEfbLuma4 = 0;
+    config->texR8 = 0;
     config->texCoordManualMask = 0;
     for (int i = 0; i < m_submitState.numTevStages && i < GX_MAX_TEVSTAGE; i++) {
         const u8 tm = (u8)m_submitState.tevStages[i].texMapId;
@@ -95,6 +97,9 @@ void Device::GetShaderConfig(shader::Config* config, int uniformMtx) {
                 config->texEfbLumaAlpha |= (1 << i);
             if (lumaMode >= 3)
                 config->texEfbLuma4 |= (1 << i);
+            if (lumaMode == 0 && !m_submitState.textures[i].useIndexedSampling &&
+                rainfall::texturecache::r8NeedsShaderSwizzle((u8)m_submitState.textures[i].format))
+                config->texR8 |= (1 << i);
         }
         if (m_submitState.textures[i].valid && m_submitState.textures[i].useIndexedSampling) {
             config->texIndexedSampling |= (1 << i);

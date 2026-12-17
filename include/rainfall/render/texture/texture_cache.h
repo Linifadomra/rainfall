@@ -62,6 +62,15 @@ struct PaletteEntry {
 } // namespace rainfall
 
 namespace rainfall::texturecache {
+enum GpuFormat : u8 {
+    kFmtRgba8 = 0,
+    kFmtR8 = 1,
+};
+
+bool r8SamplingActive(u8 gxFormat);
+bool r8NeedsShaderSwizzle(u8 gxFormat);
+void setR8Supported(bool supported, bool needsShaderSwizzle);
+
 struct Callbacks {
     SDL_GPUTexture* (*efbLookup)(const void* destPtr, u16 w, u16 h);
     int (*efbIsKnownDest)(const void* destPtr);
@@ -69,6 +78,10 @@ struct Callbacks {
     SDL_GPUTexture* (*textureCreate)(u16 width, u16 height, const u8* rgbaData, int numLevels);
     SDL_GPUTexture* (*textureCreateExplicit)(u16 width, u16 height, int numLevels,
                                              const u8* const* mipData);
+    int r8NeedsShaderSwizzle;
+    SDL_GPUTexture* (*textureCreateFmt)(u16 width, u16 height, u8 gpuFormat, const u8* data, int numLevels);
+    SDL_GPUTexture* (*textureCreateExplicitFmt)(u16 width, u16 height, u8 gpuFormat, int numLevels,
+                                                const u8* const* mipData);
     void (*textureDestroy)(SDL_GPUTexture* tex);
     void* (*textureOverride)(const void* imagePtr, u16 w, u16 h,
                              u8 format, u16* outW, u16* outH, u32* outMipLevels);

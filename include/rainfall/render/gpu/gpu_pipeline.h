@@ -104,6 +104,9 @@ SDL_GPUSampler* samplerGetOrCreate(u8 wrapS, u8 wrapT, u8 minFilter, u8 magFilte
                                          f32 minLOD = 0.0f, f32 maxLOD = 16.0f);
 
 SDL_GPUTexture* textureCreate(u16 width, u16 height, const u8* rgbaData, int numLevels);
+SDL_GPUTexture* textureCreateFmt(u16 width, u16 height, u8 gpuFormat, const u8* data, int numLevels);
+SDL_GPUTexture* textureCreateExplicitFmt(u16 width, u16 height, u8 gpuFormat, int numLevels,
+                                         const u8* const* mipData);
 SDL_GPUTexture* textureCreateExplicit(u16 width, u16 height, int numLevels,
                                             const u8* const* mipData);
 void textureDestroy(SDL_GPUTexture* tex);

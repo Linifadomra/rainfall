@@ -1001,8 +1001,15 @@ std::string fragmentShader(const Config& config,
                         fs << "        float2 indMapUV = indMapTC / float2(" << indScaleS << ".0, " << indScaleT
                            << ".0) / max(indMapDims, float2(1.0, 1.0));\n";
 
-                        fs << "        float3 indTexVal = 255.0 * RF_SAMPLE(tex" << indTexMap << ", samp" << indTexMap
-                           << ", indMapUV).abg;\n";
+                        if ((config.texR8 >> indTexMap) & 1) {
+                            fs << "        float4 indRaw = RF_SAMPLE(tex" << indTexMap << ", samp" << indTexMap
+                               << ", indMapUV);\n";
+                            fs << "        float3 indTexVal = 255.0 * indRaw.abg;\n";
+                            fs << "        if (((int(u_timeVec.w + 0.5) >> " << indTexMap << ") & 1) != 0) indTexVal = 255.0 * indRaw.rrr;\n";
+                        } else {
+                            fs << "        float3 indTexVal = 255.0 * RF_SAMPLE(tex" << indTexMap << ", samp" << indTexMap
+                               << ", indMapUV).abg;\n";
+                        }
 
                         int formatShift = 0;
                         switch (stage.indTexFormat) {
@@ -1110,6 +1117,10 @@ std::string fragmentShader(const Config& config,
                 if (stageBgTestEmitted && indOffsetGenerated)
                     fs << "        if (indBgMode > 0.5) texSample" << stageIdx
                        << " = RF_SAMPLE_LOD(rfBgCopy, rfBgCopySamp, " << coordArg << ", 0.0);\n";
+            }
+            if (!indexedSamp && ((config.texR8 >> stage.texMapId) & 1)) {
+                fs << "        if (((int(u_timeVec.w + 0.5) >> " << (int)stage.texMapId << ") & 1) != 0) texSample"
+                   << stageIdx << " = texSample" << stageIdx << ".rrrr;\n";
             }
             if (((config.texEfbLuma | config.texEfbLumaAlpha) >> stage.texMapId) & 1) {
                 const bool keepAlpha = ((config.texEfbLumaAlpha >> stage.texMapId) & 1) != 0;

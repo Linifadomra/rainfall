@@ -208,6 +208,23 @@ inline void downscaleRGBA8(const u8* src, u32 srcWidth, u32 srcHeight,
     }
 }
 
+inline void downscaleR8(const u8* src, u32 srcWidth, u32 srcHeight,
+                        u8* dst, u32 dstWidth, u32 dstHeight) {
+    auto avg = [](u32 a, u32 b) -> u32 { return (a & b) + (((a ^ b) & 0xFEu) >> 1); };
+    for (u32 y = 0; y < dstHeight; ++y) {
+        const u32 y0 = std::min(y * 2, srcHeight - 1);
+        const u32 y1 = std::min(y0 + 1, srcHeight - 1);
+        const u8* r0 = src + y0 * srcWidth;
+        const u8* r1 = src + y1 * srcWidth;
+        u8* out = dst + y * dstWidth;
+        for (u32 x = 0; x < dstWidth; ++x) {
+            const u32 x0 = std::min(x * 2, srcWidth - 1);
+            const u32 x1 = std::min(x0 + 1, srcWidth - 1);
+            out[x] = (u8)avg(avg(r0[x0], r0[x1]), avg(r1[x0], r1[x1]));
+        }
+    }
+}
+
 }
 } // namespace rainfall::texturecache
 
@@ -353,7 +370,29 @@ void rainfall::TextureCache::init(rainfall::texturecache::Callbacks callbacks, r
     std::unique_lock<std::shared_mutex> lock(m_mutex);
     m_callbacks = callbacks;
     m_palettes = palettes;
+    rainfall::texturecache::setR8Supported(callbacks.textureCreateFmt != nullptr &&
+                                           callbacks.textureCreateExplicitFmt != nullptr,
+                                           callbacks.r8NeedsShaderSwizzle != 0);
 }
+
+namespace rainfall::texturecache {
+static std::atomic<bool> s_r8Supported{false};
+static std::atomic<bool> s_r8NeedsShaderSwizzle{false};
+
+void setR8Supported(bool supported, bool needsShaderSwizzle) {
+    s_r8Supported.store(supported, std::memory_order_relaxed);
+    s_r8NeedsShaderSwizzle.store(supported && needsShaderSwizzle, std::memory_order_relaxed);
+}
+
+bool r8SamplingActive(u8 gxFormat) {
+    return (gxFormat == GX_TF_I4 || gxFormat == GX_TF_I8) &&
+           s_r8Supported.load(std::memory_order_relaxed);
+}
+
+bool r8NeedsShaderSwizzle(u8 gxFormat) {
+    return r8SamplingActive(gxFormat) && s_r8NeedsShaderSwizzle.load(std::memory_order_relaxed);
+}
+} // namespace rainfall::texturecache
 
 namespace rainfall::texturecache {
 namespace {
@@ -934,7 +973,44 @@ rainfall::Texture rainfall::TextureCache::decodeEntryOutsideLock(const void* ima
     u32 mip0Size = (u32)width * height * 4;
     u8* rgba = rainfall::texturecache::getDecodeBuf(mip0Size);
 
-    if (numLevels > 1 && callbacks.textureCreateExplicit) {
+    const bool wantR8 = rainfall::texturecache::r8SamplingActive(format) &&
+                        callbacks.textureCreateFmt && callbacks.textureCreateExplicitFmt;
+    if (wantR8) {
+        const bool isI4 = (format == GX_TF_I4);
+        using HostByteVec = std::vector<u8, rainfall::HostAllocator<u8> >;
+        thread_local std::vector<HostByteVec, rainfall::HostAllocator<HostByteVec> > s_r8Mips;
+        thread_local std::vector<const u8*, rainfall::HostAllocator<const u8*> > s_r8Ptrs;
+        s_r8Mips.resize(numLevels);
+        s_r8Ptrs.resize(numLevels);
+
+        for (int m = 0; m < numLevels; m++) {
+            u16 mw = (u16)((width >> m) > 0 ? (width >> m) : 1);
+            u16 mh = (u16)((height >> m) > 0 ? (height >> m) : 1);
+            s_r8Mips[m].resize((size_t)mw * mh);
+            if (m < authoredLevels) {
+                u32 srcOff = Rainfall::getMipByteOffset(format, width, height, m);
+                const u8* src = static_cast<const u8*>(imagePtr) + srcOff;
+                if (isI4) Rainfall::decodeI4ToR8(src, s_r8Mips[m].data(), mw, mh);
+                else      Rainfall::decodeI8ToR8(src, s_r8Mips[m].data(), mw, mh);
+            } else {
+                u32 pw = (width >> (m - 1)) > 0 ? (width >> (m - 1)) : 1;
+                u32 ph = (height >> (m - 1)) > 0 ? (height >> (m - 1)) : 1;
+                rainfall::texturecache::downscaleR8(s_r8Mips[m - 1].data(), pw, ph,
+                                                    s_r8Mips[m].data(), mw, mh);
+            }
+            s_r8Ptrs[m] = s_r8Mips[m].data();
+        }
+
+        if (numLevels > 1) {
+            gpuTex = callbacks.textureCreateExplicitFmt(width, height, rainfall::texturecache::kFmtR8,
+                                                        numLevels, s_r8Ptrs.data());
+        } else {
+            gpuTex = callbacks.textureCreateFmt(width, height, rainfall::texturecache::kFmtR8,
+                                                s_r8Ptrs[0], 1);
+        }
+    }
+
+    if (!gpuTex && numLevels > 1 && callbacks.textureCreateExplicit) {
         using HostByteVec = std::vector<u8, rainfall::HostAllocator<u8> >;
         thread_local std::vector<HostByteVec, rainfall::HostAllocator<HostByteVec> > s_mipBuffers;
         thread_local std::vector<const u8*, rainfall::HostAllocator<const u8*> > s_mipPtrs;
