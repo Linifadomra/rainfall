@@ -363,7 +363,7 @@ static GLuint uploadInstancedDrawUniforms(const void* data, u32 size, u32* outOf
 }
 
 static GLuint textureCreateInternal(u16 width, u16 height,
-                                        const u8* rgbaData, int numLevels);
+                                        const u8* rgbaData, int numLevels, u8 gpuFormat = 0);
 static void textureFlushUploadsInternal();
 
 bool shaderGetOrCreate(u64 hash, const shader::Config* config,
@@ -1065,6 +1065,7 @@ namespace {
     bool generateMips;
     bool allocateStorage;
     int numLevels;
+    u8 gpuFormat;
 }; 
 
  struct PendingTexCreate {
@@ -1100,6 +1101,42 @@ static std::vector<PendingTexUpload, rainfall::HostAllocator<PendingTexUpload> >
 
 
 namespace rainfall::gl {
+static inline bool gpuFormatIsIntensity(u8 fmt) {
+    return fmt == texturecache::kFmtR8 || fmt == texturecache::kFmtRg8;
+}
+
+static inline GLint gpuFormatInternal(u8 fmt) {
+    switch (fmt) {
+        case texturecache::kFmtR8:  return GL_R8;
+        case texturecache::kFmtRg8: return GL_RG8;
+        default:                    return GL_RGBA8;
+    }
+}
+
+static inline GLenum gpuFormatBase(u8 fmt) {
+    switch (fmt) {
+        case texturecache::kFmtR8:  return GL_RED;
+        case texturecache::kFmtRg8: return GL_RG;
+        default:                    return GL_RGBA;
+    }
+}
+
+static inline u32 gpuFormatBytesPerPixel(u8 fmt) {
+    switch (fmt) {
+        case texturecache::kFmtR8:  return 1u;
+        case texturecache::kFmtRg8: return 2u;
+        default:                    return 4u;
+    }
+}
+
+static void applyGpuFormatSwizzle(u8 fmt) {
+    if (!gpuFormatIsIntensity(fmt)) return;
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_R, GL_RED);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_G, GL_RED);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_B, GL_RED);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_A, fmt == texturecache::kFmtRg8 ? GL_GREEN : GL_RED);
+}
+
 static bool textureHasPendingUpload(GLuint texId) {
     if (!texId) return false;
     std::lock_guard<std::mutex> lock(s_pendingTexUploadsMutex);
@@ -1114,6 +1151,14 @@ static bool textureHasPendingUpload(GLuint texId) {
     return false;
 }
 
+struct TextureBindingGuard {
+    GLint previous = 0;
+    TextureBindingGuard() { glGetIntegerv(GL_TEXTURE_BINDING_2D, &previous); }
+    ~TextureBindingGuard() { glBindTexture(GL_TEXTURE_2D, (GLuint)previous); }
+    TextureBindingGuard(const TextureBindingGuard&) = delete;
+    TextureBindingGuard& operator=(const TextureBindingGuard&) = delete;
+};
+
 static void textureFlushUploadsInternal() {
     std::vector<PendingTexUpload, HostAllocator<PendingTexUpload> > pending;
     std::vector<PendingPackUpload> pendingPacks;
@@ -1125,6 +1170,7 @@ static void textureFlushUploadsInternal() {
         pending.swap(s_pendingTexUploads);
         pendingPacks.swap(s_pendingPackUploads);
     }
+    TextureBindingGuard bindingGuard;
     for (auto& p : pendingPacks) {
         glBindTexture(GL_TEXTURE_2D, p.texture);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, 0);
@@ -1145,12 +1191,15 @@ static void textureFlushUploadsInternal() {
     for (auto& p : pending) {
         glBindTexture(GL_TEXTURE_2D, p.texture);
         if (p.allocateStorage) {
-            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, p.width, p.height, 0,
-                         GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+            glTexImage2D(GL_TEXTURE_2D, 0, gpuFormatInternal(p.gpuFormat), p.width, p.height, 0,
+                         gpuFormatBase(p.gpuFormat), GL_UNSIGNED_BYTE, nullptr);
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, p.numLevels > 1 ? p.numLevels - 1 : 0);
+            applyGpuFormatSwizzle(p.gpuFormat);
         }
+        if (gpuFormatIsIntensity(p.gpuFormat)) glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
         glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, p.width, p.height,
-                        GL_RGBA, GL_UNSIGNED_BYTE, p.transfer);
+                        gpuFormatBase(p.gpuFormat), GL_UNSIGNED_BYTE, p.transfer);
+        if (gpuFormatIsIntensity(p.gpuFormat)) glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
         if (p.generateMips) glGenerateMipmap(GL_TEXTURE_2D);
         free(p.transfer);
     }
@@ -1165,6 +1214,7 @@ static bool textureHasPendingUploads() {
 static bool textureLevel0HasStorage(GLuint texId) {
     if (!texId || !glIsTexture(texId)) return false;
     GLint levelW = 0;
+    TextureBindingGuard bindingGuard;
     glBindTexture(GL_TEXTURE_2D, texId);
     glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_WIDTH, &levelW);
     glBindTexture(GL_TEXTURE_2D, 0);
@@ -1182,7 +1232,7 @@ void textureFlushUploads() {
 }
 
 static GLuint textureCreateInternal(u16 width, u16 height,
-                                        const u8* rgbaData, int numLevels) {
+                                        const u8* rgbaData, int numLevels, u8 gpuFormat) {
     if (!rgbaData || width == 0 || height == 0) return 0;
     if (numLevels < 1) numLevels = 1;
 
@@ -1192,16 +1242,18 @@ static GLuint textureCreateInternal(u16 width, u16 height,
         return 0;
     }
 
+    TextureBindingGuard bindingGuard;
     glBindTexture(GL_TEXTURE_2D, tex);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0,
-                 GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+    glTexImage2D(GL_TEXTURE_2D, 0, gpuFormatInternal(gpuFormat), width, height, 0,
+                 gpuFormatBase(gpuFormat), GL_UNSIGNED_BYTE, nullptr);
     if (numLevels > 1) {
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, numLevels - 1);
     } else {
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
     }
+    applyGpuFormatSwizzle(gpuFormat);
 
-    u32 dataSize = (u32)width * (u32)height * 4u;
+    u32 dataSize = (u32)width * (u32)height * gpuFormatBytesPerPixel(gpuFormat);
     u8* copy = (u8*)malloc(dataSize);
     if (!copy) {
         glDeleteTextures(1, &tex);
@@ -1216,6 +1268,7 @@ static GLuint textureCreateInternal(u16 width, u16 height,
     pending.height       = height;
     pending.generateMips = (numLevels > 1);
     pending.transfer     = copy;
+    pending.gpuFormat    = gpuFormat;
     {
         std::lock_guard<std::mutex> lock(s_pendingTexUploadsMutex);
         s_pendingTexUploads.push_back(pending);
@@ -1248,7 +1301,7 @@ static void refillTextureNamePool() {
     glGenTextures((GLsizei)needed, s_texNamePool.data() + old);
 }
 
-static GLuint textureCreatePooled(u16 width, u16 height, const u8* rgbaData, int numLevels) {
+static GLuint textureCreatePooled(u16 width, u16 height, const u8* rgbaData, int numLevels, u8 gpuFormat = 0) {
     if (!rgbaData || width == 0 || height == 0) return 0;
     if (numLevels < 1) numLevels = 1;
 
@@ -1260,7 +1313,7 @@ static GLuint textureCreatePooled(u16 width, u16 height, const u8* rgbaData, int
         s_texNamePool.pop_back();
     }
 
-    const u32 dataSize = (u32)width * (u32)height * 4u;
+    const u32 dataSize = (u32)width * (u32)height * gpuFormatBytesPerPixel(gpuFormat);
     u8* copy = (u8*)malloc(dataSize);
     if (!copy) {
         std::lock_guard<std::mutex> lock(s_texNamePoolMutex);
@@ -1277,6 +1330,7 @@ static GLuint textureCreatePooled(u16 width, u16 height, const u8* rgbaData, int
     pending.allocateStorage = true;
     pending.numLevels       = numLevels;
     pending.transfer        = copy;
+    pending.gpuFormat       = gpuFormat;
     {
         std::lock_guard<std::mutex> lock(s_pendingTexUploadsMutex);
         s_pendingTexUploads.push_back(pending);
@@ -1561,6 +1615,44 @@ static SDL_GPUTexture* glTexCacheCreate(u16 w, u16 h, const u8* d, int lvl) {
     GLuint id = rainfall::gl::textureCreateInternal(w, h, d, lvl);
     return (SDL_GPUTexture*)(uintptr_t)id;
 }
+static SDL_GPUTexture* glTexCacheCreateFmt(u16 w, u16 h, u8 fmt, const u8* d, int lvl) {
+    if (!rainfall::gl::isContextHeld()) {
+        return (SDL_GPUTexture*)(uintptr_t)rainfall::gl::textureCreatePooled(w, h, d, lvl, fmt);
+    }
+    GLuint id = rainfall::gl::textureCreateInternal(w, h, d, lvl, fmt);
+    return (SDL_GPUTexture*)(uintptr_t)id;
+}
+static SDL_GPUTexture* glTexCacheCreateExplicitFmt(u16 width, u16 height, u8 fmt, int numLevels,
+                                                   const u8* const* mipData) {
+    if (!mipData || width == 0 || height == 0 || numLevels < 1) return nullptr;
+    if (!rainfall::gl::acquireContext()) return nullptr;
+
+    GLuint tex = 0;
+    glGenTextures(1, &tex);
+    if (!tex) {
+        rainfall::gl::releaseContext();
+        return nullptr;
+    }
+
+    TextureBindingGuard bindingGuard;
+    glBindTexture(GL_TEXTURE_2D, tex);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, numLevels > 1 ? numLevels - 1 : 0);
+    applyGpuFormatSwizzle(fmt);
+
+    if (gpuFormatIsIntensity(fmt)) glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    for (int m = 0; m < numLevels; m++) {
+        if (!mipData[m]) continue;
+        u16 mw = (u16)((width >> m) > 0 ? (width >> m) : 1);
+        u16 mh = (u16)((height >> m) > 0 ? (height >> m) : 1);
+        glTexImage2D(GL_TEXTURE_2D, m, gpuFormatInternal(fmt), mw, mh, 0,
+                     gpuFormatBase(fmt), GL_UNSIGNED_BYTE, mipData[m]);
+    }
+    if (gpuFormatIsIntensity(fmt)) glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+
+    glBindTexture(GL_TEXTURE_2D, 0);
+    rainfall::gl::releaseContext();
+    return (SDL_GPUTexture*)(uintptr_t)tex;
+}
 static SDL_GPUTexture* glTexCacheCreateExplicit(u16 width, u16 height, int numLevels,
                                                 const u8* const* mipData) {
     if (!mipData || width == 0 || height == 0 || numLevels < 1) return nullptr;
@@ -1573,6 +1665,7 @@ static SDL_GPUTexture* glTexCacheCreateExplicit(u16 width, u16 height, int numLe
         return nullptr;
     }
 
+    TextureBindingGuard bindingGuard;
     glBindTexture(GL_TEXTURE_2D, tex);
     if (numLevels > 1) {
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, numLevels - 1);
@@ -1665,6 +1758,9 @@ void backendBootstrapInit() {
         texturecache::Callbacks texCb = {};
         texCb.textureCreate  = glTexCacheCreate;
         texCb.textureCreateExplicit = glTexCacheCreateExplicit;
+        texCb.textureCreateFmt = glTexCacheCreateFmt;
+        texCb.textureCreateExplicitFmt = glTexCacheCreateExplicitFmt;
+        texCb.paletteIndexSupported = 1;
         texCb.textureDestroy = glTexCacheDestroy;
         texCb.efbLookup      = glTexCacheEFBLookup;
         texCb.efbIsKnownDest = rainfall::gl::efbIsKnownDest;
@@ -1800,26 +1896,7 @@ static ResolvedTextureBinding resolveTextureBinding(const gpu::FrameData* frame,
     }
 
     bool isEFB = false;
-    void* gpuTex = nullptr;
-    const u8* snapRGBA = nullptr;
-    u8 snapFmt = 0;
-    u16 snapEntries = 0;
-    u64 snapHash = 0;
-    if (binding.paletteSnapshotIdx != gpu::kPaletteSnapshotNone) {
-        snapRGBA = rainfall::frame::getPaletteSnapshot(frame, binding.paletteSnapshotIdx,
-                                                &snapFmt, &snapEntries, &snapHash);
-    }
-    if (snapRGBA) {
-        gpuTex = g_rfTextureCache.getOrDecodeWithPalette(
-            binding.sourceData, binding.width, binding.height, binding.format,
-            binding.wrapS, binding.wrapT, binding.minFilter, binding.magFilter,
-            snapRGBA, snapFmt, snapEntries, snapHash, binding.maxLOD, &isEFB);
-    } else {
-        gpuTex = g_rfTextureCache.getOrDecode(binding.sourceData, binding.width, binding.height,
-                                              binding.format, binding.wrapS, binding.wrapT,
-                                              binding.minFilter, binding.magFilter,
-                                              binding.tlutIdx, binding.maxLOD, &isEFB);
-    }
+    void* gpuTex = rainfall::frame::decodeTexBinding(frame, binding, &isEFB);
     if (rainfall::gl::textureHasPendingUploads()) {
         rainfall::gl::textureFlushUploadsInternal();
     }
@@ -1830,27 +1907,13 @@ static ResolvedTextureBinding resolveTextureBinding(const gpu::FrameData* frame,
     return resolved;
 }
 
-static bool texBindingEqual(const gpu::TexBinding& a, const gpu::TexBinding& b) {
-    return a.texture == b.texture &&
-           a.sourceData == b.sourceData &&
-           a.width == b.width &&
-           a.height == b.height &&
-           a.wrapS == b.wrapS &&
-           a.wrapT == b.wrapT &&
-           a.minFilter == b.minFilter &&
-           a.magFilter == b.magFilter &&
-           a.format == b.format &&
-           a.maxAniso == b.maxAniso &&
-           a.tlutIdx == b.tlutIdx &&
-           a.lodBias == b.lodBias;
-}
 } // namespace rainfall::gl
 
 
 namespace rainfall::gpu {
 static bool texBindingArrayEqual(const TexBinding* a, const TexBinding* b, u8 count) {
     for (u8 i = 0; i < count; i++) {
-        if (!rainfall::gl::texBindingEqual(a[i], b[i])) return false;
+        if (!rainfall::gpu::texBindingEqual(a[i], b[i])) return false;
     }
     return true;
 }

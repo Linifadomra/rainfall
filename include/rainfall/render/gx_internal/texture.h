@@ -21,6 +21,11 @@ u32 getMipByteOffset(u8 format, u16 baseW, u16 baseH, int mipLevel);
 
 void decodeI4(const u8* src, u8* dst, u16 width, u16 height);
 void decodeI8(const u8* src, u8* dst, u16 width, u16 height);
+void decodeC4ToR8(const u8* src, u8* dst, u16 width, u16 height);
+void decodeI4ToR8(const u8* src, u8* dst, u16 width, u16 height);
+void decodeI8ToR8(const u8* src, u8* dst, u16 width, u16 height);
+void decodeIA4ToRG8(const u8* src, u8* dst, u16 width, u16 height);
+void decodeIA8ToRG8(const u8* src, u8* dst, u16 width, u16 height);
 void decodeIA4(const u8* src, u8* dst, u16 width, u16 height);
 void decodeIA8(const u8* src, u8* dst, u16 width, u16 height);
 void decodeRGB565(const u8* src, u8* dst, u16 width, u16 height);

@@ -84,4 +84,43 @@ static inline void gxt_build_rgba8(u8* out, int w, int h, GxtTexelRgba texel) {
                 }
 }
 
+static inline u32 gxt_size_cmpr(int w, int h) {
+    return gxt_tiles(w, 8) * gxt_tiles(h, 8) * 32;
+}
+
+static inline u32 gxt_cmpr_hash(u32 v) {
+    v ^= v >> 16;
+    v *= 0x7FEB352Du;
+    v ^= v >> 15;
+    v *= 0x846CA68Bu;
+    v ^= v >> 16;
+    return v;
+}
+
+static inline void gxt_build_cmpr(u8* out, int w, int h, u32 seed) {
+    const int blocks = gxt_tiles(w, 8) * gxt_tiles(h, 8) * 4;
+    for (int i = 0; i < blocks; i++) {
+        u32 a = gxt_cmpr_hash(seed * 977u + (u32)i * 3u + 1u);
+        u32 b = gxt_cmpr_hash(seed * 977u + (u32)i * 3u + 2u);
+        u32 c = gxt_cmpr_hash(seed * 977u + (u32)i * 3u + 3u);
+        u16 c0 = (u16)a;
+        u16 c1 = (u16)(a >> 16);
+        const int punch = (b & 3) == 0;
+        if (punch ? c0 > c1 : c0 <= c1) {
+            u16 t = c0;
+            c0 = c1;
+            c1 = t;
+        }
+        u8* p = out + i * 8;
+        p[0] = (u8)(c0 >> 8);
+        p[1] = (u8)c0;
+        p[2] = (u8)(c1 >> 8);
+        p[3] = (u8)c1;
+        p[4] = (u8)c;
+        p[5] = (u8)(c >> 8);
+        p[6] = (u8)(c >> 16);
+        p[7] = (u8)(c >> 24);
+    }
+}
+
 #endif

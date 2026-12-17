@@ -204,11 +204,19 @@ struct TexBinding {
     u8 maxLOD;
     u8 biasClamp;
     u8 doEdgeLod;
-    u8 _pad;
+    u8 indexedMemory;
     f32 minLOD;
     f32 maxLODFloat;
     f32 lodBias;
 };
+
+inline bool texBindingEqual(const TexBinding& a, const TexBinding& b) {
+    return a.texture == b.texture && a.sampler == b.sampler && a.sourceData == b.sourceData &&
+           a.width == b.width && a.height == b.height && a.wrapS == b.wrapS && a.wrapT == b.wrapT &&
+           a.minFilter == b.minFilter && a.magFilter == b.magFilter && a.format == b.format &&
+           a.maxAniso == b.maxAniso && a.tlutIdx == b.tlutIdx && a.lodBias == b.lodBias &&
+           a.indexedMemory == b.indexedMemory;
+}
 } // namespace rainfall::gpu
 
 namespace rainfall::gpu {
@@ -509,6 +517,7 @@ void addDrawCommandClone(gpu::FrameData* frame,
 u16 snapshotPalette(gpu::FrameData* frame, const u8* rgba, u16 numEntries, u8 format);
 const u8* getPaletteSnapshot(const gpu::FrameData* frame, u16 idx,
                                        u8* outFormat, u16* outEntries, u64* outHash);
+void* decodeTexBinding(const gpu::FrameData* frame, const gpu::TexBinding& binding, bool* outIsEFB);
 
 void finalizeCommands(gpu::FrameData* frame);
 

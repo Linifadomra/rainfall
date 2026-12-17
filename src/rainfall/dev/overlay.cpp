@@ -8,6 +8,7 @@
 #include "rainfall/render/gpu/gpu_pipeline.h"
 #include "rainfall/render/backend.h"
 #include "rainfall/render/texture/texture_pack.h"
+#include "rainfall/render/texture/texture_cache.h"
 #include "rainfall/render/rf/renderer.h"
 #include "rainfall/log.h"
 #include <atomic>
@@ -53,6 +54,7 @@ static bool s_showLog = false;
 static bool s_showGXState = false;
 static bool s_showShaders = false;
 static bool s_showTexturePacks = false;
+static bool s_showTextureMemory = false;
 static bool s_showInputViewer = false;
 static bool s_pinInputViewer = false;
 static bool s_showFPSCounter    = false;
@@ -134,6 +136,7 @@ static void drawLogPanel(const rainfall::dev::Panel&);
 static void drawGXStatePanel(const rainfall::dev::Panel&);
 static void drawShaderPanel(const rainfall::dev::Panel&);
 static void drawTexturePackPanel(const rainfall::dev::Panel&);
+static void drawTextureMemoryPanel(const rainfall::dev::Panel&);
 static void drawInputViewerPanel(const rainfall::dev::Panel&);
 static void drawPinnedInputViewer();
 static void drawFPSCounter();
@@ -165,6 +168,7 @@ static rainfall::dev::Panel s_panels[] = {
     { "GX State",   "GX State Inspector", &s_showGXState, ImVec2(670, 30),  ImVec2(400, 600), drawGXStatePanel },
     { "Shaders",    "Shader Cache",       &s_showShaders, ImVec2(670, 300), ImVec2(500, 400), drawShaderPanel },
     { "Texture Packs", "Texture Packs",   &s_showTexturePacks, ImVec2(340, 540), ImVec2(320, 220), drawTexturePackPanel },
+    { "Texture Memory", "Texture Memory", &s_showTextureMemory, ImVec2(1080, 30), ImVec2(520, 560), drawTextureMemoryPanel },
     { "Input Viewer", "Input Viewer",     &s_showInputViewer, ImVec2(10, 520),  ImVec2(380, 360), drawInputViewerPanel },
 };
 
@@ -910,6 +914,96 @@ static void drawTexturePackPanel(const rainfall::dev::Panel& panel) {
         const char* root = rainfall::texpack::getRootDir();
         if (root && root[0])
             ImGui::TextDisabled("%s", root);
+    }
+    ImGui::End();
+}
+
+static const char* gpuFormatName(u8 fmt) {
+    switch (fmt) {
+        case rainfall::texturecache::kFmtR8: return "R8";
+        case rainfall::texturecache::kFmtRg8: return "RG8";
+        default: return "RGBA8";
+    }
+}
+
+static double bytesToMiB(u64 bytes) {
+    return (double)bytes / (1024.0 * 1024.0);
+}
+
+static void drawTextureMemoryPanel(const rainfall::dev::Panel& panel) {
+    if (beginPanel(panel)) {
+        static rainfall::texturecache::CacheStats s_stats = {};
+        static double s_lastRefresh = -1.0;
+        const double now = ImGui::GetTime();
+        if (s_lastRefresh < 0.0 || now - s_lastRefresh > 0.5) {
+            rainfall::texturecache::collectStats(&s_stats);
+            s_lastRefresh = now;
+        }
+        const rainfall::texturecache::CacheStats& st = s_stats;
+        ImGui::Text("Cached textures: %u", st.entries);
+        ImGui::Text("GPU memory: %.2f MiB", bytesToMiB(st.gpuBytes));
+        if (st.overrideEntries > 0)
+            ImGui::TextDisabled("%u texture pack entries (sizes estimated)", st.overrideEntries);
+
+        ImGui::Separator();
+        ImGui::Text("By GPU format");
+        if (ImGui::BeginTable("##gpufmt", 3, ImGuiTableFlags_Borders | ImGuiTableFlags_SizingStretchProp)) {
+            ImGui::TableSetupColumn("Format");
+            ImGui::TableSetupColumn("Count");
+            ImGui::TableSetupColumn("MiB");
+            ImGui::TableHeadersRow();
+            for (u8 f = 0; f < 3; f++) {
+                const rainfall::texturecache::FormatStat& s = st.byGpuFormat[f];
+                if (!s.count) continue;
+                ImGui::TableNextRow();
+                ImGui::TableNextColumn(); ImGui::TextUnformatted(gpuFormatName(f));
+                ImGui::TableNextColumn(); ImGui::Text("%u", s.count);
+                ImGui::TableNextColumn(); ImGui::Text("%.2f", bytesToMiB(s.gpuBytes));
+            }
+            ImGui::EndTable();
+        }
+
+        ImGui::Separator();
+        ImGui::Text("By GX format");
+        if (ImGui::BeginTable("##gxfmt", 3, ImGuiTableFlags_Borders | ImGuiTableFlags_SizingStretchProp)) {
+            ImGui::TableSetupColumn("Format");
+            ImGui::TableSetupColumn("Count");
+            ImGui::TableSetupColumn("MiB");
+            ImGui::TableHeadersRow();
+            for (u32 f = 0; f < 16; f++) {
+                const rainfall::texturecache::FormatStat& s = st.byGxFormat[f];
+                if (!s.count) continue;
+                ImGui::TableNextRow();
+                ImGui::TableNextColumn(); ImGui::TextUnformatted(gxTexFmtStr(f));
+                ImGui::TableNextColumn(); ImGui::Text("%u", s.count);
+                ImGui::TableNextColumn(); ImGui::Text("%.2f", bytesToMiB(s.gpuBytes));
+            }
+            ImGui::EndTable();
+        }
+
+        ImGui::Separator();
+        ImGui::Text("Largest textures");
+        if (ImGui::BeginTable("##toptex", 6, ImGuiTableFlags_Borders | ImGuiTableFlags_SizingStretchProp)) {
+            ImGui::TableSetupColumn("Size");
+            ImGui::TableSetupColumn("GX");
+            ImGui::TableSetupColumn("GPU");
+            ImGui::TableSetupColumn("Mips");
+            ImGui::TableSetupColumn("MiB");
+            ImGui::TableSetupColumn("Data");
+            ImGui::TableHeadersRow();
+            for (u32 i = 0; i < st.topCount; i++) {
+                const rainfall::texturecache::LargeTexture& t = st.top[i];
+                ImGui::TableNextRow();
+                ImGui::TableNextColumn(); ImGui::Text("%ux%u", t.width, t.height);
+                ImGui::TableNextColumn(); ImGui::TextUnformatted(gxTexFmtStr(t.gxFormat));
+                ImGui::TableNextColumn();
+                ImGui::Text("%s%s", gpuFormatName(t.gpuFormat), t.indexed ? " (index)" : t.isOverride ? " (pack)" : "");
+                ImGui::TableNextColumn(); ImGui::Text("%u", t.levels);
+                ImGui::TableNextColumn(); ImGui::Text("%.2f", bytesToMiB(t.gpuBytes));
+                ImGui::TableNextColumn(); ImGui::Text("%p", (void*)t.sourceAddr);
+            }
+            ImGui::EndTable();
+        }
     }
     ImGui::End();
 }

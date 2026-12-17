@@ -853,7 +853,25 @@ std::string fragmentShader(const Config& config,
         fs << "float3 tev_overflow3(float3 v) { return float3(tev_overflow(v.r), tev_overflow(v.g), tev_overflow(v.b)); }\n\n";
     }
 
-    if ((config.texIndexedSampling & config.texIndexedLinear) != 0) {
+    if ((config.texIndexedSampling & config.texIndexedLinear & config.texIndexedMemory) != 0) {
+        fs << "RF_PALETTE_BILINEAR0_SIG {\n";
+        fs << "    float2 ts = rfTexSize(t);\n";
+        fs << "    float2 st = uv * ts - 0.5;\n";
+        fs << "    float2 ip = floor(st);\n";
+        fs << "    float2 fw = frac(st);\n";
+        fs << "    float2 invTs = 1.0 / ts;\n";
+        fs << "    float i00 = RF_PALETTE_BILINEAR_TEXLOD((ip + float2(0.5, 0.5)) * invTs, 0.0).r;\n";
+        fs << "    float i10 = RF_PALETTE_BILINEAR_TEXLOD((ip + float2(1.5, 0.5)) * invTs, 0.0).r;\n";
+        fs << "    float i01 = RF_PALETTE_BILINEAR_TEXLOD((ip + float2(0.5, 1.5)) * invTs, 0.0).r;\n";
+        fs << "    float i11 = RF_PALETTE_BILINEAR_TEXLOD((ip + float2(1.5, 1.5)) * invTs, 0.0).r;\n";
+        fs << "    float4 c00 = u_palette[clamp(int(i00 * 255.0 + 0.5), 0, 255)];\n";
+        fs << "    float4 c10 = u_palette[clamp(int(i10 * 255.0 + 0.5), 0, 255)];\n";
+        fs << "    float4 c01 = u_palette[clamp(int(i01 * 255.0 + 0.5), 0, 255)];\n";
+        fs << "    float4 c11 = u_palette[clamp(int(i11 * 255.0 + 0.5), 0, 255)];\n";
+        fs << "    return lerp(lerp(c00, c10, fw.x), lerp(c01, c11, fw.x), fw.y);\n";
+        fs << "}\n\n";
+    }
+    if ((config.texIndexedSampling & config.texIndexedLinear & ~config.texIndexedMemory) != 0) {
         fs << "RF_PALETTE_BILINEAR_SIG {\n";
         fs << "    float2 ts0 = rfTexSize(t);\n";
         fs << "    float2 ddxV = ddx(uv * ts0);\n";
@@ -1001,8 +1019,16 @@ std::string fragmentShader(const Config& config,
                         fs << "        float2 indMapUV = indMapTC / float2(" << indScaleS << ".0, " << indScaleT
                            << ".0) / max(indMapDims, float2(1.0, 1.0));\n";
 
-                        fs << "        float3 indTexVal = 255.0 * RF_SAMPLE(tex" << indTexMap << ", samp" << indTexMap
-                           << ", indMapUV).abg;\n";
+                        if ((config.texIntensity >> indTexMap) & 1) {
+                            fs << "        float4 indRaw = RF_SAMPLE(tex" << indTexMap << ", samp" << indTexMap
+                               << ", indMapUV);\n";
+                            fs << "        float3 indTexVal = 255.0 * indRaw.abg;\n";
+                            fs << "        if (((int(u_timeVec.w + 0.5) >> " << indTexMap << ") & 1) != 0) indTexVal = 255.0 * indRaw.rrr;\n";
+                            fs << "        else if (((int(u_timeVec.w + 0.5) >> " << (indTexMap + 8) << ") & 1) != 0) indTexVal = 255.0 * indRaw.grr;\n";
+                        } else {
+                            fs << "        float3 indTexVal = 255.0 * RF_SAMPLE(tex" << indTexMap << ", samp" << indTexMap
+                               << ", indMapUV).abg;\n";
+                        }
 
                         int formatShift = 0;
                         switch (stage.indTexFormat) {
@@ -1095,7 +1121,10 @@ std::string fragmentShader(const Config& config,
             }
             const std::string coordArg = indOffsetGenerated ? std::string("indOffset") : uvName;
             const std::string biasArg = "u_texSize[" + std::to_string((int)stage.texMapId) + "].z";
-            if (indexedSamp && indexedLin) {
+            if (indexedSamp && indexedLin && ((config.texIndexedMemory >> stage.texMapId) & 1)) {
+                fs << "        float4 texSample" << stageIdx << " = RF_PALETTE_BILINEAR0_CALL(tex"
+                   << (int)stage.texMapId << ", samp" << (int)stage.texMapId << ", " << coordArg << ");\n";
+            } else if (indexedSamp && indexedLin) {
                 fs << "        float4 texSample" << stageIdx << " = RF_PALETTE_BILINEAR_CALL(tex"
                    << (int)stage.texMapId << ", samp" << (int)stage.texMapId << ", " << coordArg << ");\n";
             } else if (indexedSamp) {
@@ -1110,6 +1139,12 @@ std::string fragmentShader(const Config& config,
                 if (stageBgTestEmitted && indOffsetGenerated)
                     fs << "        if (indBgMode > 0.5) texSample" << stageIdx
                        << " = RF_SAMPLE_LOD(rfBgCopy, rfBgCopySamp, " << coordArg << ", 0.0);\n";
+            }
+            if (!indexedSamp && ((config.texIntensity >> stage.texMapId) & 1)) {
+                fs << "        if (((int(u_timeVec.w + 0.5) >> " << (int)stage.texMapId << ") & 1) != 0) texSample"
+                   << stageIdx << " = texSample" << stageIdx << ".rrrr;\n";
+                fs << "        else if (((int(u_timeVec.w + 0.5) >> " << (int)stage.texMapId + 8 << ") & 1) != 0) texSample"
+                   << stageIdx << " = texSample" << stageIdx << ".rrrg;\n";
             }
             if (((config.texEfbLuma | config.texEfbLumaAlpha) >> stage.texMapId) & 1) {
                 const bool keepAlpha = ((config.texEfbLumaAlpha >> stage.texMapId) & 1) != 0;

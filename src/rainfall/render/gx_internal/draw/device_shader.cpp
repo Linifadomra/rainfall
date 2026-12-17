@@ -5,6 +5,7 @@
 #include "rainfall/render/rf/renderer.h"
 #include "rainfall/render/rf/render.hpp"
 #include "rainfall/render/backend.h"
+#include "rainfall/render/texture/texture_cache.h"
 #include <atomic>
 
 namespace rainfall::gx {
@@ -75,6 +76,8 @@ void Device::GetShaderConfig(shader::Config* config, int uniformMtx) {
     config->texEfbLuma = 0;
     config->texEfbLumaAlpha = 0;
     config->texEfbLuma4 = 0;
+    config->texIntensity = 0;
+    config->texIndexedMemory = 0;
     config->texCoordManualMask = 0;
     for (int i = 0; i < m_submitState.numTevStages && i < GX_MAX_TEVSTAGE; i++) {
         const u8 tm = (u8)m_submitState.tevStages[i].texMapId;
@@ -86,6 +89,27 @@ void Device::GetShaderConfig(shader::Config* config, int uniformMtx) {
         if (sc.hwActive == 2 && tex.valid && (sc.scaleS != tex.width || sc.scaleT != tex.height))
             config->texCoordManualMask |= (u8)(1u << tc);
     }
+    for (int i = 0; i < m_submitState.numIndStages && i < 4; i++) {
+        const u8 tm = (u8)m_submitState.indStages[i].texMapId;
+        if (tm < 8 && m_submitState.textures[tm].indexedMemory) {
+            m_submitState.textures[tm].useIndexedSampling = 0;
+            m_submitState.textures[tm].indexedMemory = 0;
+            m_submitState.textures[tm].indexedLinear = 0;
+        }
+    }
+    int firstIndexedTlut = -1;
+    for (int i = 0; i < 8; i++) {
+        TexObjState& ts = m_submitState.textures[i];
+        if (!ts.valid || !ts.useIndexedSampling)
+            continue;
+        if (firstIndexedTlut < 0) {
+            firstIndexedTlut = (int)ts.tlutName;
+        } else if (ts.indexedMemory && (int)ts.tlutName != firstIndexedTlut) {
+            ts.useIndexedSampling = 0;
+            ts.indexedMemory = 0;
+            ts.indexedLinear = 0;
+        }
+    }
     for (int i = 0; i < 8; i++) {
         if (m_submitState.textures[i].valid || m_submitState.textures[i].gpuTexture) {
             const u8 lumaMode = m_submitState.textures[i].efbLumaMode;
@@ -95,11 +119,16 @@ void Device::GetShaderConfig(shader::Config* config, int uniformMtx) {
                 config->texEfbLumaAlpha |= (1 << i);
             if (lumaMode >= 3)
                 config->texEfbLuma4 |= (1 << i);
+            if (lumaMode == 0 && !m_submitState.textures[i].useIndexedSampling &&
+                rainfall::texturecache::intensityNeedsShaderSwizzle((u8)m_submitState.textures[i].format))
+                config->texIntensity |= (1 << i);
         }
         if (m_submitState.textures[i].valid && m_submitState.textures[i].useIndexedSampling) {
             config->texIndexedSampling |= (1 << i);
             if (m_submitState.textures[i].indexedLinear)
                 config->texIndexedLinear |= (1 << i);
+            if (m_submitState.textures[i].indexedMemory)
+                config->texIndexedMemory |= (1 << i);
         }
     }
 

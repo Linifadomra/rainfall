@@ -49,6 +49,8 @@ struct Texture {
     u32 tlutIdx;
     u64 paletteHash;
     u32 dataHash;
+    u8 gpuFormat;
+    u64 gpuBytes;
 };
 } // namespace rainfall
 
@@ -62,6 +64,50 @@ struct PaletteEntry {
 } // namespace rainfall
 
 namespace rainfall::texturecache {
+enum GpuFormat : u8 {
+    kFmtRgba8 = 0,
+    kFmtR8 = 1,
+    kFmtRg8 = 2,
+};
+
+inline constexpr u32 kStatsTopTextures = 16;
+
+struct FormatStat {
+    u32 count;
+    u64 gpuBytes;
+};
+
+struct LargeTexture {
+    u16 width;
+    u16 height;
+    u8 gxFormat;
+    u8 gpuFormat;
+    u8 levels;
+    u8 indexed;
+    u8 isOverride;
+    uintptr_t sourceAddr;
+    u64 gpuBytes;
+};
+
+struct CacheStats {
+    u32 entries;
+    u32 overrideEntries;
+    u64 gpuBytes;
+    FormatStat byGxFormat[16];
+    FormatStat byGpuFormat[3];
+    u32 topCount;
+    LargeTexture top[kStatsTopTextures];
+};
+
+void collectStats(CacheStats* out);
+
+u8 intensityFormatFor(u8 gxFormat);
+bool intensityNeedsShaderSwizzle(u8 gxFormat);
+void setIntensitySupported(bool supported, bool needsShaderSwizzle);
+bool paletteIndexSupported();
+void setPaletteIndexSupported(bool supported);
+constexpr u64 kIndexModeHash = 0x1D1D1D1D2E2E2E2Eull;
+
 struct Callbacks {
     SDL_GPUTexture* (*efbLookup)(const void* destPtr, u16 w, u16 h);
     int (*efbIsKnownDest)(const void* destPtr);
@@ -69,6 +115,11 @@ struct Callbacks {
     SDL_GPUTexture* (*textureCreate)(u16 width, u16 height, const u8* rgbaData, int numLevels);
     SDL_GPUTexture* (*textureCreateExplicit)(u16 width, u16 height, int numLevels,
                                              const u8* const* mipData);
+    int intensityNeedsShaderSwizzle;
+    int paletteIndexSupported;
+    SDL_GPUTexture* (*textureCreateFmt)(u16 width, u16 height, u8 gpuFormat, const u8* data, int numLevels);
+    SDL_GPUTexture* (*textureCreateExplicitFmt)(u16 width, u16 height, u8 gpuFormat, int numLevels,
+                                                const u8* const* mipData);
     void (*textureDestroy)(SDL_GPUTexture* tex);
     void* (*textureOverride)(const void* imagePtr, u16 w, u16 h,
                              u8 format, u16* outW, u16* outH, u32* outMipLevels);
@@ -119,6 +170,15 @@ public:
                                  u8 maxLOD = 0, bool* outIsEFB = nullptr,
                                  u32* outDataHash = nullptr);
 
+    void* getOrDecodeIndexed(const void* imagePtr, u16 width, u16 height,
+                             u8 format, u8 wrapS, u8 wrapT,
+                             u8 minFilter, u8 magFilter,
+                             u8 maxLOD = 0, bool* outIsEFB = nullptr) {
+        return getOrDecodeWithPalette(imagePtr, width, height, format, wrapS, wrapT, minFilter,
+                                      magFilter, nullptr, 0, 0, rainfall::texturecache::kIndexModeHash,
+                                      maxLOD, outIsEFB);
+    }
+
     void* lookupCached(const void* imagePtr) const;
 
     void invalidate(const void* imagePtr);
@@ -141,6 +201,7 @@ public:
     static int computeMipLevelCount(u16 width, u16 height, u8 minFilter, u8 maxLOD);
 
     size_t size() const;
+    void collectStats(rainfall::texturecache::CacheStats* out) const;
 
 private:
     mutable std::shared_mutex m_mutex;

@@ -116,6 +116,41 @@ static void releaseSamplerCallback(void* userdata);
 static void releaseTextureCallback(void* userdata);
 static void releaseTransferBufferCallback(void* userdata);
 
+static std::mutex s_intensityTexturesMutex;
+static std::unordered_map<SDL_GPUTexture*, u8> s_intensityTextures;
+
+static void intensityTextureRemember(SDL_GPUTexture* tex, u8 gpuFormat) {
+    std::lock_guard<std::mutex> lock(s_intensityTexturesMutex);
+    s_intensityTextures[tex] = gpuFormat;
+}
+
+static void intensityTextureForget(SDL_GPUTexture* tex) {
+    std::lock_guard<std::mutex> lock(s_intensityTexturesMutex);
+    s_intensityTextures.erase(tex);
+}
+
+static u8 intensityTextureFormat(SDL_GPUTexture* tex) {
+    std::lock_guard<std::mutex> lock(s_intensityTexturesMutex);
+    auto it = s_intensityTextures.find(tex);
+    return it != s_intensityTextures.end() ? it->second : (u8)rainfall::texturecache::kFmtRgba8;
+}
+
+static u32 intensityMaskForBindings(const TexBinding* bindings, u8 count) {
+    u32 mask = 0;
+    for (u8 t = 0; t < count && t < 8; t++) {
+        const u8 fmt = (u8)bindings[t].format;
+        if (!(fmt == GX_TF_I4 || fmt == GX_TF_I8 || fmt == GX_TF_IA4 || fmt == GX_TF_IA8) ||
+            !bindings[t].texture)
+            continue;
+        const u8 intensity = intensityTextureFormat((SDL_GPUTexture*)bindings[t].texture);
+        if (intensity == rainfall::texturecache::kFmtR8)
+            mask |= (1u << t);
+        else if (intensity == rainfall::texturecache::kFmtRg8)
+            mask |= (1u << (t + 8));
+    }
+    return mask;
+}
+
 
 static bool loadCachedBytecode(u64 srcHash, SDL_GPUShaderFormat fmt, SDL_GPUShaderStage stage,
                                void** outData, size_t* outSize) {
@@ -1371,13 +1406,31 @@ SDL_GPUTexture* textureCreate(u16 width, u16 height, const u8* rgbaData, int num
 
 SDL_GPUTexture* textureCreateExplicit(u16 width, u16 height, int numLevels,
                                             const u8* const* mipData) {
+    return textureCreateExplicitFmt(width, height, rainfall::texturecache::kFmtRgba8, numLevels, mipData);
+}
+
+SDL_GPUTexture* textureCreateFmt(u16 width, u16 height, u8 gpuFormat, const u8* data, int numLevels) {
+    if (numLevels > 1) return nullptr;
+    const u8* levels[1] = { data };
+    return textureCreateExplicitFmt(width, height, gpuFormat, 1, levels);
+}
+
+SDL_GPUTexture* textureCreateExplicitFmt(u16 width, u16 height, u8 gpuFormat, int numLevels,
+                                            const u8* const* mipData) {
     if (!s_device || !mipData || width == 0 || height == 0 || numLevels < 1)
         return nullptr;
+
+    const bool isIntensity = gpuFormat == rainfall::texturecache::kFmtR8 || gpuFormat == rainfall::texturecache::kFmtRg8;
+    const u32 bytesPerPixel = gpuFormat == rainfall::texturecache::kFmtR8 ? 1u
+                            : gpuFormat == rainfall::texturecache::kFmtRg8 ? 2u : 4u;
+    const SDL_GPUTextureFormat sdlFormat = gpuFormat == rainfall::texturecache::kFmtR8 ? SDL_GPU_TEXTUREFORMAT_R8_UNORM
+                                         : gpuFormat == rainfall::texturecache::kFmtRg8 ? SDL_GPU_TEXTUREFORMAT_R8G8_UNORM
+                                         : SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
 
     rainfall::gpu::DeviceScopeLock lock;
     SDL_GPUTextureCreateInfo tci = {};
     tci.type = SDL_GPU_TEXTURETYPE_2D;
-    tci.format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+    tci.format = sdlFormat;
     tci.width = width;
     tci.height = height;
     tci.layer_count_or_depth = 1;
@@ -1387,6 +1440,8 @@ SDL_GPUTexture* textureCreateExplicit(u16 width, u16 height, int numLevels,
     SDL_GPUTexture* tex = SDL_CreateGPUTexture(s_device, &tci);
     if (!tex)
         return nullptr;
+    if (isIntensity)
+        intensityTextureRemember(tex, gpuFormat);
 
     PendingTexUpload pending = {};
     pending.texture = tex;
@@ -1396,7 +1451,7 @@ SDL_GPUTexture* textureCreateExplicit(u16 width, u16 height, int numLevels,
         if (!mipData[m]) continue;
         u16 mw = (u16)((width >> m) > 0 ? (width >> m) : 1);
         u16 mh = (u16)((height >> m) > 0 ? (height >> m) : 1);
-        u32 mipSize = (u32)mw * mh * 4;
+        u32 mipSize = (u32)mw * mh * bytesPerPixel;
 
         SDL_GPUTransferBufferCreateInfo tbci = {};
         tbci.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
@@ -1471,6 +1526,7 @@ SDL_GPUTexture* textureCreateExplicit(u16 width, u16 height, int numLevels,
 
 void textureDestroy(SDL_GPUTexture* tex) {
     if (s_device && tex) {
+        intensityTextureForget(tex);
         SDL_ReleaseGPUTexture(s_device, tex);
     }
 }
@@ -2436,12 +2492,6 @@ static SDL_GPUGraphicsPipeline* buildPipelineNow(u64 shaderHash, u8 primType,
 
 
 namespace rainfall::gpu {
-static bool texBindingEqual(const TexBinding& a, const TexBinding& b) {
-    return a.texture == b.texture && a.sampler == b.sampler && a.sourceData == b.sourceData &&
-           a.width == b.width && a.height == b.height && a.wrapS == b.wrapS && a.wrapT == b.wrapT &&
-           a.minFilter == b.minFilter && a.magFilter == b.magFilter && a.format == b.format &&
-           a.maxAniso == b.maxAniso && a.tlutIdx == b.tlutIdx && a.lodBias == b.lodBias;
-}
 
 static bool texBindingArrayEqual(const TexBinding* a, const TexBinding* b,
                                       u8 count) {
@@ -2486,26 +2536,7 @@ static sdlgpu::ResolvedTextureBinding resolveTextureBinding(const FrameData* fra
     }
 
     bool isEFB = false;
-    void* gpuTex = nullptr;
-    const u8* snapRGBA = nullptr;
-    u8 snapFmt = 0;
-    u16 snapEntries = 0;
-    u64 snapHash = 0;
-    if (binding.paletteSnapshotIdx != kPaletteSnapshotNone) {
-        snapRGBA = rainfall::frame::getPaletteSnapshot(frame, binding.paletteSnapshotIdx,
-                                                &snapFmt, &snapEntries, &snapHash);
-    }
-    if (snapRGBA) {
-        gpuTex = g_rfTextureCache.getOrDecodeWithPalette(
-            binding.sourceData, binding.width, binding.height, binding.format, binding.wrapS,
-            binding.wrapT, binding.minFilter, binding.magFilter,
-            snapRGBA, snapFmt, snapEntries, snapHash, binding.maxLOD, &isEFB);
-    } else {
-        gpuTex = g_rfTextureCache.getOrDecode(
-            binding.sourceData, binding.width, binding.height, binding.format, binding.wrapS,
-            binding.wrapT, binding.minFilter, binding.magFilter, binding.tlutIdx,
-            binding.maxLOD, &isEFB);
-    }
+    void* gpuTex = rainfall::frame::decodeTexBinding(frame, binding, &isEFB);
     if (gpuTex) {
         resolved.texture = (SDL_GPUTexture*)gpuTex;
         resolved.clampToEdge = isEFB;
@@ -2862,6 +2893,10 @@ void pipelineInit(SDL_GPUDevice* device, SDL_GPUTextureFormat swapchainFormat,
         texturecache::Callbacks texCb = {};
         texCb.textureCreate = rainfall::gpu::textureCreate;
         texCb.textureCreateExplicit = rainfall::gpu::textureCreateExplicit;
+        texCb.intensityNeedsShaderSwizzle = 1;
+        texCb.paletteIndexSupported = 1;
+        texCb.textureCreateFmt = rainfall::gpu::textureCreateFmt;
+        texCb.textureCreateExplicitFmt = rainfall::gpu::textureCreateExplicitFmt;
         texCb.textureDestroy = [](SDL_GPUTexture* tex) {
             rainfall::gpu::textureDeferRelease(tex);
         };
@@ -3261,6 +3296,7 @@ void efbFlushDeferredDestroy() {
         s_efbTable.currentFrame = curFrame + 1;
     }
     for (SDL_GPUTexture* tex : toRelease) {
+        intensityTextureForget(tex);
         SDL_ReleaseGPUTexture(s_device, tex);
     }
 }
@@ -3299,6 +3335,7 @@ static void releaseSamplerCallback(void* userdata) {
 
 static void releaseTextureCallback(void* userdata) {
     if (s_device && userdata) {
+        intensityTextureForget((SDL_GPUTexture*)userdata);
         SDL_ReleaseGPUTexture(s_device, (SDL_GPUTexture*)userdata);
     }
 }
@@ -3583,6 +3620,7 @@ static void flushDrawCommandRangeInternal(SDL_GPUCommandBuffer* cmdBuf,
     u32 lastBoneVtxOff = 0xFFFFFFFE;
     u32 lastStateVtxOff = 0xFFFFFFFF;
     u32 lastFragUniformOff = 0xFFFFFFFF;
+    u32 lastFragIntensityMask = 0;
     u32 lastFragPaletteOff = 0xFFFFFFFF;
     u32 lastVBOffset = 0xFFFFFFFF;
     u64 lastVBHandle = ~0ull;
@@ -3763,12 +3801,25 @@ static void flushDrawCommandRangeInternal(SDL_GPUCommandBuffer* cmdBuf,
         }
 
         if (hasShaderPipeline) {
-            if (cmd.fragUniformOffset != lastFragUniformOff &&
+            u32 intensityMask = 0;
+            if (cmd.numTexBindings > 0 && cmd.texBindingsOffset != kTexbindingsOffsetNone) {
+                intensityMask = intensityMaskForBindings(
+                    (const TexBinding*)(frame->texBindingsPool + cmd.texBindingsOffset),
+                    cmd.numTexBindings);
+            }
+            if ((cmd.fragUniformOffset != lastFragUniformOff || intensityMask != lastFragIntensityMask) &&
                 cmd.fragUniformOffset != 0xFFFFFFFFu && frame->uniformBuffer != nullptr) {
                 const FragUniforms* fu =
                     (const FragUniforms*)(frame->uniformBuffer + cmd.fragUniformOffset);
-                SDL_PushGPUFragmentUniformData(cmdBuf, 0, fu, sizeof(FragUniforms));
+                if (intensityMask != 0) {
+                    FragUniforms patched = *fu;
+                    patched._timePad[2] = (float)intensityMask;
+                    SDL_PushGPUFragmentUniformData(cmdBuf, 0, &patched, sizeof(FragUniforms));
+                } else {
+                    SDL_PushGPUFragmentUniformData(cmdBuf, 0, fu, sizeof(FragUniforms));
+                }
                 lastFragUniformOff = cmd.fragUniformOffset;
+                lastFragIntensityMask = intensityMask;
             }
 
             if (cmd.fragPaletteUniformOffset != 0xFFFFFFFF &&

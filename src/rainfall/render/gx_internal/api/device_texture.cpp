@@ -410,6 +410,7 @@ void Device::GXLoadTexObj(const GXTexObj* obj, GXTexMapID id) {
     m_submitState.textures[id].maxLOD = pcData->maxLOD;
     m_submitState.textures[id].useIndexedSampling = 0;
     m_submitState.textures[id].indexedLinear = 0;
+    m_submitState.textures[id].indexedMemory = 0;
     m_submitState.textures[id].efbLumaMode = 0;
 
     {
@@ -451,6 +452,17 @@ void Device::GXLoadTexObj(const GXTexObj* obj, GXTexMapID id) {
             if (texFormatIsPaletted(pcData->format)) {
                 texObjInvalidateCache(mutablePcData);
                 m_submitState.textures[id].gpuTexture = nullptr;
+                const u8 fmt = (u8)pcData->format;
+                if ((fmt == GX_TF_C4 || fmt == GX_TF_C8) && rainfall::texturecache::paletteIndexSupported() &&
+                    pcData->tlutIdx < GX_MAX_PALETTES && g_palettes[pcData->tlutIdx].valid &&
+                    pcData->minFilter == pcData->magFilter &&
+                    (pcData->minFilter == GX_NEAR || pcData->minFilter == GX_LINEAR) &&
+                    !(rainfall::texpack::isEnabled() && rainfall::texpack::getTextureCount() > 0) &&
+                    !rainfall::texpack::isDumpEnabled()) {
+                    m_submitState.textures[id].useIndexedSampling = 1;
+                    m_submitState.textures[id].indexedMemory = 1;
+                    m_submitState.textures[id].indexedLinear = (pcData->magFilter != GX_NEAR);
+                }
             } else {
                 void* gpuTex = mutablePcData->cachedGpuTexture;
                 if (gpuTex) {
