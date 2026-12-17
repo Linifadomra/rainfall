@@ -143,7 +143,7 @@ struct Config {
     u8 texEfbLuma;
     u8 texEfbLumaAlpha;
     u8 texEfbLuma4;
-    u8 texR8;
+    u8 texIntensity;
     u8 texCoordManualMask;
     u8 efbIndirectDepthMask;
 

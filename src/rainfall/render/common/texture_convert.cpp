@@ -141,6 +141,53 @@ void decodeI8ToR8(const u8* src, u8* dst, u16 width, u16 height) {
     }
 }
 
+void decodeIA4ToRG8(const u8* src, u8* dst, u16 width, u16 height) {
+    const u32 tileW = (width + 7) / 8;
+    const u32 tileH = (height + 3) / 4;
+
+    u32 srcIdx = 0;
+    for (u32 ty = 0; ty < tileH; ty++) {
+        for (u32 tx = 0; tx < tileW; tx++) {
+            for (u32 py = 0; py < 4; py++) {
+                const u32 dstY = ty * 4 + py;
+                for (u32 px = 0; px < 8; px++) {
+                    const u8 byte = src[srcIdx++];
+                    const u32 dstX = tx * 8 + px;
+                    if (dstX < width && dstY < height) {
+                        u8* out = dst + ((size_t)dstY * width + dstX) * 2;
+                        out[0] = rainfall::texture::expand4to8(byte & 0x0F);
+                        out[1] = rainfall::texture::expand4to8((byte >> 4) & 0x0F);
+                    }
+                }
+            }
+        }
+    }
+}
+
+void decodeIA8ToRG8(const u8* src, u8* dst, u16 width, u16 height) {
+    const u32 tileW = (width + 3) / 4;
+    const u32 tileH = (height + 3) / 4;
+
+    u32 srcIdx = 0;
+    for (u32 ty = 0; ty < tileH; ty++) {
+        for (u32 tx = 0; tx < tileW; tx++) {
+            for (u32 py = 0; py < 4; py++) {
+                const u32 dstY = ty * 4 + py;
+                for (u32 px = 0; px < 4; px++) {
+                    const u8 alpha = src[srcIdx++];
+                    const u8 intensity = src[srcIdx++];
+                    const u32 dstX = tx * 4 + px;
+                    if (dstX < width && dstY < height) {
+                        u8* out = dst + ((size_t)dstY * width + dstX) * 2;
+                        out[0] = intensity;
+                        out[1] = alpha;
+                    }
+                }
+            }
+        }
+    }
+}
+
 void decodeIA4(const u8* src, u8* dst, u16 width, u16 height) {
     const u32 tileW = (width + 7) / 8;
     const u32 tileH = (height + 3) / 4;

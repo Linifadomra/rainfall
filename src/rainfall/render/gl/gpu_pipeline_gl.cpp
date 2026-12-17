@@ -1101,17 +1101,40 @@ static std::vector<PendingTexUpload, rainfall::HostAllocator<PendingTexUpload> >
 
 
 namespace rainfall::gl {
-static inline bool gpuFormatIsR8(u8 fmt) { return fmt == texturecache::kFmtR8; }
-static inline GLint gpuFormatInternal(u8 fmt) { return gpuFormatIsR8(fmt) ? GL_R8 : GL_RGBA8; }
-static inline GLenum gpuFormatBase(u8 fmt) { return gpuFormatIsR8(fmt) ? GL_RED : GL_RGBA; }
-static inline u32 gpuFormatBytesPerPixel(u8 fmt) { return gpuFormatIsR8(fmt) ? 1u : 4u; }
+static inline bool gpuFormatIsIntensity(u8 fmt) {
+    return fmt == texturecache::kFmtR8 || fmt == texturecache::kFmtRg8;
+}
+
+static inline GLint gpuFormatInternal(u8 fmt) {
+    switch (fmt) {
+        case texturecache::kFmtR8:  return GL_R8;
+        case texturecache::kFmtRg8: return GL_RG8;
+        default:                    return GL_RGBA8;
+    }
+}
+
+static inline GLenum gpuFormatBase(u8 fmt) {
+    switch (fmt) {
+        case texturecache::kFmtR8:  return GL_RED;
+        case texturecache::kFmtRg8: return GL_RG;
+        default:                    return GL_RGBA;
+    }
+}
+
+static inline u32 gpuFormatBytesPerPixel(u8 fmt) {
+    switch (fmt) {
+        case texturecache::kFmtR8:  return 1u;
+        case texturecache::kFmtRg8: return 2u;
+        default:                    return 4u;
+    }
+}
 
 static void applyGpuFormatSwizzle(u8 fmt) {
-    if (!gpuFormatIsR8(fmt)) return;
+    if (!gpuFormatIsIntensity(fmt)) return;
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_R, GL_RED);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_G, GL_RED);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_B, GL_RED);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_A, GL_RED);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_A, fmt == texturecache::kFmtRg8 ? GL_GREEN : GL_RED);
 }
 
 static bool textureHasPendingUpload(GLuint texId) {
@@ -1173,10 +1196,10 @@ static void textureFlushUploadsInternal() {
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, p.numLevels > 1 ? p.numLevels - 1 : 0);
             applyGpuFormatSwizzle(p.gpuFormat);
         }
-        if (gpuFormatIsR8(p.gpuFormat)) glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+        if (gpuFormatIsIntensity(p.gpuFormat)) glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
         glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, p.width, p.height,
                         gpuFormatBase(p.gpuFormat), GL_UNSIGNED_BYTE, p.transfer);
-        if (gpuFormatIsR8(p.gpuFormat)) glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+        if (gpuFormatIsIntensity(p.gpuFormat)) glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
         if (p.generateMips) glGenerateMipmap(GL_TEXTURE_2D);
         free(p.transfer);
     }
@@ -1616,7 +1639,7 @@ static SDL_GPUTexture* glTexCacheCreateExplicitFmt(u16 width, u16 height, u8 fmt
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, numLevels > 1 ? numLevels - 1 : 0);
     applyGpuFormatSwizzle(fmt);
 
-    if (gpuFormatIsR8(fmt)) glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    if (gpuFormatIsIntensity(fmt)) glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
     for (int m = 0; m < numLevels; m++) {
         if (!mipData[m]) continue;
         u16 mw = (u16)((width >> m) > 0 ? (width >> m) : 1);
@@ -1624,7 +1647,7 @@ static SDL_GPUTexture* glTexCacheCreateExplicitFmt(u16 width, u16 height, u8 fmt
         glTexImage2D(GL_TEXTURE_2D, m, gpuFormatInternal(fmt), mw, mh, 0,
                      gpuFormatBase(fmt), GL_UNSIGNED_BYTE, mipData[m]);
     }
-    if (gpuFormatIsR8(fmt)) glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+    if (gpuFormatIsIntensity(fmt)) glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
 
     glBindTexture(GL_TEXTURE_2D, 0);
     rainfall::gl::releaseContext();
