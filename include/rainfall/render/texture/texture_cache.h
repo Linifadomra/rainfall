@@ -71,6 +71,9 @@ enum GpuFormat : u8 {
 u8 intensityFormatFor(u8 gxFormat);
 bool intensityNeedsShaderSwizzle(u8 gxFormat);
 void setIntensitySupported(bool supported, bool needsShaderSwizzle);
+bool paletteIndexSupported();
+void setPaletteIndexSupported(bool supported);
+constexpr u64 kIndexModeHash = 0x1D1D1D1D2E2E2E2Eull;
 
 struct Callbacks {
     SDL_GPUTexture* (*efbLookup)(const void* destPtr, u16 w, u16 h);
@@ -80,6 +83,7 @@ struct Callbacks {
     SDL_GPUTexture* (*textureCreateExplicit)(u16 width, u16 height, int numLevels,
                                              const u8* const* mipData);
     int intensityNeedsShaderSwizzle;
+    int paletteIndexSupported;
     SDL_GPUTexture* (*textureCreateFmt)(u16 width, u16 height, u8 gpuFormat, const u8* data, int numLevels);
     SDL_GPUTexture* (*textureCreateExplicitFmt)(u16 width, u16 height, u8 gpuFormat, int numLevels,
                                                 const u8* const* mipData);
@@ -132,6 +136,15 @@ public:
                                  u16 paletteEntries, u64 paletteHash,
                                  u8 maxLOD = 0, bool* outIsEFB = nullptr,
                                  u32* outDataHash = nullptr);
+
+    void* getOrDecodeIndexed(const void* imagePtr, u16 width, u16 height,
+                             u8 format, u8 wrapS, u8 wrapT,
+                             u8 minFilter, u8 magFilter,
+                             u8 maxLOD = 0, bool* outIsEFB = nullptr) {
+        return getOrDecodeWithPalette(imagePtr, width, height, format, wrapS, wrapT, minFilter,
+                                      magFilter, nullptr, 0, 0, rainfall::texturecache::kIndexModeHash,
+                                      maxLOD, outIsEFB);
+    }
 
     void* lookupCached(const void* imagePtr) const;
 

@@ -376,11 +376,23 @@ void rainfall::TextureCache::init(rainfall::texturecache::Callbacks callbacks, r
     rainfall::texturecache::setIntensitySupported(callbacks.textureCreateFmt != nullptr &&
                                                callbacks.textureCreateExplicitFmt != nullptr,
                                                callbacks.intensityNeedsShaderSwizzle != 0);
+    rainfall::texturecache::setPaletteIndexSupported(
+        callbacks.textureCreateFmt != nullptr && callbacks.textureCreateExplicitFmt != nullptr &&
+        callbacks.paletteIndexSupported != 0);
 }
 
 namespace rainfall::texturecache {
 static std::atomic<bool> s_intensitySupported{false};
 static std::atomic<bool> s_intensityNeedsShaderSwizzle{false};
+static std::atomic<bool> s_paletteIndexSupported{false};
+
+void setPaletteIndexSupported(bool supported) {
+    s_paletteIndexSupported.store(supported, std::memory_order_relaxed);
+}
+
+bool paletteIndexSupported() {
+    return s_paletteIndexSupported.load(std::memory_order_relaxed);
+}
 
 void setIntensitySupported(bool supported, bool needsShaderSwizzle) {
     s_intensitySupported.store(supported, std::memory_order_relaxed);
@@ -916,6 +928,32 @@ rainfall::Texture rainfall::TextureCache::decodeEntryOutsideLock(const void* ima
     rainfall::Texture result = {};
 
     rainfall::PhaseScope phaseScope(RF_PHASE_TEXTURE_DECODE, "texture-decode");
+
+    if (paletteHash == rainfall::texturecache::kIndexModeHash && callbacks.textureCreateFmt &&
+        (format == GX_TF_C4 || format == GX_TF_C8)) {
+        const u8* src = static_cast<const u8*>(imagePtr);
+        thread_local std::vector<u8, rainfall::HostAllocator<u8> > s_indices;
+        s_indices.resize((size_t)width * height);
+        if (format == GX_TF_C4)
+            Rainfall::decodeC4ToR8(src, s_indices.data(), width, height);
+        else
+            Rainfall::decodeI8ToR8(src, s_indices.data(), width, height);
+        SDL_GPUTexture* tex = callbacks.textureCreateFmt(width, height, rainfall::texturecache::kFmtR8,
+                                                         s_indices.data(), 1);
+        if (!tex) return result;
+        result.gpuTexture = tex;
+        result.width = width; result.height = height; result.format = format;
+        result.wrapS = wrapS; result.wrapT = wrapT;
+        result.minFilter = minFilter; result.magFilter = magFilter;
+        result.maxLOD = 0.0f;
+        result.hasMipmaps = 0;
+        result.decodedLevels = 1;
+        result.isPaletted = 1;
+        result.paletteHash = paletteHash;
+        result.tlutIdx = tlutIdx;
+        result.dataHash = computeDataHash(imagePtr, width, height, format);
+        return result;
+    }
 
     if (callbacks.textureOverride) {
         u16 ovW = width, ovH = height;

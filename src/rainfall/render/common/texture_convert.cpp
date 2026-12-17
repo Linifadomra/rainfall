@@ -121,6 +121,29 @@ void decodeI4ToR8(const u8* src, u8* dst, u16 width, u16 height) {
     }
 }
 
+void decodeC4ToR8(const u8* src, u8* dst, u16 width, u16 height) {
+    const u32 tileW = (width + 7) / 8;
+    const u32 tileH = (height + 7) / 8;
+
+    u32 srcIdx = 0;
+    for (u32 ty = 0; ty < tileH; ty++) {
+        for (u32 tx = 0; tx < tileW; tx++) {
+            for (u32 py = 0; py < 8; py++) {
+                for (u32 px = 0; px < 8; px += 2) {
+                    const u8 byte = src[srcIdx++];
+                    const u32 dstX0 = tx * 8 + px;
+                    const u32 dstY = ty * 8 + py;
+                    if (dstY >= height) continue;
+                    if (dstX0 < width)
+                        dst[dstY * width + dstX0] = (byte >> 4) & 0x0F;
+                    if (dstX0 + 1 < width)
+                        dst[dstY * width + dstX0 + 1] = byte & 0x0F;
+                }
+            }
+        }
+    }
+}
+
 void decodeI8ToR8(const u8* src, u8* dst, u16 width, u16 height) {
     const u32 tileW = (width + 7) / 8;
     const u32 tileH = (height + 3) / 4;

@@ -1760,6 +1760,7 @@ void backendBootstrapInit() {
         texCb.textureCreateExplicit = glTexCacheCreateExplicit;
         texCb.textureCreateFmt = glTexCacheCreateFmt;
         texCb.textureCreateExplicitFmt = glTexCacheCreateExplicitFmt;
+        texCb.paletteIndexSupported = 1;
         texCb.textureDestroy = glTexCacheDestroy;
         texCb.efbLookup      = glTexCacheEFBLookup;
         texCb.efbIsKnownDest = rainfall::gl::efbIsKnownDest;
@@ -1904,7 +1905,12 @@ static ResolvedTextureBinding resolveTextureBinding(const gpu::FrameData* frame,
         snapRGBA = rainfall::frame::getPaletteSnapshot(frame, binding.paletteSnapshotIdx,
                                                 &snapFmt, &snapEntries, &snapHash);
     }
-    if (snapRGBA) {
+    if (binding.indexedMemory) {
+        gpuTex = g_rfTextureCache.getOrDecodeIndexed(
+            binding.sourceData, binding.width, binding.height, binding.format,
+            binding.wrapS, binding.wrapT, binding.minFilter, binding.magFilter,
+            binding.maxLOD, &isEFB);
+    } else if (snapRGBA) {
         gpuTex = g_rfTextureCache.getOrDecodeWithPalette(
             binding.sourceData, binding.width, binding.height, binding.format,
             binding.wrapS, binding.wrapT, binding.minFilter, binding.magFilter,
@@ -1937,7 +1943,8 @@ static bool texBindingEqual(const gpu::TexBinding& a, const gpu::TexBinding& b) 
            a.format == b.format &&
            a.maxAniso == b.maxAniso &&
            a.tlutIdx == b.tlutIdx &&
-           a.lodBias == b.lodBias;
+           a.lodBias == b.lodBias &&
+           a.indexedMemory == b.indexedMemory;
 }
 } // namespace rainfall::gl
 

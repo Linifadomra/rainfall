@@ -49,6 +49,7 @@ void Device::GetTexBinding(gpu::TexBinding* dst, const TexObjState* src) {
     }
     dst->biasClamp = src->biasClamp;
     dst->doEdgeLod = src->doEdgeLod;
+    dst->indexedMemory = src->indexedMemory;
 }
 
 } // namespace rainfall::gx

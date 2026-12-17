@@ -204,7 +204,7 @@ struct TexBinding {
     u8 maxLOD;
     u8 biasClamp;
     u8 doEdgeLod;
-    u8 _pad;
+    u8 indexedMemory;
     f32 minLOD;
     f32 maxLODFloat;
     f32 lodBias;

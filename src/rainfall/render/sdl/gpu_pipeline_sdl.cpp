@@ -2496,7 +2496,8 @@ static bool texBindingEqual(const TexBinding& a, const TexBinding& b) {
     return a.texture == b.texture && a.sampler == b.sampler && a.sourceData == b.sourceData &&
            a.width == b.width && a.height == b.height && a.wrapS == b.wrapS && a.wrapT == b.wrapT &&
            a.minFilter == b.minFilter && a.magFilter == b.magFilter && a.format == b.format &&
-           a.maxAniso == b.maxAniso && a.tlutIdx == b.tlutIdx && a.lodBias == b.lodBias;
+           a.maxAniso == b.maxAniso && a.tlutIdx == b.tlutIdx && a.lodBias == b.lodBias &&
+           a.indexedMemory == b.indexedMemory;
 }
 
 static bool texBindingArrayEqual(const TexBinding* a, const TexBinding* b,
@@ -2551,7 +2552,11 @@ static sdlgpu::ResolvedTextureBinding resolveTextureBinding(const FrameData* fra
         snapRGBA = rainfall::frame::getPaletteSnapshot(frame, binding.paletteSnapshotIdx,
                                                 &snapFmt, &snapEntries, &snapHash);
     }
-    if (snapRGBA) {
+    if (binding.indexedMemory) {
+        gpuTex = g_rfTextureCache.getOrDecodeIndexed(
+            binding.sourceData, binding.width, binding.height, binding.format, binding.wrapS,
+            binding.wrapT, binding.minFilter, binding.magFilter, binding.maxLOD, &isEFB);
+    } else if (snapRGBA) {
         gpuTex = g_rfTextureCache.getOrDecodeWithPalette(
             binding.sourceData, binding.width, binding.height, binding.format, binding.wrapS,
             binding.wrapT, binding.minFilter, binding.magFilter,
@@ -2919,6 +2924,7 @@ void pipelineInit(SDL_GPUDevice* device, SDL_GPUTextureFormat swapchainFormat,
         texCb.textureCreate = rainfall::gpu::textureCreate;
         texCb.textureCreateExplicit = rainfall::gpu::textureCreateExplicit;
         texCb.intensityNeedsShaderSwizzle = 1;
+        texCb.paletteIndexSupported = 1;
         texCb.textureCreateFmt = rainfall::gpu::textureCreateFmt;
         texCb.textureCreateExplicitFmt = rainfall::gpu::textureCreateExplicitFmt;
         texCb.textureDestroy = [](SDL_GPUTexture* tex) {

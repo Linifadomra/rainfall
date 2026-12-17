@@ -308,6 +308,7 @@ void init(State* state) {
         state->textures[i].useIndexedSampling = 0;
         state->textures[i].efbLumaMode = 0;
         state->textures[i].indexedLinear = 0;
+        state->textures[i].indexedMemory = 0;
         state->textures[i].minLOD = 0.0f;
         state->textures[i].maxLOD = 0.0f;
         state->textures[i].lodBias = 0.0f;

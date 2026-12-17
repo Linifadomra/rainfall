@@ -268,6 +268,7 @@ struct TexObjState {
     u8 doEdgeLod;
     u8 useIndexedSampling;
     u8 indexedLinear;
+    u8 indexedMemory;
     u8 efbLumaMode;
     void* gpuTexture;
 };
