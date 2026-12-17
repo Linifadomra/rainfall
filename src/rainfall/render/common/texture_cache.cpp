@@ -918,6 +918,30 @@ static u8* getDecodeBuf(u32 needed) {
 } // namespace rainfall::texturecache
 
 
+static u64 mipChainTexels(u32 width, u32 height, u32 levels) {
+    u64 total = 0;
+    for (u32 m = 0; m < levels; m++) {
+        total += (u64)width * height;
+        width = width > 1 ? width / 2 : 1;
+        height = height > 1 ? height / 2 : 1;
+    }
+    return total;
+}
+
+static u32 gpuFormatBytesPerTexel(u8 gpuFormat) {
+    switch (gpuFormat) {
+        case rainfall::texturecache::kFmtR8: return 1;
+        case rainfall::texturecache::kFmtRg8: return 2;
+        default: return 4;
+    }
+}
+
+static void noteGpuFootprint(rainfall::Texture& t, u8 gpuFormat, u32 width, u32 height, u32 levels) {
+    const u64 texels = mipChainTexels(width, height, levels);
+    t.gpuFormat = gpuFormat;
+    t.gpuBytes = texels * gpuFormatBytesPerTexel(gpuFormat);
+}
+
 rainfall::Texture rainfall::TextureCache::decodeEntryOutsideLock(const void* imagePtr, u16 width, u16 height,
                                                                  u8 format, u8 wrapS, u8 wrapT,
                                                                  u8 minFilter, u8 magFilter,
@@ -952,6 +976,7 @@ rainfall::Texture rainfall::TextureCache::decodeEntryOutsideLock(const void* ima
         result.paletteHash = paletteHash;
         result.tlutIdx = tlutIdx;
         result.dataHash = computeDataHash(imagePtr, width, height, format);
+        noteGpuFootprint(result, rainfall::texturecache::kFmtR8, width, height, 1);
         return result;
     }
 
@@ -975,6 +1000,7 @@ rainfall::Texture rainfall::TextureCache::decodeEntryOutsideLock(const void* ima
             result.tlutIdx = tlutIdx;
             result.paletteHash = paletteHash;
             result.dataHash = computeDataHash(imagePtr, width, height, format);
+            noteGpuFootprint(result, rainfall::texturecache::kFmtRgba8, ovW, ovH, ovMipLevels);
             return result;
         }
     }
@@ -1028,6 +1054,7 @@ rainfall::Texture rainfall::TextureCache::decodeEntryOutsideLock(const void* ima
     const u8 intensityFormat = rainfall::texturecache::intensityFormatFor(format);
     const bool wantIntensity = intensityFormat != rainfall::texturecache::kFmtRgba8 &&
                             callbacks.textureCreateFmt && callbacks.textureCreateExplicitFmt;
+    u8 gpuTexFormat = rainfall::texturecache::kFmtRgba8;
     if (wantIntensity) {
         const u32 channels = intensityFormat == rainfall::texturecache::kFmtRg8 ? 2u : 1u;
         using HostByteVec = std::vector<u8, rainfall::HostAllocator<u8> >;
@@ -1066,6 +1093,7 @@ rainfall::Texture rainfall::TextureCache::decodeEntryOutsideLock(const void* ima
             gpuTex = callbacks.textureCreateFmt(width, height, intensityFormat,
                                                 s_intensityPtrs[0], 1);
         }
+        if (gpuTex) gpuTexFormat = intensityFormat;
     }
 
     if (!gpuTex && numLevels > 1 && callbacks.textureCreateExplicit) {
@@ -1128,7 +1156,50 @@ rainfall::Texture rainfall::TextureCache::decodeEntryOutsideLock(const void* ima
     result.tlutIdx = tlutIdx;
     result.paletteHash = paletteHash;
     result.dataHash = computeDataHash(imagePtr, width, height, format);
+    noteGpuFootprint(result, gpuTexFormat, width, height, numLevels);
     return result;
+}
+
+void rainfall::TextureCache::collectStats(rainfall::texturecache::CacheStats* out) const {
+    if (!out) return;
+    *out = {};
+    std::shared_lock<std::shared_mutex> lock(m_mutex);
+    for (const auto& kv : m_cache) {
+        const rainfall::Texture& t = kv.second;
+        if (!t.gpuTexture || t.isEFB) continue;
+        out->entries++;
+        if (t.isOverride) out->overrideEntries++;
+        out->gpuBytes += t.gpuBytes;
+        rainfall::texturecache::FormatStat& g = out->byGxFormat[t.format & 15];
+        g.count++;
+        g.gpuBytes += t.gpuBytes;
+        rainfall::texturecache::FormatStat& p = out->byGpuFormat[t.gpuFormat < 3 ? t.gpuFormat : 0];
+        p.count++;
+        p.gpuBytes += t.gpuBytes;
+
+        rainfall::texturecache::LargeTexture entry = {};
+        entry.width = t.width;
+        entry.height = t.height;
+        entry.gxFormat = t.format;
+        entry.gpuFormat = t.gpuFormat;
+        entry.levels = t.decodedLevels;
+        entry.indexed = t.paletteHash == rainfall::texturecache::kIndexModeHash;
+        entry.isOverride = t.isOverride;
+        entry.sourceAddr = rainfall::texturecache::entryImageAddr(kv.first, t);
+        entry.gpuBytes = t.gpuBytes;
+        rainfall::texturecache::LargeTexture* top = out->top;
+        u32 n = out->topCount;
+        if (n < rainfall::texturecache::kStatsTopTextures) {
+            top[n] = entry;
+            out->topCount = ++n;
+        } else if (entry.gpuBytes > top[n - 1].gpuBytes) {
+            top[n - 1] = entry;
+        } else {
+            continue;
+        }
+        for (u32 i = n - 1; i > 0 && top[i].gpuBytes > top[i - 1].gpuBytes; i--)
+            std::swap(top[i], top[i - 1]);
+    }
 }
 
 void rainfall::TextureCache::setOverride(
@@ -1162,6 +1233,10 @@ void trackValid(void* tex) {
 
 void untrackValid(void* tex) {
     g_rfTextureCache.untrackValid(tex);
+}
+
+void collectStats(CacheStats* out) {
+    g_rfTextureCache.collectStats(out);
 }
 
 u32 getSize() {

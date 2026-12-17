@@ -49,6 +49,8 @@ struct Texture {
     u32 tlutIdx;
     u64 paletteHash;
     u32 dataHash;
+    u8 gpuFormat;
+    u64 gpuBytes;
 };
 } // namespace rainfall
 
@@ -67,6 +69,37 @@ enum GpuFormat : u8 {
     kFmtR8 = 1,
     kFmtRg8 = 2,
 };
+
+inline constexpr u32 kStatsTopTextures = 16;
+
+struct FormatStat {
+    u32 count;
+    u64 gpuBytes;
+};
+
+struct LargeTexture {
+    u16 width;
+    u16 height;
+    u8 gxFormat;
+    u8 gpuFormat;
+    u8 levels;
+    u8 indexed;
+    u8 isOverride;
+    uintptr_t sourceAddr;
+    u64 gpuBytes;
+};
+
+struct CacheStats {
+    u32 entries;
+    u32 overrideEntries;
+    u64 gpuBytes;
+    FormatStat byGxFormat[16];
+    FormatStat byGpuFormat[3];
+    u32 topCount;
+    LargeTexture top[kStatsTopTextures];
+};
+
+void collectStats(CacheStats* out);
 
 u8 intensityFormatFor(u8 gxFormat);
 bool intensityNeedsShaderSwizzle(u8 gxFormat);
@@ -168,6 +201,7 @@ public:
     static int computeMipLevelCount(u16 width, u16 height, u8 minFilter, u8 maxLOD);
 
     size_t size() const;
+    void collectStats(rainfall::texturecache::CacheStats* out) const;
 
 private:
     mutable std::shared_mutex m_mutex;
