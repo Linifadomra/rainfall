@@ -1584,26 +1584,7 @@ static deko::ResolvedTextureBinding resolveTextureBinding(const gpu::FrameData* 
         return resolved;
     }
     bool isEFB = false;
-    const u8* snapRGBA = nullptr;
-    u8 snapFmt = 0;
-    u16 snapEntries = 0;
-    u64 snapHash = 0;
-    if (frame && binding.paletteSnapshotIdx != gpu::kPaletteSnapshotNone) {
-        snapRGBA = rainfall::frame::getPaletteSnapshot(frame, binding.paletteSnapshotIdx, &snapFmt,
-                                                &snapEntries, &snapHash);
-    }
-    void* gpuTex = nullptr;
-    if (snapRGBA) {
-        gpuTex = g_rfTextureCache.getOrDecodeWithPalette(
-            binding.sourceData, binding.width, binding.height, binding.format, binding.wrapS,
-            binding.wrapT, binding.minFilter, binding.magFilter, snapRGBA, snapFmt, snapEntries,
-            snapHash, binding.maxLOD, &isEFB);
-    } else {
-        gpuTex = g_rfTextureCache.getOrDecode(binding.sourceData, binding.width, binding.height,
-                                              binding.format, binding.wrapS, binding.wrapT,
-                                              binding.minFilter, binding.magFilter,
-                                              binding.tlutIdx, binding.maxLOD, &isEFB);
-    }
+    void* gpuTex = rainfall::frame::decodeTexBinding(frame, binding, &isEFB);
     rainfall::deko3d::textureFlushUploadsInternal();
     if (gpuTex) {
         resolved.textureIndex = static_cast<u32>(reinterpret_cast<uintptr_t>(gpuTex));

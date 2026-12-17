@@ -1896,31 +1896,7 @@ static ResolvedTextureBinding resolveTextureBinding(const gpu::FrameData* frame,
     }
 
     bool isEFB = false;
-    void* gpuTex = nullptr;
-    const u8* snapRGBA = nullptr;
-    u8 snapFmt = 0;
-    u16 snapEntries = 0;
-    u64 snapHash = 0;
-    if (binding.paletteSnapshotIdx != gpu::kPaletteSnapshotNone) {
-        snapRGBA = rainfall::frame::getPaletteSnapshot(frame, binding.paletteSnapshotIdx,
-                                                &snapFmt, &snapEntries, &snapHash);
-    }
-    if (binding.indexedMemory) {
-        gpuTex = g_rfTextureCache.getOrDecodeIndexed(
-            binding.sourceData, binding.width, binding.height, binding.format,
-            binding.wrapS, binding.wrapT, binding.minFilter, binding.magFilter,
-            binding.maxLOD, &isEFB);
-    } else if (snapRGBA) {
-        gpuTex = g_rfTextureCache.getOrDecodeWithPalette(
-            binding.sourceData, binding.width, binding.height, binding.format,
-            binding.wrapS, binding.wrapT, binding.minFilter, binding.magFilter,
-            snapRGBA, snapFmt, snapEntries, snapHash, binding.maxLOD, &isEFB);
-    } else {
-        gpuTex = g_rfTextureCache.getOrDecode(binding.sourceData, binding.width, binding.height,
-                                              binding.format, binding.wrapS, binding.wrapT,
-                                              binding.minFilter, binding.magFilter,
-                                              binding.tlutIdx, binding.maxLOD, &isEFB);
-    }
+    void* gpuTex = rainfall::frame::decodeTexBinding(frame, binding, &isEFB);
     if (rainfall::gl::textureHasPendingUploads()) {
         rainfall::gl::textureFlushUploadsInternal();
     }
@@ -1931,28 +1907,13 @@ static ResolvedTextureBinding resolveTextureBinding(const gpu::FrameData* frame,
     return resolved;
 }
 
-static bool texBindingEqual(const gpu::TexBinding& a, const gpu::TexBinding& b) {
-    return a.texture == b.texture &&
-           a.sourceData == b.sourceData &&
-           a.width == b.width &&
-           a.height == b.height &&
-           a.wrapS == b.wrapS &&
-           a.wrapT == b.wrapT &&
-           a.minFilter == b.minFilter &&
-           a.magFilter == b.magFilter &&
-           a.format == b.format &&
-           a.maxAniso == b.maxAniso &&
-           a.tlutIdx == b.tlutIdx &&
-           a.lodBias == b.lodBias &&
-           a.indexedMemory == b.indexedMemory;
-}
 } // namespace rainfall::gl
 
 
 namespace rainfall::gpu {
 static bool texBindingArrayEqual(const TexBinding* a, const TexBinding* b, u8 count) {
     for (u8 i = 0; i < count; i++) {
-        if (!rainfall::gl::texBindingEqual(a[i], b[i])) return false;
+        if (!rainfall::gpu::texBindingEqual(a[i], b[i])) return false;
     }
     return true;
 }

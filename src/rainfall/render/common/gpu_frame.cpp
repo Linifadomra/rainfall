@@ -1,5 +1,6 @@
 #include "rainfall/render/gpu/gpu.h"
 #include "rainfall/render/backend.h"
+#include "rainfall/render/texture/texture_cache.h"
 #include "rainfall/render/gpu/rf_overflow_log.h"
 #include "rainfall/heap_diag.h"
 #include "rainfall/log.h"
@@ -431,6 +432,31 @@ const u8* getPaletteSnapshot(const gpu::FrameData* frame, u16 idx,
     if (outEntries) *outEntries = h.numEntries;
     if (outHash) *outHash = h.contentHash;
     return frame->paletteArena + h.rgbaOffset;
+}
+
+void* decodeTexBinding(const gpu::FrameData* frame, const gpu::TexBinding& binding, bool* outIsEFB) {
+    if (binding.indexedMemory) {
+        return g_rfTextureCache.getOrDecodeIndexed(
+            binding.sourceData, binding.width, binding.height, binding.format, binding.wrapS,
+            binding.wrapT, binding.minFilter, binding.magFilter, binding.maxLOD, outIsEFB);
+    }
+    u8 snapFmt = 0;
+    u16 snapEntries = 0;
+    u64 snapHash = 0;
+    const u8* snapRGBA = nullptr;
+    if (binding.paletteSnapshotIdx != gpu::kPaletteSnapshotNone) {
+        snapRGBA = getPaletteSnapshot(frame, binding.paletteSnapshotIdx, &snapFmt, &snapEntries, &snapHash);
+    }
+    if (snapRGBA) {
+        return g_rfTextureCache.getOrDecodeWithPalette(
+            binding.sourceData, binding.width, binding.height, binding.format, binding.wrapS,
+            binding.wrapT, binding.minFilter, binding.magFilter, snapRGBA, snapFmt, snapEntries,
+            snapHash, binding.maxLOD, outIsEFB);
+    }
+    return g_rfTextureCache.getOrDecode(
+        binding.sourceData, binding.width, binding.height, binding.format, binding.wrapS,
+        binding.wrapT, binding.minFilter, binding.magFilter, binding.tlutIdx, binding.maxLOD,
+        outIsEFB);
 }
 
 void setClearColor(gpu::FrameData* frame, float r, float g, float b, float a) {
