@@ -166,6 +166,8 @@ struct Config {
     u8 preTransformedPos;
     u8 useBones;
     u8 texMtxIdxMask;
+    u8 texDebugMode;
+    u8 outDebugMode;
 };
 } // namespace rainfall::shader
 

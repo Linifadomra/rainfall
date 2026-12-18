@@ -20,6 +20,7 @@ void flushDeferredReleases();
 #include "rainfall/heap_diag.h"
 #include "rainfall/log.h"
 #include "rainfall/dev/dev.h"
+#include "rainfall/dev/snapshot.h"
 #include "post_process_gl_internal.h"
 #include "bloom_blur_gl.h"
 #include "rainfall/render/rf/renderer.h"
@@ -3011,12 +3012,13 @@ void rainfall::backend::GL::endFrame() {
     if (rainfall::gl::s_threadedState.currentWriteFrame == 0xFFFFFFFFu) return;
     const u32 submittedFrame = rainfall::gl::s_threadedState.currentWriteFrame;
     rainfall::gpu::FrameData* submitFrame = &rainfall::gl::s_frameQueue.frames[submittedFrame];
+    rainfall::dev::frameSnapshotApply(submitFrame);
     rainfall::gl::snapshotFrameClearColor(submitFrame);
     rainfall::gl::s_lastPreMergeCount = submitFrame->commandCount;
     rainfall::gl::s_lastVertexBytes = submitFrame->cpuWriteOffset;
     submitFrame->preMergeCommandCount = submitFrame->commandCount;
     rainfall::frame::finalizeCommands(submitFrame);
-    u32 merged = rainfall::frame::mergeCommands(submitFrame);
+    u32 merged = rainfall::dev::frameSnapshotActive() ? 0 : rainfall::frame::mergeCommands(submitFrame);
     rainfall::gl::s_lastDrawCount = submitFrame->commandCount - merged;
     submitFrame->postMergeCommandCount = rainfall::gl::s_lastDrawCount;
 

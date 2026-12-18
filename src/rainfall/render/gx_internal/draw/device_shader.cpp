@@ -6,6 +6,9 @@
 #include "rainfall/render/rf/render.hpp"
 #include "rainfall/render/backend.h"
 #include "rainfall/render/texture/texture_cache.h"
+#if RAINFALL_DEV_MODE
+#include "rainfall/dev/tweaker.h"
+#endif
 #include <atomic>
 
 namespace rainfall::gx {
@@ -131,6 +134,24 @@ void Device::GetShaderConfig(shader::Config* config, int uniformMtx) {
                 config->texIndexedMemory |= (1 << i);
         }
     }
+
+    config->texDebugMode = 0;
+    config->outDebugMode = 0;
+#if RAINFALL_DEV_MODE
+    config->outDebugMode = rainfall::dev::tweakerOutputDebugMode();
+    if (rainfall::dev::tweakerForcesNoAlphaTest() || config->outDebugMode == 2)
+        config->alphaCompareEnabled = 0;
+    config->texDebugMode = rainfall::dev::tweakerTextureDebugMode();
+    if (config->texDebugMode) {
+        config->texEfbLuma = 0;
+        config->texEfbLumaAlpha = 0;
+        config->texEfbLuma4 = 0;
+        config->texIntensity = 0;
+        config->texIndexedSampling = 0;
+        config->texIndexedLinear = 0;
+        config->texIndexedMemory = 0;
+    }
+#endif
 
     config->numIndStages = m_submitState.numIndStages;
     if (config->numIndStages > 4)

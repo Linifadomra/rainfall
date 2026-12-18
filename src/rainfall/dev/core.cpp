@@ -3,6 +3,7 @@
 #include "rainfall/dev/stats.h"
 #include "rainfall/dev/capture.h"
 #include "rainfall/dev/tweaker.h"
+#include "rainfall/dev/snapshot.h"
 #include "rainfall/dev/crash.h"
 #include "rainfall/dev/console.h"
 #include "rainfall/dev/overlay.h"
@@ -131,6 +132,7 @@ void rainfall::dev::commonShutdown() {
     rainfall::dev::consoleShutdown();
     rainfall::dev::overlayShutdown();
     rainfall::dev::crashHandlerRemove();
+    rainfall::dev::frameSnapshotShutdown();
     rainfall::dev::tweakerShutdown();
     rainfall::dev::captureShutdown();
     rainfall::dev::statsShutdown();

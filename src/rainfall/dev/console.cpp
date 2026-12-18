@@ -148,37 +148,12 @@ static void cmdNoDepth(int argc, const char** argv) {
     rainfall::dev::GXOverrides* ov = rainfall::dev::tweakerGetOverrides();
     if (!ov) return;
     if (argc < 2) {
-        rainfall::dev::consolePrint(rainfall::dev::ConsoleOutputType::Info, "nodepth: test=%s write=%s",
-                          ov->forceNoDepthTest ? "OFF" : "on",
-                          ov->forceNoDepthWrite ? "OFF" : "on");
+        rainfall::dev::consolePrint(rainfall::dev::ConsoleOutputType::Info, "nodepth is %s", ov->forceNoDepthTest ? "ON" : "OFF");
         return;
     }
     bool val = (strcmp(argv[1], "on") == 0 || strcmp(argv[1], "1") == 0);
     ov->forceNoDepthTest = val;
-    ov->forceNoDepthWrite = val;
-    rainfall::dev::consolePrint(rainfall::dev::ConsoleOutputType::Success, "No-depth %s", val ? "ON (test+write disabled)" : "OFF");
-}
-
-static void cmdNoFog(int argc, const char** argv) {
-    rainfall::dev::GXOverrides* ov = rainfall::dev::tweakerGetOverrides();
-    if (!ov) return;
-    if (argc < 2) {
-        rainfall::dev::consolePrint(rainfall::dev::ConsoleOutputType::Info, "nofog is %s", ov->forceNoFog ? "ON" : "OFF");
-        return;
-    }
-    ov->forceNoFog = (strcmp(argv[1], "on") == 0 || strcmp(argv[1], "1") == 0);
-    rainfall::dev::consolePrint(rainfall::dev::ConsoleOutputType::Success, "No-fog %s", ov->forceNoFog ? "ON" : "OFF");
-}
-
-static void cmdNoLighting(int argc, const char** argv) {
-    rainfall::dev::GXOverrides* ov = rainfall::dev::tweakerGetOverrides();
-    if (!ov) return;
-    if (argc < 2) {
-        rainfall::dev::consolePrint(rainfall::dev::ConsoleOutputType::Info, "nolight is %s", ov->forceNoLighting ? "ON" : "OFF");
-        return;
-    }
-    ov->forceNoLighting = (strcmp(argv[1], "on") == 0 || strcmp(argv[1], "1") == 0);
-    rainfall::dev::consolePrint(rainfall::dev::ConsoleOutputType::Success, "No-lighting %s", ov->forceNoLighting ? "ON" : "OFF");
+    rainfall::dev::consolePrint(rainfall::dev::ConsoleOutputType::Success, "No-depth %s", val ? "ON" : "OFF");
 }
 
 static void cmdFreeze(int argc, const char** argv) {
@@ -196,40 +171,6 @@ static void cmdTweakReset(int argc, const char** argv) {
     (void)argc; (void)argv;
     rainfall::dev::tweakerReset();
     rainfall::dev::consolePrint(rainfall::dev::ConsoleOutputType::Success, "All tweaker overrides reset");
-}
-
-static void cmdIsolateTev(int argc, const char** argv) {
-    rainfall::dev::GXOverrides* ov = rainfall::dev::tweakerGetOverrides();
-    if (!ov) return;
-    if (argc < 2) {
-        rainfall::dev::consolePrint(rainfall::dev::ConsoleOutputType::Info, "isolate_tev = %d (-1 = off)", ov->isolateTevStage);
-        return;
-    }
-    ov->isolateTevStage = atoi(argv[1]);
-    if (ov->isolateTevStage < -1) ov->isolateTevStage = -1;
-    if (ov->isolateTevStage > 15) ov->isolateTevStage = 15;
-    rainfall::dev::consolePrint(rainfall::dev::ConsoleOutputType::Success, "Isolate TEV stage: %d", ov->isolateTevStage);
-}
-
-static void cmdFilterShader(int argc, const char** argv) {
-    rainfall::dev::GXOverrides* ov = rainfall::dev::tweakerGetOverrides();
-    if (!ov) return;
-    if (argc < 2) {
-        rainfall::dev::consolePrint(rainfall::dev::ConsoleOutputType::Info, "filter_shader = 0x%016llX (%s)",
-                          (unsigned long long)ov->filterShaderHash,
-                          ov->filterShaderHash ? "active" : "off");
-        return;
-    }
-    if (strcmp(argv[1], "off") == 0 || strcmp(argv[1], "0") == 0) {
-        ov->filterShaderHash = 0;
-        rainfall::dev::consolePrint(rainfall::dev::ConsoleOutputType::Success, "Shader filter cleared");
-    } else {
-        ov->filterShaderHash = strtoull(argv[1], nullptr, 0);
-        ov->invertShaderFilter = (argc > 2 && strcmp(argv[2], "invert") == 0);
-        rainfall::dev::consolePrint(rainfall::dev::ConsoleOutputType::Success, "Filtering shader 0x%016llX%s",
-                          (unsigned long long)ov->filterShaderHash,
-                          ov->invertShaderFilter ? " (inverted)" : "");
-    }
 }
 
 static void cmdLogLevel(int argc, const char** argv) {
@@ -268,12 +209,8 @@ void rainfall::dev::consoleInit() {
     rainfall::dev::consoleRegisterCommand("noblend",       "Toggle no-blend (on/off)",         cmdNoBlend);
     rainfall::dev::consoleRegisterCommand("nocull",        "Toggle no-cull (on/off)",          cmdNoCull);
     rainfall::dev::consoleRegisterCommand("nodepth",       "Toggle no-depth (on/off)",         cmdNoDepth);
-    rainfall::dev::consoleRegisterCommand("nofog",         "Toggle no-fog (on/off)",           cmdNoFog);
-    rainfall::dev::consoleRegisterCommand("nolight",       "Toggle no-lighting (on/off)",      cmdNoLighting);
     rainfall::dev::consoleRegisterCommand("freeze",        "Toggle freeze frame",              cmdFreeze);
     rainfall::dev::consoleRegisterCommand("tweak_reset",   "Reset all tweaker overrides",      cmdTweakReset);
-    rainfall::dev::consoleRegisterCommand("isolate_tev",   "Isolate TEV stage (-1=off, 0-15)", cmdIsolateTev);
-    rainfall::dev::consoleRegisterCommand("filter_shader", "Filter by shader hash (hex/off)",  cmdFilterShader);
     rainfall::dev::consoleRegisterCommand("loglevel",      "Set log level (debug/info/warn/error)", cmdLogLevel);
 
     s_initialized = true;

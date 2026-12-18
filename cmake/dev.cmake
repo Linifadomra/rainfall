@@ -8,6 +8,7 @@ if(RAINFALL_DEV_MODE)
         src/rainfall/dev/capture.cpp
         src/rainfall/dev/crash.cpp
         src/rainfall/dev/tweaker.cpp
+        src/rainfall/dev/snapshot.cpp
         src/rainfall/dev/overlay.cpp
         src/rainfall/dev/console.cpp
     )

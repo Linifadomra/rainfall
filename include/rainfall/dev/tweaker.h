@@ -14,30 +14,25 @@ struct GXOverrides {
     bool forceWireframe;
     bool forceNoTextures;
     bool forceNoBlend;
-    bool forceNoDepthWrite;
     bool forceNoDepthTest;
     bool forceNoCull;
-    bool forceNoFog;
-    bool forceNoLighting;
+    bool forceNoAlphaTest;
+
+    s32 outputView;
+    s32 filterMode;
+    f32 lodBias;
+    s32 anisoOverride;
+
+    s32 stopAfterDraw;
+    s32 onlyDraw;
 
     bool replaceTexturesCheckerboard;
     bool replaceTexturesUVGradient;
-
-    s32 isolateTevStage;
-
-    bool showAlphaAsGrayscale;
-
-    f32 alphaOverride;
 
     s32 overrideBlendSrc;
     s32 overrideBlendDst;
     s32 overrideDepthFunc;
     s32 overrideCullMode;
-
-    u64 filterShaderHash;
-    bool invertShaderFilter;
-
-    u64 highlightShaderHash;
 
     bool freezeFrame;
     bool outputFPS;
@@ -52,9 +47,14 @@ void tweakerReset();
 
 GXOverrides* tweakerGetOverrides();
 
-bool tweakerShouldSkipDraw(u64 shaderHash);
-void tweakerApplyRenderState(gpu::RenderState* rs, u64 shaderHash);
-void tweakerApplyTextures(void** texBindings, u8 numBindings);
+bool tweakerShouldSkipDraw();
+u8 tweakerTextureDebugMode();
+u8 tweakerOutputDebugMode();
+bool tweakerForcesNoAlphaTest();
+u32 tweakerShaderKey();
+bool tweakerChangesSampling();
+void tweakerApplyRenderState(gpu::RenderState* rs);
+void tweakerApplyBindings(gpu::TexBinding* bindings, u8 numBindings);
 
 } // namespace rainfall::dev
 
