@@ -1,4 +1,5 @@
 #include "rainfall/render/texture/texture_pack.h"
+#include "rainfall/render/gpu/sampler_params.h"
 #include "rainfall/dev/tweaker.h"
 #include "rainfall/dev/stats.h"
 #include "rainfall/render/rf_host_alloc.h"
@@ -2664,12 +2665,8 @@ static void prepareDrawCommandRangeInternal(FrameData* frame, u32 startCmd, u32 
     if (!frame || startCmd >= endCmd)
         return;
 
-    int gwForBias = rainfall::renderer::getGameWidth();
-    int rwForBias = rainfall::renderer::getRenderWidth();
-    f32 resolutionLodBias = 0.0f;
-    if (gwForBias > 0 && rwForBias > gwForBias) {
-        resolutionLodBias = log2f((float)rwForBias / (float)gwForBias);
-    }
+    const f32 resolutionLodBias =
+        rainfall::gpu::resolutionLodBias(rainfall::renderer::getRenderWidth(), rainfall::renderer::getGameWidth());
 
     for (u32 i = startCmd; i < endCmd; i++) {
         DrawCommand& cmd = frame->commands[i];
@@ -2703,21 +2700,13 @@ static void prepareDrawCommandRangeInternal(FrameData* frame, u32 startCmd, u32 
             continue;
         }
 
-        bool isGlowBlend = (cmd.renderState.blendMode == GX_BM_BLEND &&
-                           cmd.renderState.srcFactor == GX_BL_SRCALPHA &&
-                           cmd.renderState.dstFactor == GX_BL_ONE &&
-                           cmd.renderState.depthWrite == 0);
-
-        f32 drawLodBias = isGlowBlend ? resolutionLodBias : 0.0f;
+        const f32 drawLodBias = rainfall::gpu::drawLodBiasFor(cmd, resolutionLodBias);
 
         TexBinding* texBindings =
             (TexBinding*)(frame->texBindingsPool + cmd.texBindingsOffset);
         for (u8 t = 0; t < cmd.numTexBindings; t++) {
             TexBinding& binding = texBindings[t];
 
-            f32 effectiveLodBias = binding.lodBias + drawLodBias;
-            u8 effectiveMinFilter = binding.minFilter;
-            u8 effectiveMagFilter = binding.magFilter;
             const int isCtf =
                 binding.sourceData && rainfall::gpu::efbIsCtfDest(binding.sourceData) ? 1 : 0;
             const int applySmallEfbLod =
@@ -2726,10 +2715,6 @@ static void prepareDrawCommandRangeInternal(FrameData* frame, u32 startCmd, u32 
             int gw = rainfall::renderer::getGameWidth();
             if (gw <= 0)
                 gw = 640;
-            rainfall::efb::applyTexSamplerPolicy(applySmallEfbLod, binding.width, gw,
-                                       binding.lodBias + drawLodBias, binding.minFilter,
-                                       binding.magFilter, &effectiveLodBias, &effectiveMinFilter,
-                                       &effectiveMagFilter);
 
             sdlgpu::ResolvedTextureBinding resolved = {};
             if (binding.texture && !rainfall::gpu::textureIsDeferredDestroyed(binding.texture)) {
@@ -2740,15 +2725,11 @@ static void prepareDrawCommandRangeInternal(FrameData* frame, u32 startCmd, u32 
             binding.texture = resolved.texture;
 
             if (!binding.sampler && (binding.texture || binding.sourceData)) {
-                u8 wrapS = resolved.clampToEdge ? 0 : binding.wrapS;
-                u8 wrapT = resolved.clampToEdge ? 0 : binding.wrapT;
-                f32 maxLOD = (binding.maxLODFloat > 0.0f) ? binding.maxLODFloat : (f32)binding.maxLOD;
-                f32 minLOD = binding.minLOD;
-                rainfall::texpack::adjustSampler(binding.texture, &effectiveMinFilter, &minLOD, &maxLOD);
-                binding.sampler =
-                    rainfall::gpu::samplerGetOrCreate(wrapS, wrapT, effectiveMinFilter,
-                                            effectiveMagFilter, effectiveLodBias, binding.maxAniso,
-                                            minLOD, maxLOD);
+                const rainfall::gpu::SamplerParams sp = rainfall::gpu::computeSamplerParams(
+                    binding, drawLodBias, applySmallEfbLod, gw, resolved.clampToEdge, binding.texture);
+                binding.sampler = rainfall::gpu::samplerGetOrCreate(
+                    sp.wrapS, sp.wrapT, sp.minFilter, sp.magFilter, sp.lodBias, sp.maxAniso, sp.minLOD,
+                    sp.maxLOD);
             }
         }
     }
