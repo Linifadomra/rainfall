@@ -1,5 +1,6 @@
 
 #include "rainfall/render/backend.h"
+#include "rainfall/render/texture/texture_pack.h"
 #include "rainfall/render/rf/renderer.h"
 #include "rainfall/render/rf_host_alloc.h"
 #include "dolphin/gx.h"
@@ -1961,9 +1962,11 @@ static void prepareTexBinding(const gpu::FrameData* frame, gpu::TexBinding* bind
         u8 wrapS = resolved.clampToEdge ? 0 : binding->wrapS;
         u8 wrapT = resolved.clampToEdge ? 0 : binding->wrapT;
         f32 maxLOD = (binding->maxLODFloat > 0.0f) ? binding->maxLODFloat : (f32)binding->maxLOD;
+        f32 minLOD = binding->minLOD;
+        rainfall::texpack::adjustSampler(binding->texture, &effectiveMinFilter, &minLOD, &maxLOD);
         GLuint samplerId = rainfall::gl::samplerGetOrCreateInternal(
             wrapS, wrapT, effectiveMinFilter, effectiveMagFilter,
-            binding->minLOD, maxLOD,
+            minLOD, maxLOD,
             effectiveLodBias, binding->maxAniso);
         if (samplerId)
             binding->sampler = (void*)(uintptr_t)samplerId;
@@ -2447,9 +2450,11 @@ void flushDrawCommandRangeInternal(unsigned int vertexBuffer,
                                 0, bind.width, 0, bind.lodBias, bind.minFilter, bind.magFilter,
                                 &lodBias, &minF, &magF);
                             f32 maxLOD = (bind.maxLODFloat > 0.0f) ? bind.maxLODFloat : (f32)bind.maxLOD;
+                            f32 minLOD = bind.minLOD;
+                            rainfall::texpack::adjustSampler((const void*)(uintptr_t)resolved.texture, &minF, &minLOD, &maxLOD);
                             samplerId = rainfall::gl::samplerGetOrCreateInternal(
                                 wrapS, wrapT, minF, magF,
-                                bind.minLOD, maxLOD,
+                                minLOD, maxLOD,
                                 lodBias, bind.maxAniso);
                         }
                     }

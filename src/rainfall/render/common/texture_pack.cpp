@@ -61,6 +61,8 @@ u64 rainfall::texpack::hashImage(const void* imagePtr, u16 width, u16 height, u8
 #include "stb_image_write.h"
 
 #include <algorithm>
+#include <atomic>
+#include <mutex>
 #include <filesystem>
 #include <map>
 #include <mutex>
@@ -170,6 +172,10 @@ struct GPUEntry {
     u32 mipLevels;
 };
 
+struct PackTexInfo {
+    u32 levels;
+};
+
 struct DDSImage {
     const u8* levelData[16];
     u32 levelSize[16];
@@ -190,6 +196,12 @@ std::vector<rainfall::PackString, rainfall::HostAllocator<rainfall::PackString> 
 std::unordered_map<PackKey, GPUEntry, PackKeyHash, std::equal_to<PackKey>,
                    rainfall::HostAllocator<std::pair<const PackKey, GPUEntry> > >
     s_gpuCache;
+std::unordered_map<const void*, PackTexInfo, std::hash<const void*>, std::equal_to<const void*>,
+                   rainfall::HostAllocator<std::pair<const void* const, PackTexInfo> > >
+    s_packTexInfo;
+std::mutex s_infoMutex;
+std::atomic<bool> s_mipDisable{false};
+std::atomic<s32> s_mipForceLevel{-1};
 std::unordered_set<u64, std::hash<u64>, std::equal_to<u64>, rainfall::HostAllocator<u64> > s_dumped;
 
 rainfall::PackString s_rootDir;
@@ -664,6 +676,8 @@ void releaseGpuCacheLocked()
         }
     }
     s_gpuCache.clear();
+    std::lock_guard<std::mutex> infoLock(s_infoMutex);
+    s_packTexInfo.clear();
 }
 
 int packOrder(const rainfall::PackString& name)
@@ -976,6 +990,10 @@ void* overrideCallback(const void* imagePtr, u16 width, u16 height, u8 format,
         ge.texture      = tex;
         ge.mipLevels    = mipLevels;
         s_gpuCache[matchedKey] = ge;
+        {
+            std::lock_guard<std::mutex> infoLock(s_infoMutex);
+            s_packTexInfo[tex] = PackTexInfo{ mipLevels };
+        }
 
         if (outMipLevels) *outMipLevels = mipLevels;
         if (outWidth) *outWidth = newW;
@@ -1389,3 +1407,59 @@ void rainfall::texpack::dumpTexture(const void* imagePtr, u16 width, u16 height,
     free(rgba);
 }
 
+
+
+rainfall::texpack::MipPolicy rainfall::texpack::getMipPolicy()
+{
+    return { s_mipDisable.load(std::memory_order_relaxed), s_mipForceLevel.load(std::memory_order_relaxed) };
+}
+
+void rainfall::texpack::setMipPolicy(const MipPolicy& policy)
+{
+    s_mipDisable.store(policy.disableMips, std::memory_order_relaxed);
+    s_mipForceLevel.store(policy.forceLevel, std::memory_order_relaxed);
+}
+
+void rainfall::texpack::getMipStats(MipStats* out)
+{
+    if (!out) return;
+    *out = {};
+    std::lock_guard<std::mutex> lock(s_infoMutex);
+    for (const auto& kv : s_packTexInfo) {
+        out->total++;
+        if (kv.second.levels > 1) out->withMips++;
+    }
+}
+
+void rainfall::texpack::adjustSampler(const void* gpuTexture, u8* minFilter, f32* minLOD, f32* maxLOD)
+{
+    if (!s_hasPacks || !gpuTexture) return;
+
+    PackTexInfo info;
+    {
+        std::lock_guard<std::mutex> lock(s_infoMutex);
+        const auto found = s_packTexInfo.find(gpuTexture);
+        if (found == s_packTexInfo.end()) return;
+        info = found->second;
+    }
+
+    if (s_mipDisable.load(std::memory_order_relaxed)) {
+        *minFilter = (u8)(*minFilter & 1u);
+        *minLOD = 0.0f;
+        *maxLOD = 0.0f;
+        return;
+    }
+    if (info.levels <= 1) return;
+
+    if (*minFilter == GX_LINEAR)
+        *minFilter = GX_LIN_MIP_LIN;
+    *minLOD = 0.0f;
+    *maxLOD = (f32)(info.levels - 1);
+    const s32 forced = s_mipForceLevel.load(std::memory_order_relaxed);
+    if (forced >= 0) {
+        const f32 level = (f32)(forced < (s32)info.levels ? forced : (s32)info.levels - 1);
+        *minFilter = GX_NEAR_MIP_NEAR;
+        *minLOD = level;
+        *maxLOD = level;
+    }
+}

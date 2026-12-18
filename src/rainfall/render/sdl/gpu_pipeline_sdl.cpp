@@ -1,3 +1,4 @@
+#include "rainfall/render/texture/texture_pack.h"
 #include "rainfall/dev/tweaker.h"
 #include "rainfall/dev/stats.h"
 #include "rainfall/render/rf_host_alloc.h"
@@ -2742,10 +2743,12 @@ static void prepareDrawCommandRangeInternal(FrameData* frame, u32 startCmd, u32 
                 u8 wrapS = resolved.clampToEdge ? 0 : binding.wrapS;
                 u8 wrapT = resolved.clampToEdge ? 0 : binding.wrapT;
                 f32 maxLOD = (binding.maxLODFloat > 0.0f) ? binding.maxLODFloat : (f32)binding.maxLOD;
+                f32 minLOD = binding.minLOD;
+                rainfall::texpack::adjustSampler(binding.texture, &effectiveMinFilter, &minLOD, &maxLOD);
                 binding.sampler =
                     rainfall::gpu::samplerGetOrCreate(wrapS, wrapT, effectiveMinFilter,
                                             effectiveMagFilter, effectiveLodBias, binding.maxAniso,
-                                            binding.minLOD, maxLOD);
+                                            minLOD, maxLOD);
             }
         }
     }

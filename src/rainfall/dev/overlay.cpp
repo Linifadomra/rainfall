@@ -914,6 +914,35 @@ static void drawTexturePackPanel(const rainfall::dev::Panel& panel) {
         const char* root = rainfall::texpack::getRootDir();
         if (root && root[0])
             ImGui::TextDisabled("%s", root);
+
+        if (ImGui::CollapsingHeader("Mipmaps")) {
+            rainfall::texpack::MipPolicy policy = rainfall::texpack::getMipPolicy();
+            bool changed = false;
+            changed |= ImGui::Checkbox("Disable mips on pack textures", &policy.disableMips);
+            bool forceOn = policy.forceLevel >= 0;
+            if (ImGui::Checkbox("Force one mip level", &forceOn)) {
+                policy.forceLevel = forceOn ? 0 : -1;
+                changed = true;
+            }
+            if (forceOn) {
+                int level = policy.forceLevel;
+                if (ImGui::SliderInt("Level", &level, 0, 12)) {
+                    policy.forceLevel = level;
+                    changed = true;
+                }
+            }
+            if (changed) rainfall::texpack::setMipPolicy(policy);
+
+            rainfall::texpack::MipStats ms;
+            rainfall::texpack::getMipStats(&ms);
+            ImGui::Separator();
+            if (ms.total == 0)
+                ImGui::TextDisabled("No pack textures loaded.");
+            else if (ms.withMips == 0)
+                ImGui::TextColored(ImVec4(1.0f, 0.6f, 0.2f, 1.0f), "None of the %u loaded pack textures have mips.", ms.total);
+            else
+                ImGui::Text("%u of %u loaded pack textures have mips.", ms.withMips, ms.total);
+        }
     }
     ImGui::End();
 }
