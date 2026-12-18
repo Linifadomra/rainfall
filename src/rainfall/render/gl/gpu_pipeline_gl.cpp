@@ -212,7 +212,7 @@ static void waitAndDeleteFence(GLsync* fence) {
     *fence = nullptr;
 }
 
-static bool initUniformStream(UniformStream* stream, u32 minCapacityBytes) {
+static bool initUniformStream(UniformStream* stream, u32 minCapacityBytes, bool useShadow = true) {
     if (!stream) return false;
     if (stream->buffer) return true;
 
@@ -230,19 +230,9 @@ static bool initUniformStream(UniformStream* stream, u32 minCapacityBytes) {
         if (stream->mapped) {
             stream->persistent = true;
             stream->coherent = true;
-        } else {
-            glDeleteBuffers(1, &stream->buffer);
-            glGenBuffers(4, stream->buffers);
-            for (int i = 0; i < 4; i++) {
-                glBindBuffer(GL_UNIFORM_BUFFER, stream->buffers[i]);
-                glBufferData(GL_UNIFORM_BUFFER, stream->capacity, nullptr, GL_STREAM_DRAW);
-                stream->fences[i] = nullptr;
-            }
-            stream->cpuShadow = static_cast<u8*>(malloc(stream->capacity));
-            stream->bufferIdx = 0;
-            stream->buffer = stream->buffers[0];
         }
-    } else {
+    }
+    if (!stream->persistent) {
         glDeleteBuffers(1, &stream->buffer);
         glGenBuffers(4, stream->buffers);
         for (int i = 0; i < 4; i++) {
@@ -250,7 +240,7 @@ static bool initUniformStream(UniformStream* stream, u32 minCapacityBytes) {
             glBufferData(GL_UNIFORM_BUFFER, stream->capacity, nullptr, GL_STREAM_DRAW);
             stream->fences[i] = nullptr;
         }
-        stream->cpuShadow = static_cast<u8*>(malloc(stream->capacity));
+        if (useShadow) stream->cpuShadow = static_cast<u8*>(malloc(stream->capacity));
         stream->bufferIdx = 0;
         stream->buffer = stream->buffers[0];
     }
@@ -347,15 +337,6 @@ static u32 streamUpload(UniformStream* stream, const void* data, u32 size, u32 a
 
     stream->cursor = offset + size;
     return offset;
-}
-
-static GLuint uploadInstancedDrawUniforms(const void* data, u32 size, u32* outOffset) {
-    if (s_drawUniformStream.persistent || !s_drawInstStream.buffer) {
-        *outOffset = rainfall::gl::streamUpload(&s_drawUniformStream, data, size, s_uniformBufferOffsetAlign);
-        return s_drawUniformStream.buffer;
-    }
-    *outOffset = rainfall::gl::streamUpload(&s_drawInstStream, data, size, s_uniformBufferOffsetAlign);
-    return s_drawInstStream.buffer;
 }
 
 static GLuint textureCreateInternal(u16 width, u16 height,
@@ -1552,7 +1533,7 @@ void backendBootstrapInit() {
     rainfall::gl::initUniformStream(&s_fragUniformStream, kFrameUniformStreamSize);
     rainfall::gl::initUniformStream(&s_fragPaletteUniformStream, kFrameUniformStreamSize);
     if (!s_drawUniformStream.persistent)
-        rainfall::gl::initUniformStream(&s_drawInstStream, kInstUniformStreamSize);
+        rainfall::gl::initUniformStream(&s_drawInstStream, kInstUniformStreamSize, false);
     rainfall::gl::invalidateCachedDrawStateInternal();
 
     s_bootstrapPipelineTriList   = createPipelineWithState(s_bootstrapProgram,
@@ -1824,15 +1805,68 @@ static void ensurePreparedUniformCapacity(u32 commandCount) {
     }
 }
 
-static void prepareUniformStreams(gpu::FrameData* frame, u32 startCmd, u32 endCmd) {
-    if (!frame || startCmd >= endCmd) return;
+static constexpr u32 kInitSrc = 0xFFFFFFFEu;
+static constexpr u32 kNoSrc = 0xFFFFFFFFu;
 
-    rainfall::gl::beginUniformStreamUpload(&s_drawUniformStream);
-    rainfall::gl::beginUniformStreamUpload(&s_drawInstStream);
-    rainfall::gl::beginUniformStreamUpload(&s_stateUniformStream);
-    rainfall::gl::beginUniformStreamUpload(&s_boneUniformStream);
-    rainfall::gl::beginUniformStreamUpload(&s_fragUniformStream);
-    rainfall::gl::beginUniformStreamUpload(&s_fragPaletteUniformStream);
+static bool reserveUniformStreams(const gpu::DrawCommand* commands, u32 count) {
+    struct Upload {
+        UniformStream& stream;
+        u32 stride;
+        u32 gpu::DrawCommand::*offset;
+        u32 last = kInitSrc;
+        u32 bytes = 0;
+    };
+    Upload uploads[] = {
+        {s_drawUniformStream, sizeof(gpu::DrawVtxUniforms), &gpu::DrawCommand::drawVtxUniformOffset},
+        {s_stateUniformStream, sizeof(gpu::StateVtxUniforms), &gpu::DrawCommand::stateVtxUniformOffset},
+        {s_boneUniformStream, sizeof(gpu::BoneVtxUniforms), &gpu::DrawCommand::boneVtxUniformOffset},
+        {s_fragUniformStream, sizeof(gpu::FragUniforms), &gpu::DrawCommand::fragUniformOffset},
+        {s_fragPaletteUniformStream, sizeof(gpu::FragPaletteUniforms), &gpu::DrawCommand::fragPaletteUniformOffset},
+    };
+    Upload* pending[std::size(uploads)];
+    u32 pendingCount = 0;
+    for (auto& upload : uploads) {
+        upload.stride = alignUpU32(upload.stride, s_uniformBufferOffsetAlign);
+        if (count * upload.stride > upload.stream.capacity) pending[pendingCount++] = &upload;
+    }
+    if (!pendingCount) return true;
+
+    for (u32 i = 0; i < count; ++i) {
+        const auto& cmd = commands[i];
+        if (!cmd.vertexCount) continue;
+        for (u32 j = 0; j < pendingCount; ++j) {
+            auto& upload = *pending[j];
+            const u32 offset = cmd.*upload.offset;
+            if (offset == upload.last) continue;
+            if (&upload.stream == &s_fragPaletteUniformStream && offset == kNoSrc) continue;
+            upload.last = offset;
+            upload.bytes += upload.stride;
+        }
+    }
+    for (auto& upload : uploads) {
+        auto& stream = upload.stream;
+        if (upload.bytes <= stream.capacity) continue;
+        UniformStream replacement;
+        if (!initUniformStream(&replacement, std::max(stream.capacity * 2, upload.bytes))) {
+            logging::error("gl", "Failed to grow uniform stream to %u bytes", upload.bytes);
+            return false;
+        }
+        shutdownUniformStream(&stream);
+        stream = replacement;
+    }
+    return true;
+}
+
+static bool prepareUniformStreams(gpu::FrameData* frame, u32 startCmd, u32 endCmd) {
+    if (!frame || startCmd >= endCmd) return false;
+    if (!reserveUniformStreams(frame->commands + startCmd, endCmd - startCmd)) return false;
+
+    beginUniformStreamUpload(&s_drawUniformStream);
+    beginUniformStreamUpload(&s_drawInstStream);
+    beginUniformStreamUpload(&s_stateUniformStream);
+    beginUniformStreamUpload(&s_boneUniformStream);
+    beginUniformStreamUpload(&s_fragUniformStream);
+    beginUniformStreamUpload(&s_fragPaletteUniformStream);
 
     rainfall::gl::ensurePreparedUniformCapacity(endCmd);
 
@@ -1841,8 +1875,6 @@ static void prepareUniformStreams(gpu::FrameData* frame, u32 startCmd, u32 endCm
     static gpu::DrawVtxUniforms s_packedDrawVtx;
     static gpu::StateVtxUniforms s_packedStateVtx;
 
-    static constexpr u32 kNoSrc   = 0xFFFFFFFFu;
-    static constexpr u32 kInitSrc = 0xFFFFFFFEu;
     u32 lastDrawSrc = kInitSrc,         lastDrawRange = 0;
     u32 lastStateSrc = kInitSrc,        lastStateRange = 0;
     u32 lastBoneSrc = kInitSrc,         lastBoneRange = 0;
@@ -1920,13 +1952,13 @@ static void prepareUniformStreams(gpu::FrameData* frame, u32 startCmd, u32 endCm
     }
 
     rainfall::gl::endUniformStreamUpload(&s_drawUniformStream);
-    rainfall::gl::endUniformStreamUpload(&s_drawInstStream);
     rainfall::gl::endUniformStreamUpload(&s_stateUniformStream);
     rainfall::gl::endUniformStreamUpload(&s_boneUniformStream);
     rainfall::gl::endUniformStreamUpload(&s_fragUniformStream);
     rainfall::gl::endUniformStreamUpload(&s_fragPaletteUniformStream);
 
     s_uniformStreamsPrepared = true;
+    return true;
 }
 
 void prepareUniformStreamsForFrame(gpu::FrameData* frame) {
@@ -2033,15 +2065,14 @@ void flushDrawCommandRangeInternal(unsigned int vertexBuffer,
     float scaleX = (float)winVpW / s_gameBaseW;
     float scaleY = (float)winVpH / s_gameBaseH;
 
-    if (!s_uniformStreamsPrepared) {
-        rainfall::gl::prepareUniformStreams(frame, startCmd, endCmd);
-    }
+    if (!s_uniformStreamsPrepared && !prepareUniformStreams(frame, 0, frame->commandCount)) return;
 
     if (s_lastBoundDrawVao != vertexArray) {
         glBindVertexArray(vertexArray);
         s_lastBoundDrawVao = vertexArray;
     }
 
+    auto& instStream = s_drawUniformStream.persistent ? s_drawUniformStream : s_drawInstStream;
     static gpu::DrawVtxUniforms s_drawInstRepack[kMaxDrawInstances];
 
     for (u32 i = startCmd; i < endCmd; ) {
@@ -2070,13 +2101,14 @@ void flushDrawCommandRangeInternal(unsigned int vertexBuffer,
 
         u32 instanceCount = 1;
         u32 cmdSpan       = 1;
-        while (i + cmdSpan < endCmd) {
+        const u32 instOffset = alignUpU32(instStream.cursor, s_uniformBufferOffsetAlign);
+        const u32 maxInstances = std::min<u32>(kMaxDrawInstances, (instStream.capacity - instOffset) / kDrawVtxUniformStride);
+        while (instanceCount < maxInstances && i + cmdSpan < endCmd) {
             const gpu::DrawCommand& cn = frame->commands[i + cmdSpan];
             if (cn.vertexCount == 0) {
                 ++cmdSpan;
                 continue;
             }
-            if (instanceCount >= (u32)kMaxDrawInstances) break;
             if (!rainfall::gl::drawCommandsShareInstanceBatch(cmd0, cn)) break;
             ++instanceCount;
             ++cmdSpan;
@@ -2169,41 +2201,16 @@ void flushDrawCommandRangeInternal(unsigned int vertexBuffer,
         if (instanceCount == 1) {
             lastDrawRangeOff = s_prepDrawRangeOff[i];
         } else {
-            const u32 batchBytes = instanceCount * kDrawVtxUniformStride;
-            bool drawUniformsContiguous = true;
             u32 packed = 0;
-            u32 baseDrawOff = cmd0.drawVtxUniformOffset;
-            for (u32 s = 0; s < cmdSpan && packed < instanceCount; ++s) {
-                const gpu::DrawCommand& c = frame->commands[i + s];
-                if (c.vertexCount == 0) continue;
-                if (c.drawVtxUniformOffset != baseDrawOff + packed * kDrawVtxUniformStride)
-                    drawUniformsContiguous = false;
-                ++packed;
+            for (u32 s = 0; s < cmdSpan; ++s) {
+                const auto& c = frame->commands[i + s];
+                if (!c.vertexCount) continue;
+                const auto* src = reinterpret_cast<const gpu::DrawVtxUniforms*>(frame->uniformBuffer + c.drawVtxUniformOffset);
+                uniforms::packDrawVtxUniformsColumnMajor(&s_drawInstRepack[packed++], src);
             }
-            if (drawUniformsContiguous) {
-                for (u32 p = 0; p < instanceCount; ++p) {
-                    const gpu::DrawVtxUniforms* src = (const gpu::DrawVtxUniforms*)(
-                        frame->uniformBuffer + baseDrawOff + p * kDrawVtxUniformStride);
-                    rainfall::uniforms::packDrawVtxUniformsColumnMajor(&s_drawInstRepack[p], src);
-                }
-                drawBuf = rainfall::gl::uploadInstancedDrawUniforms(
-                    s_drawInstRepack, (u32)(instanceCount * sizeof(gpu::DrawVtxUniforms)),
-                    &lastDrawRangeOff);
-            } else {
-                packed = 0;
-                for (u32 s = 0; s < cmdSpan && packed < instanceCount; ++s) {
-                    const gpu::DrawCommand& c = frame->commands[i + s];
-                    if (c.vertexCount == 0) continue;
-                    const gpu::DrawVtxUniforms* src =
-                        (const gpu::DrawVtxUniforms*)(frame->uniformBuffer +
-                                                      c.drawVtxUniformOffset);
-                    rainfall::uniforms::packDrawVtxUniformsColumnMajor(&s_drawInstRepack[packed], src);
-                    ++packed;
-                }
-                drawBuf = rainfall::gl::uploadInstancedDrawUniforms(
-                    s_drawInstRepack, (u32)(packed * sizeof(gpu::DrawVtxUniforms)),
-                    &lastDrawRangeOff);
-            }
+            lastDrawRangeOff = streamUpload(&instStream, s_drawInstRepack, instanceCount * sizeof(gpu::DrawVtxUniforms),
+                                            s_uniformBufferOffsetAlign);
+            drawBuf = instStream.buffer;
         }
 
         lastStateRangeOff = s_prepStateRangeOff[i];
@@ -2347,6 +2354,7 @@ void flushDrawCommandRangeInternal(unsigned int vertexBuffer,
     s_flushTexCacheValid = texBindingsSet;
 
     rainfall::gl::replaceStreamFence(&s_drawUniformStream);
+    if (s_drawInstStream.cursor) replaceStreamFence(&s_drawInstStream);
     rainfall::gl::replaceStreamFence(&s_stateUniformStream);
     rainfall::gl::replaceStreamFence(&s_boneUniformStream);
     rainfall::gl::replaceStreamFence(&s_fragUniformStream);
