@@ -169,5 +169,19 @@ void threadedEnqueueFrameLocked(ThreadedSubmissionState* state, u32 frameIndex) 
     state->frameSubmitQueueCount++;
     rainfall::renderthread::noteFrameSubmitted();
 }
-} // namespace rainfall::gpu
 
+void threadedReleaseFrameSlot(ThreadedSubmissionState* state, u32 frameIndex) {
+    {
+        std::lock_guard<std::mutex> lock(state->frameMutex);
+        state->frameStates[frameIndex] = ThreadedFrameSlotState::Free;
+    }
+    state->frameCv.notify_all();
+}
+
+void threadedRecordRenderFrame(ThreadedSubmissionState* state, u64 startNs, u64 endNs) {
+    state->renderFrameAccumMs += threadedNsToMs(endNs - startNs);
+    state->renderFrameAccumCount++;
+    threadedPublishRenderThreadStats(state, endNs);
+}
+
+} // namespace rainfall::gpu

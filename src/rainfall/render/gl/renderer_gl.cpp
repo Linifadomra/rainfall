@@ -1,4 +1,5 @@
 #include "rainfall/render/backend.h"
+#include "rainfall/render/common/persistent_vertex_pool.h"
 #include "rainfall/render/gx_internal/internal.h"
 #include "rainfall/render/gpu/viewport_math.h"
 #include "rainfall/render/common/renderer_helpers.h"
@@ -296,15 +297,11 @@ struct RetiredVertexPage {
 namespace rainfall::gl {
 static constexpr u64 RF_GL_RETIRED_VERTEX_PAGE_FRAMES = 4u;
 
-static rainfall::gl::PersistentVertexPage s_persistentVertexPages[RF_GL_MAX_PERSISTENT_VERTEX_PAGES];
+static rainfall::gpu::PersistentVertexPool<rainfall::gl::PersistentVertexPage, RF_GL_MAX_PERSISTENT_VERTEX_PAGES> s_vertexPool;
 static std::vector<rainfall::gl::RetiredVertexPage> s_retiredVertexPages;
-static std::mutex s_persistentVertexMutex;
 } // namespace rainfall::gl
 
-alignas(64) static std::atomic<u32> s_persistentVertexPageCount = 0;
-alignas(64) static std::atomic<u32> s_persistentVertexGeneration = 1;
 namespace rainfall::gl {
-static u64 s_persistentVertexFrame = 0;
 
 static float* s_cpuDepthBuffer = nullptr;
 static u32    s_peekZWidth     = 0;
@@ -414,60 +411,14 @@ static void snapshotFrameClearColor(rainfall::gpu::FrameData* frameData) {
 
 
 namespace rainfall::gl {
-static u32 getPersistentVertexPageCapacity(u32 size) {
-    u32 capacity = RF_GL_PERSISTENT_VERTEX_PAGE_SIZE;
-    while (capacity < size) {
-        if (capacity > 0x80000000u) return 0;
-        capacity <<= 1;
-    }
-    return capacity;
-}
 } // namespace rainfall::gl
 
 
 bool rainfall::backend::GL::allocPersistentVertices(const void* data, u32 size,
                                             u64* outBufferHandle, u32* outOffset) {
     if (!data || size == 0 || !outBufferHandle || !outOffset) return false;
-
-    rainfall::gl::PersistentVertexPage* targetPage = nullptr;
-    u32 offset = 0;
-    u32 pageIndex = 0;
-    {
-        std::lock_guard<std::mutex> lock(rainfall::gl::s_persistentVertexMutex);
-
-        pageIndex = s_persistentVertexPageCount.load(std::memory_order_relaxed);
-        if (pageIndex > 0) {
-            rainfall::gl::PersistentVertexPage& page = rainfall::gl::s_persistentVertexPages[pageIndex - 1];
-            if (page.writeOffset + size <= page.capacity)
-                pageIndex--;
-        }
-
-        if (pageIndex == s_persistentVertexPageCount.load(std::memory_order_relaxed)) {
-            if (pageIndex >= rainfall::gl::RF_GL_MAX_PERSISTENT_VERTEX_PAGES) return false;
-            const u32 capacity = rainfall::gl::getPersistentVertexPageCapacity(size);
-            if (capacity < size) return false;
-            rainfall::gl::PersistentVertexPage& page = rainfall::gl::s_persistentVertexPages[pageIndex];
-            page = {};
-            try {
-                page.shadow.resize(capacity);
-            } catch (const std::bad_alloc&) {
-                page = {};
-                return false;
-            }
-            page.capacity = capacity;
-            s_persistentVertexPageCount.store(pageIndex + 1, std::memory_order_release);
-        }
-
-        rainfall::gl::PersistentVertexPage& page = rainfall::gl::s_persistentVertexPages[pageIndex];
-        offset = page.writeOffset;
-        page.writeOffset += size;
-        targetPage = &page;
-
-        *outBufferHandle = ((u64)s_persistentVertexGeneration.load(std::memory_order_relaxed) << 32) | ((u64)pageIndex + 1u);
-        *outOffset = offset;
-        memcpy(targetPage->shadow.data() + offset, data, size);
-    }
-    return true;
+    return rainfall::gl::s_vertexPool.alloc(data, size, rainfall::gl::RF_GL_PERSISTENT_VERTEX_PAGE_SIZE,
+                                            outBufferHandle, outOffset, []() { return false; });
 }
 
 namespace rainfall::gl {
@@ -479,7 +430,7 @@ static void deleteVertexPageObjects(PersistentVertexPage& page) {
 
 static void deleteRetiredVertexPagesLocked(bool all) {
     for (auto it = s_retiredVertexPages.begin(); it != s_retiredVertexPages.end();) {
-        if (all || it->retiredFrame + RF_GL_RETIRED_VERTEX_PAGE_FRAMES < s_persistentVertexFrame) {
+        if (all || it->retiredFrame + RF_GL_RETIRED_VERTEX_PAGE_FRAMES < s_vertexPool.frame) {
             rainfall::gl::deleteVertexPageObjects(it->page);
             it = s_retiredVertexPages.erase(it);
         } else {
@@ -511,44 +462,44 @@ static void uploadVertexPage(PersistentVertexPage& page) {
 }
 
 static void flushPersistentVertexUploads() {
-    std::lock_guard<std::mutex> lock(s_persistentVertexMutex);
+    std::lock_guard<std::mutex> lock(s_vertexPool.mutex);
 
     for (RetiredVertexPage& retired : s_retiredVertexPages) {
         rainfall::gl::uploadVertexPage(retired.page);
     }
 
-    const u32 pageCount = s_persistentVertexPageCount.load(std::memory_order_relaxed);
+    const u32 pageCount = s_vertexPool.count.load(std::memory_order_relaxed);
     for (u32 i = 0; i < pageCount; i++) {
-        rainfall::gl::uploadVertexPage(s_persistentVertexPages[i]);
+        rainfall::gl::uploadVertexPage(s_vertexPool.pages[i]);
     }
 
     glBindVertexArray(0);
     glBindBuffer(GL_ARRAY_BUFFER, 0);
 
-    s_persistentVertexFrame++;
+    s_vertexPool.frame++;
     rainfall::gl::deleteRetiredVertexPagesLocked(false);
 }
 
 static void discardPersistentVertexPages() {
-    std::lock_guard<std::mutex> lock(s_persistentVertexMutex);
+    std::lock_guard<std::mutex> lock(s_vertexPool.mutex);
 
     s_retiredVertexPages.clear();
 
-    const u32 pageCount = s_persistentVertexPageCount.load(std::memory_order_relaxed);
+    const u32 pageCount = s_vertexPool.count.load(std::memory_order_relaxed);
     for (u32 i = 0; i < pageCount; i++) {
-        s_persistentVertexPages[i] = {};
+        s_vertexPool.pages[i] = {};
     }
-    s_persistentVertexPageCount.store(0, std::memory_order_release);
+    s_vertexPool.count.store(0, std::memory_order_release);
 }
 
 static void destroyPersistentVertexPages() {
-    std::lock_guard<std::mutex> lock(s_persistentVertexMutex);
+    std::lock_guard<std::mutex> lock(s_vertexPool.mutex);
 
     rainfall::gl::deleteRetiredVertexPagesLocked(true);
 
-    const u32 pageCount = s_persistentVertexPageCount.load(std::memory_order_relaxed);
+    const u32 pageCount = s_vertexPool.count.load(std::memory_order_relaxed);
     for (u32 i = 0; i < pageCount; i++) {
-        PersistentVertexPage& page = s_persistentVertexPages[i];
+        PersistentVertexPage& page = s_vertexPool.pages[i];
         if (page.buffer) {
             glDeleteBuffers(1, &page.buffer);
         }
@@ -557,22 +508,22 @@ static void destroyPersistentVertexPages() {
         }
         page = {};
     }
-    s_persistentVertexPageCount.store(0, std::memory_order_release);
+    s_vertexPool.count.store(0, std::memory_order_release);
 }
 
 void resetPersistentVertices(void*) {
-    std::lock_guard<std::mutex> lock(s_persistentVertexMutex);
+    std::lock_guard<std::mutex> lock(s_vertexPool.mutex);
 
-    const u32 pageCount = s_persistentVertexPageCount.load(std::memory_order_relaxed);
-    const u32 generation = s_persistentVertexGeneration.load(std::memory_order_relaxed);
+    const u32 pageCount = s_vertexPool.count.load(std::memory_order_relaxed);
+    const u32 generation = s_vertexPool.generation.load(std::memory_order_relaxed);
     for (u32 i = 0; i < pageCount; i++) {
-        PersistentVertexPage& page = s_persistentVertexPages[i];
+        PersistentVertexPage& page = s_vertexPool.pages[i];
         if (page.capacity != 0) {
             RetiredVertexPage retired;
             retired.page = std::move(page);
             retired.generation = generation;
             retired.index = i;
-            retired.retiredFrame = s_persistentVertexFrame;
+            retired.retiredFrame = s_vertexPool.frame;
             try {
                 s_retiredVertexPages.push_back(std::move(retired));
             } catch (const std::bad_alloc&) {
@@ -580,24 +531,24 @@ void resetPersistentVertices(void*) {
         }
         page = {};
     }
-    s_persistentVertexPageCount.store(0, std::memory_order_release);
-    s_persistentVertexGeneration.store(generation + 1u, std::memory_order_release);
+    s_vertexPool.count.store(0, std::memory_order_release);
+    s_vertexPool.generation.store(generation + 1u, std::memory_order_release);
 }
 
 static const PersistentVertexPage* findVertexPage(u64 vertexBufferHandle) {
     const u32 pageIndex = (u32)(vertexBufferHandle & 0xFFFFFFFFu) - 1u;
     const u32 generation = (u32)(vertexBufferHandle >> 32);
-    if (generation == s_persistentVertexGeneration.load(std::memory_order_acquire)) {
-        const u32 pageCount = s_persistentVertexPageCount.load(std::memory_order_acquire);
-        if (pageIndex < pageCount) return &s_persistentVertexPages[pageIndex];
+    if (generation == s_vertexPool.generation.load(std::memory_order_acquire)) {
+        const u32 pageCount = s_vertexPool.count.load(std::memory_order_acquire);
+        if (pageIndex < pageCount) return &s_vertexPool.pages[pageIndex];
     }
-    std::lock_guard<std::mutex> lock(s_persistentVertexMutex);
+    std::lock_guard<std::mutex> lock(s_vertexPool.mutex);
     for (const RetiredVertexPage& retired : s_retiredVertexPages) {
         if (retired.generation == generation && retired.index == pageIndex) return &retired.page;
     }
-    if (generation == s_persistentVertexGeneration.load(std::memory_order_relaxed) &&
-        pageIndex < s_persistentVertexPageCount.load(std::memory_order_relaxed)) {
-        return &s_persistentVertexPages[pageIndex];
+    if (generation == s_vertexPool.generation.load(std::memory_order_relaxed) &&
+        pageIndex < s_vertexPool.count.load(std::memory_order_relaxed)) {
+        return &s_vertexPool.pages[pageIndex];
     }
     return nullptr;
 }
@@ -2528,11 +2479,7 @@ static void renderThreadMain() {
             rainfall::dev::overlayFreeDrawData(s_frameQueue.frames[frameIndex].imguiDrawData);
             s_frameQueue.frames[frameIndex].imguiDrawData = nullptr;
 #endif
-            {
-                std::lock_guard<std::mutex> lock(s_threadedState.frameMutex);
-                s_threadedState.frameStates[frameIndex] = gpu::ThreadedFrameSlotState::Free;
-            }
-            s_threadedState.frameCv.notify_all();
+            rainfall::gpu::threadedReleaseFrameSlot(&s_threadedState, frameIndex);
             rainfall::renderthread::noteFrameDone();
             continue;
         }
@@ -2556,16 +2503,10 @@ static void renderThreadMain() {
 
         rainfall::gl::releaseContext();
 
-        {
-            std::lock_guard<std::mutex> lock(s_threadedState.frameMutex);
-            s_threadedState.frameStates[frameIndex] = gpu::ThreadedFrameSlotState::Free;
-        }
-        s_threadedState.frameCv.notify_all();
+        rainfall::gpu::threadedReleaseFrameSlot(&s_threadedState, frameIndex);
 
-        u64 frameEndNs = rainfall::platform::getTicksNS();
-        s_threadedState.renderFrameAccumMs += rainfall::gpu::threadedNsToMs(frameEndNs - frameStartNs);
-        s_threadedState.renderFrameAccumCount++;
-        rainfall::gpu::threadedPublishRenderThreadStats(&s_threadedState, frameEndNs);
+        rainfall::gpu::threadedRecordRenderFrame(&s_threadedState, frameStartNs,
+                                                 rainfall::platform::getTicksNS());
 
 #if RAINFALL_DEV_MODE
         rainfall::dev::overlaySetRenderStats(g_rfRenderState.lastRenderFrameMs, g_rfRenderState.lastRenderThreadWaitMs,
