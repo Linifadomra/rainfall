@@ -1,5 +1,7 @@
 
 #include "rainfall/render/backend.h"
+#include "rainfall/render/texture/texture_pack.h"
+#include "rainfall/render/gpu/sampler_params.h"
 #include "rainfall/render/common/renderer_helpers.h"
 #include "rainfall/render/common/draw_batching.h"
 #include "rainfall/render/rf/renderer.h"
@@ -1885,13 +1887,6 @@ static void prepareTexBinding(const gpu::FrameData* frame, gpu::TexBinding* bind
         !isCtf && !binding->texture && binding->sourceData && binding->width > 0 && g_rfBackend &&
         g_rfBackend->efbIsKnownDest(binding->sourceData);
     int gw = g_rfRenderState.gameWidth > 0 ? g_rfRenderState.gameWidth : 640;
-    f32 effectiveLodBias = binding->lodBias + drawLodBias;
-    u8 effectiveMinFilter = binding->minFilter;
-    u8 effectiveMagFilter = binding->magFilter;
-    rainfall::efb::applyTexSamplerPolicy(applySmallEfbLod, binding->width, gw, binding->lodBias + drawLodBias,
-                               binding->minFilter, binding->magFilter, &effectiveLodBias,
-                               &effectiveMinFilter, &effectiveMagFilter);
-
     ResolvedTextureBinding resolved = {};
     if (!binding->texture && binding->sourceData) {
         resolved = rainfall::gl::resolveTextureBinding(frame, *binding);
@@ -1914,13 +1909,10 @@ static void prepareTexBinding(const gpu::FrameData* frame, gpu::TexBinding* bind
     }
 
     if (!binding->sampler && (binding->texture || binding->sourceData)) {
-        u8 wrapS = resolved.clampToEdge ? 0 : binding->wrapS;
-        u8 wrapT = resolved.clampToEdge ? 0 : binding->wrapT;
-        f32 maxLOD = (binding->maxLODFloat > 0.0f) ? binding->maxLODFloat : (f32)binding->maxLOD;
+        const gpu::SamplerParams sp = gpu::computeSamplerParams(*binding, drawLodBias, applySmallEfbLod, gw,
+                                                                resolved.clampToEdge, binding->texture);
         GLuint samplerId = rainfall::gl::samplerGetOrCreateInternal(
-            wrapS, wrapT, effectiveMinFilter, effectiveMagFilter,
-            binding->minLOD, maxLOD,
-            effectiveLodBias, binding->maxAniso);
+            sp.wrapS, sp.wrapT, sp.minFilter, sp.magFilter, sp.minLOD, sp.maxLOD, sp.lodBias, sp.maxAniso);
         if (samplerId)
             binding->sampler = (void*)(uintptr_t)samplerId;
     }
@@ -2101,12 +2093,8 @@ void prepareUniformStreamsForFrame(gpu::FrameData* frame) {
 static void prepareDrawResources(gpu::FrameData* frame, u32 startCmd, u32 endCmd) {
     if (!frame || startCmd >= endCmd) return;
 
-    const int gameWidth = g_rfRenderState.gameWidth;
-    const int renderWidth = g_rfRenderState.renderWidth;
-    f32 resolutionLodBias = 0.0f;
-    if (gameWidth > 0 && renderWidth > gameWidth) {
-        resolutionLodBias = log2f((float)renderWidth / (float)gameWidth);
-    }
+    const f32 resolutionLodBias =
+        gpu::resolutionLodBias(g_rfRenderState.renderWidth, g_rfRenderState.gameWidth);
 
     for (u32 i = startCmd; i < endCmd; i++) {
         gpu::DrawCommand& cmd = frame->commands[i];
@@ -2127,11 +2115,7 @@ static void prepareDrawResources(gpu::FrameData* frame, u32 startCmd, u32 endCmd
             continue;
         }
 
-        const bool isGlowBlend = (cmd.renderState.blendMode == GX_BM_BLEND &&
-                                  cmd.renderState.srcFactor == GX_BL_SRCALPHA &&
-                                  cmd.renderState.dstFactor == GX_BL_ONE &&
-                                  cmd.renderState.depthWrite == 0);
-        const f32 drawLodBias = isGlowBlend ? resolutionLodBias : 0.0f;
+        const f32 drawLodBias = gpu::drawLodBiasFor(cmd, resolutionLodBias);
 
         gpu::TexBinding* texBindings =
             (gpu::TexBinding*)(frame->texBindingsPool + cmd.texBindingsOffset);
@@ -2397,19 +2381,12 @@ void flushDrawCommandRangeInternal(unsigned int vertexBuffer,
                         if (bind.sampler)
                             samplerId = (u64)bind.sampler;
                         else if (resolved.texture) {
-                            u8 wrapS = resolved.clampToEdge ? 0 : bind.wrapS;
-                            u8 wrapT = resolved.clampToEdge ? 0 : bind.wrapT;
-                            u8 minF = bind.minFilter;
-                            u8 magF = bind.magFilter;
-                            f32 lodBias = bind.lodBias;
-                            rainfall::efb::applyTexSamplerPolicy(
-                                0, bind.width, 0, bind.lodBias, bind.minFilter, bind.magFilter,
-                                &lodBias, &minF, &magF);
-                            f32 maxLOD = (bind.maxLODFloat > 0.0f) ? bind.maxLODFloat : (f32)bind.maxLOD;
+                            const gpu::SamplerParams sp = gpu::computeSamplerParams(
+                                bind, 0.0f, 0, 0, resolved.clampToEdge,
+                                (const void*)(uintptr_t)resolved.texture);
                             samplerId = rainfall::gl::samplerGetOrCreateInternal(
-                                wrapS, wrapT, minF, magF,
-                                bind.minLOD, maxLOD,
-                                lodBias, bind.maxAniso);
+                                sp.wrapS, sp.wrapT, sp.minFilter, sp.magFilter, sp.minLOD, sp.maxLOD,
+                                sp.lodBias, sp.maxAniso);
                         }
                     }
 
