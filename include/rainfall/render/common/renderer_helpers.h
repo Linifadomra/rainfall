@@ -6,6 +6,8 @@
 #include "rainfall/render/gpu/viewport_math.h"
 #include "rainfall/window.h"
 
+#include <atomic>
+
 namespace rainfall::renderer::helpers {
 
 using ClearColorFn = void (*)(float*, float*, float*, float*);
@@ -72,6 +74,23 @@ inline void releaseOwnedWindow(rainfall::Window*& window, bool& ownsWindow) {
     }
     window = nullptr;
     ownsWindow = false;
+}
+
+inline void setGameAspect(std::atomic<float>& target, float aspect, float minAspect = 0.1f) {
+    if (aspect > minAspect) {
+        target.store(aspect, std::memory_order_relaxed);
+        g_rfRenderState.gameAspectRatio = aspect;
+    }
+}
+
+template <class Fn>
+inline void forEachEfbDest(const rainfall::gpu::FrameData* frameData, Fn&& fn) {
+    if (!frameData) return;
+    for (u32 i = 0; i < frameData->efbCopyCount; i++) {
+        const rainfall::gpu::EFBCopyCmd& efb = frameData->efbCopies[i];
+        if (!efb.destPtr) continue;
+        fn(efb);
+    }
 }
 
 } // namespace rainfall::renderer::helpers

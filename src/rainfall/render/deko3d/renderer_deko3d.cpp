@@ -193,11 +193,7 @@ static void refreshWindowViewportFromWindow() {
 
     int newW = 0;
     int newH = 0;
-    s_window.getSizeInPixels(&newW, &newH);
-    if (newW <= 0 || newH <= 0) {
-        s_window.getSize(&newW, &newH);
-    }
-    if (newW <= 0 || newH <= 0) {
+    if (!rainfall::renderer::helpers::queryWindowPixelSize(&s_window, &newW, &newH)) {
         return;
     }
 
@@ -478,17 +474,10 @@ static void flushDrawRangeToOffscreen(rainfall::gpu::FrameData* frameData, u32 s
 }
 
 static void primeFrameEFBTextures(const rainfall::gpu::FrameData* frameData) {
-    if (!frameData) {
-        return;
-    }
-    for (u32 i = 0; i < frameData->efbCopyCount; i++) {
-        const rainfall::gpu::EFBCopyCmd& efb = frameData->efbCopies[i];
-        if (!efb.destPtr) {
-            continue;
-        }
+    rainfall::renderer::helpers::forEachEfbDest(frameData, [](const rainfall::gpu::EFBCopyCmd& efb) {
         rainfall::deko3d::efbGetOrCreate(efb.destPtr, efb.dstW, efb.dstH, efb.isDepth);
         rainfall::deko3d::efbNoteIsCtf(efb.destPtr, efb.isCtf);
-    }
+    });
 }
 
 static void executeColorCopyBlit(const rainfall::gpu::EFBCopyCmd& efb, u32 destTexIndex) {
@@ -1211,10 +1200,7 @@ void rainfall::backend::Deko3d::setWindowViewport(int x, int y, int w, int h) {
 }
 
 void rainfall::backend::Deko3d::setGameAspectRatio(float aspect) {
-    if (aspect > 0.01f) {
-        s_gameAspectRatio.store(aspect, std::memory_order_relaxed);
-        g_rfRenderState.gameAspectRatio = aspect;
-    }
+    rainfall::renderer::helpers::setGameAspect(s_gameAspectRatio, aspect, 0.01f);
 }
 
 bool rainfall::backend::Deko3d::depthIsSampleable() {

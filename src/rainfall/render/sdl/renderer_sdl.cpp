@@ -999,14 +999,11 @@ static void snapshotFrameClearColor(rainfall::gpu::FrameData* frameData) {
 
 namespace rainfall::sdlgpu {
 static void primeFrameEFBTextures(const gpu::FrameData* frameData) {
-    if (!frameData || !s_gpuDevice) return;
-
-    for (u32 i = 0; i < frameData->efbCopyCount; i++) {
-        const gpu::EFBCopyCmd& efb = frameData->efbCopies[i];
-        if (!efb.destPtr) continue;
+    if (!s_gpuDevice) return;
+    rainfall::renderer::helpers::forEachEfbDest(frameData, [](const gpu::EFBCopyCmd& efb) {
         rainfall::gpu::efbGetOrCreateTexture(s_gpuDevice, efb.destPtr, efb.dstW, efb.dstH, efb.isDepth);
         rainfall::gpu::efbNoteIsCtf(efb.destPtr, efb.isCtf);
-    }
+    });
 }
 
 static void resolvePendingDepthDownload() {
@@ -2674,10 +2671,7 @@ bool requestScreenshot(ScreenshotCallback callback, void* user) {
 }
 
 void setGameAspectRatio(float aspect) {
-    if (aspect > 0.1f) {
-        s_gameAspectRatio.store(aspect, std::memory_order_relaxed);
-        g_rfRenderState.gameAspectRatio = aspect;
-    }
+    rainfall::renderer::helpers::setGameAspect(s_gameAspectRatio, aspect);
 }
 } // namespace rainfall::sdlgpu
 

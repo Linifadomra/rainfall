@@ -393,11 +393,7 @@ static void refreshWindowViewportFromWindow() {
 
     int newW = 0;
     int newH = 0;
-    s_window->getSizeInPixels(&newW, &newH);
-    if (newW <= 0 || newH <= 0) {
-        s_window->getSize(&newW, &newH);
-    }
-    if (newW <= 0 || newH <= 0) return;
+    if (!rainfall::renderer::helpers::queryWindowPixelSize(s_window, &newW, &newH)) return;
 
     s_windowWidth = newW;
     s_windowHeight = newH;
@@ -2309,13 +2305,10 @@ static void applyRenderScale(float scale) {
 }
 
 static void primeFrameEFBTextures(const gpu::FrameData* frameData) {
-    if (!frameData) return;
-    for (u32 i = 0; i < frameData->efbCopyCount; i++) {
-        const gpu::EFBCopyCmd& efb = frameData->efbCopies[i];
-        if (!efb.destPtr) continue;
+    rainfall::renderer::helpers::forEachEfbDest(frameData, [](const gpu::EFBCopyCmd& efb) {
         rainfall::gl::efbGetOrCreate(efb.destPtr, efb.dstW, efb.dstH, efb.isDepth);
         rainfall::gl::efbNoteIsCtf(efb.destPtr, efb.isCtf);
-    }
+    });
 }
 
 static void processFrame(gpu::FrameData* frameData) {
@@ -2940,10 +2933,7 @@ bool rainfall::backend::GL::processEvents() {
 }
 
 void rainfall::backend::GL::setGameAspectRatio(float aspect) {
-    if (aspect > 0.1f) {
-        rainfall::gl::s_gameAspectRatio.store(aspect, std::memory_order_relaxed);
-        g_rfRenderState.gameAspectRatio = aspect;
-    }
+    rainfall::renderer::helpers::setGameAspect(rainfall::gl::s_gameAspectRatio, aspect);
 }
 
 bool rainfall::backend::GL::depthIsSampleable() {
