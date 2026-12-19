@@ -1,5 +1,7 @@
 
 #include "rainfall/render/backend.h"
+#include "rainfall/render/common/renderer_helpers.h"
+#include "rainfall/render/common/draw_batching.h"
 #include "rainfall/render/rf/renderer.h"
 #include "rainfall/render/rf_host_alloc.h"
 #include "dolphin/gx.h"
@@ -177,9 +179,7 @@ void setInstancingAllowed(bool isAllowed) {
     s_instancingEnabled = isAllowed;
 }
 
-static inline u32 alignUpU32(u32 value, u32 alignment) {
-    return (value + alignment - 1u) & ~(alignment - 1u);
-}
+using rainfall::renderer::helpers::alignUpU32;
 
 static void invalidateCachedDrawStateInternal() {
     s_stateCache = {};
@@ -1802,31 +1802,6 @@ static constexpr u32 kDrawVtxUniformStride =
 
 
 namespace rainfall::gl {
-static bool drawCommandsShareInstanceBatch(const gpu::DrawCommand& a,
-                                                const gpu::DrawCommand& b) {
-    if (!s_instancingEnabled) return false;
-    if (b.vertexCount == 0 || b.vertexCount == 1) return false;
-    if (a.orthographicProjection || b.orthographicProjection) return false;
-    if (a.vertexBufferHandle != b.vertexBufferHandle) return false;
-    if (a.vertexOffset != b.vertexOffset) return false;
-    if (a.vertexCount != b.vertexCount) return false;
-    if (a.indexOffset != b.indexOffset) return false;
-    if (a.indexCount != b.indexCount) return false;
-    if (a.primitiveType != b.primitiveType) return false;
-    if (a.pipelineKey != b.pipelineKey) return false;
-    if (a.shaderHash != b.shaderHash) return false;
-    if (a.boneVtxUniformOffset != b.boneVtxUniformOffset) return false;
-    if (a.stateVtxUniformOffset != b.stateVtxUniformOffset) return false;
-    if (a.fragUniformOffset != b.fragUniformOffset) return false;
-    if (a.fragPaletteUniformOffset != b.fragPaletteUniformOffset) return false;
-    if (a.numTexBindings != b.numTexBindings) return false;
-    if (a.texBindingsOffset != b.texBindingsOffset) return false;
-    if (a.texBindingsHash != b.texBindingsHash) return false;
-    if (memcmp(&a.viewport, &b.viewport, sizeof(gpu::Viewport)) != 0) return false;
-    if (memcmp(&a.scissor, &b.scissor, sizeof(gpu::Scissor)) != 0) return false;
-    return true;
-}
-
 static inline bool viewportEqual(const gpu::Viewport& a, const gpu::Viewport& b) {
     return a.x == b.x && a.y == b.y && a.w == b.w && a.h == b.h && a.minDepth == b.minDepth &&
            a.maxDepth == b.maxDepth;
@@ -2172,22 +2147,6 @@ void prepareDrawCommandRange(gpu::FrameData* frame, u32 startCmd, u32 endCmd) {
     if (!frame || startCmd >= endCmd) return;
     rainfall::gl::prepareDrawResources(frame, startCmd, endCmd);
 }
-static bool drawSamplesSceneDepth(const gpu::DrawCommand& cmd) {
-    return (cmd.flags & gpu::kSceneDepth) != 0 && cmd.vertexCount != 0 &&
-           cmd.shaderConfigOffset != 0xFFFFFFFFu && cmd.renderState.depthTest &&
-           cmd.renderState.depthFunc != GX_ALWAYS;
-}
-
-int drawRangeSamplesSceneDepth(const gpu::FrameData* frame, u32 startCmd, u32 endCmd) {
-    if (!frame)
-        return 0;
-    for (u32 i = startCmd; i < endCmd && i < frame->commandCount; i++) {
-        if (drawSamplesSceneDepth(frame->commands[i]))
-            return 1;
-    }
-    return 0;
-}
-
 } // namespace rainfall::gl
 
 // TODO remove hack
@@ -2268,20 +2227,13 @@ void flushDrawCommandRangeInternal(unsigned int vertexBuffer,
             cmd0.resolvedPipeline = (void*)pipeline;
         }
 
-        u32 instanceCount = 1;
-        u32 cmdSpan       = 1;
         const u32 instOffset = alignUpU32(instStream.cursor, s_uniformBufferOffsetAlign);
-        const u32 maxInstances = std::min<u32>(kMaxDrawInstances, (instStream.capacity - instOffset) / kDrawVtxUniformStride);
-        while (instanceCount < maxInstances && i + cmdSpan < endCmd) {
-            const gpu::DrawCommand& cn = frame->commands[i + cmdSpan];
-            if (cn.vertexCount == 0) {
-                ++cmdSpan;
-                continue;
-            }
-            if (!rainfall::gl::drawCommandsShareInstanceBatch(cmd0, cn)) break;
-            ++instanceCount;
-            ++cmdSpan;
-        }
+        const u32 maxInstances =
+            std::min<u32>(kMaxDrawInstances, (instStream.capacity - instOffset) / kDrawVtxUniformStride);
+        const gpu::InstanceBatch batch = gpu::scanInstanceBatch(
+            frame->commands, i, endCmd, maxInstances, s_instancingEnabled, kDrawVtxUniformStride);
+        const u32 instanceCount = batch.instanceCount;
+        const u32 cmdSpan = batch.cmdSpan;
         const gpu::DrawCommand& cmd = cmd0;
 
         const bool hasShaderPipeline = (pipeline != nullptr);
@@ -2491,7 +2443,7 @@ void flushDrawCommandRangeInternal(unsigned int vertexBuffer,
         }
 
         if (hasShaderPipeline && (cmd.flags & gpu::kSceneDepth) && s_blackTexture) {
-            GLuint sceneDepth = drawSamplesSceneDepth(cmd) ? getSceneDepthSnapshot() : 0;
+            GLuint sceneDepth = gpu::drawSamplesSceneDepth(cmd) ? getSceneDepthSnapshot() : 0;
             GLuint farDepth = reversedDepth ? s_blackTexture : s_whiteTexture;
             GLuint bgCopy = 0;
             if (const void* bgDest = rainfall::gx::getEfbCopyFallback())

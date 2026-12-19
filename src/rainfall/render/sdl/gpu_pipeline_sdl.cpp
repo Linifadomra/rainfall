@@ -1,3 +1,4 @@
+#include "rainfall/render/common/draw_batching.h"
 #include "rainfall/dev/tweaker.h"
 #include "rainfall/dev/stats.h"
 #include "rainfall/render/rf_host_alloc.h"
@@ -3557,48 +3558,14 @@ namespace rainfall::gpu {
 static constexpr u32 kDrawVtxUniformStride =
     (u32)((sizeof(rainfall::gpu::DrawVtxUniforms) + 15u) & ~15u);
 
-static bool drawSamplesSceneDepth(const rainfall::gpu::DrawCommand& cmd) {
-    return (cmd.flags & rainfall::gpu::kSceneDepth) != 0 && cmd.vertexCount != 0 &&
-           cmd.shaderConfigOffset != 0xFFFFFFFFu && cmd.renderState.depthTest &&
-           cmd.renderState.depthFunc != GX_ALWAYS;
-}
 } // namespace rainfall::gpu
 
 
 int rainfall::gpu::drawRangeSamplesSceneDepth(const rainfall::gpu::FrameData* frame, u32 startCmd, u32 endCmd) {
-    if (!frame)
-        return 0;
-    for (u32 i = startCmd; i < endCmd && i < frame->commandCount; i++) {
-        if (drawSamplesSceneDepth(frame->commands[i]))
-            return 1;
-    }
-    return 0;
+    return rainfall::gpu::commandRangeSamplesSceneDepth(frame, startCmd, endCmd);
 }
 
 namespace rainfall::sdlgpu {
-static bool drawCommandsShareInstanceBatch(const gpu::DrawCommand& a,
-                                                   const gpu::DrawCommand& b) {
-    if (b.vertexCount == 0 || b.vertexCount == 1) return false;
-    if (a.orthographicProjection || b.orthographicProjection) return false;
-    if (a.vertexBufferHandle != b.vertexBufferHandle) return false;
-    if (a.vertexOffset != b.vertexOffset) return false;
-    if (a.vertexCount != b.vertexCount) return false;
-    if (a.indexOffset != b.indexOffset) return false;
-    if (a.indexCount != b.indexCount) return false;
-    if (a.primitiveType != b.primitiveType) return false;
-    if (a.pipelineKey != b.pipelineKey) return false;
-    if (a.shaderHash != b.shaderHash) return false;
-    if (a.boneVtxUniformOffset != b.boneVtxUniformOffset) return false;
-    if (a.stateVtxUniformOffset != b.stateVtxUniformOffset) return false;
-    if (a.fragUniformOffset != b.fragUniformOffset) return false;
-    if (a.fragPaletteUniformOffset != b.fragPaletteUniformOffset) return false;
-    if (a.numTexBindings != b.numTexBindings) return false;
-    if (a.texBindingsOffset != b.texBindingsOffset) return false;
-    if (a.texBindingsHash != b.texBindingsHash) return false;
-    if (memcmp(&a.viewport, &b.viewport, sizeof(gpu::Viewport)) != 0) return false;
-    if (memcmp(&a.scissor, &b.scissor, sizeof(gpu::Scissor)) != 0) return false;
-    return true;
-}
 } // namespace rainfall::sdlgpu
 
 
@@ -3667,24 +3634,11 @@ static void flushDrawCommandRangeInternal(SDL_GPUCommandBuffer* cmdBuf,
             continue;
         }
 
-        u32 instanceCount = 1;
-        u32 cmdSpan = 1;
-        bool drawUniformsContiguous = true;
-        while (i + cmdSpan < endCmd) {
-            const DrawCommand& next = frame->commands[i + cmdSpan];
-            if (next.vertexCount == 0) {
-                cmdSpan++;
-                continue;
-            }
-            if (instanceCount >= (u32)sdlgpu::kMaxDrawInstances) break;
-            if (!rainfall::sdlgpu::drawCommandsShareInstanceBatch(cmd, next)) break;
-            if (next.drawVtxUniformOffset !=
-                cmd.drawVtxUniformOffset + instanceCount * kDrawVtxUniformStride) {
-                drawUniformsContiguous = false;
-            }
-            instanceCount++;
-            cmdSpan++;
-        }
+        const gpu::InstanceBatch batch = gpu::scanInstanceBatch(
+            frame->commands, i, endCmd, (u32)sdlgpu::kMaxDrawInstances, true, kDrawVtxUniformStride);
+        const u32 instanceCount = batch.instanceCount;
+        const u32 cmdSpan = batch.cmdSpan;
+        const bool drawUniformsContiguous = batch.uniformsContiguous;
 
         if (pipeline != lastPipeline) {
             SDL_BindGPUGraphicsPipeline(renderPass, pipeline);

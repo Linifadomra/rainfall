@@ -6,6 +6,8 @@
 #include "rainfall/render/gpu/peekz_ring.h"
 #include "rainfall/render/gpu/rf_overflow_log.h"
 #include "rainfall/render/gpu/viewport_math.h"
+#include "rainfall/render/common/renderer_helpers.h"
+#include "rainfall/render/common/efb_frame_executor.h"
 #include "rainfall/render/common/efb_copy_policy.h"
 #include "rainfall/render/common/efb_frame_split.h"
 #include "efb_poke_z_sdl.h"
@@ -14,6 +16,7 @@
 #include "dolphin/gx.h"
 #include "rainfall/render/gx_internal/internal.h"
 #include "rainfall/render/backend.h"
+#include "rainfall/render/common/persistent_vertex_pool.h"
 #include "rainfall/dev/dev.h"
 #include "rainfall/profiling.h"
 #include "rainfall/render/common/gpu_threaded_internal.h"
@@ -116,10 +119,7 @@ static int s_windowHeight = 480;
 static const float GAME_ASPECT_RATIO_DEFAULT = 4.0f / 3.0f;
 static std::atomic<float> s_gameAspectRatio = 4.0f / 3.0f;
 
-static int s_viewportX = 0;
-static int s_viewportY = 0;
-static int s_viewportWidth = 640;
-static int s_viewportHeight = 480;
+static rainfall::renderer::helpers::ViewportRect s_viewport{0, 0, 640, 480};
 
 static SDL_GPUTexture* s_depthTextureSlots[rainfall::gpu::kFrameQueueDepth] = {};
 static u32 s_curSlot = 0;
@@ -574,15 +574,11 @@ struct RetiredVertexPage {
 namespace rainfall::sdlgpu {
 static constexpr u64 RF_SDL_RETIRED_VERTEX_PAGE_FRAMES = 4u;
 
-static rainfall::sdlgpu::VertexPage s_persistentVertexPages[RF_SDL_MAX_PERSISTENT_VERTEX_PAGES];
+static rainfall::gpu::PersistentVertexPool<rainfall::sdlgpu::VertexPage, RF_SDL_MAX_PERSISTENT_VERTEX_PAGES> s_vertexPool;
 static std::vector<rainfall::sdlgpu::RetiredVertexPage> s_retiredVertexPages;
-static std::mutex s_persistentVertexMutex;
 } // namespace rainfall::sdlgpu
 
-alignas(64) static std::atomic<u32> s_persistentVertexPageCount = 0;
-alignas(64) static std::atomic<u32> s_persistentVertexGeneration = 1;
 namespace rainfall::sdlgpu {
-static u64 s_persistentVertexFrame = 0;
 
 static SDL_GPUCommandBuffer* s_cmdBuf = nullptr;
 static SDL_GPUTexture* s_swapchainTexture = nullptr;
@@ -688,21 +684,8 @@ static int s_gameW = 640;
 static int s_gameH = 456;
 
 static void recalculateViewport(int windowWidth, int windowHeight) {
-    if (windowWidth <= 0 || windowHeight <= 0) return;
-    const float gameAspect = s_gameAspectRatio.load(std::memory_order_relaxed);
-    rainfall::LetterboxViewport vp = rainfall::viewport::computeLetterboxViewport(windowWidth, windowHeight, gameAspect);
-
-    s_viewportX = vp.x;
-    s_viewportY = vp.y;
-    s_viewportWidth = vp.width;
-    s_viewportHeight = vp.height;
-
-    g_rfRenderState.viewportX      = s_viewportX;
-    g_rfRenderState.viewportY      = s_viewportY;
-    g_rfRenderState.viewportWidth  = s_viewportWidth;
-    g_rfRenderState.viewportHeight = s_viewportHeight;
-    g_rfRenderState.windowWidth    = windowWidth;
-    g_rfRenderState.windowHeight   = windowHeight;
+    rainfall::renderer::helpers::applyLetterbox(
+        windowWidth, windowHeight, s_gameAspectRatio.load(std::memory_order_relaxed), &s_viewport);
 }
 
 static void createDepthTexture(Uint32 w, Uint32 h);
@@ -1010,29 +993,17 @@ bool rainfall::sdlgpu::supportsDepthAwareRefraction() {
 
 namespace rainfall::sdlgpu {
 static void snapshotFrameClearColor(rainfall::gpu::FrameData* frameData) {
-    if (!frameData) return;
-
-    float clearR = 0.0f;
-    float clearG = 0.0f;
-    float clearB = 0.0f;
-    float clearA = 1.0f;
-    if (s_getClearColor) {
-        s_getClearColor(&clearR, &clearG, &clearB, &clearA);
-    }
-    setClearColor(frameData, clearR, clearG, clearB, clearA);
+    rainfall::renderer::helpers::snapshotFrameClearColor(frameData, s_getClearColor);
 }
 } // namespace rainfall::sdlgpu
 
 namespace rainfall::sdlgpu {
 static void primeFrameEFBTextures(const gpu::FrameData* frameData) {
-    if (!frameData || !s_gpuDevice) return;
-
-    for (u32 i = 0; i < frameData->efbCopyCount; i++) {
-        const gpu::EFBCopyCmd& efb = frameData->efbCopies[i];
-        if (!efb.destPtr) continue;
+    if (!s_gpuDevice) return;
+    rainfall::renderer::helpers::forEachEfbDest(frameData, [](const gpu::EFBCopyCmd& efb) {
         rainfall::gpu::efbGetOrCreateTexture(s_gpuDevice, efb.destPtr, efb.dstW, efb.dstH, efb.isDepth);
         rainfall::gpu::efbNoteIsCtf(efb.destPtr, efb.isCtf);
-    }
+    });
 }
 
 static void resolvePendingDepthDownload() {
@@ -1163,15 +1134,6 @@ static void clearSwapchainToBlack() {
     }
 }
 
-static u32 getPersistentVertexPageCapacity(u32 size) {
-    u32 capacity = RF_SDL_PERSISTENT_VERTEX_PAGE_SIZE;
-    while (capacity < size) {
-        if (capacity > 0x80000000u) return 0;
-        capacity <<= 1;
-    }
-    return capacity;
-}
-
 static void uploadVertexPage(VertexPage& page, SDL_GPUCommandBuffer* cmdBuf, SDL_GPUCopyPass*& copyPass) {
     if (page.uploadedOffset >= page.writeOffset) return;
 
@@ -1222,24 +1184,24 @@ static void releaseVertexPage(VertexPage& page) {
 static void flushPersistentVertexUploads(SDL_GPUCommandBuffer* cmdBuf) {
     if (!cmdBuf || !s_gpuDevice) return;
 
-    std::lock_guard<std::mutex> lock(s_persistentVertexMutex);
-    const u32 pageCount = s_persistentVertexPageCount.load(std::memory_order_relaxed);
+    std::lock_guard<std::mutex> lock(s_vertexPool.mutex);
+    const u32 pageCount = s_vertexPool.count.load(std::memory_order_relaxed);
     SDL_GPUCopyPass* copyPass = nullptr;
 
     for (RetiredVertexPage& retired : s_retiredVertexPages) {
         rainfall::sdlgpu::uploadVertexPage(retired.page, cmdBuf, copyPass);
     }
     for (u32 i = 0; i < pageCount; i++) {
-        rainfall::sdlgpu::uploadVertexPage(s_persistentVertexPages[i], cmdBuf, copyPass);
+        rainfall::sdlgpu::uploadVertexPage(s_vertexPool.pages[i], cmdBuf, copyPass);
     }
 
     if (copyPass) {
         SDL_EndGPUCopyPass(copyPass);
     }
 
-    s_persistentVertexFrame++;
+    s_vertexPool.frame++;
     for (auto it = s_retiredVertexPages.begin(); it != s_retiredVertexPages.end();) {
-        if (it->retiredFrame + RF_SDL_RETIRED_VERTEX_PAGE_FRAMES < s_persistentVertexFrame) {
+        if (it->retiredFrame + RF_SDL_RETIRED_VERTEX_PAGE_FRAMES < s_vertexPool.frame) {
             rainfall::sdlgpu::releaseVertexPage(it->page);
             it = s_retiredVertexPages.erase(it);
         } else {
@@ -1249,15 +1211,15 @@ static void flushPersistentVertexUploads(SDL_GPUCommandBuffer* cmdBuf) {
 }
 
 static void shutdownPersistentVertices() {
-    std::lock_guard<std::mutex> lock(s_persistentVertexMutex);
-    const u32 pageCount = s_persistentVertexPageCount.load(std::memory_order_relaxed);
+    std::lock_guard<std::mutex> lock(s_vertexPool.mutex);
+    const u32 pageCount = s_vertexPool.count.load(std::memory_order_relaxed);
     for (u32 i = 0; i < pageCount; i++) {
-        VertexPage& page = s_persistentVertexPages[i];
+        VertexPage& page = s_vertexPool.pages[i];
         if (page.buffer) SDL_ReleaseGPUBuffer(s_gpuDevice, page.buffer);
         if (page.transfer) SDL_ReleaseGPUTransferBuffer(s_gpuDevice, page.transfer);
         page = {};
     }
-    s_persistentVertexPageCount.store(0, std::memory_order_release);
+    s_vertexPool.count.store(0, std::memory_order_release);
     for (RetiredVertexPage& retired : s_retiredVertexPages) {
         rainfall::sdlgpu::releaseVertexPage(retired.page);
     }
@@ -1267,7 +1229,7 @@ static void shutdownPersistentVertices() {
 static void reclaimPersistentVertexPagesLocked();
 
 void resetPersistentVertices(void*) {
-    std::lock_guard<std::mutex> lock(s_persistentVertexMutex);
+    std::lock_guard<std::mutex> lock(s_vertexPool.mutex);
     rainfall::sdlgpu::reclaimPersistentVertexPagesLocked();
 }
 
@@ -1276,17 +1238,17 @@ SDL_GPUBuffer* resolveVertexBufferHandle(u64 vertexBufferHandle,
     if (vertexBufferHandle == 0) return transientBuffer;
     const u32 pageIndex = (u32)(vertexBufferHandle & 0xFFFFFFFFu) - 1u;
     const u32 generation = (u32)(vertexBufferHandle >> 32);
-    if (generation == s_persistentVertexGeneration.load(std::memory_order_acquire)) {
-        const u32 pageCount = s_persistentVertexPageCount.load(std::memory_order_acquire);
-        if (pageIndex < pageCount) return s_persistentVertexPages[pageIndex].buffer;
+    if (generation == s_vertexPool.generation.load(std::memory_order_acquire)) {
+        const u32 pageCount = s_vertexPool.count.load(std::memory_order_acquire);
+        if (pageIndex < pageCount) return s_vertexPool.pages[pageIndex].buffer;
     }
-    std::lock_guard<std::mutex> lock(s_persistentVertexMutex);
+    std::lock_guard<std::mutex> lock(s_vertexPool.mutex);
     for (RetiredVertexPage& retired : s_retiredVertexPages) {
         if (retired.generation == generation && retired.index == pageIndex) return retired.page.buffer;
     }
-    if (generation == s_persistentVertexGeneration.load(std::memory_order_relaxed) &&
-        pageIndex < s_persistentVertexPageCount.load(std::memory_order_relaxed)) {
-        return s_persistentVertexPages[pageIndex].buffer;
+    if (generation == s_vertexPool.generation.load(std::memory_order_relaxed) &&
+        pageIndex < s_vertexPool.count.load(std::memory_order_relaxed)) {
+        return s_vertexPool.pages[pageIndex].buffer;
     }
     return nullptr;
 }
@@ -1401,7 +1363,7 @@ static bool presentOffscreen(bool mirror) {
                               (u32)s_renderWidth, (u32)s_renderHeight, &blitSrc);
 #endif
     if (s_upscaleEnabled && !mirror &&
-        s_renderWidth < s_viewportWidth && s_renderHeight < s_viewportHeight) {
+        s_renderWidth < s_viewport.width && s_renderHeight < s_viewport.height) {
         rainfall::sdlgpu::clearSwapchainToBlack();
 #if defined(__APPLE__)
         if (s_upscaleType == UpscaleType::Metalfx &&
@@ -1410,8 +1372,8 @@ static bool presentOffscreen(bool mirror) {
                               (Uint32)s_renderWidth, (Uint32)s_renderHeight,
                               s_depthTextureSlots[s_curSlot],
                               s_upscaleTemporal ? s_velocityTextureSlots[s_curSlot] : nullptr,
-                              s_swapchainTexture, (Uint32)s_viewportX, (Uint32)s_viewportY,
-                              (Uint32)s_viewportWidth, (Uint32)s_viewportHeight)) {
+                              s_swapchainTexture, (Uint32)s_viewport.x, (Uint32)s_viewport.y,
+                              (Uint32)s_viewport.width, (Uint32)s_viewport.height)) {
             return true;
         }
 #endif
@@ -1421,10 +1383,10 @@ static bool presentOffscreen(bool mirror) {
     finalBlit.source.w = s_renderWidth;
     finalBlit.source.h = s_renderHeight;
     finalBlit.destination.texture = s_swapchainTexture;
-    finalBlit.destination.x = s_viewportX;
-    finalBlit.destination.y = s_viewportY;
-    finalBlit.destination.w = s_viewportWidth;
-    finalBlit.destination.h = s_viewportHeight;
+    finalBlit.destination.x = s_viewport.x;
+    finalBlit.destination.y = s_viewport.y;
+    finalBlit.destination.w = s_viewport.width;
+    finalBlit.destination.h = s_viewport.height;
     finalBlit.filter = SDL_GPU_FILTER_LINEAR;
     finalBlit.flip_mode = mirror ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE;
     finalBlit.load_op = SDL_GPU_LOADOP_CLEAR;
@@ -1560,22 +1522,12 @@ static void processFrame(gpu::FrameData* frameData) {
     bool hasEFBCopies = (frameData->efbCopyCount > 0 && s_offscreenColorSlots[s_curSlot]);
 
     if (hasEFBCopies && s_pipelinesReady) {
-        u32 cmdStart = 0;
-        bool firstPass = true;
-        bool efbClearPending = false;
-        u16 efbClearX = 0, efbClearY = 0, efbClearW = 0, efbClearH = 0;
-        u8 efbClearR = 0, efbClearG = 0, efbClearB = 0, efbClearA = 0;
-        u32 efbIdx = 0;
         bool midSubmitDone = false;
 
-        while (cmdStart < frameData->commandCount || efbIdx < frameData->efbCopyCount) {
-            u32 curEfb = efb::kSplitNone;
-            u32 cmdEnd = rainfall::efb::splitFindNext(frameData->efbCopies, frameData->efbCopyCount,
-                                            frameData->commandCount, cmdStart, efbIdx, &curEfb);
-
-            bool needsClear = firstPass || efbClearPending;
-
-            if (cmdStart < cmdEnd || needsClear) {
+        const bool completed = rainfall::efb::runSplitPasses(
+            frameData,
+            [&](u32 cmdStart, u32 cmdEnd, bool firstPass, const gpu::EFBCopyCmd* pending) {
+                const bool needsClear = firstPass || pending;
                 float cr, cg, cb, ca;
                 if (firstPass) {
                     cr = frameData->clearColor[0];
@@ -1607,9 +1559,10 @@ static void processFrame(gpu::FrameData* frameData) {
                 snapshotSceneDepth(s_cmdBuf, frameData, cmdStart, cmdEnd, needsClear);
                 SDL_GPURenderPass* rp = SDL_BeginGPURenderPass(s_cmdBuf, cts, numCts, &dt);
                 if (rp) {
-                    if (efbClearPending) {
-                        rainfall::sdlgpu::efbClearRect(s_cmdBuf, rp, numCts, efbClearX, efbClearY, efbClearW, efbClearH,
-                                             efbClearR, efbClearG, efbClearB, efbClearA);
+                    if (pending) {
+                        rainfall::sdlgpu::efbClearRect(s_cmdBuf, rp, numCts, pending->srcX, pending->srcY,
+                                             pending->srcW, pending->srcH, pending->clearR,
+                                             pending->clearG, pending->clearB, pending->clearA);
                     }
                     rainfall::efb::pokeZSDLApply(s_cmdBuf, rp, numCts, s_renderWidth, s_renderHeight);
                     if (cmdStart < cmdEnd) {
@@ -1619,22 +1572,14 @@ static void processFrame(gpu::FrameData* frameData) {
                     SDL_EndGPURenderPass(rp);
                 }
                 SDL_PopGPUDebugGroup(s_cmdBuf);
-                firstPass = false;
-                efbClearPending = false;
-            }
-
-            if (curEfb != efb::kSplitNone) {
-                const gpu::EFBCopyCmd& efb = frameData->efbCopies[curEfb];
+            },
+            [&](const gpu::EFBCopyCmd& efb) {
                 if (efb.kind != efb::kCopyKindTexture) {
                     efbColorSnapshot(efb.kind == efb::kCopyKindSaveColor, renderTarget);
-                    efbIdx = curEfb + 1;
-                    cmdStart = cmdEnd;
-                    continue;
+                    return rainfall::efb::CopyOutcome::Skipped;
                 }
                 if (efb.isDepth && !s_onDepthEFBCopy) {
-                    efbIdx = curEfb + 1;
-                    cmdStart = cmdEnd;
-                    continue;
+                    return rainfall::efb::CopyOutcome::Skipped;
                 }
 
                 SDL_GPUTexture* efbTex =
@@ -1679,69 +1624,55 @@ static void processFrame(gpu::FrameData* frameData) {
                     }
                     SDL_PopGPUDebugGroup(s_cmdBuf);
                 }
-
-                if (efb.clear) {
-                    efbClearPending = true;
-                    efbClearX = efb.srcX;
-                    efbClearY = efb.srcY;
-                    efbClearW = efb.srcW;
-                    efbClearH = efb.srcH;
-                    efbClearR = efb.clearR;
-                    efbClearG = efb.clearG;
-                    efbClearB = efb.clearB;
-                    efbClearA = efb.clearA;
-                }
-                efbIdx = curEfb + 1;
-                cmdStart = cmdEnd;
+                return rainfall::efb::CopyOutcome::Handled;
+            },
+            [&]() {
                 if (s_cmdBuf && !midSubmitDone) {
                     rainfall::sdlgpu::submitAndReacquire();
                     midSubmitDone = true;
                 }
-                if (!s_cmdBuf)
-                    return;
-            } else {
-                cmdStart = cmdEnd;
-                break;
-            }
-        }
+                return s_cmdBuf != nullptr;
+            },
+            [&](u32 cmdStart, const gpu::EFBCopyCmd* pending) {
+                const bool needsClear = pending != nullptr;
+                float cr = 0, cg = 0, cb = 0, ca = 0;
+                SDL_GPUColorTargetInfo cts[2];
+                u32 numCts = rainfall::sdlgpu::fillSceneColorTargets(cts, renderTarget, false, cr, cg, cb, ca);
 
-        if (cmdStart < frameData->commandCount) {
-            bool needsClear = efbClearPending;
-            float cr = 0, cg = 0, cb = 0, ca = 0;
-            SDL_GPUColorTargetInfo cts[2];
-            u32 numCts = rainfall::sdlgpu::fillSceneColorTargets(cts, renderTarget, false, cr, cg, cb, ca);
-
-            SDL_GPUDepthStencilTargetInfo dt = {};
-            dt.texture = s_depthTextureSlots[s_curSlot];
-            dt.clear_depth = 0.0f;
-            dt.load_op = needsClear ? SDL_GPU_LOADOP_CLEAR : SDL_GPU_LOADOP_LOAD;
-            const bool tailKeepDepth = s_upscaleEnabled ||
-                (s_depthDownloadBuffer[0] && frameData->peekZRequestCount > 0) || rainfall::postprocess::needsDepth();
-            dt.store_op = tailKeepDepth ? SDL_GPU_STOREOP_STORE : SDL_GPU_STOREOP_DONT_CARE;
-            if (s_hasStencil) {
-                dt.stencil_load_op = needsClear ? SDL_GPU_LOADOP_CLEAR : SDL_GPU_LOADOP_DONT_CARE;
-                dt.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
-            }
-
-            rainfall::efb::pokeZSDLPrepare(s_cmdBuf, needsClear, s_renderWidth, s_renderHeight,
-                                 s_initParams.gameWidth, s_initParams.gameHeight);
-
-            SDL_PushGPUDebugGroup(s_cmdBuf, "seg-tail");
-            snapshotSceneDepth(s_cmdBuf, frameData, cmdStart, frameData->commandCount, needsClear);
-            SDL_GPURenderPass* rp = SDL_BeginGPURenderPass(s_cmdBuf, cts, numCts, &dt);
-            if (rp) {
-                if (efbClearPending) {
-                    rainfall::sdlgpu::efbClearRect(s_cmdBuf, rp, numCts, efbClearX, efbClearY, efbClearW, efbClearH,
-                                         efbClearR, efbClearG, efbClearB, efbClearA);
+                SDL_GPUDepthStencilTargetInfo dt = {};
+                dt.texture = s_depthTextureSlots[s_curSlot];
+                dt.clear_depth = 0.0f;
+                dt.load_op = needsClear ? SDL_GPU_LOADOP_CLEAR : SDL_GPU_LOADOP_LOAD;
+                const bool tailKeepDepth = s_upscaleEnabled ||
+                    (s_depthDownloadBuffer[0] && frameData->peekZRequestCount > 0) || rainfall::postprocess::needsDepth();
+                dt.store_op = tailKeepDepth ? SDL_GPU_STOREOP_STORE : SDL_GPU_STOREOP_DONT_CARE;
+                if (s_hasStencil) {
+                    dt.stencil_load_op = needsClear ? SDL_GPU_LOADOP_CLEAR : SDL_GPU_LOADOP_DONT_CARE;
+                    dt.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
                 }
-                rainfall::efb::pokeZSDLApply(s_cmdBuf, rp, numCts, s_renderWidth, s_renderHeight);
-                RF_ZONE_NAMED("RenderPass:EFBTail");
-                rainfall::gpu::flushDrawCommandRange(s_cmdBuf, rp, s_vertexBuffer, frameData,
-                                           cmdStart, frameData->commandCount);
-                SDL_EndGPURenderPass(rp);
-            }
-            SDL_PopGPUDebugGroup(s_cmdBuf);
-        }
+
+                rainfall::efb::pokeZSDLPrepare(s_cmdBuf, needsClear, s_renderWidth, s_renderHeight,
+                                     s_initParams.gameWidth, s_initParams.gameHeight);
+
+                SDL_PushGPUDebugGroup(s_cmdBuf, "seg-tail");
+                snapshotSceneDepth(s_cmdBuf, frameData, cmdStart, frameData->commandCount, needsClear);
+                SDL_GPURenderPass* rp = SDL_BeginGPURenderPass(s_cmdBuf, cts, numCts, &dt);
+                if (rp) {
+                    if (pending) {
+                        rainfall::sdlgpu::efbClearRect(s_cmdBuf, rp, numCts, pending->srcX, pending->srcY,
+                                             pending->srcW, pending->srcH, pending->clearR,
+                                             pending->clearG, pending->clearB, pending->clearA);
+                    }
+                    rainfall::efb::pokeZSDLApply(s_cmdBuf, rp, numCts, s_renderWidth, s_renderHeight);
+                    RF_ZONE_NAMED("RenderPass:EFBTail");
+                    rainfall::gpu::flushDrawCommandRange(s_cmdBuf, rp, s_vertexBuffer, frameData,
+                                               cmdStart, frameData->commandCount);
+                    SDL_EndGPURenderPass(rp);
+                }
+                SDL_PopGPUDebugGroup(s_cmdBuf);
+            });
+        if (!completed)
+            return;
 
         if (!rainfall::sdlgpu::presentOffscreen(frameData->mirrorMode != 0))
             return;
@@ -1888,16 +1819,16 @@ static void processFrame(gpu::FrameData* frameData) {
 }
 
 static void reclaimPersistentVertexPagesLocked() {
-    const u32 pageCount = s_persistentVertexPageCount.load(std::memory_order_relaxed);
-    const u32 generation = s_persistentVertexGeneration.load(std::memory_order_relaxed);
+    const u32 pageCount = s_vertexPool.count.load(std::memory_order_relaxed);
+    const u32 generation = s_vertexPool.generation.load(std::memory_order_relaxed);
     for (u32 i = 0; i < pageCount; i++) {
-        VertexPage& page = s_persistentVertexPages[i];
+        VertexPage& page = s_vertexPool.pages[i];
         if (page.capacity != 0) {
             RetiredVertexPage retired;
             retired.page = std::move(page);
             retired.generation = generation;
             retired.index = i;
-            retired.retiredFrame = s_persistentVertexFrame;
+            retired.retiredFrame = s_vertexPool.frame;
             try {
                 s_retiredVertexPages.push_back(std::move(retired));
             } catch (const std::bad_alloc&) {
@@ -1905,59 +1836,23 @@ static void reclaimPersistentVertexPagesLocked() {
         }
         page = {};
     }
-    s_persistentVertexPageCount.store(0, std::memory_order_release);
-    s_persistentVertexGeneration.store(generation + 1u, std::memory_order_release);
+    s_vertexPool.count.store(0, std::memory_order_release);
+    s_vertexPool.generation.store(generation + 1u, std::memory_order_release);
     rainfall::renderer::bumpResourceGeneration();
 }
 
 bool allocPersistentVertices(const void* data, u32 size,
                                             u64* outBufferHandle, u32* outOffset) {
     if (!data || size == 0 || !outBufferHandle || !outOffset) return false;
-
-    VertexPage* targetPage = nullptr;
-    u32 offset = 0;
-    u32 pageIndex = 0;
     try {
-        std::lock_guard<std::mutex> lock(s_persistentVertexMutex);
-
-        pageIndex = s_persistentVertexPageCount.load(std::memory_order_relaxed);
-        if (pageIndex > 0) {
-            VertexPage& page = s_persistentVertexPages[pageIndex - 1];
-            if (page.writeOffset + size <= page.capacity)
-                pageIndex--;
-        }
-
-        if (pageIndex == s_persistentVertexPageCount.load(std::memory_order_relaxed)) {
-            if (pageIndex >= RF_SDL_MAX_PERSISTENT_VERTEX_PAGES) {
-                rainfall::sdlgpu::reclaimPersistentVertexPagesLocked();
-                pageIndex = 0;
-            }
-            const u32 capacity = rainfall::sdlgpu::getPersistentVertexPageCapacity(size);
-            if (capacity < size) return false;
-            VertexPage& page = s_persistentVertexPages[pageIndex];
-            page = {};
-            try {
-                page.shadow.resize(capacity);
-            } catch (const std::bad_alloc&) {
-                page = {};
-                return false;
-            }
-            page.capacity = capacity;
-            s_persistentVertexPageCount.store(pageIndex + 1, std::memory_order_release);
-        }
-
-        VertexPage& page = s_persistentVertexPages[pageIndex];
-        offset = page.writeOffset;
-        page.writeOffset += size;
-        targetPage = &page;
-
-        *outBufferHandle = ((u64)s_persistentVertexGeneration.load(std::memory_order_relaxed) << 32) | ((u64)pageIndex + 1u);
-        *outOffset = offset;
-        memcpy(targetPage->shadow.data() + offset, data, size);
+        return s_vertexPool.alloc(data, size, RF_SDL_PERSISTENT_VERTEX_PAGE_SIZE, outBufferHandle,
+                                  outOffset, []() {
+                                      rainfall::sdlgpu::reclaimPersistentVertexPagesLocked();
+                                      return true;
+                                  });
     } catch (...) {
         return false;
     }
-    return true;
 }
 
 static void renderThreadMain() {
@@ -2020,9 +1915,7 @@ static void renderThreadMain() {
         u64 frameStartNs = rainfall::platform::getTicksNS();
         rainfall::sdlgpu::processFrame(&s_frameQueue.frames[frameIndex]);
         u64 frameEndNs = rainfall::platform::getTicksNS();
-        s_threadedState.renderFrameAccumMs += rainfall::gpu::threadedNsToMs(frameEndNs - frameStartNs);
-        s_threadedState.renderFrameAccumCount++;
-        rainfall::gpu::threadedPublishRenderThreadStats(&s_threadedState, frameEndNs);
+        rainfall::gpu::threadedRecordRenderFrame(&s_threadedState, frameStartNs, frameEndNs);
 
 #if RAINFALL_DEV_MODE
         rainfall::dev::overlaySetRenderStats(g_rfRenderState.lastRenderFrameMs, g_rfRenderState.lastRenderThreadWaitMs,
@@ -2030,17 +1923,13 @@ static void renderThreadMain() {
                                    s_frameQueue.frames[frameIndex].preMergeCommandCount);
 #endif
 
-        {
-            std::lock_guard<std::mutex> lock(s_threadedState.frameMutex);
 #if RAINFALL_DEV_MODE
-            if (s_frameQueue.frames[frameIndex].imguiDrawData) {
-                rainfall::dev::overlayFreeDrawData(s_frameQueue.frames[frameIndex].imguiDrawData);
-                s_frameQueue.frames[frameIndex].imguiDrawData = nullptr;
-            }
-#endif
-            s_threadedState.frameStates[frameIndex] = gpu::ThreadedFrameSlotState::Free;
+        if (s_frameQueue.frames[frameIndex].imguiDrawData) {
+            rainfall::dev::overlayFreeDrawData(s_frameQueue.frames[frameIndex].imguiDrawData);
+            s_frameQueue.frames[frameIndex].imguiDrawData = nullptr;
         }
-        s_threadedState.frameCv.notify_all();
+#endif
+        rainfall::gpu::threadedReleaseFrameSlot(&s_threadedState, frameIndex);
         rainfall::renderthread::noteFrameDone();
 
         rainfall::sdlgpu::resolvePendingDepthDownload();
@@ -2059,12 +1948,7 @@ static int getRenderHeightCallback() { return s_renderHeight; }
 
 namespace rainfall::sdlgpu {
 static void releaseWindow() {
-    rainfall::window::setActive(nullptr);
-    if (s_window && s_ownsWindow) {
-        s_window->destroy();
-    }
-    s_window = nullptr;
-    s_ownsWindow = false;
+    rainfall::renderer::helpers::releaseOwnedWindow(s_window, s_ownsWindow);
 }
 
 bool rendererInit(const backend::InitParams* params) {
@@ -2787,10 +2671,7 @@ bool requestScreenshot(ScreenshotCallback callback, void* user) {
 }
 
 void setGameAspectRatio(float aspect) {
-    if (aspect > 0.1f) {
-        s_gameAspectRatio.store(aspect, std::memory_order_relaxed);
-        g_rfRenderState.gameAspectRatio = aspect;
-    }
+    rainfall::renderer::helpers::setGameAspect(s_gameAspectRatio, aspect);
 }
 } // namespace rainfall::sdlgpu
 

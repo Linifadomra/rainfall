@@ -55,5 +55,7 @@ bool threadedTryDequeueFrameIndexLocked(ThreadedSubmissionState* state, u32* out
 void threadedEnqueueFrameLocked(ThreadedSubmissionState* state, u32 frameIndex);
 void threadedPublishGameThreadStats(ThreadedSubmissionState* state, u64 nowNs);
 void threadedPublishRenderThreadStats(ThreadedSubmissionState* state, u64 nowNs);
+void threadedReleaseFrameSlot(ThreadedSubmissionState* state, u32 frameIndex);
+void threadedRecordRenderFrame(ThreadedSubmissionState* state, u64 startNs, u64 endNs);
 } // namespace rainfall::gpu
 
