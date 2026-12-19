@@ -3,6 +3,7 @@
 #include "rainfall/dev/core.h"
 #include "rainfall/dev/stats.h"
 #include "rainfall/dev/tweaker.h"
+#include "rainfall/dev/snapshot.h"
 #include "rainfall/dev/console.h"
 #include "rainfall/render/gx_internal/state.h"
 #include "rainfall/render/gpu/gpu_pipeline.h"
@@ -650,32 +651,98 @@ static void drawTweakerPanel(const rainfall::dev::Panel& panel) {
             ImGui::Checkbox("Wireframe",       &ov->forceWireframe);
             ImGui::Checkbox("No textures",     &ov->forceNoTextures);
             ImGui::Checkbox("No blending",     &ov->forceNoBlend);
-            ImGui::Checkbox("No depth write",  &ov->forceNoDepthWrite);
-            ImGui::Checkbox("No depth test",   &ov->forceNoDepthTest);
+            ImGui::Checkbox("No depth",        &ov->forceNoDepthTest);
             ImGui::Checkbox("No culling",      &ov->forceNoCull);
-            ImGui::Checkbox("No fog",          &ov->forceNoFog);
-            ImGui::Checkbox("No lighting",     &ov->forceNoLighting);
+            ImGui::Checkbox("No alpha test",   &ov->forceNoAlphaTest);
         }
 
-        if (ImGui::CollapsingHeader("Texture Debug")) {
-            ImGui::Checkbox("Checkerboard textures", &ov->replaceTexturesCheckerboard);
-            ImGui::Checkbox("UV gradient textures",  &ov->replaceTexturesUVGradient);
+        if (ImGui::CollapsingHeader("Output View")) {
+            static const char* views[] = {"Normal", "Depth", "Overdraw"};
+            ImGui::Combo("View", &ov->outputView, views, 3);
+            if (ov->outputView == 2)
+                ImGui::TextDisabled("Each draw adds a fixed amount. Brighter means more overdraw.");
         }
 
-        if (ImGui::CollapsingHeader("TEV Debug")) {
-            ImGui::SliderInt("Isolate TEV stage", &ov->isolateTevStage, -1, 15);
-            if (ov->isolateTevStage >= 0)
-                ImGui::TextColored(ImVec4(1,1,0,1), "Showing only stage %d", ov->isolateTevStage);
-            ImGui::Checkbox("Alpha as grayscale", &ov->showAlphaAsGrayscale);
-            ImGui::SliderFloat("Alpha override", &ov->alphaOverride, -1.0f, 1.0f, "%.2f");
+        if (ImGui::CollapsingHeader("Texture Sampling")) {
+            static const char* filters[] = {"Game", "Nearest", "Bilinear", "Trilinear"};
+            ImGui::Combo("Filter", &ov->filterMode, filters, 4);
+            ImGui::SliderFloat("LOD bias", &ov->lodBias, -4.0f, 4.0f, "%.2f");
+            static const char* anisoNames[] = {"Game", "1x", "2x", "4x", "8x", "16x"};
+            static const int anisoValues[] = {0, 1, 2, 4, 8, 16};
+            int anisoIndex = 0;
+            for (int i = 0; i < 6; i++)
+                if (anisoValues[i] == ov->anisoOverride) anisoIndex = i;
+            if (ImGui::Combo("Anisotropy", &anisoIndex, anisoNames, 6))
+                ov->anisoOverride = anisoValues[anisoIndex];
+            ImGui::TextDisabled("Paletted textures keep their own filtering.");
         }
 
-        if (ImGui::CollapsingHeader("Shader Filter")) {
-            ImGui::Text("Hash: 0x%016llX", (unsigned long long)ov->filterShaderHash);
-            ImGui::Checkbox("Invert filter", &ov->invertShaderFilter);
-            if (ImGui::Button("Clear filter")) ov->filterShaderHash = 0;
-            ImGui::SameLine();
-            ImGui::Text(ov->filterShaderHash ? "ACTIVE" : "off");
+        if (ImGui::CollapsingHeader("Render State")) {
+            static const char* blendFactors[] = {"Game", "Zero", "One", "Src color", "Inv src color",
+                                                 "Src alpha", "Inv src alpha", "Dst alpha", "Inv dst alpha"};
+            static const char* depthFuncs[] = {"Game", "Never", "Less", "Equal", "LEqual", "Greater", "NEqual", "GEqual", "Always"};
+            static const char* cullModes[] = {"Game", "None", "Front", "Back", "All"};
+            int src = ov->overrideBlendSrc + 1;
+            int dst = ov->overrideBlendDst + 1;
+            int depth = ov->overrideDepthFunc + 1;
+            int cull = ov->overrideCullMode + 1;
+            if (ImGui::Combo("Blend source", &src, blendFactors, 9)) ov->overrideBlendSrc = src - 1;
+            if (ImGui::Combo("Blend dest", &dst, blendFactors, 9)) ov->overrideBlendDst = dst - 1;
+            if (ImGui::Combo("Depth func", &depth, depthFuncs, 9)) ov->overrideDepthFunc = depth - 1;
+            if (ImGui::Combo("Cull mode", &cull, cullModes, 5)) ov->overrideCullMode = cull - 1;
+        }
+
+        if (ImGui::CollapsingHeader("Draw Stepper")) {
+            if (!rainfall::dev::frameSnapshotActive()) {
+                if (rainfall::dev::frameSnapshotPending()) {
+                    ImGui::TextDisabled("Capturing the next frame...");
+                } else if (ImGui::Button("Capture frame")) {
+                    rainfall::dev::frameSnapshotRequest();
+                }
+            } else {
+                if (ImGui::Button("Release frame")) {
+                    rainfall::dev::frameSnapshotRelease();
+                    ov->stopAfterDraw = -1;
+                    ov->onlyDraw = -1;
+                }
+                ImGui::SameLine();
+                if (ImGui::Button("Recapture")) rainfall::dev::frameSnapshotRequest();
+
+                const int drawCount = (int)rainfall::dev::frameSnapshotDrawCount();
+                const int lastDraw = drawCount > 0 ? drawCount - 1 : 0;
+                ImGui::Text("Captured frame: %d draws", drawCount);
+
+                bool stopOn = ov->stopAfterDraw >= 0;
+                if (ImGui::Checkbox("Stop after draw", &stopOn))
+                    ov->stopAfterDraw = stopOn ? lastDraw : -1;
+                if (stopOn) {
+                    ImGui::SliderInt("##stopAfter", &ov->stopAfterDraw, 0, lastDraw);
+                    if (ImGui::Button("<")) ov->stopAfterDraw = ov->stopAfterDraw > 0 ? ov->stopAfterDraw - 1 : 0;
+                    ImGui::SameLine();
+                    if (ImGui::Button(">")) ov->stopAfterDraw = ov->stopAfterDraw < lastDraw ? ov->stopAfterDraw + 1 : lastDraw;
+                    ImGui::SameLine();
+                    ImGui::Text("%d of %d", ov->stopAfterDraw + 1, drawCount);
+                }
+
+                bool onlyOn = ov->onlyDraw >= 0;
+                if (ImGui::Checkbox("Only draw", &onlyOn))
+                    ov->onlyDraw = onlyOn ? (stopOn ? ov->stopAfterDraw : 0) : -1;
+                if (onlyOn)
+                    ImGui::SliderInt("##onlyDraw", &ov->onlyDraw, 0, lastDraw);
+
+                const int infoIndex = onlyOn ? ov->onlyDraw : (stopOn ? ov->stopAfterDraw : -1);
+                rainfall::gpu::DrawCommand info = {};
+                if (infoIndex >= 0 && rainfall::dev::frameSnapshotGetDraw((u32)infoIndex, &info)) {
+                    ImGui::Separator();
+                    ImGui::Text("Draw %d: %u vertices, primitive %u, %u textures", infoIndex, info.vertexCount,
+                                (unsigned)info.primitiveType, (unsigned)info.numTexBindings);
+                    ImGui::Text("Shader 0x%016llX", (unsigned long long)info.shaderHash);
+                    ImGui::Text("Blend mode %u (src %u, dst %u)", (unsigned)info.renderState.blendMode,
+                                (unsigned)info.renderState.srcFactor, (unsigned)info.renderState.dstFactor);
+                    ImGui::Text("Depth test %u, write %u, func %u", (unsigned)info.renderState.depthTest,
+                                (unsigned)info.renderState.depthWrite, (unsigned)info.renderState.depthFunc);
+                }
+            }
         }
 
         if (ImGui::CollapsingHeader("Frame Control")) {
@@ -1045,9 +1112,9 @@ static void drawShaderPanel(const rainfall::dev::Panel& panel) {
         ImGui::Text("Cached shaders: %d  (hits: %u  misses: %u)", cacheSize, hits, misses);
         ImGui::Separator();
 
+        static u64 s_selectedHash = 0;
         static u64 s_shaderHashes[256];
         static int s_numHashes = 0;
-        static u64 s_selectedHash = 0;
         static bool s_showVS = true;
 
         if (ImGui::Button("Refresh list")) {
@@ -1075,19 +1142,6 @@ static void drawShaderPanel(const rainfall::dev::Panel& panel) {
         if (s_selectedHash != 0) {
             ImGui::Text("Hash: 0x%016llX", (unsigned long long)s_selectedHash);
 
-            rainfall::dev::GXOverrides* ov = rainfall::dev::tweakerGetOverrides();
-            if (ov) {
-                ImGui::SameLine();
-                if (ImGui::SmallButton("Filter this")) {
-                    ov->filterShaderHash = s_selectedHash;
-                    ov->invertShaderFilter = false;
-                }
-                ImGui::SameLine();
-                if (ImGui::SmallButton("Hide this")) {
-                    ov->filterShaderHash = s_selectedHash;
-                    ov->invertShaderFilter = true;
-                }
-            }
 
             if (ImGui::RadioButton("Vertex", s_showVS)) s_showVS = true;
             ImGui::SameLine();

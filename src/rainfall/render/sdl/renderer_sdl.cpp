@@ -18,6 +18,7 @@
 #include "rainfall/render/backend.h"
 #include "rainfall/render/common/persistent_vertex_pool.h"
 #include "rainfall/dev/dev.h"
+#include "rainfall/dev/snapshot.h"
 #include "rainfall/profiling.h"
 #include "rainfall/render/common/gpu_threaded_internal.h"
 #include "rainfall/window.h"
@@ -2577,12 +2578,13 @@ void rendererEndFrame() {
 
     const u32 submittedFrame = s_threadedState.currentWriteFrame;
     gpu::FrameData* submitFrame = &s_frameQueue.frames[submittedFrame];
+    rainfall::dev::frameSnapshotApply(submitFrame);
     snapshotFrameClearColor(submitFrame);
     s_lastPreMergeCount = submitFrame->commandCount;
     s_lastVertexBytes = submitFrame->cpuWriteOffset;
     submitFrame->preMergeCommandCount = submitFrame->commandCount;
     finalizeCommands(submitFrame);
-    u32 merged = mergeCommands(submitFrame);
+    u32 merged = rainfall::dev::frameSnapshotActive() ? 0 : mergeCommands(submitFrame);
     s_lastDrawCount = submitFrame->commandCount - merged;
     submitFrame->postMergeCommandCount = s_lastDrawCount;
 

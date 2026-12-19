@@ -327,7 +327,7 @@ void submitDrawWithVertexBuffer(u64 vertexBufferHandle, u32 ringOffset,
 #if RAINFALL_DEV_MODE
     rainfall::dev::statsRecordDraw();
 
-    if (rainfall::dev::tweakerShouldSkipDraw(s_shaderHash)) {
+    if (rainfall::dev::tweakerShouldSkipDraw()) {
         g_gxState.dirtyFlags = 0;
         rainfall::dev::incrementDrawIndex();
         return;
@@ -351,6 +351,12 @@ void submitDrawWithVertexBuffer(u64 vertexBufferHandle, u32 ringOffset,
     bool wantBones = (g_gxState.vtxDesc[GX_VA_PNMTXIDX] == GX_DIRECT && s_uniformMtx < 0);
     bool shaderChanged = (dirty & kShaderDirty) != 0 || uniformMtxModeChanged ||
                          wantBones != (s_shaderConfig.useBones != 0);
+#if RAINFALL_DEV_MODE
+    static u32 s_lastTweakShaderKey = 0;
+    const u32 tweakShaderKey = rainfall::dev::tweakerShaderKey();
+    shaderChanged = shaderChanged || tweakShaderKey != s_lastTweakShaderKey;
+    s_lastTweakShaderKey = tweakShaderKey;
+#endif
     if (shaderChanged) {
         rainfall::gx::getDevice().GetShaderConfig(&s_shaderConfig, s_uniformMtx);
         u64 prevHash = s_shaderHash;
@@ -513,8 +519,16 @@ void submitDrawWithVertexBuffer(u64 vertexBufferHandle, u32 ringOffset,
                                vertCount, &s_renderState, s_texBindings, s_numTexBindings,
                                &s_viewport);
     }
-    rainfall::dev::tweakerApplyRenderState(&s_renderState, s_shaderHash);
-    rainfall::dev::tweakerApplyTextures((void**)s_texBindings, s_numTexBindings);
+    rainfall::dev::tweakerApplyRenderState(&s_renderState);
+    gpu::TexBinding tweakedTexBindings[8];
+    const gpu::TexBinding* drawTexBindings = s_texBindings;
+    if (rainfall::dev::tweakerChangesSampling()) {
+        memcpy(tweakedTexBindings, s_texBindings, sizeof(tweakedTexBindings));
+        rainfall::dev::tweakerApplyBindings(tweakedTexBindings, s_numTexBindings);
+        drawTexBindings = tweakedTexBindings;
+    }
+#else
+    const gpu::TexBinding* drawTexBindings = s_texBindings;
 #endif
 
     u8 orthoProj = (g_gxState.projType != GX_PERSPECTIVE) ? 1u : 0u;
@@ -554,7 +568,7 @@ void submitDrawWithVertexBuffer(u64 vertexBufferHandle, u32 ringOffset,
             shaderConfig->useBones ? &s_boneVtxUniforms : nullptr, s_boneVtxDirty ? 1 : 0,
             &s_stateVtxUniforms, s_stateVtxDirty ? 1 : 0, &s_fragUniforms,
             s_fragUniformDirty ? 1 : 0, needPalette ? &s_palUniforms : nullptr, renderState,
-            s_texBindings, s_numTexBindings, &s_viewport, &scissorEff, orthoProj, pipeKey);
+            drawTexBindings, s_numTexBindings, &s_viewport, &scissorEff, orthoProj, pipeKey);
     };
     auto pipelineKeyFor = [&](u64 shaderHash, const gpu::RenderState* renderState) -> u64 {
         u64 key = g_rfBackend ? g_rfBackend->hashPipelineKey(shaderHash, sdlPrim, renderState) : 0;

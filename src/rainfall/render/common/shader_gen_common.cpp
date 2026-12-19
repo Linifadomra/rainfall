@@ -1121,7 +1121,19 @@ std::string fragmentShader(const Config& config,
             }
             const std::string coordArg = indOffsetGenerated ? std::string("indOffset") : uvName;
             const std::string biasArg = "u_texSize[" + std::to_string((int)stage.texMapId) + "].z";
-            if (indexedSamp && indexedLin && ((config.texIndexedMemory >> stage.texMapId) & 1)) {
+            if (config.texDebugMode == 1) {
+                fs << "        float4 texSample" << stageIdx << " = float4(1.0, 1.0, 1.0, 1.0);\n";
+            } else if (config.texDebugMode == 2) {
+                fs << "        float checkSel" << stageIdx << " = step(0.5, frac((floor(" << coordArg
+                   << ".x * 8.0) + floor(" << coordArg << ".y * 8.0)) * 0.5));\n";
+                fs << "        float4 texSample" << stageIdx << " = float4(checkSel" << stageIdx
+                   << " + (1.0 - checkSel" << stageIdx << ") * 0.125, (1.0 - checkSel" << stageIdx
+                   << ") * 0.125, checkSel" << stageIdx << " + (1.0 - checkSel" << stageIdx
+                   << ") * 0.125, 1.0);\n";
+            } else if (config.texDebugMode == 3) {
+                fs << "        float4 texSample" << stageIdx << " = float4(frac(" << coordArg << ".x), frac("
+                   << coordArg << ".y), 0.0, 1.0);\n";
+            } else if (indexedSamp && indexedLin && ((config.texIndexedMemory >> stage.texMapId) & 1)) {
                 fs << "        float4 texSample" << stageIdx << " = RF_PALETTE_BILINEAR0_CALL(tex"
                    << (int)stage.texMapId << ", samp" << (int)stage.texMapId << ", " << coordArg << ");\n";
             } else if (indexedSamp && indexedLin) {
@@ -1379,6 +1391,15 @@ std::string fragmentShader(const Config& config,
             fs << "        prev = float4((c << 2) | (c >> 4)) * (1.0 / 255.0);\n";
         }
         fs << "    }\n";
+    }
+
+    if (config.outDebugMode == 1) {
+        const char* depthExpr = target.language != Lang::Glsl ? "RF_FS_IN(position).z"
+                                : target.reversedDepth        ? "gl_FragCoord.z"
+                                                              : "(1.0 - gl_FragCoord.z)";
+        fs << "    { float dbgDepth = " << depthExpr << "; prev = float4(dbgDepth, dbgDepth, dbgDepth, 1.0); }\n";
+    } else if (config.outDebugMode == 2) {
+        fs << "    prev = float4(0.1, 0.1, 0.1, 1.0);\n";
     }
 
     fs << "    // INJECT_BEFORE_RETURN\n";
