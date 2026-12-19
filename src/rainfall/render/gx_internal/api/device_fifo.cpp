@@ -99,7 +99,7 @@ void Device::GXPeekZ(u16 x, u16 y, u32* z) {
         return;
     bool hit = false;
     float depth = rainfall::renderer::readDepth(x, y, &hit);
-    *z = hit ? (u32)(depth * 16777215.0f) : 0x00FFFFFFu;
+    if (hit) *z = (u32)(depth * 16777215.0f);
 }
 void Device::GXPokeZ(u16 x, u16 y, u32 z) {
     namespace efb = rainfall::render::efb;
