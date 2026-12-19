@@ -1,4 +1,6 @@
 #include "rainfall/render/backend.h"
+#include "rainfall/render/common/renderer_helpers.h"
+#include "rainfall/render/common/draw_batching.h"
 #include "dolphin/gx.h"
 #include "rainfall/render/gx_internal/internal.h"
 #include "rainfall/render/texture/texture_cache.h"
@@ -144,9 +146,7 @@ static DkVtxBufferState s_vertexBufferState[1];
 static bool s_vertexLayoutReady = false;
 
 namespace rainfall::deko3d {
-static inline u32 alignUpU32(u32 value, u32 alignment) {
-    return (value + alignment - 1u) & ~(alignment - 1u);
-}
+using rainfall::renderer::helpers::alignUpU32;
 
 void setInstancingAllowed(bool isAllowed) {
     s_instancingEnabled = isAllowed;
@@ -1917,71 +1917,6 @@ void prepareDrawCommandRange(gpu::FrameData* frame, u32 startCmd, u32 endCmd) {
     rainfall::deko3d::prepareDrawResources(frame, startCmd, endCmd);
 }
 
-static bool drawCommandsShareInstanceBatch(const gpu::DrawCommand& a,
-                                                   const gpu::DrawCommand& b) {
-    if (!s_instancingEnabled) {
-        return false;
-    }
-    if (b.vertexCount == 0 || b.vertexCount == 1) {
-        return false;
-    }
-    if (a.orthographicProjection || b.orthographicProjection) {
-        return false;
-    }
-    if (a.vertexBufferHandle != b.vertexBufferHandle) {
-        return false;
-    }
-    if (a.vertexOffset != b.vertexOffset) {
-        return false;
-    }
-    if (a.vertexCount != b.vertexCount) {
-        return false;
-    }
-    if (a.indexOffset != b.indexOffset) {
-        return false;
-    }
-    if (a.indexCount != b.indexCount) {
-        return false;
-    }
-    if (a.primitiveType != b.primitiveType) {
-        return false;
-    }
-    if (a.pipelineKey != b.pipelineKey) {
-        return false;
-    }
-    if (a.shaderHash != b.shaderHash) {
-        return false;
-    }
-    if (a.boneVtxUniformOffset != b.boneVtxUniformOffset) {
-        return false;
-    }
-    if (a.stateVtxUniformOffset != b.stateVtxUniformOffset) {
-        return false;
-    }
-    if (a.fragUniformOffset != b.fragUniformOffset) {
-        return false;
-    }
-    if (a.fragPaletteUniformOffset != b.fragPaletteUniformOffset) {
-        return false;
-    }
-    if (a.numTexBindings != b.numTexBindings) {
-        return false;
-    }
-    if (a.texBindingsOffset != b.texBindingsOffset) {
-        return false;
-    }
-    if (a.texBindingsHash != b.texBindingsHash) {
-        return false;
-    }
-    if (memcmp(&a.viewport, &b.viewport, sizeof(gpu::Viewport)) != 0) {
-        return false;
-    }
-    if (memcmp(&a.scissor, &b.scissor, sizeof(gpu::Scissor)) != 0) {
-        return false;
-    }
-    return true;
-}
-
 static void bindUniforms(DkCmdBuf cmdbuf, u32 drawOff, u32 stateOff, u32 boneOff,
                                  u32 fragOff, u32 fragPaletteOff, u32 instanceCount,
                                  bool hasFragPalette) {
@@ -2078,23 +2013,11 @@ void flushDrawCommandRangeInternal(DkGpuAddr defaultVertexAddr,
             cmd0.resolvedPipeline = const_cast<deko::Pipeline*>(pipeline);
         }
 
-        u32 instanceCount = 1;
-        u32 cmdSpan = 1;
-        while (i + cmdSpan < endCmd) {
-            const gpu::DrawCommand& cn = frame->commands[i + cmdSpan];
-            if (cn.vertexCount == 0) {
-                ++cmdSpan;
-                continue;
-            }
-            if (instanceCount >= static_cast<u32>(deko::kMaxDrawInstances)) {
-                break;
-            }
-            if (!rainfall::deko3d::drawCommandsShareInstanceBatch(cmd0, cn)) {
-                break;
-            }
-            ++instanceCount;
-            ++cmdSpan;
-        }
+        const gpu::InstanceBatch batch = gpu::scanInstanceBatch(
+            frame->commands, i, endCmd, static_cast<u32>(deko::kMaxDrawInstances),
+            s_instancingEnabled, kDrawVtxUniformStride);
+        const u32 instanceCount = batch.instanceCount;
+        const u32 cmdSpan = batch.cmdSpan;
         const gpu::DrawCommand& cmd = cmd0;
         const bool hasShaderPipeline = (pipeline != nullptr);
         if (!pipeline) {

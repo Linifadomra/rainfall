@@ -4,6 +4,8 @@
 #include "rainfall/render/gpu/gpu.h"
 #include "rainfall/render/gpu/peekz_ring.h"
 #include "rainfall/render/gpu/viewport_math.h"
+#include "rainfall/render/common/renderer_helpers.h"
+#include "rainfall/render/common/efb_frame_executor.h"
 #include "rainfall/render/common/efb_copy_policy.h"
 #include "rainfall/render/common/efb_frame_split.h"
 #include "rainfall/render/common/shader_gen_common.h"
@@ -57,10 +59,7 @@ static int s_gameH = 480;
 
 static std::atomic<float> s_gameAspectRatio = 4.0f / 3.0f;
 
-static int s_viewportX = 0;
-static int s_viewportY = 0;
-static int s_viewportWidth = 640;
-static int s_viewportHeight = 480;
+static rainfall::renderer::helpers::ViewportRect s_viewport{0, 0, 640, 480};
 
 static int s_flushVpX = 0;
 static int s_flushVpY = 0;
@@ -155,9 +154,7 @@ static void deko3dDiagBeginFrame(const rainfall::gpu::FrameData* frameData) {
     }
 }
 
-static inline u32 alignUpU32(u32 value, u32 alignment) {
-    return (value + alignment - 1u) & ~(alignment - 1u);
-}
+using rainfall::renderer::helpers::alignUpU32;
 
 static void waitFrameFence() {
     if (!s_frameFenceValid) {
@@ -185,23 +182,8 @@ static void signalFrameFence(DkCmdBuf cmdbuf) {
 }
 
 static void recalculateViewport(int windowWidth, int windowHeight) {
-    if (windowWidth <= 0 || windowHeight <= 0) {
-        return;
-    }
-    const float gameAspect = s_gameAspectRatio.load(std::memory_order_relaxed);
-    rainfall::LetterboxViewport vp = rainfall::viewport::computeLetterboxViewport(windowWidth, windowHeight, gameAspect);
-
-    s_viewportX = vp.x;
-    s_viewportY = vp.y;
-    s_viewportWidth = vp.width;
-    s_viewportHeight = vp.height;
-
-    g_rfRenderState.viewportX = s_viewportX;
-    g_rfRenderState.viewportY = s_viewportY;
-    g_rfRenderState.viewportWidth = s_viewportWidth;
-    g_rfRenderState.viewportHeight = s_viewportHeight;
-    g_rfRenderState.windowWidth = windowWidth;
-    g_rfRenderState.windowHeight = windowHeight;
+    rainfall::renderer::helpers::applyLetterbox(
+        windowWidth, windowHeight, s_gameAspectRatio.load(std::memory_order_relaxed), &s_viewport);
 }
 
 static void refreshWindowViewportFromWindow() {
@@ -211,11 +193,7 @@ static void refreshWindowViewportFromWindow() {
 
     int newW = 0;
     int newH = 0;
-    s_window.getSizeInPixels(&newW, &newH);
-    if (newW <= 0 || newH <= 0) {
-        s_window.getSize(&newW, &newH);
-    }
-    if (newW <= 0 || newH <= 0) {
+    if (!rainfall::renderer::helpers::queryWindowPixelSize(&s_window, &newW, &newH)) {
         return;
     }
 
@@ -227,18 +205,7 @@ static void refreshWindowViewportFromWindow() {
 }
 
 static void snapshotFrameClearColor(rainfall::gpu::FrameData* frameData) {
-    if (!frameData) {
-        return;
-    }
-
-    float clearR = 0.0f;
-    float clearG = 0.0f;
-    float clearB = 0.0f;
-    float clearA = 1.0f;
-    if (s_getClearColor) {
-        s_getClearColor(&clearR, &clearG, &clearB, &clearA);
-    }
-    setClearColor(frameData, clearR, clearG, clearB, clearA);
+    rainfall::renderer::helpers::snapshotFrameClearColor(frameData, s_getClearColor);
 }
 
 static bool compileShaderStage(pipeline_stage stage, const char* glsl, DkShader* out) {
@@ -507,17 +474,10 @@ static void flushDrawRangeToOffscreen(rainfall::gpu::FrameData* frameData, u32 s
 }
 
 static void primeFrameEFBTextures(const rainfall::gpu::FrameData* frameData) {
-    if (!frameData) {
-        return;
-    }
-    for (u32 i = 0; i < frameData->efbCopyCount; i++) {
-        const rainfall::gpu::EFBCopyCmd& efb = frameData->efbCopies[i];
-        if (!efb.destPtr) {
-            continue;
-        }
+    rainfall::renderer::helpers::forEachEfbDest(frameData, [](const rainfall::gpu::EFBCopyCmd& efb) {
         rainfall::deko3d::efbGetOrCreate(efb.destPtr, efb.dstW, efb.dstH, efb.isDepth);
         rainfall::deko3d::efbNoteIsCtf(efb.destPtr, efb.isCtf);
-    }
+    });
 }
 
 static void executeColorCopyBlit(const rainfall::gpu::EFBCopyCmd& efb, u32 destTexIndex) {
@@ -737,10 +697,10 @@ static void presentOffscreen(DkCmdBuf cmdbuf, int swapchainSlot) {
     DkImageView srcView;
     dkImageViewDefaults(&srcView, &s_offscreenColorImage);
 
-    const int dstX0 = s_viewportX;
-    const int dstY0 = static_cast<int>(g_fbHeight) - (s_viewportY + s_viewportHeight);
-    const int dstX1 = s_viewportX + s_viewportWidth;
-    const int dstY1 = dstY0 + s_viewportHeight;
+    const int dstX0 = s_viewport.x;
+    const int dstY0 = static_cast<int>(g_fbHeight) - (s_viewport.y + s_viewport.height);
+    const int dstX1 = s_viewport.x + s_viewport.width;
+    const int dstY1 = dstY0 + s_viewport.height;
 
     DkImageRect srcRect = rainfall::deko3d::dkImageRect2D(0, 0, static_cast<u32>(s_renderWidth),
                                           static_cast<u32>(s_renderHeight));
@@ -850,49 +810,28 @@ static void processFrame(rainfall::gpu::FrameData* frameData) {
     }
 
     if (hasEFBCopies && s_pipelinesReady) {
-        u32 cmdStart = 0;
-        u32 efbIdx = 0;
-        bool firstPass = true;
-        bool efbClearPending = false;
-        u16 efbClearX = 0;
-        u16 efbClearY = 0;
-        u16 efbClearW = 0;
-        u16 efbClearH = 0;
-        float efbClearR = 0.0f;
-        float efbClearG = 0.0f;
-        float efbClearB = 0.0f;
-        float efbClearA = 0.0f;
+        auto clearPendingRegion = [](const rainfall::gpu::EFBCopyCmd* pending) {
+            clearOffscreenEFBRegion(deko3dGetCmdBuf(), pending->srcX, pending->srcY, pending->srcW,
+                                    pending->srcH, pending->clearR / 255.0f,
+                                    pending->clearG / 255.0f, pending->clearB / 255.0f,
+                                    pending->clearA / 255.0f);
+        };
 
-        while (cmdStart < frameData->commandCount || efbIdx < frameData->efbCopyCount) {
-            u32 curEfb = rainfall::efb::kSplitNone;
-            u32 cmdEnd = rainfall::efb::splitFindNext(frameData->efbCopies, frameData->efbCopyCount,
-                                            frameData->commandCount, cmdStart, efbIdx, &curEfb);
-
-            if (cmdStart < cmdEnd) {
-                rainfall::deko3d::prepareDrawCommandRange(frameData, cmdStart, cmdEnd);
-                if (efbClearPending) {
-                    clearOffscreenEFBRegion(deko3dGetCmdBuf(), efbClearX, efbClearY, efbClearW,
-                                            efbClearH, efbClearR, efbClearG, efbClearB,
-                                            efbClearA);
-                }
-                flushDrawRangeToOffscreen(frameData, cmdStart, cmdEnd, firstPass, clearR, clearG,
-                                          clearB, clearA);
-                firstPass = false;
-                efbClearPending = false;
-            } else if (firstPass || efbClearPending) {
-                if (efbClearPending) {
-                    clearOffscreenEFBRegion(deko3dGetCmdBuf(), efbClearX, efbClearY, efbClearW,
-                                            efbClearH, efbClearR, efbClearG, efbClearB,
-                                            efbClearA);
+        rainfall::efb::runSplitPasses(
+            frameData,
+            [&](u32 cmdStart, u32 cmdEnd, bool firstPass, const rainfall::gpu::EFBCopyCmd* pending) {
+                if (cmdStart < cmdEnd) {
+                    rainfall::deko3d::prepareDrawCommandRange(frameData, cmdStart, cmdEnd);
+                    if (pending) clearPendingRegion(pending);
+                    flushDrawRangeToOffscreen(frameData, cmdStart, cmdEnd, firstPass, clearR,
+                                              clearG, clearB, clearA);
+                } else if (pending) {
+                    clearPendingRegion(pending);
                 } else {
                     clearOffscreen(deko3dGetCmdBuf(), clearR, clearG, clearB, clearA);
                 }
-                firstPass = false;
-                efbClearPending = false;
-            }
-
-            if (curEfb != rainfall::efb::kSplitNone) {
-                const rainfall::gpu::EFBCopyCmd& efb = frameData->efbCopies[curEfb];
+            },
+            [&](const rainfall::gpu::EFBCopyCmd& efb) {
                 const u32 destTexIndex = static_cast<u32>(
                     reinterpret_cast<uintptr_t>(
                         rainfall::deko3d::efbGetOrCreate(efb.destPtr, efb.dstW, efb.dstH, efb.isDepth)));
@@ -909,35 +848,15 @@ static void processFrame(rainfall::gpu::FrameData* frameData) {
                 }
                 dkCmdBufBarrier(cmdbuf, DkBarrier_Primitives, DkInvalidateFlags_Image);
                 rainfall::deko3d::invalidateRasterStateAfterPass();
-
-                if (efb.clear) {
-                    efbClearPending = true;
-                    efbClearX = efb.srcX;
-                    efbClearY = efb.srcY;
-                    efbClearW = efb.srcW;
-                    efbClearH = efb.srcH;
-                    efbClearR = efb.clearR / 255.0f;
-                    efbClearG = efb.clearG / 255.0f;
-                    efbClearB = efb.clearB / 255.0f;
-                    efbClearA = efb.clearA / 255.0f;
-                }
-                efbIdx = curEfb + 1;
-                cmdStart = cmdEnd;
-            } else {
-                cmdStart = cmdEnd;
-                break;
-            }
-        }
-
-        if (cmdStart < frameData->commandCount) {
-            rainfall::deko3d::prepareDrawCommandRange(frameData, cmdStart, frameData->commandCount);
-            if (efbClearPending) {
-                clearOffscreenEFBRegion(deko3dGetCmdBuf(), efbClearX, efbClearY, efbClearW,
-                                        efbClearH, efbClearR, efbClearG, efbClearB, efbClearA);
-            }
-            flushDrawRangeToOffscreen(frameData, cmdStart, frameData->commandCount, false, 0.0f,
-                                      0.0f, 0.0f, 0.0f);
-        }
+                return rainfall::efb::CopyOutcome::Handled;
+            },
+            []() { return true; },
+            [&](u32 cmdStart, const rainfall::gpu::EFBCopyCmd* pending) {
+                rainfall::deko3d::prepareDrawCommandRange(frameData, cmdStart, frameData->commandCount);
+                if (pending) clearPendingRegion(pending);
+                flushDrawRangeToOffscreen(frameData, cmdStart, frameData->commandCount, false, 0.0f,
+                                          0.0f, 0.0f, 0.0f);
+            });
     } else if (frameData->commandCount > 0 && s_pipelinesReady) {
         flushDrawRangeToOffscreen(frameData, 0, frameData->commandCount, true, clearR, clearG,
                                   clearB, clearA);
@@ -1281,10 +1200,7 @@ void rainfall::backend::Deko3d::setWindowViewport(int x, int y, int w, int h) {
 }
 
 void rainfall::backend::Deko3d::setGameAspectRatio(float aspect) {
-    if (aspect > 0.01f) {
-        s_gameAspectRatio.store(aspect, std::memory_order_relaxed);
-        g_rfRenderState.gameAspectRatio = aspect;
-    }
+    rainfall::renderer::helpers::setGameAspect(s_gameAspectRatio, aspect, 0.01f);
 }
 
 bool rainfall::backend::Deko3d::depthIsSampleable() {

@@ -47,7 +47,6 @@ unsigned int resolveVertexArrayHandle(u64 vertexBufferHandle);
 unsigned int resolveVertexBufferHandle(u64 vertexBufferHandle);
 void setInstancingAllowed(bool isAllowed);
 void prepareDrawCommandRange(gpu::FrameData* frame, u32 startCmd, u32 endCmd);
-int drawRangeSamplesSceneDepth(const gpu::FrameData* frame, u32 startCmd, u32 endCmd);
 unsigned int getSceneDepthSnapshot();
 void flushDrawCommandRangeInternal(unsigned int vertexBuffer,
                                         unsigned int vertexArray,
