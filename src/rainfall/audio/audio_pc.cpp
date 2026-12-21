@@ -64,6 +64,7 @@ struct ADPCMState {
 
 #define PC_AUDIO_PREROLL_FRAMES 1024
 #define PC_AUDIO_MIN_QUEUE_FRAMES 256
+#define PC_AUDIO_MAX_QUEUE_FRAMES 2048
 
 // Override with a PC_DMA_FRAME_SAMPLES compile definition
 #ifndef PC_DMA_FRAME_SAMPLES
@@ -193,6 +194,10 @@ static int SDLCALL audioThreadProc(void* param) {
         while (now >= nextPump && pumps < 4) {
             nextPump += dmaIntervalTicks;
             pumps++;
+
+            if (rainfall::audio::sdlDeviceGetQueuedFrames() > PC_AUDIO_MAX_QUEUE_FRAMES) {
+                continue;
+            }
 
             if (SDL_GetAtomicInt(&g_dmaEnabledAtomic) && g_dmaCallback) {
                 const bool gated = PC_BeginInterruptCallback() != FALSE;
