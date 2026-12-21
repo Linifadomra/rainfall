@@ -67,6 +67,13 @@ void setPackEnabled(const char* name, bool enabled);
 bool isPackEnabled(u32 index);
 void setPackOrder(const char* const* names, u32 count);
 
+struct CustomPackDir {
+    const char* name;
+    const char* path;
+};
+
+void setCustomPackDirs(const CustomPackDir* packs, u32 count);
+
 }
 #endif
 

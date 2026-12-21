@@ -204,6 +204,12 @@ std::atomic<bool> s_mipDisable{false};
 std::atomic<s32> s_mipForceLevel{-1};
 std::unordered_set<u64, std::hash<u64>, std::equal_to<u64>, rainfall::HostAllocator<u64> > s_dumped;
 
+struct CustomPackDirEntry {
+    rainfall::PackString name;
+    rainfall::PackString path;
+};
+std::vector<CustomPackDirEntry, rainfall::HostAllocator<CustomPackDirEntry> > s_customPackDirs;
+
 rainfall::PackString s_rootDir;
 rainfall::PackString s_dumpDir;
 
@@ -1123,16 +1129,24 @@ void rainfall::texpack::rescan()
 
     std::error_code ec;
     const fs::path root(s_rootDir.c_str());
-    if (!fs::exists(root, ec) || !fs::is_directory(root, ec)) {
+    const bool hasRoot = fs::exists(root, ec) && fs::is_directory(root, ec);
+    if (!hasRoot && s_customPackDirs.empty()) {
         rainfall::logging::warn("texpack", "no texture pack directory at %s", s_rootDir.c_str());
         return;
     }
 
     std::vector<TexturePack, rainfall::HostAllocator<TexturePack> > found;
-    for (const auto& entry : fs::directory_iterator(root, ec)) {
-        if (ec) {
-            break;
+    for (const CustomPackDirEntry& dir : s_customPackDirs) {
+        TexturePack pack;
+        pack.priority = 1;
+        pack.enabled  = true;
+        if (loadPackFromDir(pack, fs::path(dir.path.c_str()))) {
+            pack.name = dir.name;
+            found.push_back(std::move(pack));
         }
+    }
+    for (fs::directory_iterator it(hasRoot ? root : fs::path(), ec), end; hasRoot && !ec && it != end; it.increment(ec)) {
+        const auto& entry = *it;
         if (!entry.is_directory(ec)) {
             continue;
         }
@@ -1307,6 +1321,20 @@ bool isPackEnabled(u32 index)
 {
     std::lock_guard<std::recursive_mutex> lock(s_mutex);
     return index < s_packs.size() && s_packs[index].enabled;
+}
+
+void setCustomPackDirs(const CustomPackDir* packs, u32 count)
+{
+    std::lock_guard<std::recursive_mutex> lock(s_mutex);
+    s_customPackDirs.clear();
+    for (u32 index = 0; packs && index < count; ++index) {
+        if (packs[index].name && packs[index].path) {
+            s_customPackDirs.push_back({packs[index].name, packs[index].path});
+        }
+    }
+    if (s_initialized) {
+        rainfall::texpack::rescan();
+    }
 }
 
 void setPackOrder(const char* const* names, u32 count)
