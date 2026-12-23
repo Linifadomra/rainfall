@@ -14,7 +14,9 @@
 #include <unordered_map>
 #include <vector>
 #include "pipelines_stratus.h"
+#include "rainfall/dev/dev.h"
 #include "rainfall/dev/overlay.h"
+#include "rainfall/dev/snapshot.h"
 #include "rainfall/log.h"
 #include "rainfall/render/backend.h"
 #include "rainfall/render/common/efb_copy_policy.h"
@@ -443,7 +445,8 @@ bool Backend::init(const rainfall::backend::InitParams* params) {
     recordFrame(m_frames[m_writeIndex]);
     startRenderThread();
 #if RAINFALL_DEV_MODE
-    rainfall::dev::overlayInit(*m_device, window);
+    if (rainfall::dev::commonInit())
+        rainfall::dev::overlayInit(*m_device, window);
 #endif
     rainfall::logging::info("stratus", "adapter: %s", m_device->adapterName());
     return true;
@@ -600,7 +603,7 @@ void Backend::shutdown() {
 #if RAINFALL_DEV_MODE
     rainfall::dev::overlayFreeDrawData(m_overlayDrawData);
     m_overlayDrawData = nullptr;
-    rainfall::dev::overlayShutdown();
+    rainfall::dev::commonShutdown();
 #endif
     if (g_rfRenderState.frameData == &m_frames[m_writeIndex]) {
         g_rfRenderState.frameData = nullptr;
@@ -685,9 +688,16 @@ void Backend::endFrame() {
     if (!m_device)
         return;
     rainfall::gpu::FrameData& frame = m_frames[m_writeIndex];
+#if RAINFALL_DEV_MODE
+    rainfall::dev::frameSnapshotApply(&frame);
+    const bool merge = !rainfall::dev::frameSnapshotActive();
+#else
+    const bool merge = true;
+#endif
     rainfall::renderer::helpers::snapshotFrameClearColor(&frame, m_getClearColor);
+    const uint32_t recorded = frame.commandCount;
     rainfall::frame::finalizeCommands(&frame);
-    rainfall::frame::mergeCommands(&frame);
+    const uint32_t merged = merge ? rainfall::frame::mergeCommands(&frame) : 0;
 
     waitForRender();
     resizeToWindow();
@@ -711,9 +721,17 @@ void Backend::endFrame() {
     const uint64_t ticks = SDL_GetTicksNS();
     if (m_lastFrameTicks)
         rainfall::dev::overlaySetRenderStats((ticks - m_lastFrameTicks) / 1.0e6f, 0.0f,
-                                             frame.commandCount, frame.commandCount);
+                                             frame.commandCount - merged, recorded);
     m_lastFrameTicks = ticks;
+    rainfall::dev::statsEndFrame(recorded, frame.commandCount - merged, frame.cpuWriteOffset,
+                                 frame.uniformWriteOffset, rainfall::gpu::kRingBufferSize,
+                                 rainfall::gpu::kUniformBufferSize);
     m_overlayDrawData = rainfall::dev::overlayEndFrameUI();
+    rainfall::dev::endFrame();
+    rainfall::dev::captureEndFrame();
+    rainfall::dev::beginFrame();
+    rainfall::dev::statsBeginFrame();
+    rainfall::dev::captureBeginFrame();
     waitForOverlay = rainfall::dev::overlayHasTextureUpdates(m_overlayDrawData);
 #endif
     {
@@ -725,7 +743,12 @@ void Backend::endFrame() {
         waitForRender();
 
     m_writeIndex = (m_writeIndex + 1) % kFrameCount;
-    rainfall::frame::reset(&m_frames[m_writeIndex]);
+    bool frozen = false;
+#if RAINFALL_DEV_MODE
+    frozen = rainfall::dev::tweakerGetOverrides()->freezeFrame;
+#endif
+    if (!frozen)
+        rainfall::frame::reset(&m_frames[m_writeIndex]);
     recordFrame(m_frames[m_writeIndex]);
 }
 
@@ -1125,24 +1148,3 @@ void* rainfall::renderer::getDevice() {
 void* rainfall::renderer::getQueue() {
     return nullptr;
 }
-
-namespace rainfall::dev {
-int shaderGetCacheSize() {
-    return 0;
-}
-int shaderGetCacheEntries(u64*, int) {
-    return 0;
-}
-const char* shaderGetVertexSource(u64) {
-    return nullptr;
-}
-const char* shaderGetFragmentSource(u64) {
-    return nullptr;
-}
-void shaderGetCacheStats(u32* hits, u32* misses) {
-    if (hits)
-        *hits = 0;
-    if (misses)
-        *misses = 0;
-}
-}  // namespace rainfall::dev
