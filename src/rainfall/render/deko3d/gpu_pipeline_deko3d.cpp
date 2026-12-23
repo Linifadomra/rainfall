@@ -1529,23 +1529,23 @@ static void createWhiteTexture() {
     rainfall::deko3d::writeSamplerDescriptor(0, &fallbackSampler);
 }
 
-static SDL_GPUTexture* deko3dTexCacheCreate(u16 w, u16 h, const u8* d, int lvl) {
+static void* deko3dTexCacheCreate(u16 w, u16 h, const u8* d, int lvl) {
     u32 index = rainfall::deko3d::textureCreateInternal(w, h, d, lvl);
-    return reinterpret_cast<SDL_GPUTexture*>(static_cast<uintptr_t>(index));
+    return reinterpret_cast<void*>(static_cast<uintptr_t>(index));
 }
 
-static SDL_GPUTexture* deko3dTexCacheCreateExplicit(u16 w, u16 h, int lvl,
+static void* deko3dTexCacheCreateExplicit(u16 w, u16 h, int lvl,
                                                     const u8* const* mipData) {
     u32 index = rainfall::deko3d::textureCreateExplicitInternal(w, h, lvl, mipData);
-    return reinterpret_cast<SDL_GPUTexture*>(static_cast<uintptr_t>(index));
+    return reinterpret_cast<void*>(static_cast<uintptr_t>(index));
 }
 
-static void deko3dTexCacheDestroy(SDL_GPUTexture* tex) {
+static void deko3dTexCacheDestroy(void* tex) {
     rainfall::deko3d::queueTextureDestroy(static_cast<u32>(reinterpret_cast<uintptr_t>(tex)));
 }
 
-static SDL_GPUTexture* deko3dTexCacheEFBLookup(const void* destPtr, u16 w, u16 h) {
-    return reinterpret_cast<SDL_GPUTexture*>(static_cast<uintptr_t>(rainfall::deko3d::efbLookup(destPtr, w, h)));
+static void* deko3dTexCacheEFBLookup(const void* destPtr, u16 w, u16 h) {
+    return reinterpret_cast<void*>(static_cast<uintptr_t>(rainfall::deko3d::efbLookup(destPtr, w, h)));
 }
 
 namespace rainfall::deko {

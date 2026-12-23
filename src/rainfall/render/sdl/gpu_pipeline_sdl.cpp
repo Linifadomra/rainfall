@@ -2876,16 +2876,29 @@ void pipelineInit(SDL_GPUDevice* device, SDL_GPUTextureFormat swapchainFormat,
 
     {
         texturecache::Callbacks texCb = {};
-        texCb.textureCreate = rainfall::gpu::textureCreate;
-        texCb.textureCreateExplicit = rainfall::gpu::textureCreateExplicit;
+        texCb.textureCreate = [](u16 width, u16 height, const u8* data, int levels) -> void* {
+            return rainfall::gpu::textureCreate(width, height, data, levels);
+        };
+        texCb.textureCreateExplicit = [](u16 width, u16 height, int levels,
+                                         const u8* const* mipData) -> void* {
+            return rainfall::gpu::textureCreateExplicit(width, height, levels, mipData);
+        };
         texCb.intensityNeedsShaderSwizzle = 1;
         texCb.paletteIndexSupported = 1;
-        texCb.textureCreateFmt = rainfall::gpu::textureCreateFmt;
-        texCb.textureCreateExplicitFmt = rainfall::gpu::textureCreateExplicitFmt;
-        texCb.textureDestroy = [](SDL_GPUTexture* tex) {
-            rainfall::gpu::textureDeferRelease(tex);
+        texCb.textureCreateFmt = [](u16 width, u16 height, u8 format, const u8* data,
+                                    int levels) -> void* {
+            return rainfall::gpu::textureCreateFmt(width, height, format, data, levels);
         };
-        texCb.efbLookup = rainfall::gpu::efbLookupTexture;
+        texCb.textureCreateExplicitFmt = [](u16 width, u16 height, u8 format, int levels,
+                                            const u8* const* mipData) -> void* {
+            return rainfall::gpu::textureCreateExplicitFmt(width, height, format, levels, mipData);
+        };
+        texCb.textureDestroy = [](void* tex) {
+            rainfall::gpu::textureDeferRelease(static_cast<SDL_GPUTexture*>(tex));
+        };
+        texCb.efbLookup = [](const void* destPtr, u16 width, u16 height) -> void* {
+            return rainfall::gpu::efbLookupTexture(destPtr, width, height);
+        };
         texCb.efbIsKnownDest = rainfall::gpu::efbIsKnownDest;
         texCb.efbInvalidateRange = rainfall::gpu::efbInvalidateRange;
         g_rfTextureCache.init(texCb, (PaletteEntry*)g_palettes);
