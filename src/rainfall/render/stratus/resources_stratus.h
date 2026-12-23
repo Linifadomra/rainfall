@@ -28,8 +28,6 @@ void efbStandIn(const void* destPtr);
 void efbNoteColorCopy(const void* destPtr, bool colorCopy);
 bool efbIsColorCopyDest(const void* destPtr);
 stratus::TextureHandle efbTexture(const void* destPtr);
-uint32_t efbWidth(const void* destPtr);
-uint32_t efbHeight(const void* destPtr);
 void efbCollectRetired();
 
 }  // namespace rainfall::stratusgpu

@@ -27,6 +27,7 @@ struct EfbTarget {
     uint32_t width = 0;
     uint32_t height = 0;
     bool colorCopy = false;
+    std::unordered_map<uint64_t, stratus::TextureHandle> sizes;
 };
 
 stratus::Device* s_device = nullptr;
@@ -102,7 +103,8 @@ void efbInvalidateRange(uintptr_t start, uintptr_t end) {
     std::erase_if(s_efbTargets, [&](const auto& entry) {
         if (entry.first < start || entry.first >= end)
             return false;
-        retire(entry.second.texture);
+        for (const auto& [size, texture] : entry.second.sizes)
+            retire(texture);
         return true;
     });
 }
@@ -273,17 +275,13 @@ void* resolveTexture(const rainfall::gpu::FrameData& frame,
 
 stratus::TextureHandle efbTarget(const void* destPtr, uint32_t width, uint32_t height) {
     EfbTarget& target = s_efbTargets[reinterpret_cast<uintptr_t>(destPtr)];
-    const bool owned = target.texture && target.texture.id != s_black.id;
-    if (owned && target.width >= width && target.height >= height)
-        return target.texture;
-    if (owned) {
-        width = std::max(width, target.width);
-        height = std::max(height, target.height);
-        retire(target.texture);
-    }
-    target = {s_device->createTexture({.width = width, .height = height, .renderTarget = true}),
-              width, height, target.colorCopy};
-    return target.texture;
+    stratus::TextureHandle& sized = target.sizes[static_cast<uint64_t>(height) << 32 | width];
+    if (!sized)
+        sized = s_device->createTexture({.width = width, .height = height, .renderTarget = true});
+    target.texture = sized;
+    target.width = width;
+    target.height = height;
+    return sized;
 }
 
 void efbStandIn(const void* destPtr) {
@@ -306,16 +304,6 @@ bool efbIsColorCopyDest(const void* destPtr) {
 stratus::TextureHandle efbTexture(const void* destPtr) {
     const auto found = s_efbTargets.find(reinterpret_cast<uintptr_t>(destPtr));
     return found == s_efbTargets.end() ? stratus::TextureHandle{} : found->second.texture;
-}
-
-uint32_t efbWidth(const void* destPtr) {
-    const auto found = s_efbTargets.find(reinterpret_cast<uintptr_t>(destPtr));
-    return found == s_efbTargets.end() ? 0 : found->second.width;
-}
-
-uint32_t efbHeight(const void* destPtr) {
-    const auto found = s_efbTargets.find(reinterpret_cast<uintptr_t>(destPtr));
-    return found == s_efbTargets.end() ? 0 : found->second.height;
 }
 
 void efbCollectRetired() {

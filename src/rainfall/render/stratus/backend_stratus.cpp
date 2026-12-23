@@ -229,6 +229,7 @@ private:
     rainfall::gpu::FrameData* m_submit = nullptr;
     uint32_t m_writeIndex = 0;
     std::vector<stratus::TextureHandle> m_copyTargets;
+    std::vector<std::pair<uint32_t, uint32_t>> m_copySizes;
     std::vector<VertexPage> m_pages;
     std::vector<VertexPage> m_previousPages;
     std::vector<stratus::BufferHandle> m_retiredPages;
@@ -729,6 +730,8 @@ void Backend::endFrame() {
 }
 
 void Backend::prepare() {
+    m_copyTargets.assign(m_submit->efbCopyCount, {});
+    m_copySizes.assign(m_submit->efbCopyCount, {});
     for (uint32_t i = 0; i < m_submit->efbCopyCount; i++) {
         const rainfall::gpu::EFBCopyCmd& copy = m_submit->efbCopies[i];
         if (!copy.destPtr || copy.kind != rainfall::efb::kCopyKindTexture)
@@ -740,22 +743,11 @@ void Backend::prepare() {
         const stratus::Rect area = efbRect(copy);
         if (!area.width || !area.height)
             continue;
-        uint32_t width = area.width;
-        uint32_t height = area.height;
-        if (rainfall::efb::copyBloomBlurRadius(rainfall::renderer::isBloomBlurEnabled(), copy.isCtf,
-                                               copy.dstW, copy.dstH, copy.dstW) > 0)
-        {
-            width = std::lround(copy.dstW * (m_renderWidth / m_baseWidth));
-            height = std::lround(copy.dstH * (m_renderHeight / m_baseHeight));
-        }
-        efbTarget(copy.destPtr, width, height);
+        const uint32_t width = std::lround(copy.dstW * (m_renderWidth / m_baseWidth));
+        const uint32_t height = std::lround(copy.dstH * (m_renderHeight / m_baseHeight));
+        m_copyTargets[i] = efbTarget(copy.destPtr, width, height);
+        m_copySizes[i] = {width, height};
         efbNoteColorCopy(copy.destPtr, !copy.isCtf);
-    }
-    m_copyTargets.assign(m_submit->efbCopyCount, {});
-    for (uint32_t i = 0; i < m_submit->efbCopyCount; i++) {
-        const rainfall::gpu::EFBCopyCmd& copy = m_submit->efbCopies[i];
-        if (copy.destPtr && !copy.isDepth && copy.kind == rainfall::efb::kCopyKindTexture)
-            m_copyTargets[i] = efbTexture(copy.destPtr);
     }
 
     m_copyBlurs.assign(m_submit->efbCopyCount, {});
@@ -763,13 +755,12 @@ void Backend::prepare() {
         const rainfall::gpu::EFBCopyCmd& copy = m_submit->efbCopies[i];
         if (!m_copyTargets[i])
             continue;
-        const uint32_t width = efbWidth(copy.destPtr);
+        const auto [width, height] = m_copySizes[i];
         const int radius =
             rainfall::efb::copyBloomBlurRadius(rainfall::renderer::isBloomBlurEnabled(), copy.isCtf,
                                                copy.dstW, copy.dstH, static_cast<u16>(width));
         if (radius <= 0)
             continue;
-        const uint32_t height = efbHeight(copy.destPtr);
         const uint64_t size = static_cast<uint64_t>(height) << 32 | width;
         stratus::TextureHandle& temporary = m_blurTargets[size];
         if (!temporary)
