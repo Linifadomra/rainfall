@@ -17,6 +17,7 @@
 #include "rainfall/dev/dev.h"
 #include "rainfall/dev/overlay.h"
 #include "rainfall/dev/snapshot.h"
+#include "rainfall/dev/stats.h"
 #include "rainfall/log.h"
 #include "rainfall/render/backend.h"
 #include "rainfall/render/common/efb_copy_policy.h"
@@ -195,7 +196,8 @@ private:
     void closeWindow();
     void resizeToWindow();
     void createTargets();
-    void applyRenderScale();
+    void applyRenderSize();
+    bool updateRenderSize();
     void startRenderThread();
     void stopRenderThread();
     void waitForRender();
@@ -286,7 +288,6 @@ private:
     stratus::BufferSlice m_indices;
     uint32_t m_uniformOffsets[stratus::kMaxUniformSlots] = {};
     float m_renderScale = 1.0f;
-    int m_gameWidth = 0;
     int m_renderWidth = 0;
     int m_renderHeight = 0;
     float m_baseWidth = 640.0f;
@@ -412,21 +413,15 @@ bool Backend::init(const rainfall::backend::InitParams* params) {
 
     const float scale = std::max(params->renderScale, 1.0f);
     const float windowAspect = static_cast<float>(m_width) / static_cast<float>(m_height);
-    int gameWidth = params->gameWidth;
-    if (windowAspect > 4.0f / 3.0f + 0.01f)
-        gameWidth = static_cast<int>(params->gameHeight * windowAspect);
     m_baseWidth = static_cast<float>(params->gameWidth);
     m_baseHeight = static_cast<float>(params->gameHeight);
     m_renderScale = scale;
-    m_gameWidth = gameWidth;
-    m_renderWidth = static_cast<int>(gameWidth * scale);
-    m_renderHeight = static_cast<int>(params->gameHeight * scale);
-    m_gameAspect.store(static_cast<float>(gameWidth) / static_cast<float>(params->gameHeight));
-    g_rfRenderState.gameWidth = gameWidth;
+    m_renderWidth = 0;
+    m_gameAspect.store(windowAspect > 4.0f / 3.0f + 0.01f ? windowAspect :
+                                                            m_baseWidth / m_baseHeight);
     g_rfRenderState.gameHeight = params->gameHeight;
     g_rfRenderState.gameAspectRatio = m_gameAspect.load();
-    g_rfRenderState.renderWidth = m_renderWidth;
-    g_rfRenderState.renderHeight = m_renderHeight;
+    updateRenderSize();
     g_rfRenderState.windowWidth = m_width;
     g_rfRenderState.windowHeight = m_height;
     g_rfRenderState.hasStencil = true;
@@ -665,22 +660,31 @@ bool Backend::beginFrame() {
     return true;
 }
 
-void Backend::applyRenderScale() {
+bool Backend::updateRenderSize() {
+    const float aspect = std::max(m_gameAspect.load(), m_baseWidth / m_baseHeight);
+    const int width = static_cast<int>(std::lround(m_baseHeight * m_renderScale * aspect));
+    const int height = static_cast<int>(m_baseHeight * m_renderScale);
+    if (width == m_renderWidth && height == m_renderHeight)
+        return false;
+    m_renderWidth = width;
+    m_renderHeight = height;
+    g_rfRenderState.gameWidth = static_cast<int>(m_baseHeight * aspect);
+    g_rfRenderState.renderWidth = width;
+    g_rfRenderState.renderHeight = height;
+    return true;
+}
+
+void Backend::applyRenderSize() {
     const float pending = ::s_pendingRenderScale.exchange(-1.0f, std::memory_order_acq_rel);
-    if (pending < 0.0f)
+    if (pending >= 0.0f)
+        m_renderScale = std::max(pending, 1.0f);
+    if (!updateRenderSize())
         return;
-    const float scale = std::max(pending, 1.0f);
-    if (scale == m_renderScale)
-        return;
-    m_renderScale = scale;
-    m_renderWidth = static_cast<int>(m_gameWidth * scale);
-    m_renderHeight = static_cast<int>(g_rfRenderState.gameHeight * scale);
-    g_rfRenderState.renderWidth = m_renderWidth;
-    g_rfRenderState.renderHeight = m_renderHeight;
     m_device->destroy(m_color);
     m_device->destroy(m_savedColor);
     m_device->destroy(m_depth);
     destroyBlurTargets();
+    efbTrimSizes();
     createTargets();
 }
 
@@ -701,7 +705,7 @@ void Backend::endFrame() {
 
     waitForRender();
     resizeToWindow();
-    applyRenderScale();
+    applyRenderSize();
     const int vsync = ::s_pendingVSync.exchange(-1, std::memory_order_acquire);
     if (vsync >= 0)
         m_device->setVsync(vsync == 1);
@@ -1023,6 +1027,9 @@ void Backend::drawRange(stratus::CommandList& commands, uint32_t first, uint32_t
         if (m_bound.pipeline != m_resolved[i].id) {
             commands.setPipeline(m_resolved[i]);
             m_bound.pipeline = m_resolved[i].id;
+#if RAINFALL_DEV_MODE
+            rainfall::dev::statsRecordPipelineSwitch();
+#endif
         }
 
         const rainfall::gpu::Viewport& view = command.viewport;
@@ -1074,6 +1081,7 @@ void Backend::drawRange(stratus::CommandList& commands, uint32_t first, uint32_t
         const auto* bindings = bound ? reinterpret_cast<const rainfall::gpu::TexBinding*>(
                                            m_submit->texBindingsPool + command.texBindingsOffset) :
                                        nullptr;
+        bool texturesChanged = false;
         for (uint32_t t = 0; t < kMaxBindings; t++) {
             const bool used = bound && t < command.numTexBindings;
             const stratus::TextureHandle texture =
@@ -1081,6 +1089,7 @@ void Backend::drawRange(stratus::CommandList& commands, uint32_t first, uint32_t
             const stratus::SamplerHandle sampler = {
                 used ? static_cast<uint32_t>(reinterpret_cast<uintptr_t>(bindings[t].sampler)) : 0};
             if (m_bound.textures[t] != texture.id) {
+                texturesChanged = true;
                 commands.setTexture(t, texture);
                 m_bound.textures[t] = texture.id;
             }
@@ -1089,6 +1098,12 @@ void Backend::drawRange(stratus::CommandList& commands, uint32_t first, uint32_t
                 m_bound.samplers[t] = sampler.id;
             }
         }
+#if RAINFALL_DEV_MODE
+        if (texturesChanged)
+            rainfall::dev::statsRecordTextureSwitch();
+#else
+        (void)texturesChanged;
+#endif
 
         const stratus::BufferHandle page = m_commandPages[i];
         const stratus::BufferHandle vertices = page ? page : m_vertices.buffer;

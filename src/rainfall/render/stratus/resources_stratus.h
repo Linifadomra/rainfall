@@ -28,6 +28,7 @@ void efbNoteDepthCopy(const void* destPtr, bool depthCopy);
 void efbNoteCtfCopy(const void* destPtr, bool ctfCopy);
 bool efbIsColorCopyDest(const void* destPtr);
 stratus::TextureHandle efbTexture(const void* destPtr);
+void efbTrimSizes();
 void efbCollectRetired();
 
 }  // namespace rainfall::stratusgpu

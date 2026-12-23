@@ -307,6 +307,17 @@ stratus::TextureHandle efbTexture(const void* destPtr) {
     return found == s_efbTargets.end() ? stratus::TextureHandle{} : found->second.texture;
 }
 
+void efbTrimSizes() {
+    for (auto& [destPtr, target] : s_efbTargets) {
+        std::erase_if(target.sizes, [&target](const auto& sized) {
+            if (sized.second.id == target.texture.id)
+                return false;
+            retire(sized.second);
+            return true;
+        });
+    }
+}
+
 void efbCollectRetired() {
     for (const stratus::TextureHandle texture : s_expired)
         s_device->destroy(texture);

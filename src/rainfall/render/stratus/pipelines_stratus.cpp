@@ -571,6 +571,9 @@ stratus::PipelineHandle pipelineFor(const rainfall::gpu::FrameData& frame,
         std::memcpy(&entry->config, frame.uniformBuffer + command.shaderConfigOffset,
                     sizeof(entry->config));
         shaders = s_shaders.emplace(command.shaderHash, std::move(entry)).first;
+#if RAINFALL_DEV_MODE
+        rainfall::dev::statsRecordShaderCompile();
+#endif
     }
 
     s_cacheMisses++;
