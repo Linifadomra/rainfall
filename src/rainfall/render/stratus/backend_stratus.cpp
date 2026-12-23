@@ -12,6 +12,7 @@
 #include <stratus/stratus.h>
 #include <thread>
 #include <unordered_map>
+#include <vector>
 #include "pipelines_stratus.h"
 #include "rainfall/dev/overlay.h"
 #include "rainfall/log.h"
@@ -148,6 +149,7 @@ public:
     int efbIsKnownDest(const void* destPtr) override { return efbTexture(destPtr) ? 1 : 0; }
     int efbIsColorCopy(const void* destPtr) override { return efbIsColorCopyDest(destPtr); }
     IRFTexturePackBackend* texturePackBackend() override { return texturePackStore(); }
+    bool requestScreenshot(rainfall::ScreenshotCallback callback, void* user) override;
     void efbCopyCleanup() override {}
     void efbFlushDeferredDestroy() override {}
 
@@ -198,6 +200,8 @@ private:
     void renderLoop();
     void present();
     void publishDepthReadbacks();
+    void deliverScreenshot();
+    void readScreenshot(stratus::CommandList& commands);
     void readDepthSamples(stratus::CommandList& commands);
     void recordFrame(rainfall::gpu::FrameData& frame);
     void collectVertexPages();
@@ -255,6 +259,18 @@ private:
     std::vector<CopyBlur> m_copyBlurs;
     std::unordered_map<uint64_t, stratus::TextureHandle> m_blurTargets;
     std::deque<DepthReadback> m_depthReadbacks;
+
+    struct Screenshot {
+        rainfall::ScreenshotCallback callback = nullptr;
+        void* user = nullptr;
+        stratus::ReadbackHandle handle;
+        int width = 0;
+        int height = 0;
+        bool mirrored = false;
+    };
+
+    std::mutex m_screenshotMutex;
+    Screenshot m_screenshot;
     void* m_overlayDrawData = nullptr;
     uint64_t m_lastFrameTicks = 0;
     stratus::TextureHandle m_color;
@@ -477,6 +493,7 @@ void Backend::present() {
     if (!commands)
         return;
     publishDepthReadbacks();
+    deliverScreenshot();
     render(*commands);
 #if RAINFALL_DEV_MODE
     rainfall::dev::overlayRender(*commands, m_overlayDrawData);
@@ -524,6 +541,58 @@ void Backend::readDepthSamples(stratus::CommandList& commands) {
         m_depthReadbacks.push_back(pending);
 }
 
+bool Backend::requestScreenshot(rainfall::ScreenshotCallback callback, void* user) {
+    if (!m_device || !callback)
+        return false;
+    const std::lock_guard lock(m_screenshotMutex);
+    if (m_screenshot.callback)
+        return false;
+    m_screenshot = {callback, user};
+    return true;
+}
+
+void Backend::readScreenshot(stratus::CommandList& commands) {
+    const std::lock_guard lock(m_screenshotMutex);
+    if (!m_screenshot.callback || m_screenshot.handle)
+        return;
+    m_screenshot.handle = commands.readback(m_color);
+    m_screenshot.width = m_renderWidth;
+    m_screenshot.height = m_renderHeight;
+    m_screenshot.mirrored = m_submit->mirrorMode != 0;
+    if (!m_screenshot.handle)
+        m_screenshot = {};
+}
+
+void Backend::deliverScreenshot() {
+    Screenshot ready;
+    std::vector<std::byte> pixels;
+    {
+        const std::lock_guard lock(m_screenshotMutex);
+        if (!m_screenshot.handle)
+            return;
+        pixels.resize(size_t{4} * m_screenshot.width * m_screenshot.height);
+        const stratus::ReadbackStatus status =
+            m_device->collectReadback(m_screenshot.handle, pixels);
+        if (status == stratus::ReadbackStatus::Pending)
+            return;
+        if (status == stratus::ReadbackStatus::Ready)
+            ready = m_screenshot;
+        m_screenshot = {};
+    }
+    if (ready.mirrored) {
+        constexpr size_t kBytesPerPixel = 4;
+        const size_t pitch = kBytesPerPixel * ready.width;
+        for (auto row = pixels.begin(); row != pixels.end(); row += pitch) {
+            for (size_t left = 0, right = pitch - kBytesPerPixel; left < right;
+                 left += kBytesPerPixel, right -= kBytesPerPixel)
+                std::swap_ranges(row + left, row + left + kBytesPerPixel, row + right);
+        }
+    }
+    if (ready.callback)
+        ready.callback(reinterpret_cast<const unsigned char*>(pixels.data()), ready.width,
+                       ready.height, ready.user);
+}
+
 void Backend::shutdown() {
     stopRenderThread();
 #if RAINFALL_DEV_MODE
@@ -539,6 +608,7 @@ void Backend::shutdown() {
     }
     m_submit = nullptr;
     m_depthReadbacks.clear();
+    m_screenshot = {};
     m_blurTargets.clear();
     m_pages.clear();
     m_previousPages.clear();
@@ -786,6 +856,7 @@ void Backend::render(stratus::CommandList& commands) {
     drawRange(commands, next, m_submit->commandCount);
     commands.endRenderPass();
     readDepthSamples(commands);
+    readScreenshot(commands);
 
     commands.beginRenderPass({.clearColor = {0.0f, 0.0f, 0.0f, 1.0f}});
     commands.endRenderPass();
