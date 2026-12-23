@@ -794,7 +794,8 @@ void Backend::render(stratus::CommandList& commands) {
     rainfall::renderer::helpers::applyLetterbox(m_width, m_height, m_gameAspect.load(), &window);
     commands.blit({.source = m_color,
                    .targetArea = {window.x, window.y, static_cast<uint32_t>(window.width),
-                                  static_cast<uint32_t>(window.height)}});
+                                  static_cast<uint32_t>(window.height)},
+                   .flipX = m_submit->mirrorMode != 0});
 }
 
 void Backend::clearArea(stratus::CommandList& commands, const rainfall::gpu::EFBCopyCmd& copy) {
