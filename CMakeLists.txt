@@ -113,6 +113,8 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/backend/movie.cmake)
 
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/backend/extras.cmake)
 
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/backend/stratus.cmake)
+
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/state.cmake)
 
 if(RAINFALL_SWITCH_BUILD)

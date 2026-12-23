@@ -4,3 +4,7 @@
 [submodule "external/imgui"]
 	path = external/imgui
 	url = https://github.com/ocornut/imgui
+[submodule "external/stratus"]
+	path = external/stratus
+	url = https://github.com/Pucas01/Stratus.git
+	branch = main
