@@ -697,9 +697,21 @@ static void writeSceneDepthSamplers(std::ostringstream& fs, Lang language, int s
         fs << "uniform sampler2D rfSceneDepth;\n";
         fs << "uniform sampler2D rfBgCopy;\n";
     } else {
+#if HAS_STRATUS_RENDERER
+        fs << "[[vk::binding(" << slot << ", 0)]] ";
+#endif
         fs << "Texture2D<float> rfSceneDepth : register(t" << slot << ", space2);\n";
+#if HAS_STRATUS_RENDERER
+        fs << "[[vk::binding(" << slot << ", 1)]] ";
+#endif
         fs << "SamplerState rfSceneDepthSamp : register(s" << slot << ", space2);\n";
+#if HAS_STRATUS_RENDERER
+        fs << "[[vk::binding(" << (slot + 1) << ", 0)]] ";
+#endif
         fs << "Texture2D rfBgCopy : register(t" << (slot + 1) << ", space2);\n";
+#if HAS_STRATUS_RENDERER
+        fs << "[[vk::binding(" << (slot + 1) << ", 1)]] ";
+#endif
         fs << "SamplerState rfBgCopySamp : register(s" << (slot + 1) << ", space2);\n";
     }
 }

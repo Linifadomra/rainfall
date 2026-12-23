@@ -22,6 +22,7 @@
 
 #include <SDL3/SDL.h>
 #include <cstdio>
+#include <memory>
 
 #include "rainfall/render/gx_internal/device.hpp"
 
@@ -31,10 +32,13 @@
 #include "rainfall/dev/fonts/roboto_medium_font.h"
 #include "imgui_impl_sdl3.h"
 #include "imgui_impl_sdlgpu3.h"
+#if HAS_STRATUS_RENDERER
+#include <stratus/imgui.h>
+#endif
 #endif
 
 namespace rainfall::dev {
-enum class OverlayBackend { None, SDLGPU };
+enum class OverlayBackend { None, SDLGPU, Stratus };
 } // namespace rainfall::dev
 
 namespace rainfall::dev {
@@ -43,6 +47,9 @@ static bool s_initialized = false;
 static rainfall::dev::OverlayBackend s_backend = rainfall::dev::OverlayBackend::None;
 static SDL_GPUDevice* s_device = nullptr;
 static SDL_Window* s_window = nullptr;
+#if HAS_STRATUS_RENDERER && defined(RAINFALL_HAS_IMGUI)
+static std::unique_ptr<stratus::imgui::Renderer> s_stratusRenderer;
+#endif
 static SDL_GPUTextureFormat s_swapchainFormat = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
 
 static bool s_showStats = false;
@@ -95,7 +102,8 @@ static void overlayUploadPendingTextures(ImDrawData* drawData) {
             break;
         }
     }
-    if (!needsUpload) return;
+    if (!needsUpload || s_backend != rainfall::dev::OverlayBackend::SDLGPU)
+        return;
 
     rainfall::gpu::DeviceScopeLock lock;
     for (ImTextureData* tex : *drawData->Textures) {
@@ -345,11 +353,63 @@ void rainfall::dev::overlayInit(SDL_GPUDevice* device, SDL_Window* window) {
 #endif
 }
 
+#if HAS_STRATUS_RENDERER
+void rainfall::dev::overlayInit(stratus::Device& device, SDL_Window* window) {
+    s_window = window;
+
+#ifdef RAINFALL_HAS_IMGUI
+    rainfall::dev::overlayInitCommon();
+
+    ImGui_ImplSDL3_InitForVulkan(window);
+    s_stratusRenderer = stratus::imgui::Renderer::create(device);
+    if (!s_stratusRenderer) {
+        ImGui_ImplSDL3_Shutdown();
+        ImGui::DestroyContext();
+        return;
+    }
+
+    s_backend = rainfall::dev::OverlayBackend::Stratus;
+    rainfall::dev::overlayInitFinish();
+#else
+    (void)device;
+#endif
+}
+
+void rainfall::dev::overlayRender(stratus::CommandList& commands, void* drawDataPtr) {
+#ifdef RAINFALL_HAS_IMGUI
+    ImDrawData* drawData = static_cast<ImDrawData*>(drawDataPtr);
+    if (!s_initialized || !s_stratusRenderer || !drawData)
+        return;
+    s_stratusRenderer->updateTextures(commands, *drawData);
+    commands.beginRenderPass({.clear = false});
+    s_stratusRenderer->draw(commands, *drawData);
+    commands.endRenderPass();
+#else
+    (void)commands;
+    (void)drawDataPtr;
+#endif
+}
+
+bool rainfall::dev::overlayHasTextureUpdates(void* drawDataPtr) {
+#ifdef RAINFALL_HAS_IMGUI
+    const ImDrawData* drawData = static_cast<const ImDrawData*>(drawDataPtr);
+    return drawData && drawData->Textures;
+#else
+    (void)drawDataPtr;
+    return false;
+#endif
+}
+#endif
+
 void rainfall::dev::overlayShutdown() {
     if (!s_initialized) return;
 
 #ifdef RAINFALL_HAS_IMGUI
-    ImGui_ImplSDLGPU3_Shutdown();
+#if HAS_STRATUS_RENDERER
+    s_stratusRenderer.reset();
+#endif
+    if (s_backend == rainfall::dev::OverlayBackend::SDLGPU)
+        ImGui_ImplSDLGPU3_Shutdown();
     ImGui_ImplSDL3_Shutdown();
     ImGui::DestroyContext();
 #endif
@@ -409,7 +469,8 @@ static void overlayNewFrameForBackend() {
     }
 
 #ifdef RAINFALL_HAS_IMGUI
-    ImGui_ImplSDLGPU3_NewFrame();
+    if (s_backend == rainfall::dev::OverlayBackend::SDLGPU)
+        ImGui_ImplSDLGPU3_NewFrame();
     ImGui_ImplSDL3_NewFrame();
     ImGui::NewFrame();
     s_frameStarted = true;
@@ -461,7 +522,12 @@ void* rainfall::dev::overlayEndFrameUI() {
 
     ImDrawData* clone = IM_NEW(ImDrawData)();
     *clone = *drawData;
-    clone->Textures = nullptr;
+    bool texturesPending = false;
+    if (s_backend == rainfall::dev::OverlayBackend::Stratus && drawData->Textures)
+        for (const ImTextureData* texture : *drawData->Textures)
+            texturesPending = texturesPending || texture->Status != ImTextureStatus_OK;
+    if (!texturesPending)
+        clone->Textures = nullptr;
     clone->CmdLists.Data = nullptr;
     clone->CmdLists.Size = clone->CmdLists.Capacity = 0;
     for (int i = 0; i < drawData->CmdLists.Size; i++)

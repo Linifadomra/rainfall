@@ -1,0 +1,324 @@
+#include "resources_stratus.h"
+#include <algorithm>
+#include <bit>
+#include <cstring>
+#include <unordered_map>
+#include <vector>
+#include "rainfall/render/gpu/sampler_params.h"
+#include "rainfall/render/gx_internal/internal.h"
+#include "rainfall/render/rf/renderer.h"
+#include "rainfall/render/texture/texture_cache.h"
+#include "rainfall/render/texture/texture_pack.h"
+
+namespace rainfall::stratusgpu {
+namespace {
+
+constexpr u8 kWrapRepeat = 1;
+constexpr u8 kWrapMirror = 2;
+constexpr u8 kFirstMipFilter = 2;
+constexpr u8 kFirstLinearMipFilter = 4;
+constexpr int kMaxAnisoShift = 4;
+constexpr uint32_t kBytesPerPixel = 4;
+constexpr int kMaxTextureSize = 4096;
+
+struct EfbTarget {
+    stratus::TextureHandle texture;
+    uint32_t width = 0;
+    uint32_t height = 0;
+    bool colorCopy = false;
+};
+
+stratus::Device* s_device = nullptr;
+std::unordered_map<uintptr_t, EfbTarget> s_efbTargets;
+std::unordered_map<uint64_t, stratus::SamplerHandle> s_samplers;
+stratus::TextureHandle s_black;
+std::vector<stratus::TextureHandle> s_retired;
+std::vector<stratus::TextureHandle> s_expired;
+
+void retire(stratus::TextureHandle texture) {
+    if (texture && texture.id != s_black.id)
+        s_retired.push_back(texture);
+}
+
+stratus::AddressMode addressMode(u8 wrap) {
+    switch (wrap) {
+    case kWrapRepeat:
+        return stratus::AddressMode::Repeat;
+    case kWrapMirror:
+        return stratus::AddressMode::MirroredRepeat;
+    default:
+        return stratus::AddressMode::ClampToEdge;
+    }
+}
+
+void* createTexture(u16 width, u16 height, int levels, const u8* const* mipData) {
+    if (!s_device || width == 0 || height == 0 || levels <= 0)
+        return nullptr;
+    std::vector<std::byte> pixels;
+    int used = 0;
+    for (int level = 0; level < levels; level++) {
+        if (!mipData[level])
+            break;
+        const uint32_t levelWidth = std::max(1u, static_cast<uint32_t>(width) >> level);
+        const uint32_t levelHeight = std::max(1u, static_cast<uint32_t>(height) >> level);
+        const auto* bytes = reinterpret_cast<const std::byte*>(mipData[level]);
+        pixels.insert(pixels.end(), bytes,
+                      bytes + size_t{levelWidth} * levelHeight * kBytesPerPixel);
+        used++;
+    }
+    if (used == 0)
+        return nullptr;
+    return toPointer(s_device->createTexture({.width = width,
+                                              .height = height,
+                                              .data = pixels,
+                                              .mipLevels = static_cast<uint32_t>(used)}));
+}
+
+void* createMipmappedTexture(u16 width, u16 height, const u8* data, int levels) {
+    if (!s_device || !data || width == 0 || height == 0)
+        return nullptr;
+    const uint32_t full = std::bit_width(static_cast<uint32_t>(std::max(width, height)));
+    const uint32_t count = std::clamp<uint32_t>(levels < 1 ? 1 : levels, 1, full);
+    const std::span<const std::byte> pixels(reinterpret_cast<const std::byte*>(data),
+                                            size_t{width} * height * kBytesPerPixel);
+    return toPointer(s_device->createTexture({.width = width,
+                                              .height = height,
+                                              .data = pixels,
+                                              .mipLevels = count,
+                                              .generateMipmaps = count > 1}));
+}
+
+void* efbLookup(const void* destPtr, u16, u16) {
+    const auto found = s_efbTargets.find(reinterpret_cast<uintptr_t>(destPtr));
+    return found == s_efbTargets.end() ? nullptr : toPointer(found->second.texture);
+}
+
+int efbIsKnownDest(const void* destPtr) {
+    return s_efbTargets.contains(reinterpret_cast<uintptr_t>(destPtr)) ? 1 : 0;
+}
+
+void efbInvalidateRange(uintptr_t start, uintptr_t end) {
+    std::erase_if(s_efbTargets, [&](const auto& entry) {
+        if (entry.first < start || entry.first >= end)
+            return false;
+        retire(entry.second.texture);
+        return true;
+    });
+}
+
+stratus::TextureFormat packFormat(rainfall::texpack::TexFormat format) {
+    using Pack = rainfall::texpack::TexFormat;
+    switch (format) {
+    case Pack::Bc1:
+        return stratus::TextureFormat::BC1;
+    case Pack::Bc1Srgb:
+        return stratus::TextureFormat::BC1Srgb;
+    case Pack::Bc2:
+        return stratus::TextureFormat::BC2;
+    case Pack::Bc2Srgb:
+        return stratus::TextureFormat::BC2Srgb;
+    case Pack::Bc3:
+        return stratus::TextureFormat::BC3;
+    case Pack::Bc3Srgb:
+        return stratus::TextureFormat::BC3Srgb;
+    case Pack::Bc7:
+        return stratus::TextureFormat::BC7;
+    case Pack::Bc7Srgb:
+        return stratus::TextureFormat::BC7Srgb;
+    default:
+        return stratus::TextureFormat::RGBA8;
+    }
+}
+
+class PackStore final : public IRFTexturePackBackend {
+public:
+    bool supportsFormat(rainfall::texpack::TexFormat format) override {
+        return s_device && format != rainfall::texpack::TexFormat::Invalid &&
+               s_device->supportsFormat(packFormat(format));
+    }
+
+    bool canGenerateMips(rainfall::texpack::TexFormat format) override {
+        return format == rainfall::texpack::TexFormat::Rgba8;
+    }
+
+    void* createTexture(const rainfall::PackTexUpload& upload) override {
+        if (!s_device || !upload.levelCount)
+            return nullptr;
+        const stratus::TextureFormat format = packFormat(upload.format);
+        const uint32_t width = upload.levelWidth[0];
+        const uint32_t height = upload.levelHeight[0];
+        std::vector<std::byte> pixels;
+        uint32_t used = 0;
+        for (; used < upload.levelCount; used++) {
+            const size_t bytes = stratus::textureBytes(format, std::max(1u, width >> used),
+                                                       std::max(1u, height >> used));
+            if (upload.levelSize[used] < bytes)
+                break;
+            const auto* data = reinterpret_cast<const std::byte*>(upload.levelData[used]);
+            pixels.insert(pixels.end(), data, data + bytes);
+            if (upload.generateMips) {
+                used++;
+                break;
+            }
+        }
+        if (!used)
+            return nullptr;
+        return toPointer(s_device->createTexture(
+            {.format = format,
+             .width = width,
+             .height = height,
+             .data = pixels,
+             .mipLevels = upload.generateMips ? upload.totalLevels : used,
+             .generateMipmaps = upload.generateMips && upload.totalLevels > 1}));
+    }
+
+    void releaseTexture(void* texture) override {
+        if (texture)
+            retire(toTexture(texture));
+    }
+};
+
+PackStore s_packStore;
+
+}  // namespace
+
+IRFTexturePackBackend* texturePackStore() {
+    return &s_packStore;
+}
+
+void resourcesInit(stratus::Device& device) {
+    s_device = &device;
+    constexpr uint32_t kOpaqueBlack = 0xFF000000;
+    s_black = device.createTexture(
+        {.width = 1, .height = 1, .data = std::as_bytes(std::span(&kOpaqueBlack, 1))});
+
+    rainfall::texturecache::Callbacks callbacks = {};
+    callbacks.efbLookup = efbLookup;
+    callbacks.efbIsKnownDest = efbIsKnownDest;
+    callbacks.efbInvalidateRange = efbInvalidateRange;
+    callbacks.textureCreate = createMipmappedTexture;
+    callbacks.textureCreateExplicit = createTexture;
+    callbacks.textureDestroy = [](void* texture) {
+        if (texture)
+            retire(toTexture(texture));
+    };
+    g_rfTextureCache.init(callbacks, reinterpret_cast<rainfall::PaletteEntry*>(g_palettes));
+}
+
+void resourcesShutdown() {
+    s_efbTargets.clear();
+    s_retired.clear();
+    s_expired.clear();
+    s_samplers.clear();
+    s_black = {};
+    s_device = nullptr;
+}
+
+stratus::SamplerHandle samplerFor(const rainfall::gpu::TexBinding& binding, float drawLodBias,
+                                  bool smallEfbLod, bool clampToEdge) {
+    const rainfall::gpu::SamplerParams params = rainfall::gpu::computeSamplerParams(
+        binding, drawLodBias, smallEfbLod, rainfall::renderer::getGameWidth(), clampToEdge,
+        binding.texture);
+
+    stratus::SamplerDesc desc;
+    desc.filter = params.magFilter ? stratus::Filter::Linear : stratus::Filter::Nearest;
+    desc.addressU = addressMode(params.wrapS);
+    desc.addressV = addressMode(params.wrapT);
+    desc.mipFilter = params.minFilter >= kFirstLinearMipFilter ? stratus::Filter::Linear :
+                                                                 stratus::Filter::Nearest;
+    desc.maxAnisotropy = static_cast<float>(1 << std::min<int>(params.maxAniso, kMaxAnisoShift));
+    desc.lodBias = params.lodBias;
+    desc.minLod = params.minLOD;
+    desc.maxLod =
+        params.minFilter >= kFirstMipFilter ? std::max(params.minLOD, params.maxLOD) : 0.0f;
+
+    struct Key {
+        float lodBias;
+        float minLod;
+        float maxLod;
+        float anisotropy;
+        uint32_t modes;
+    } key = {desc.lodBias, desc.minLod, desc.maxLod, desc.maxAnisotropy,
+             static_cast<uint32_t>(desc.filter) | static_cast<uint32_t>(desc.addressU) << 8 |
+                 static_cast<uint32_t>(desc.addressV) << 24 |
+                 static_cast<uint32_t>(desc.mipFilter) << 16};
+    const uint64_t hash = rainfall::gpu::hashBytes64(&key, sizeof(key), 0);
+    auto found = s_samplers.find(hash);
+    if (found == s_samplers.end())
+        found = s_samplers.emplace(hash, s_device->createSampler(desc)).first;
+    return found->second;
+}
+
+void* resolveTexture(const rainfall::gpu::FrameData& frame,
+                     const rainfall::gpu::TexBinding& binding, bool* clampToEdge) {
+    *clampToEdge = false;
+    if (binding.texture)
+        return binding.texture;
+    if (!binding.sourceData || binding.width == 0 || binding.height == 0 ||
+        binding.width > kMaxTextureSize || binding.height > kMaxTextureSize)
+        return nullptr;
+    if (void* copied = efbLookup(binding.sourceData, binding.width, binding.height)) {
+        *clampToEdge = true;
+        return copied;
+    }
+    bool isEfb = false;
+    void* decoded = rainfall::frame::decodeTexBinding(&frame, binding, &isEfb);
+    *clampToEdge = isEfb;
+    return decoded;
+}
+
+stratus::TextureHandle efbTarget(const void* destPtr, uint32_t width, uint32_t height) {
+    EfbTarget& target = s_efbTargets[reinterpret_cast<uintptr_t>(destPtr)];
+    const bool owned = target.texture && target.texture.id != s_black.id;
+    if (owned && target.width >= width && target.height >= height)
+        return target.texture;
+    if (owned) {
+        width = std::max(width, target.width);
+        height = std::max(height, target.height);
+        retire(target.texture);
+    }
+    target = {s_device->createTexture({.width = width, .height = height, .renderTarget = true}),
+              width, height, target.colorCopy};
+    return target.texture;
+}
+
+void efbStandIn(const void* destPtr) {
+    EfbTarget& target = s_efbTargets[reinterpret_cast<uintptr_t>(destPtr)];
+    if (!target.texture)
+        target = {s_black, 1, 1};
+}
+
+void efbNoteColorCopy(const void* destPtr, bool colorCopy) {
+    const auto found = s_efbTargets.find(reinterpret_cast<uintptr_t>(destPtr));
+    if (found != s_efbTargets.end())
+        found->second.colorCopy = colorCopy;
+}
+
+bool efbIsColorCopyDest(const void* destPtr) {
+    const auto found = s_efbTargets.find(reinterpret_cast<uintptr_t>(destPtr));
+    return found != s_efbTargets.end() && found->second.colorCopy;
+}
+
+stratus::TextureHandle efbTexture(const void* destPtr) {
+    const auto found = s_efbTargets.find(reinterpret_cast<uintptr_t>(destPtr));
+    return found == s_efbTargets.end() ? stratus::TextureHandle{} : found->second.texture;
+}
+
+uint32_t efbWidth(const void* destPtr) {
+    const auto found = s_efbTargets.find(reinterpret_cast<uintptr_t>(destPtr));
+    return found == s_efbTargets.end() ? 0 : found->second.width;
+}
+
+uint32_t efbHeight(const void* destPtr) {
+    const auto found = s_efbTargets.find(reinterpret_cast<uintptr_t>(destPtr));
+    return found == s_efbTargets.end() ? 0 : found->second.height;
+}
+
+void efbCollectRetired() {
+    for (const stratus::TextureHandle texture : s_expired)
+        s_device->destroy(texture);
+    s_expired.clear();
+    s_expired.swap(s_retired);
+}
+
+}  // namespace rainfall::stratusgpu

@@ -305,6 +305,27 @@ std::string preamble(Lang language, bool explicitBindings,
             "#define RF_DUMMY_PALETTE_UNIFORMS\n"
             "#define RF_TEXTURE2D(name, bind, reg) Texture2D name : register(reg, space2);\n"
             "#define RF_UNIFORM(name, reg, space, bind) cbuffer name : register(reg, space) {\n";
+#if HAS_STRATUS_RENDERER
+        for (int i = 0; i < 8; i++) {
+            const std::string slot = std::to_string(i);
+            out += "#define RF_SLOT_t" + slot + " " + slot + "\n";
+            out += "#define RF_SLOT_s" + slot + " " + slot + "\n";
+        }
+        out += "#define RF_SLOT_space1_b0 0\n"
+               "#define RF_SLOT_space1_b1 1\n"
+               "#define RF_SLOT_space1_b2 2\n"
+               "#define RF_SLOT_space3_b0 3\n"
+               "#define RF_SLOT_space3_b1 4\n"
+               "#undef RF_TEXTURE2D\n"
+               "#undef RF_SAMPLER\n"
+               "#undef RF_UNIFORM\n"
+               "#define RF_TEXTURE2D(name, bind, reg) [[vk::binding(RF_SLOT_##reg, 0)]] Texture2D "
+               "name;\n"
+               "#define RF_SAMPLER(name, bind, reg) [[vk::binding(RF_SLOT_##reg, 1)]] SamplerState "
+               "name;\n"
+               "#define RF_UNIFORM(name, reg, space, bind) [[vk::binding(RF_SLOT_##space##_##reg, "
+               "3)]] cbuffer name {\n";
+#endif
     } else if (language == Lang::Msl) {
         out +=
             "#define discard discard_fragment()\n"

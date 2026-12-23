@@ -11,12 +11,24 @@ struct SDL_GPUTexture;
 struct SDL_Window;
 union SDL_Event;
 
+#if HAS_STRATUS_RENDERER
+namespace stratus {
+class Device;
+class CommandList;
+}  // namespace stratus
+#endif
+
 #if RAINFALL_DEV_MODE
 
 namespace rainfall::dev {
 
 void overlayInit(SDL_GPUDevice* device, SDL_Window* window);
 void overlayShutdown();
+#if HAS_STRATUS_RENDERER
+void overlayInit(stratus::Device& device, SDL_Window* window);
+void overlayRender(stratus::CommandList& commands, void* drawData);
+bool overlayHasTextureUpdates(void* drawData);
+#endif
 void overlayProcessEvent(SDL_Event* event);
 void overlayBeginFrame();
 void overlayBeginFrameGL();

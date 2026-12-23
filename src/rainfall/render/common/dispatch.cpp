@@ -96,10 +96,22 @@ IRFBackend* backendSelect(Choice          choice,
                             const InitParams* params) {
     IRFBackend* backend = nullptr;
 
+#if !HAS_STRATUS_RENDERER
     if (choice == Choice::Opengl) {
         rainfall::logging::warn("render", "no OpenGL backend, selecting automatically");
         choice = Choice::Auto;
     }
+#endif
+
+#if HAS_STRATUS_RENDERER
+    backend = rainfall::backend::createStratus(choice == Choice::Opengl);
+    if (backend->init(params)) {
+        rainfall::logging::info("render", "backend = %s", backend->name);
+        return backend;
+    }
+    backend->shutdown();
+    backend = nullptr;
+#endif
 
 #if HAS_SDL3_GPU
     if (choice == Choice::Sdl3gpu || choice == Choice::Auto) {

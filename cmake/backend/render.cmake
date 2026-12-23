@@ -63,6 +63,12 @@ if(APPLE)
     list(APPEND RAINFALL_SDLGPU_RENDER_SOURCES src/rainfall/render/sdl/metalfx.mm)
 endif()
 
+set(RAINFALL_STRATUS_RENDER_SOURCES
+    src/rainfall/render/stratus/backend_stratus.cpp
+    src/rainfall/render/stratus/pipelines_stratus.cpp
+    src/rainfall/render/stratus/resources_stratus.cpp
+)
+
 set(RAINFALL_DEKO3D_RENDER_SOURCES
     src/rainfall/render/deko3d/backend_deko3d.cpp
     src/rainfall/render/deko3d/deko3d_context.cpp
@@ -75,6 +81,11 @@ if(RAINFALL_SWITCH_BUILD)
     set(RAINFALL_RENDER_SOURCES
         ${RAINFALL_COMMON_RENDER_SOURCES}
         ${RAINFALL_DEKO3D_RENDER_SOURCES}
+    )
+elseif(RAINFALL_STRATUS_RENDERER)
+    set(RAINFALL_RENDER_SOURCES
+        ${RAINFALL_COMMON_RENDER_SOURCES}
+        ${RAINFALL_STRATUS_RENDER_SOURCES}
     )
 else()
     set(RAINFALL_RENDER_SOURCES

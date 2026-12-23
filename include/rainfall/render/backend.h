@@ -52,6 +52,7 @@ enum class Kind {
     Sdl3gpu = 1,
     Opengl = 2,
     Deko3d = 3,
+    Stratus = 4,
 };
 } // namespace rainfall::backend
 
@@ -228,6 +229,7 @@ extern std::atomic<float> s_pendingRenderScale;
 
 namespace rainfall::backend {
 RF_EXPORT IRFBackend* createSDL3();
+RF_EXPORT IRFBackend* createStratus(bool useOpenGL);
 RF_EXPORT IRFBackend* createDeko3d();
 } // namespace rainfall::backend
 

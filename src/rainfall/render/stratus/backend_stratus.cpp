@@ -1,0 +1,1053 @@
+#include <SDL3/SDL.h>
+#include <algorithm>
+#include <atomic>
+#include <cmath>
+#include <condition_variable>
+#include <cstdio>
+#include <cstring>
+#include <deque>
+#include <memory>
+#include <mutex>
+#include <stratus/log.h>
+#include <stratus/stratus.h>
+#include <thread>
+#include <unordered_map>
+#include "pipelines_stratus.h"
+#include "rainfall/dev/overlay.h"
+#include "rainfall/log.h"
+#include "rainfall/render/backend.h"
+#include "rainfall/render/common/efb_copy_policy.h"
+#include "rainfall/render/common/renderer_helpers.h"
+#include "rainfall/render/gpu/gpu.h"
+#include "rainfall/render/gpu/gpu_pipeline.h"
+#include "rainfall/render/gpu/peekz_ring.h"
+#include "rainfall/render/gpu/sampler_params.h"
+#include "rainfall/render/gx_internal/internal.h"
+#include "rainfall/render/rf/renderer.h"
+#include "rainfall/render/texture/texture_cache.h"
+#include "rainfall/window.h"
+#include "resources_stratus.h"
+
+namespace rainfall::stratusgpu {
+namespace {
+
+void forwardLog(stratus::LogLevel level, const char* tag, const char* message, void*) {
+    switch (level) {
+    case stratus::LogLevel::Error:
+        rainfall::logging::error(tag, "%s", message);
+        break;
+    case stratus::LogLevel::Warn:
+        rainfall::logging::warn(tag, "%s", message);
+        break;
+    default:
+        rainfall::logging::info(tag, "%s", message);
+        break;
+    }
+}
+
+stratus::NativeWindow nativeWindow(SDL_Window* window) {
+    const SDL_PropertiesID properties = SDL_GetWindowProperties(window);
+    const auto pointer = [properties](const char* name) {
+        return SDL_GetPointerProperty(properties, name, nullptr);
+    };
+#if defined(SDL_PLATFORM_WIN32)
+    return {stratus::WindowSystem::Win32, pointer(SDL_PROP_WINDOW_WIN32_INSTANCE_POINTER),
+            pointer(SDL_PROP_WINDOW_WIN32_HWND_POINTER)};
+#elif defined(SDL_PLATFORM_ANDROID)
+    return {stratus::WindowSystem::Android, nullptr,
+            pointer(SDL_PROP_WINDOW_ANDROID_WINDOW_POINTER)};
+#else
+    if (std::strcmp(SDL_GetCurrentVideoDriver(), "wayland") == 0)
+        return {stratus::WindowSystem::Wayland, pointer(SDL_PROP_WINDOW_WAYLAND_DISPLAY_POINTER),
+                pointer(SDL_PROP_WINDOW_WAYLAND_SURFACE_POINTER)};
+    const auto xid = static_cast<uintptr_t>(
+        SDL_GetNumberProperty(properties, SDL_PROP_WINDOW_X11_WINDOW_NUMBER, 0));
+    return {stratus::WindowSystem::Xlib, pointer(SDL_PROP_WINDOW_X11_DISPLAY_POINTER),
+            reinterpret_cast<void*>(xid)};
+#endif
+}
+
+constexpr float kRasterOffset = 1.0f / 12.0f;
+constexpr uint32_t kNoOffset = 0xFFFFFFFFu;
+constexpr uint32_t kMaxBindings = 8;
+
+enum UniformSlot : uint32_t {
+    kDrawSlot,
+    kStateSlot,
+    kBoneSlot,
+    kFragmentSlot,
+    kPaletteSlot,
+};
+
+rainfall::gpu::Handle efbHandle(stratus::TextureHandle texture) {
+    return texture ?
+               static_cast<rainfall::gpu::Handle>(reinterpret_cast<uintptr_t>(toPointer(texture))) :
+               rainfall::gpu::kHandleNull;
+}
+
+constexpr uint32_t kFrameCount = 2;
+constexpr uint32_t kVertexPageBytes = 16 * 1024 * 1024;
+constexpr size_t kMaxVertexPages = 16;
+constexpr int kGenerationShift = 32;
+
+struct VertexPage {
+    stratus::BufferHandle buffer;
+    uint32_t used = 0;
+};
+
+struct BoundState {
+    uint32_t pipeline = 0;
+    uint32_t vertexBuffer = 0;
+    uint32_t vertexOffset = 0;
+    bool indexed = false;
+    stratus::Viewport viewport = {-1.0f, -1.0f, -1.0f, -1.0f, 0.0f, 0.0f};
+    stratus::Rect scissor = {-1, -1, 0, 0};
+    uint32_t textures[kMaxBindings] = {};
+    uint32_t samplers[kMaxBindings] = {};
+};
+
+class Backend final : public IRFBackend {
+public:
+    ~Backend() { stopRenderThread(); }
+
+    Backend() {
+        kind = rainfall::backend::Kind::Stratus;
+        name = "stratus";
+        reversedDepth = true;
+    }
+
+    void useApi(stratus::Backend api) { m_api = api; }
+    bool init(const rainfall::backend::InitParams* params) override;
+    void shutdown() override;
+    bool beginFrame() override;
+    void endFrame() override;
+    bool processEvents() override;
+
+    rainfall::gpu::Handle textureCreate(u16, u16, const u8*, int) override {
+        return rainfall::gpu::kHandleNull;
+    }
+    void textureDestroy(rainfall::gpu::Handle) override {}
+    void textureFlushUploads() override {}
+    rainfall::gpu::Handle samplerGetOrCreate(u8, u8, u8, u8, f32, u8, f32, f32) override {
+        return rainfall::gpu::kHandleNull;
+    }
+
+    bool shaderGetOrCreate(u64, const rainfall::shader::Config*, rainfall::gpu::Handle*,
+                           rainfall::gpu::Handle*, u32*) override {
+        return false;
+    }
+    void shaderInit() override {}
+    void shaderShutdown() override {}
+    void shaderPrecompile() override {}
+
+    rainfall::gpu::Handle efbGetOrCreate(const void* destPtr, u16 width, u16 height,
+                                         u8 isDepth) override;
+    rainfall::gpu::Handle efbLookup(const void* destPtr, u16, u16) override {
+        return efbHandle(efbTexture(destPtr));
+    }
+    int efbIsKnownDest(const void* destPtr) override { return efbTexture(destPtr) ? 1 : 0; }
+    int efbIsColorCopy(const void* destPtr) override { return efbIsColorCopyDest(destPtr); }
+    IRFTexturePackBackend* texturePackBackend() override { return texturePackStore(); }
+    void efbCopyCleanup() override {}
+    void efbFlushDeferredDestroy() override {}
+
+    bool allocPersistentVertices(const void* data, u32 size, u64* outHandle,
+                                 u32* outOffset) override;
+    void resetPersistentVertices() override;
+    void flushDrawCommands(rainfall::gpu::FrameData*) override {}
+    void flushDrawCommandRange(rainfall::gpu::FrameData*, u32, u32) override {}
+    u64 hashPipelineKey(u64 shaderHash, u8 primitive, const rainfall::gpu::RenderState*) override {
+        return rainfall::gpu::hashBytes64(&primitive, sizeof(primitive), shaderHash);
+    }
+
+    void setWindowViewport(int, int, int, int) override {}
+    void setGameAspectRatio(float aspect) override {
+        rainfall::renderer::helpers::setGameAspect(m_gameAspect, aspect);
+    }
+
+    bool depthIsSampleable() override { return false; }
+    bool hasStencil() override { return true; }
+    float* getCPUDepthBuffer() override { return nullptr; }
+    u32 getDepthBufferWidth() override { return g_rfRenderState.peekZWidth; }
+    u32 getDepthBufferHeight() override { return g_rfRenderState.peekZHeight; }
+
+    void getStats(u32* drawCount, u32* preMergeCount, u32* vertexBytes) override {
+        if (drawCount)
+            *drawCount = g_rfRenderState.lastDrawCount;
+        if (preMergeCount)
+            *preMergeCount = g_rfRenderState.lastPreMergeCount;
+        if (vertexBytes)
+            *vertexBytes = g_rfRenderState.lastVertexBytes;
+    }
+    rainfall::gpu::Handle getNativeDevice() override { return rainfall::gpu::kHandleNull; }
+
+    void setCustomHLSLSource(const char*) override {}
+    void precompileCustomHLSL(const char*) override {}
+    void setCustomHLSLSources(const char*, const char*) override {}
+    void precompileCustomHLSLSources(const char*, const char*) override {}
+
+private:
+    bool openWindow(const rainfall::backend::InitParams& params);
+    void closeWindow();
+    void resizeToWindow();
+    void createTargets();
+    void applyRenderScale();
+    void startRenderThread();
+    void stopRenderThread();
+    void waitForRender();
+    void renderLoop();
+    void present();
+    void publishDepthReadbacks();
+    void readDepthSamples(stratus::CommandList& commands);
+    void recordFrame(rainfall::gpu::FrameData& frame);
+    void collectVertexPages();
+    stratus::BufferHandle vertexPage(u64 handle) const;
+    void render(stratus::CommandList& commands);
+    void prepare();
+    void beginScenePass(stratus::CommandList& commands, bool clear, const float* color);
+    void clearArea(stratus::CommandList& commands, const rainfall::gpu::EFBCopyCmd& copy);
+    void drawRange(stratus::CommandList& commands, uint32_t first, uint32_t last);
+    void copyEfb(stratus::CommandList& commands, uint32_t index);
+    void blurCopy(stratus::CommandList& commands, uint32_t index);
+    void destroyBlurTargets();
+    stratus::Rect efbRect(const rainfall::gpu::EFBCopyCmd& copy) const;
+    void bindUniform(stratus::CommandList& commands, uint32_t slot, uint32_t offset, size_t size);
+
+    stratus::Backend m_api = stratus::Backend::Vulkan;
+    std::unique_ptr<stratus::Device> m_device;
+    rainfall::Window m_ownedWindow;
+    rainfall::Window* m_window = nullptr;
+    bool m_ownsWindow = false;
+    int m_width = 0;
+    int m_height = 0;
+    std::atomic<float> m_gameAspect{4.0f / 3.0f};
+    rainfall::gpu::FrameData m_frames[kFrameCount] = {};
+    rainfall::gpu::FrameData* m_submit = nullptr;
+    uint32_t m_writeIndex = 0;
+    std::vector<stratus::TextureHandle> m_copyTargets;
+    std::vector<VertexPage> m_pages;
+    std::vector<VertexPage> m_previousPages;
+    std::vector<stratus::BufferHandle> m_retiredPages;
+    std::vector<stratus::BufferHandle> m_expiredPages;
+    std::vector<stratus::BufferHandle> m_commandPages;
+    BoundState m_bound;
+    uint32_t m_generation = 1;
+    std::thread m_thread;
+    std::mutex m_threadMutex;
+    std::condition_variable m_threadSignal;
+    bool m_pending = false;
+    bool m_quit = false;
+    void (*m_onEvent)(void*) = nullptr;
+    void (*m_getClearColor)(float*, float*, float*, float*) = nullptr;
+
+    struct DepthReadback {
+        stratus::ReadbackHandle handle;
+        uint32_t count = 0;
+        s16 x[rainfall::gpu::kPeekzMax] = {};
+        s16 y[rainfall::gpu::kPeekzMax] = {};
+    };
+
+    struct CopyBlur {
+        stratus::TextureHandle temporary;
+        int radius = 0;
+    };
+
+    std::vector<CopyBlur> m_copyBlurs;
+    std::unordered_map<uint64_t, stratus::TextureHandle> m_blurTargets;
+    std::deque<DepthReadback> m_depthReadbacks;
+    void* m_overlayDrawData = nullptr;
+    uint64_t m_lastFrameTicks = 0;
+    stratus::TextureHandle m_color;
+    stratus::TextureHandle m_depth;
+    stratus::SamplerHandle m_nearest;
+    stratus::TextureHandle m_savedColor;
+    std::vector<stratus::PipelineHandle> m_resolved;
+    stratus::BufferSlice m_vertices;
+    stratus::BufferSlice m_indices;
+    uint32_t m_uniformOffsets[stratus::kMaxUniformSlots] = {};
+    float m_renderScale = 1.0f;
+    int m_gameWidth = 0;
+    int m_renderWidth = 0;
+    int m_renderHeight = 0;
+    float m_baseWidth = 640.0f;
+    float m_baseHeight = 480.0f;
+};
+
+rainfall::gpu::Handle Backend::efbGetOrCreate(const void* destPtr, u16 width, u16 height,
+                                              u8 isDepth) {
+    if (!m_device || !destPtr || !width || !height)
+        return rainfall::gpu::kHandleNull;
+    if (isDepth) {
+        efbStandIn(destPtr);
+        return efbHandle(efbTexture(destPtr));
+    }
+    const float scaleX = m_renderWidth / m_baseWidth;
+    const float scaleY = m_renderHeight / m_baseHeight;
+    return efbHandle(efbTarget(destPtr, std::lround(width * scaleX), std::lround(height * scaleY)));
+}
+
+bool Backend::allocPersistentVertices(const void* data, u32 size, u64* outHandle, u32* outOffset) {
+    if (!m_device || !data || !size || size > kVertexPageBytes || !outHandle || !outOffset)
+        return false;
+    constexpr uint32_t stride = rainfall::gpu::kFixedVertexStride;
+    uint32_t offset = 0;
+    if (!m_pages.empty())
+        offset = (m_pages.back().used + stride - 1) / stride * stride;
+    if (m_pages.empty() || offset + size > kVertexPageBytes) {
+        if (m_pages.size() >= kMaxVertexPages)
+            return false;
+        const std::vector<std::byte> zeros(kVertexPageBytes);
+        const stratus::BufferHandle buffer =
+            m_device->createBuffer({zeros, stratus::BufferUsage::Vertex});
+        if (!buffer)
+            return false;
+        m_pages.push_back({buffer, 0});
+        offset = 0;
+    }
+    VertexPage& page = m_pages.back();
+    if (!m_device->updateBuffer(page.buffer, offset,
+                                std::span(static_cast<const std::byte*>(data), size)))
+        return false;
+    page.used = offset + size;
+    *outHandle = static_cast<u64>(m_generation) << kGenerationShift | m_pages.size();
+    *outOffset = offset;
+    return true;
+}
+
+void Backend::resetPersistentVertices() {
+    if (m_pages.empty())
+        return;
+    for (const VertexPage& page : m_pages)
+        m_retiredPages.push_back(page.buffer);
+    m_previousPages = std::move(m_pages);
+    m_pages.clear();
+    m_generation++;
+}
+
+stratus::BufferHandle Backend::vertexPage(u64 handle) const {
+    const uint32_t generation = static_cast<uint32_t>(handle >> kGenerationShift);
+    const uint32_t index = static_cast<uint32_t>(handle) - 1;
+    const std::vector<VertexPage>* pages = nullptr;
+    if (generation == m_generation)
+        pages = &m_pages;
+    else if (generation + 1 == m_generation)
+        pages = &m_previousPages;
+    if (!pages || index >= pages->size())
+        return {};
+    return (*pages)[index].buffer;
+}
+
+void Backend::collectVertexPages() {
+    for (const stratus::BufferHandle buffer : m_expiredPages)
+        m_device->destroy(buffer);
+    m_expiredPages.clear();
+    m_expiredPages.swap(m_retiredPages);
+}
+
+bool Backend::openWindow(const rainfall::backend::InitParams& params) {
+    m_window = params.window ? params.window : &m_ownedWindow;
+    m_ownsWindow = params.window == nullptr;
+    if (m_ownsWindow) {
+        u32 flags = rainfall::window_flags::Resizable;
+        if (params.windowMode == rainfall::WindowMode::Borderless)
+            flags = rainfall::window_flags::Borderless;
+        else if (params.windowMode == rainfall::WindowMode::Fullscreen)
+            flags = rainfall::window_flags::Fullscreen;
+        if (!rainfall::window::initSubsystem() ||
+            !m_window->create(params.windowTitle, params.windowWidth, params.windowHeight, flags))
+        {
+            rainfall::logging::error("stratus", "window creation failed: %s", SDL_GetError());
+            return false;
+        }
+    }
+    if (!m_window->isValid() ||
+        !rainfall::renderer::helpers::queryWindowPixelSize(m_window, &m_width, &m_height))
+    {
+        rainfall::logging::error("stratus", "window is not usable");
+        return false;
+    }
+    rainfall::window::setActive(m_window);
+    return true;
+}
+
+void Backend::closeWindow() {
+    rainfall::renderer::helpers::releaseOwnedWindow(m_window, m_ownsWindow);
+}
+
+bool Backend::init(const rainfall::backend::InitParams* params) {
+    if (!params)
+        return false;
+    stratus::logging::setCallback(forwardLog);
+    m_onEvent = params->onEvent;
+    m_getClearColor = params->getClearColor;
+    if (!openWindow(*params))
+        return false;
+
+    SDL_Window* window = static_cast<SDL_Window*>(m_window->getNativeHandle());
+    m_device = stratus::createDevice({.backend = m_api,
+                                      .window = nativeWindow(window),
+                                      .width = static_cast<uint32_t>(m_width),
+                                      .height = static_cast<uint32_t>(m_height)});
+    if (!m_device)
+        return false;
+
+    const float scale = std::max(params->renderScale, 1.0f);
+    const float windowAspect = static_cast<float>(m_width) / static_cast<float>(m_height);
+    int gameWidth = params->gameWidth;
+    if (windowAspect > 4.0f / 3.0f + 0.01f)
+        gameWidth = static_cast<int>(params->gameHeight * windowAspect);
+    m_baseWidth = static_cast<float>(params->gameWidth);
+    m_baseHeight = static_cast<float>(params->gameHeight);
+    m_renderScale = scale;
+    m_gameWidth = gameWidth;
+    m_renderWidth = static_cast<int>(gameWidth * scale);
+    m_renderHeight = static_cast<int>(params->gameHeight * scale);
+    m_gameAspect.store(static_cast<float>(gameWidth) / static_cast<float>(params->gameHeight));
+    g_rfRenderState.gameWidth = gameWidth;
+    g_rfRenderState.gameHeight = params->gameHeight;
+    g_rfRenderState.gameAspectRatio = m_gameAspect.load();
+    g_rfRenderState.renderWidth = m_renderWidth;
+    g_rfRenderState.renderHeight = m_renderHeight;
+    g_rfRenderState.windowWidth = m_width;
+    g_rfRenderState.windowHeight = m_height;
+    g_rfRenderState.hasStencil = true;
+    std::snprintf(g_rfRenderState.backendName, sizeof(g_rfRenderState.backendName), "%s",
+                  m_api == stratus::Backend::OpenGL ? "opengl" : "vulkan");
+
+    resourcesInit(*m_device);
+    pipelinesInit(*m_device, params->shaderCacheDir);
+    createTargets();
+    m_nearest = m_device->createSampler({.filter = stratus::Filter::Nearest});
+    for (rainfall::gpu::FrameData& frame : m_frames)
+        rainfall::frame::init(&frame, rainfall::gpu::kRingBufferSize,
+                              rainfall::gpu::kUniformBufferSize, rainfall::gpu::kMaxDrawCommands);
+    m_writeIndex = 0;
+    recordFrame(m_frames[m_writeIndex]);
+    startRenderThread();
+#if RAINFALL_DEV_MODE
+    rainfall::dev::overlayInit(*m_device, window);
+#endif
+    rainfall::logging::info("stratus", "adapter: %s", m_device->adapterName());
+    return true;
+}
+
+void Backend::recordFrame(rainfall::gpu::FrameData& frame) {
+    g_rfRenderState.frameData = &frame;
+    rainfall::gpu::setGPUFrameData(&frame);
+}
+
+void Backend::startRenderThread() {
+    m_pending = false;
+    m_quit = false;
+    m_thread = std::thread([this] { renderLoop(); });
+}
+
+void Backend::stopRenderThread() {
+    if (!m_thread.joinable())
+        return;
+    {
+        const std::lock_guard lock(m_threadMutex);
+        m_quit = true;
+    }
+    m_threadSignal.notify_all();
+    m_thread.join();
+}
+
+void Backend::waitForRender() {
+    std::unique_lock lock(m_threadMutex);
+    m_threadSignal.wait(lock, [this] { return !m_pending; });
+}
+
+void Backend::renderLoop() {
+    std::unique_lock lock(m_threadMutex);
+    while (true) {
+        m_threadSignal.wait(lock, [this] { return m_pending || m_quit; });
+        if (!m_pending)
+            return;
+        lock.unlock();
+        present();
+        lock.lock();
+        m_pending = false;
+        m_threadSignal.notify_all();
+    }
+}
+
+void Backend::present() {
+    stratus::CommandList* commands = m_device->beginFrame();
+    if (!commands)
+        return;
+    publishDepthReadbacks();
+    render(*commands);
+#if RAINFALL_DEV_MODE
+    rainfall::dev::overlayRender(*commands, m_overlayDrawData);
+#endif
+    m_device->endFrame();
+}
+
+void Backend::publishDepthReadbacks() {
+    while (!m_depthReadbacks.empty()) {
+        const DepthReadback& pending = m_depthReadbacks.front();
+        float depth[rainfall::gpu::kPeekzMax] = {};
+        const stratus::ReadbackStatus status = m_device->collectReadback(
+            pending.handle, std::as_writable_bytes(std::span(depth, pending.count)));
+        if (status == stratus::ReadbackStatus::Pending)
+            return;
+        if (status == stratus::ReadbackStatus::Ready) {
+            for (uint32_t i = 0; i < pending.count; i++)
+                depth[i] = 1.0f - depth[i];
+            rainfall::renderer::publishDepthSamples(pending.count, pending.x, pending.y, depth);
+        }
+        m_depthReadbacks.pop_front();
+    }
+}
+
+void Backend::readDepthSamples(stratus::CommandList& commands) {
+    const uint32_t count =
+        std::min<uint32_t>(m_submit->peekZRequestCount, rainfall::gpu::kPeekzMax);
+    if (!count || m_depthReadbacks.size() >= rainfall::gpu::kPeekzDlSlots)
+        return;
+
+    DepthReadback pending;
+    pending.count = count;
+    stratus::Rect areas[rainfall::gpu::kPeekzMax] = {};
+    const float scaleX = m_renderWidth / m_baseWidth;
+    const float scaleY = m_renderHeight / m_baseHeight;
+    for (uint32_t i = 0; i < count; i++) {
+        pending.x[i] = m_submit->peekZRequestX[i];
+        pending.y[i] = m_submit->peekZRequestY[i];
+        areas[i] = {std::clamp(static_cast<int>(pending.x[i] * scaleX), 0, m_renderWidth - 1),
+                    std::clamp(static_cast<int>(pending.y[i] * scaleY), 0, m_renderHeight - 1), 1,
+                    1};
+    }
+    pending.handle = commands.readback(m_depth, std::span(areas, count));
+    if (pending.handle)
+        m_depthReadbacks.push_back(pending);
+}
+
+void Backend::shutdown() {
+    stopRenderThread();
+#if RAINFALL_DEV_MODE
+    rainfall::dev::overlayFreeDrawData(m_overlayDrawData);
+    m_overlayDrawData = nullptr;
+    rainfall::dev::overlayShutdown();
+#endif
+    if (g_rfRenderState.frameData == &m_frames[m_writeIndex]) {
+        g_rfRenderState.frameData = nullptr;
+        rainfall::gpu::setGPUFrameData(nullptr);
+        for (rainfall::gpu::FrameData& frame : m_frames)
+            rainfall::frame::shutdown(&frame);
+    }
+    m_submit = nullptr;
+    m_depthReadbacks.clear();
+    m_blurTargets.clear();
+    m_pages.clear();
+    m_previousPages.clear();
+    m_retiredPages.clear();
+    m_expiredPages.clear();
+    if (m_device)
+        m_device->waitIdle();
+    pipelinesShutdown();
+    resourcesShutdown();
+    m_device.reset();
+    g_rfRenderState.backendName[0] = '\0';
+    closeWindow();
+}
+
+void Backend::resizeToWindow() {
+    int width = 0;
+    int height = 0;
+    if (!rainfall::renderer::helpers::queryWindowPixelSize(m_window, &width, &height))
+        return;
+    if (width == m_width && height == m_height)
+        return;
+    m_width = width;
+    m_height = height;
+    g_rfRenderState.windowWidth = width;
+    g_rfRenderState.windowHeight = height;
+    m_device->resize(static_cast<uint32_t>(width), static_cast<uint32_t>(height));
+}
+
+void Backend::createTargets() {
+    const uint32_t width = static_cast<uint32_t>(m_renderWidth);
+    const uint32_t height = static_cast<uint32_t>(m_renderHeight);
+    m_color = m_device->createTexture({.width = width, .height = height, .renderTarget = true});
+    m_savedColor =
+        m_device->createTexture({.width = width, .height = height, .renderTarget = true});
+    m_depth = m_device->createTexture({.format = stratus::TextureFormat::DepthStencil,
+                                       .width = width,
+                                       .height = height,
+                                       .renderTarget = true});
+    g_rfRenderState.peekZWidth = width;
+    g_rfRenderState.peekZHeight = height;
+}
+
+bool Backend::beginFrame() {
+    if (!m_device)
+        return false;
+#if RAINFALL_DEV_MODE
+    rainfall::dev::overlayBeginFrame();
+#endif
+    return true;
+}
+
+void Backend::applyRenderScale() {
+    const float pending = ::s_pendingRenderScale.exchange(-1.0f, std::memory_order_acq_rel);
+    if (pending < 0.0f)
+        return;
+    const float scale = std::max(pending, 1.0f);
+    if (scale == m_renderScale)
+        return;
+    m_renderScale = scale;
+    m_renderWidth = static_cast<int>(m_gameWidth * scale);
+    m_renderHeight = static_cast<int>(g_rfRenderState.gameHeight * scale);
+    g_rfRenderState.renderWidth = m_renderWidth;
+    g_rfRenderState.renderHeight = m_renderHeight;
+    m_device->destroy(m_color);
+    m_device->destroy(m_savedColor);
+    m_device->destroy(m_depth);
+    destroyBlurTargets();
+    createTargets();
+}
+
+void Backend::endFrame() {
+    if (!m_device)
+        return;
+    rainfall::gpu::FrameData& frame = m_frames[m_writeIndex];
+    rainfall::renderer::helpers::snapshotFrameClearColor(&frame, m_getClearColor);
+    rainfall::frame::finalizeCommands(&frame);
+    rainfall::frame::mergeCommands(&frame);
+
+    waitForRender();
+    resizeToWindow();
+    applyRenderScale();
+    const int vsync = ::s_pendingVSync.exchange(-1, std::memory_order_acquire);
+    if (vsync >= 0)
+        m_device->setVsync(vsync == 1);
+#if RAINFALL_DEV_MODE
+    rainfall::dev::overlayFreeDrawData(m_overlayDrawData);
+    m_overlayDrawData = nullptr;
+#endif
+    efbCollectRetired();
+    collectVertexPages();
+    rainfall::texturecache::flushDeferred();
+    rainfall::deferred::flushDeferredReleases();
+
+    m_submit = &frame;
+    prepare();
+    bool waitForOverlay = false;
+#if RAINFALL_DEV_MODE
+    const uint64_t ticks = SDL_GetTicksNS();
+    if (m_lastFrameTicks)
+        rainfall::dev::overlaySetRenderStats((ticks - m_lastFrameTicks) / 1.0e6f, 0.0f,
+                                             frame.commandCount, frame.commandCount);
+    m_lastFrameTicks = ticks;
+    m_overlayDrawData = rainfall::dev::overlayEndFrameUI();
+    waitForOverlay = rainfall::dev::overlayHasTextureUpdates(m_overlayDrawData);
+#endif
+    {
+        const std::lock_guard lock(m_threadMutex);
+        m_pending = true;
+    }
+    m_threadSignal.notify_all();
+    if (waitForOverlay)
+        waitForRender();
+
+    m_writeIndex = (m_writeIndex + 1) % kFrameCount;
+    rainfall::frame::reset(&m_frames[m_writeIndex]);
+    recordFrame(m_frames[m_writeIndex]);
+}
+
+void Backend::prepare() {
+    for (uint32_t i = 0; i < m_submit->efbCopyCount; i++) {
+        const rainfall::gpu::EFBCopyCmd& copy = m_submit->efbCopies[i];
+        if (!copy.destPtr || copy.kind != rainfall::efb::kCopyKindTexture)
+            continue;
+        if (copy.isDepth) {
+            efbStandIn(copy.destPtr);
+            continue;
+        }
+        const stratus::Rect area = efbRect(copy);
+        if (!area.width || !area.height)
+            continue;
+        uint32_t width = area.width;
+        uint32_t height = area.height;
+        if (rainfall::efb::copyBloomBlurRadius(rainfall::renderer::isBloomBlurEnabled(), copy.isCtf,
+                                               copy.dstW, copy.dstH, copy.dstW) > 0)
+        {
+            width = std::lround(copy.dstW * (m_renderWidth / m_baseWidth));
+            height = std::lround(copy.dstH * (m_renderHeight / m_baseHeight));
+        }
+        efbTarget(copy.destPtr, width, height);
+        efbNoteColorCopy(copy.destPtr, !copy.isCtf);
+    }
+    m_copyTargets.assign(m_submit->efbCopyCount, {});
+    for (uint32_t i = 0; i < m_submit->efbCopyCount; i++) {
+        const rainfall::gpu::EFBCopyCmd& copy = m_submit->efbCopies[i];
+        if (copy.destPtr && !copy.isDepth && copy.kind == rainfall::efb::kCopyKindTexture)
+            m_copyTargets[i] = efbTexture(copy.destPtr);
+    }
+
+    m_copyBlurs.assign(m_submit->efbCopyCount, {});
+    for (uint32_t i = 0; i < m_submit->efbCopyCount; i++) {
+        const rainfall::gpu::EFBCopyCmd& copy = m_submit->efbCopies[i];
+        if (!m_copyTargets[i])
+            continue;
+        const uint32_t width = efbWidth(copy.destPtr);
+        const int radius =
+            rainfall::efb::copyBloomBlurRadius(rainfall::renderer::isBloomBlurEnabled(), copy.isCtf,
+                                               copy.dstW, copy.dstH, static_cast<u16>(width));
+        if (radius <= 0)
+            continue;
+        const uint32_t height = efbHeight(copy.destPtr);
+        const uint64_t size = static_cast<uint64_t>(height) << 32 | width;
+        stratus::TextureHandle& temporary = m_blurTargets[size];
+        if (!temporary)
+            temporary =
+                m_device->createTexture({.width = width, .height = height, .renderTarget = true});
+        m_copyBlurs[i] = {temporary, radius};
+    }
+
+    m_resolved.assign(m_submit->commandCount, {});
+    m_commandPages.assign(m_submit->commandCount, {});
+    const float resolutionBias =
+        rainfall::gpu::resolutionLodBias(m_renderWidth, rainfall::renderer::getGameWidth());
+    for (uint32_t i = 0; i < m_submit->commandCount; i++) {
+        rainfall::gpu::DrawCommand& command = m_submit->commands[i];
+        if (command.vertexCount == 0)
+            continue;
+        m_resolved[i] = pipelineFor(*m_submit, command);
+        if (command.vertexBufferHandle) {
+            m_commandPages[i] = vertexPage(command.vertexBufferHandle);
+            if (!m_commandPages[i])
+                m_resolved[i] = {};
+        }
+        if (command.numTexBindings == 0 ||
+            command.texBindingsOffset == rainfall::gpu::kTexbindingsOffsetNone)
+            continue;
+        auto* bindings = reinterpret_cast<rainfall::gpu::TexBinding*>(m_submit->texBindingsPool +
+                                                                      command.texBindingsOffset);
+        for (uint32_t t = 0; t < std::min<uint32_t>(command.numTexBindings, kMaxBindings); t++) {
+            bool clampToEdge = false;
+            const void* source = bindings[t].sourceData;
+            const bool smallEfbLod = !bindings[t].texture && source && bindings[t].width > 0 &&
+                                     efbIsColorCopyDest(source);
+            bindings[t].texture = resolveTexture(*m_submit, bindings[t], &clampToEdge);
+            if (!bindings[t].sampler && bindings[t].texture)
+                bindings[t].sampler = reinterpret_cast<void*>(static_cast<uintptr_t>(
+                    samplerFor(bindings[t], rainfall::gpu::drawLodBiasFor(command, resolutionBias),
+                               smallEfbLod, clampToEdge)
+                        .id));
+        }
+    }
+    m_previousPages.clear();
+}
+
+void Backend::beginScenePass(stratus::CommandList& commands, bool clear, const float* color) {
+    commands.beginRenderPass({.target = m_color,
+                              .clear = clear,
+                              .clearColor = {color[0], color[1], color[2], color[3]},
+                              .depthStencil = m_depth,
+                              .clearDepthStencil = clear,
+                              .clearDepth = 0.0f});
+    std::fill_n(m_uniformOffsets, stratus::kMaxUniformSlots, kNoOffset);
+    m_bound = {};
+}
+
+void Backend::render(stratus::CommandList& commands) {
+    const auto bytes = [](const void* data, size_t size) {
+        return std::span(static_cast<const std::byte*>(data), size);
+    };
+    m_vertices = {};
+    m_indices = {};
+    if (m_submit->cpuWriteOffset)
+        m_vertices = commands.writeTransient(bytes(m_submit->cpuBuffer, m_submit->cpuWriteOffset),
+                                             stratus::BufferUsage::Vertex);
+    if (m_submit->indexWriteOffset)
+        m_indices =
+            commands.writeTransient(bytes(m_submit->cpuIndexBuffer, m_submit->indexWriteOffset),
+                                    stratus::BufferUsage::Index);
+
+    beginScenePass(commands, true, m_submit->clearColor);
+    uint32_t next = 0;
+    for (uint32_t i = 0; i < m_submit->efbCopyCount; i++) {
+        const rainfall::gpu::EFBCopyCmd& copy = m_submit->efbCopies[i];
+        const uint32_t until = std::min(copy.afterCommandIndex, m_submit->commandCount);
+        if (until > next) {
+            drawRange(commands, next, until);
+            next = until;
+        }
+        commands.endRenderPass();
+        copyEfb(commands, i);
+
+        beginScenePass(commands, false, m_submit->clearColor);
+        if (copy.clear)
+            clearArea(commands, copy);
+    }
+    drawRange(commands, next, m_submit->commandCount);
+    commands.endRenderPass();
+    readDepthSamples(commands);
+
+    commands.beginRenderPass({.clearColor = {0.0f, 0.0f, 0.0f, 1.0f}});
+    commands.endRenderPass();
+
+    rainfall::renderer::helpers::ViewportRect window;
+    rainfall::renderer::helpers::applyLetterbox(m_width, m_height, m_gameAspect.load(), &window);
+    commands.blit({.source = m_color,
+                   .targetArea = {window.x, window.y, static_cast<uint32_t>(window.width),
+                                  static_cast<uint32_t>(window.height)}});
+}
+
+void Backend::clearArea(stratus::CommandList& commands, const rainfall::gpu::EFBCopyCmd& copy) {
+    const stratus::Rect area = efbRect(copy);
+    if (!area.width || !area.height || !clearPipeline())
+        return;
+    const float color[4] = {copy.clearR / 255.0f, copy.clearG / 255.0f, copy.clearB / 255.0f,
+                            copy.clearA / 255.0f};
+    const stratus::BufferSlice slice =
+        commands.writeTransient(std::as_bytes(std::span(color)), stratus::BufferUsage::Uniform);
+    commands.setPipeline(clearPipeline());
+    commands.setViewport({0.0f, 0.0f, static_cast<float>(m_renderWidth),
+                          static_cast<float>(m_renderHeight), 0.0f, 1.0f});
+    commands.setScissor(area);
+    commands.setUniformBuffer(kDrawSlot, slice.buffer, slice.offset);
+    commands.draw(3);
+    m_bound = {};
+}
+
+stratus::Rect Backend::efbRect(const rainfall::gpu::EFBCopyCmd& copy) const {
+    const float scaleX = m_renderWidth / m_baseWidth;
+    const float scaleY = m_renderHeight / m_baseHeight;
+    const int left = std::clamp<int>(std::lround(copy.srcX * scaleX), 0, m_renderWidth);
+    const int top = std::clamp<int>(std::lround(copy.srcY * scaleY), 0, m_renderHeight);
+    const int right =
+        std::clamp<int>(std::lround((copy.srcX + copy.srcW) * scaleX), left, m_renderWidth);
+    const int bottom =
+        std::clamp<int>(std::lround((copy.srcY + copy.srcH) * scaleY), top, m_renderHeight);
+    return {left, top, static_cast<uint32_t>(right - left), static_cast<uint32_t>(bottom - top)};
+}
+
+void Backend::copyEfb(stratus::CommandList& commands, uint32_t index) {
+    const rainfall::gpu::EFBCopyCmd& copy = m_submit->efbCopies[index];
+    if (copy.kind == rainfall::efb::kCopyKindSaveColor) {
+        commands.blit({.source = m_color, .target = m_savedColor});
+        return;
+    }
+    if (copy.kind == rainfall::efb::kCopyKindRestoreColor) {
+        commands.blit({.source = m_savedColor, .target = m_color});
+        return;
+    }
+    if (!copy.destPtr || copy.isDepth)
+        return;
+    const stratus::Rect area = efbRect(copy);
+    if (!area.width || !area.height || !m_copyTargets[index])
+        return;
+    commands.blit(
+        {.source = m_color,
+         .target = m_copyTargets[index],
+         .sourceArea = area,
+         .filter = copy.nearestFilter ? stratus::Filter::Nearest : stratus::Filter::Linear});
+    blurCopy(commands, index);
+}
+
+void Backend::blurCopy(stratus::CommandList& commands, uint32_t index) {
+    const CopyBlur& blur = m_copyBlurs[index];
+    if (!blur.radius || !blur.temporary || !blurPipeline())
+        return;
+    const auto pass = [&](stratus::TextureHandle source, stratus::TextureHandle target, float x,
+                          float y) {
+        const float parameters[4] = {x, y, static_cast<float>(blur.radius), 0.0f};
+        const stratus::BufferSlice slice = commands.writeTransient(
+            std::as_bytes(std::span(parameters)), stratus::BufferUsage::Uniform);
+        commands.beginRenderPass({.target = target});
+        commands.setPipeline(blurPipeline());
+        commands.setTexture(0, source);
+        commands.setSampler(0, m_nearest);
+        commands.setUniformBuffer(0, slice.buffer, slice.offset);
+        commands.draw(3);
+        commands.endRenderPass();
+    };
+    pass(m_copyTargets[index], blur.temporary, 1.0f, 0.0f);
+    pass(blur.temporary, m_copyTargets[index], 0.0f, 1.0f);
+}
+
+void Backend::destroyBlurTargets() {
+    for (const auto& [size, texture] : m_blurTargets)
+        m_device->destroy(texture);
+    m_blurTargets.clear();
+}
+
+void Backend::bindUniform(stratus::CommandList& commands, uint32_t slot, uint32_t offset,
+                          size_t size) {
+    if (offset == kNoOffset || m_uniformOffsets[slot] == offset)
+        return;
+    const stratus::BufferSlice slice = commands.writeTransient(
+        std::span(reinterpret_cast<const std::byte*>(m_submit->uniformBuffer + offset), size),
+        stratus::BufferUsage::Uniform);
+    commands.setUniformBuffer(slot, slice.buffer, slice.offset);
+    m_uniformOffsets[slot] = offset;
+}
+
+void Backend::drawRange(stratus::CommandList& commands, uint32_t first, uint32_t last) {
+    const float scaleX = m_renderWidth / m_baseWidth;
+    const float scaleY = m_renderHeight / m_baseHeight;
+    const float width = static_cast<float>(m_renderWidth);
+    const float height = static_cast<float>(m_renderHeight);
+
+    for (uint32_t i = first; i < last; i++) {
+        const rainfall::gpu::DrawCommand& command = m_submit->commands[i];
+        if (command.vertexCount == 0 || !m_resolved[i])
+            continue;
+        const bool triangles = command.primitiveType == rainfall::backend::kTrianglelist ||
+                               command.primitiveType == rainfall::backend::kTrianglestrip;
+        if (triangles && (command.renderState.cullMode & 3u) == 3u)
+            continue;
+
+        if (m_bound.pipeline != m_resolved[i].id) {
+            commands.setPipeline(m_resolved[i]);
+            m_bound.pipeline = m_resolved[i].id;
+        }
+
+        const rainfall::gpu::Viewport& view = command.viewport;
+        stratus::Viewport viewport = {0.0f, 0.0f, width, height, 0.0f, 1.0f};
+        if (view.w > 0 && view.h > 0)
+            viewport = {(view.x - kRasterOffset) * scaleX,
+                        (view.y - kRasterOffset) * scaleY,
+                        view.w * scaleX,
+                        view.h * scaleY,
+                        1.0f - view.maxDepth,
+                        1.0f - view.minDepth};
+        if (std::memcmp(&m_bound.viewport, &viewport, sizeof(viewport)) != 0) {
+            commands.setViewport(viewport);
+            m_bound.viewport = viewport;
+        }
+
+        const rainfall::gpu::Scissor& scissor = command.scissor;
+        int left = 0, top = 0, right = m_renderWidth, bottom = m_renderHeight;
+        if (scissor.w > 0 && scissor.h > 0) {
+            left = std::clamp<int>(std::lround(scissor.x * scaleX), 0, m_renderWidth);
+            top = std::clamp<int>(std::lround(scissor.y * scaleY), 0, m_renderHeight);
+            right =
+                std::clamp<int>(std::lround((scissor.x + scissor.w) * scaleX), left, m_renderWidth);
+            bottom =
+                std::clamp<int>(std::lround((scissor.y + scissor.h) * scaleY), top, m_renderHeight);
+        }
+        if (right == left || bottom == top)
+            continue;
+        const stratus::Rect clip = {left, top, static_cast<uint32_t>(right - left),
+                                    static_cast<uint32_t>(bottom - top)};
+        if (std::memcmp(&m_bound.scissor, &clip, sizeof(clip)) != 0) {
+            commands.setScissor(clip);
+            m_bound.scissor = clip;
+        }
+
+        bindUniform(commands, kDrawSlot, command.drawVtxUniformOffset,
+                    sizeof(rainfall::gpu::DrawVtxUniforms));
+        bindUniform(commands, kStateSlot, command.stateVtxUniformOffset,
+                    sizeof(rainfall::gpu::StateVtxUniforms));
+        bindUniform(commands, kBoneSlot, command.boneVtxUniformOffset,
+                    sizeof(rainfall::gpu::BoneVtxUniforms));
+        bindUniform(commands, kFragmentSlot, command.fragUniformOffset,
+                    sizeof(rainfall::gpu::FragUniforms));
+        bindUniform(commands, kPaletteSlot, command.fragPaletteUniformOffset,
+                    sizeof(rainfall::gpu::FragPaletteUniforms));
+
+        const bool bound = command.numTexBindings > 0 &&
+                           command.texBindingsOffset != rainfall::gpu::kTexbindingsOffsetNone;
+        const auto* bindings = bound ? reinterpret_cast<const rainfall::gpu::TexBinding*>(
+                                           m_submit->texBindingsPool + command.texBindingsOffset) :
+                                       nullptr;
+        for (uint32_t t = 0; t < kMaxBindings; t++) {
+            const bool used = bound && t < command.numTexBindings;
+            const stratus::TextureHandle texture =
+                used ? toTexture(bindings[t].texture) : stratus::TextureHandle{};
+            const stratus::SamplerHandle sampler = {
+                used ? static_cast<uint32_t>(reinterpret_cast<uintptr_t>(bindings[t].sampler)) : 0};
+            if (m_bound.textures[t] != texture.id) {
+                commands.setTexture(t, texture);
+                m_bound.textures[t] = texture.id;
+            }
+            if (m_bound.samplers[t] != sampler.id) {
+                commands.setSampler(t, sampler);
+                m_bound.samplers[t] = sampler.id;
+            }
+        }
+
+        const stratus::BufferHandle page = m_commandPages[i];
+        const stratus::BufferHandle vertices = page ? page : m_vertices.buffer;
+        const uint32_t base = page ? 0 : m_vertices.offset;
+        const uint32_t start = command.indexCount > 0 ? base : base + command.vertexOffset;
+        if (m_bound.vertexBuffer != vertices.id || m_bound.vertexOffset != start) {
+            commands.setVertexBuffer(0, vertices, start);
+            m_bound.vertexBuffer = vertices.id;
+            m_bound.vertexOffset = start;
+        }
+        if (command.indexCount > 0) {
+            if (!m_bound.indexed) {
+                commands.setIndexBuffer(m_indices.buffer, stratus::IndexType::Uint32,
+                                        m_indices.offset);
+                m_bound.indexed = true;
+            }
+            commands.drawIndexed(command.indexCount, 1, command.indexOffset / 4);
+        } else {
+            commands.draw(command.vertexCount);
+        }
+    }
+}
+
+bool Backend::processEvents() {
+    if (!m_device)
+        return false;
+    if (!m_ownsWindow)
+        return true;
+    return rainfall::window::pollEvent(
+        [](void* event, void* userdata) {
+            auto* backend = static_cast<Backend*>(userdata);
+#if RAINFALL_DEV_MODE
+            rainfall::dev::overlayProcessEvent(static_cast<SDL_Event*>(event));
+#endif
+            if (backend->m_onEvent)
+                backend->m_onEvent(event);
+        },
+        this);
+}
+
+Backend s_backend;
+
+}  // namespace
+}  // namespace rainfall::stratusgpu
+
+namespace rainfall::backend {
+IRFBackend* createStratus(bool useOpenGL) {
+    rainfall::stratusgpu::s_backend.useApi(useOpenGL ? stratus::Backend::OpenGL :
+                                                       stratus::Backend::Vulkan);
+    return &rainfall::stratusgpu::s_backend;
+}
+}  // namespace rainfall::backend
+
+void* rainfall::renderer::getDevice() {
+    return nullptr;
+}
+void* rainfall::renderer::getQueue() {
+    return nullptr;
+}
+
+namespace rainfall::dev {
+int shaderGetCacheSize() {
+    return 0;
+}
+int shaderGetCacheEntries(u64*, int) {
+    return 0;
+}
+const char* shaderGetVertexSource(u64) {
+    return nullptr;
+}
+const char* shaderGetFragmentSource(u64) {
+    return nullptr;
+}
+void shaderGetCacheStats(u32* hits, u32* misses) {
+    if (hits)
+        *hits = 0;
+    if (misses)
+        *misses = 0;
+}
+}  // namespace rainfall::dev
