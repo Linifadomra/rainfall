@@ -21,7 +21,6 @@ Game code calls GX exactly as it would on real hardware. Rainfall handles the re
 
 Backends:
 - **SDL3 GPU** - Vulkan, D3D12, Metal
-- **OpenGL**
 - **deko3D**
 
 ### Features

@@ -27,7 +27,6 @@ option(RAINFALL_USE_INICPP "Use vendored INI-cpp from Rainfall" OFF)
 option(RAINFALL_USE_TRACY "Enable Tracy profiler instrumentation (host must provide Tracy::TracyClient)" OFF)
 option(RAINFALL_FETCH_SDL3 "Download SDL3 when it is not found" ON)
 option(RAINFALL_USE_SDL3_GPU "Enable the SDL3GPU renderer pipeline / subsystem. Requires SDL Shadercross" ON)
-option(RAINFALL_USE_GLES3 "Utilize OpenGL ES 3.2 instead of OpenGL 3.3 Core" OFF)
 option(RAINFALL_HOST_USES_SSYSTEM "Host uses the SSystem library" OFF)
 option(RAINFALL_HOST_USES_JSYSTEM "Host uses the JSystem library" OFF)
 option(RAINFALL_SWITCH_BUILD "Build for Nintendo Switch (deko3d, no SDL3)" OFF)
@@ -92,7 +91,6 @@ target_include_directories(rainfall PUBLIC
 target_include_directories(rainfall PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src
     ${CMAKE_CURRENT_SOURCE_DIR}/src/rainfall/render/sdl
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/rainfall/render/gl
     ${CMAKE_CURRENT_SOURCE_DIR}/src/rainfall/render/deko3d
     ${CMAKE_CURRENT_SOURCE_DIR}/src/rainfall/input
     ${CMAKE_CURRENT_SOURCE_DIR}/external/stb
@@ -135,26 +133,12 @@ else()
     )
 endif()
 
-if(RAINFALL_USE_GLES3)
-    target_compile_definitions(rainfall PUBLIC
-        RAINFALL_USE_GLES3=1
-    )
-else()
-    target_compile_definitions(rainfall PUBLIC
-        RAINFALL_USE_GLES3=0
-    )
-endif()
-
 if(RAINFALL_HOST_USES_SSYSTEM)
     target_compile_definitions(rainfall PUBLIC HOST_USES_SSYSTEM=1)
 endif()
 
 if(RAINFALL_HOST_USES_JSYSTEM)
     target_compile_definitions(rainfall PUBLIC HOST_USES_JSYSTEM=1)
-endif()
-
-if(HAS_OPENGL)
-    target_compile_definitions(rainfall PUBLIC HAS_OPENGL_BACKEND=1)
 endif()
 
 if(HAS_DEKO3D)
@@ -204,12 +188,6 @@ endif()
 
 if(NOT RAINFALL_SWITCH_BUILD)
     target_link_libraries(rainfall PUBLIC SDL3::SDL3)
-endif()
-
-if(HAS_OPENGL AND RAINFALL_USE_GLES3)
-    target_link_libraries(rainfall PRIVATE glad)
-elseif(HAS_OPENGL)
-    target_link_libraries(rainfall PRIVATE OpenGL::GL glad)
 endif()
 
 if(RAINFALL_BUILD_PLUVIOMETER)
@@ -290,9 +268,6 @@ if(RAINFALL_INSTALL)
     include(CMakePackageConfigHelpers)
 
     set(RAINFALL_EXPORT_TARGETS rainfall)
-    if(TARGET glad)
-        list(APPEND RAINFALL_EXPORT_TARGETS glad)
-    endif()
 
     install(TARGETS ${RAINFALL_EXPORT_TARGETS}
         EXPORT rainfallTargets
@@ -308,13 +283,6 @@ if(RAINFALL_INSTALL)
             PATTERN "*.h"
             PATTERN "*.hpp"
     )
-
-    if(TARGET glad)
-        install(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/external/glad/include/
-            DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
-            FILES_MATCHING PATTERN "*.h"
-        )
-    endif()
 
     install(EXPORT rainfallTargets
         FILE rainfallTargets.cmake

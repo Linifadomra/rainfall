@@ -186,54 +186,6 @@ bool rainfall::Window::getRelativeMouseMode() const {
     return SDL_GetWindowRelativeMouseMode(static_cast<SDL_Window*>(m_window));
 }
 
-void* rainfall::Window::createGLContext() {
-    if (!m_window) return nullptr;
-    return SDL_GL_CreateContext(static_cast<SDL_Window*>(m_window));
-}
-
-bool rainfall::Window::makeGLCurrent(void* ctx) {
-    if (!m_window) return false;
-    return SDL_GL_MakeCurrent(static_cast<SDL_Window*>(m_window),
-                             static_cast<SDL_GLContext>(ctx));
-}
-
-void rainfall::Window::releaseGLCurrent() {
-    SDL_GL_MakeCurrent(static_cast<SDL_Window*>(m_window), nullptr);
-}
-
-void rainfall::Window::destroyGLContext(void* ctx) {
-    if (ctx) SDL_GL_DestroyContext(static_cast<SDL_GLContext>(ctx));
-}
-
-bool rainfall::Window::setGLSwapInterval(void* ctx, int interval) {
-    (void)ctx;
-    return SDL_GL_SetSwapInterval(interval);
-}
-
-void rainfall::Window::swapGLBuffers() {
-    if (m_window) SDL_GL_SwapWindow(static_cast<SDL_Window*>(m_window));
-}
-
-void* rainfall::Window::getGLProcAddress(const char* name) {
-    return reinterpret_cast<void*>(SDL_GL_GetProcAddress(name));
-}
-
-void rainfall::window::configureGLAttributes() {
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
-    #if RAINFALL_USE_GLES3
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 1);
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
-    #else
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
-    #endif
-    #if __APPLE__
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_FORWARD_COMPATIBLE_FLAG);
-    #endif
-    SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
-    SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
-}
-
 bool rainfall::window::initSubsystem() {
     if (SDL_WasInit(SDL_INIT_VIDEO)) return true;
 #ifdef SDL_HINT_MAC_PRESS_AND_HOLD

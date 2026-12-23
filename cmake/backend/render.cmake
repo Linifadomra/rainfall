@@ -63,16 +63,6 @@ if(APPLE)
     list(APPEND RAINFALL_SDLGPU_RENDER_SOURCES src/rainfall/render/sdl/metalfx.mm)
 endif()
 
-set(RAINFALL_GL_RENDER_SOURCES
-    src/rainfall/render/gl/backend_gl.cpp
-    src/rainfall/render/gl/bloom_blur_gl.cpp
-    src/rainfall/render/gl/gpu_pipeline_gl.cpp
-    src/rainfall/render/gl/gpu_shader_gl.cpp
-    src/rainfall/render/gl/renderer_gl.cpp
-    src/rainfall/render/gl/post_process_gl.cpp
-    src/rainfall/render/gl/texture_pack_gl.cpp
-)
-
 set(RAINFALL_DEKO3D_RENDER_SOURCES
     src/rainfall/render/deko3d/backend_deko3d.cpp
     src/rainfall/render/deko3d/deko3d_context.cpp
@@ -86,17 +76,9 @@ if(RAINFALL_SWITCH_BUILD)
         ${RAINFALL_COMMON_RENDER_SOURCES}
         ${RAINFALL_DEKO3D_RENDER_SOURCES}
     )
-elseif(NOT RAINFALL_USE_SDL3_GPU)
-    set(RAINFALL_RENDER_SOURCES
-        ${RAINFALL_COMMON_RENDER_SOURCES}
-        ${RAINFALL_GL_RENDER_SOURCES}
-    )
 else()
     set(RAINFALL_RENDER_SOURCES
         ${RAINFALL_COMMON_RENDER_SOURCES}
         ${RAINFALL_SDLGPU_RENDER_SOURCES}
     )
-    if(HAS_OPENGL)
-        list(APPEND RAINFALL_RENDER_SOURCES ${RAINFALL_GL_RENDER_SOURCES})
-    endif()
 endif()

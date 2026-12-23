@@ -7,9 +7,6 @@
 #if HAS_SDL3_GPU && RF_POST_PROCESSING
 #include "rainfall/render/sdl/post_process_sdl3_internal.h"
 #endif
-#if HAS_OPENGL_BACKEND && RF_POST_PROCESSING
-#include "rainfall/render/gl/post_process_gl_internal.h"
-#endif
 
 namespace rainfall::postprocess {
 struct EffectSlot {
@@ -34,16 +31,8 @@ static inline bool isSDL3Backend() {
 #endif
 }
 
-static inline bool isGLBackend() {
-#if HAS_OPENGL_BACKEND && RF_POST_PROCESSING
-    return g_rfBackend && g_rfBackend->kind == rainfall::backend::Kind::Opengl;
-#else
-    return false;
-#endif
-}
-
 static inline bool isBackendSupported() {
-    return isSDL3Backend() || isGLBackend();
+    return isSDL3Backend();
 }
 
 static inline rainfall::postprocess::EffectSlot* slotFromID(rainfall::postprocess::EffectID id) {
@@ -110,14 +99,6 @@ rainfall::postprocess::EffectID rainfall::postprocess::registerEffect(
         }
     }
 #endif
-#if HAS_OPENGL_BACKEND && RF_POST_PROCESSING
-    if (isGLBackend()) {
-        if (!rainfall::postprocess::glRegisterEffect(idx, desc->hlslSource, desc->uniformDataSize, desc->flags)) {
-            memset(slot, 0, sizeof(*slot));
-            return rainfall::postprocess::kEffectInvalid;
-        }
-    }
-#endif
 
     slot->occupied = true;
     slot->enabled  = true;
@@ -134,11 +115,6 @@ void rainfall::postprocess::unregisterEffect(rainfall::postprocess::EffectID id)
 #if HAS_SDL3_GPU && RF_POST_PROCESSING
     if (isSDL3Backend()) {
         rainfall::postprocess::sdl3UnregisterEffect(slotIdx);
-    }
-#endif
-#if HAS_OPENGL_BACKEND && RF_POST_PROCESSING
-    if (isGLBackend()) {
-        rainfall::postprocess::glUnregisterEffect(slotIdx);
     }
 #endif
 
@@ -183,14 +159,6 @@ void rainfall::postprocess::clearAll() {
         for (u32 i = 0; i < rainfall::postprocess::kMaxEffects; i++) {
             if (s_slots[i].occupied)
                 rainfall::postprocess::sdl3UnregisterEffect(i);
-        }
-    }
-#endif
-#if HAS_OPENGL_BACKEND && RF_POST_PROCESSING
-    if (isGLBackend()) {
-        for (u32 i = 0; i < rainfall::postprocess::kMaxEffects; i++) {
-            if (s_slots[i].occupied)
-                rainfall::postprocess::glUnregisterEffect(i);
         }
     }
 #endif

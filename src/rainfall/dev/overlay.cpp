@@ -31,14 +31,10 @@
 #include "rainfall/dev/fonts/roboto_medium_font.h"
 #include "imgui_impl_sdl3.h"
 #include "imgui_impl_sdlgpu3.h"
-#if HAS_OPENGL_BACKEND
-#include "imgui_impl_opengl3.h"
-#include "../render/gl/backend_gl_internal.h"
-#endif
 #endif
 
 namespace rainfall::dev {
-enum class OverlayBackend { None, SDLGPU, GL };
+enum class OverlayBackend { None, SDLGPU };
 } // namespace rainfall::dev
 
 namespace rainfall::dev {
@@ -100,19 +96,6 @@ static void overlayUploadPendingTextures(ImDrawData* drawData) {
         }
     }
     if (!needsUpload) return;
-
-    if (s_backend == rainfall::dev::OverlayBackend::GL) {
-#if HAS_OPENGL_BACKEND
-        if (!rainfall::gl::acquireContext()) return;
-        ImGui_ImplOpenGL3_NewFrame();
-        for (ImTextureData* tex : *drawData->Textures) {
-            if (tex->Status != ImTextureStatus_OK)
-                ImGui_ImplOpenGL3_UpdateTexture(tex);
-        }
-        rainfall::gl::releaseContext();
-#endif
-        return;
-    }
 
     rainfall::gpu::DeviceScopeLock lock;
     for (ImTextureData* tex : *drawData->Textures) {
@@ -362,35 +345,11 @@ void rainfall::dev::overlayInit(SDL_GPUDevice* device, SDL_Window* window) {
 #endif
 }
 
-void rainfall::dev::overlayInitGL(SDL_Window* window) {
-    s_window = window;
-
-#if defined(RAINFALL_HAS_IMGUI) && HAS_OPENGL_BACKEND
-    rainfall::dev::overlayInitCommon();
-
-    ImGui_ImplSDL3_InitForOpenGL(window, nullptr);
-    #if RAINFALL_USE_GLES3
-    ImGui_ImplOpenGL3_Init("#version 300 es");
-    #else
-    ImGui_ImplOpenGL3_Init("#version 330 core");
-    #endif
-
-    s_backend = rainfall::dev::OverlayBackend::GL;
-    rainfall::dev::overlayInitFinish();
-#endif
-}
-
 void rainfall::dev::overlayShutdown() {
     if (!s_initialized) return;
 
 #ifdef RAINFALL_HAS_IMGUI
-    if (s_backend == rainfall::dev::OverlayBackend::GL) {
-#if HAS_OPENGL_BACKEND
-        ImGui_ImplOpenGL3_Shutdown();
-#endif
-    } else {
-        ImGui_ImplSDLGPU3_Shutdown();
-    }
+    ImGui_ImplSDLGPU3_Shutdown();
     ImGui_ImplSDL3_Shutdown();
     ImGui::DestroyContext();
 #endif
@@ -450,8 +409,7 @@ static void overlayNewFrameForBackend() {
     }
 
 #ifdef RAINFALL_HAS_IMGUI
-    if (s_backend != OverlayBackend::GL)
-        ImGui_ImplSDLGPU3_NewFrame();
+    ImGui_ImplSDLGPU3_NewFrame();
     ImGui_ImplSDL3_NewFrame();
     ImGui::NewFrame();
     s_frameStarted = true;
@@ -1485,20 +1443,6 @@ void rainfall::dev::overlayRender(SDL_GPUCommandBuffer* cmd, SDL_GPUTexture* tar
 #else
     (void)cmd;
     (void)target;
-    (void)drawDataPtr;
-#endif
-}
-
-void rainfall::dev::overlayRenderGL(void* drawDataPtr) {
-    if (!s_initialized || !drawDataPtr) return;
-
-#if defined(RAINFALL_HAS_IMGUI) && HAS_OPENGL_BACKEND
-    ImDrawData* drawData = (ImDrawData*)drawDataPtr;
-    if (drawData && drawData->TotalVtxCount > 0) {
-        ImGui_ImplOpenGL3_NewFrame();
-        ImGui_ImplOpenGL3_RenderDrawData(drawData);
-    }
-#else
     (void)drawDataPtr;
 #endif
 }

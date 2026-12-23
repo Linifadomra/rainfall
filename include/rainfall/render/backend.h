@@ -228,7 +228,6 @@ extern std::atomic<float> s_pendingRenderScale;
 
 namespace rainfall::backend {
 RF_EXPORT IRFBackend* createSDL3();
-RF_EXPORT IRFBackend* createGL();
 RF_EXPORT IRFBackend* createDeko3d();
 } // namespace rainfall::backend
 

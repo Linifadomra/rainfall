@@ -109,30 +109,3 @@ if(RAINFALL_USE_SDL3_GPU)
     endif()
     endif()
 endif()
-
-find_package(OpenGL QUIET)
-set(HAS_OPENGL FALSE)
-
-if(RAINFALL_SWITCH_BUILD)
-    message(STATUS "OpenGL disabled for Switch builds")
-elseif(RAINFALL_USE_GLES3 AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/external/glad/src/gles2.c")
-    if(NOT TARGET glad)
-        add_library(glad STATIC external/glad/src/gles2.c external/glad/src/egl.c)
-        target_include_directories(glad PUBLIC
-            $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/external/glad/include>
-            $<INSTALL_INTERFACE:include>)
-    endif()
-    set(HAS_OPENGL TRUE)
-elseif(NOT RAINFALL_USE_GLES3 AND OpenGL_FOUND AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/external/glad/src/gl.c")
-    if(NOT TARGET glad)
-        add_library(glad STATIC external/glad/src/gl.c)
-        target_include_directories(glad PUBLIC
-            $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/external/glad/include>
-            $<INSTALL_INTERFACE:include>)
-    endif()
-    set(HAS_OPENGL TRUE)
-elseif(OpenGL_FOUND)
-    message(STATUS "OpenGL found but GLAD not available")
-else()
-    message(STATUS "OpenGL not found")
-endif()
