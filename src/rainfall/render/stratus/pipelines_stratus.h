@@ -11,6 +11,7 @@ void pipelinesShutdown();
 stratus::PipelineHandle clearPipeline();
 stratus::PipelineHandle blurPipeline();
 stratus::PipelineHandle depthCopyPipeline();
+bool pipelinesWait();
 stratus::PipelineHandle pipelineFor(const rainfall::gpu::FrameData& frame,
                                     const rainfall::gpu::DrawCommand& command);
 

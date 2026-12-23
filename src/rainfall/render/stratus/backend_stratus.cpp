@@ -798,6 +798,14 @@ void Backend::prepare() {
                         .id));
         }
     }
+    if (pipelinesWait()) {
+        for (uint32_t i = 0; i < m_submit->commandCount; i++) {
+            const rainfall::gpu::DrawCommand& command = m_submit->commands[i];
+            if (!m_resolved[i] && command.vertexCount &&
+                (!command.vertexBufferHandle || m_commandPages[i]))
+                m_resolved[i] = pipelineFor(*m_submit, command);
+        }
+    }
     m_previousPages.clear();
 }
 

@@ -1,13 +1,27 @@
 #include "pipelines_stratus.h"
+#include <algorithm>
+#include <atomic>
+#include <condition_variable>
 #include <cstring>
+#include <deque>
+#include <filesystem>
 #include <memory>
+#include <mutex>
 #include <stratus/shader_compiler.h>
 #include <string>
+#include <thread>
 #include <unordered_map>
+#include <unordered_set>
+#include <vector>
 #include "../common/shader_gen_common.h"
 #include "rainfall/log.h"
 #include "rainfall/render/backend.h"
 #include "rainfall/render/common/gx_render_maps.h"
+#include "rainfall/render/gpu/cache_io.h"
+
+namespace rainfall::renderthread {
+extern std::atomic<unsigned int> g_rfAsyncPipelineBuilds;
+}
 
 namespace rainfall::stratusgpu {
 namespace {
@@ -16,6 +30,8 @@ constexpr u8 kBlendBlend = 1;
 constexpr u8 kBlendLogic = 2;
 constexpr u8 kBlendSubtract = 3;
 constexpr uint32_t kNoConfig = 0xFFFFFFFFu;
+constexpr unsigned kMaxBuildThreads = 4;
+constexpr uint32_t kRecipeMagic = 0x31525453u;
 
 constexpr const char* kClearVertexSource = R"(
 float4 main(uint vertex : SV_VertexID) : SV_Position {
@@ -84,11 +100,46 @@ struct ShaderPair {
     stratus::ShaderHandle fragment;
 };
 
+struct ShaderEntry {
+    std::once_flag once;
+    rainfall::shader::Config config;
+    ShaderPair pair;
+};
+
+struct Recipe {
+    uint64_t shaderHash;
+    rainfall::gpu::RenderState state;
+    u8 primitive;
+    rainfall::shader::Config config;
+};
+
+struct BuildRequest {
+    uint64_t pipelineHash;
+    u8 primitive;
+    rainfall::gpu::RenderState state;
+    std::shared_ptr<ShaderEntry> shaders;
+};
+
+struct BuildResult {
+    uint64_t pipelineHash;
+    stratus::PipelineHandle pipeline;
+};
+
 stratus::Device* s_device = nullptr;
 std::unique_ptr<stratus::ShaderCompiler> s_compiler;
 std::string s_cacheDirectory;
-std::unordered_map<uint64_t, ShaderPair> s_shaders;
+std::unordered_map<uint64_t, std::shared_ptr<ShaderEntry>> s_shaders;
 std::unordered_map<uint64_t, stratus::PipelineHandle> s_pipelines;
+std::unordered_set<uint64_t> s_pending;
+std::unordered_set<uint64_t> s_waiting;
+std::string s_recipePath;
+std::vector<std::thread> s_buildThreads;
+std::mutex s_buildMutex;
+std::condition_variable s_buildSignal;
+std::condition_variable s_doneSignal;
+std::deque<BuildRequest> s_buildQueue;
+std::vector<BuildResult> s_buildResults;
+bool s_buildQuit = false;
 stratus::PipelineHandle s_clearPipeline;
 stratus::PipelineHandle s_blurPipeline;
 stratus::PipelineHandle s_depthCopyPipeline;
@@ -100,23 +151,18 @@ stratus::ShaderHandle compile(stratus::ShaderStage stage, const std::string& sou
     return s_device->createShader({stage, code, "main"});
 }
 
-const ShaderPair& shadersFor(uint64_t hash, const rainfall::shader::Config* config) {
-    auto found = s_shaders.find(hash);
-    if (found != s_shaders.end())
-        return found->second;
+ShaderPair compileShaders(const rainfall::shader::Config& config) {
+    rainfall::shader::Target target = {};
+    target.language = rainfall::shader::Lang::Hlsl;
+    target.reversedDepth = true;
+    target.maxDrawInstances = 1;
+    int samplers = 0;
     ShaderPair pair;
-    if (config) {
-        rainfall::shader::Target target = {};
-        target.language = rainfall::shader::Lang::Hlsl;
-        target.reversedDepth = true;
-        target.maxDrawInstances = 1;
-        int samplers = 0;
-        pair.vertex =
-            compile(stratus::ShaderStage::Vertex, rainfall::shader::vertexShader(*config, target));
-        pair.fragment = compile(stratus::ShaderStage::Fragment,
-                                rainfall::shader::fragmentShader(*config, target, &samplers));
-    }
-    return s_shaders.emplace(hash, pair).first->second;
+    pair.vertex =
+        compile(stratus::ShaderStage::Vertex, rainfall::shader::vertexShader(config, target));
+    pair.fragment = compile(stratus::ShaderStage::Fragment,
+                            rainfall::shader::fragmentShader(config, target, &samplers));
+    return pair;
 }
 
 stratus::BlendFactor blendFactor(u8 factor, bool source) {
@@ -300,6 +346,122 @@ stratus::PipelineHandle buildDepthCopy() {
     return s_device->createPipeline(desc);
 }
 
+void buildLoop() {
+    std::unique_lock lock(s_buildMutex);
+    while (true) {
+        s_buildSignal.wait(lock, [] { return s_buildQuit || !s_buildQueue.empty(); });
+        if (s_buildQuit)
+            return;
+        const BuildRequest request = std::move(s_buildQueue.front());
+        s_buildQueue.pop_front();
+        lock.unlock();
+
+        ShaderEntry& entry = *request.shaders;
+        std::call_once(entry.once, [&] { entry.pair = compileShaders(entry.config); });
+        stratus::PipelineHandle pipeline;
+        if (entry.pair.vertex && entry.pair.fragment)
+            pipeline = build(entry.pair, request.primitive, request.state);
+
+        lock.lock();
+        s_buildResults.push_back({request.pipelineHash, pipeline});
+        s_doneSignal.notify_all();
+    }
+}
+
+void startBuildThreads() {
+    s_buildQuit = false;
+    const unsigned count =
+        std::clamp(std::thread::hardware_concurrency() / 2, 1u, kMaxBuildThreads);
+    for (unsigned i = 0; i < count; i++)
+        s_buildThreads.emplace_back(buildLoop);
+}
+
+void stopBuildThreads() {
+    {
+        const std::lock_guard lock(s_buildMutex);
+        s_buildQuit = true;
+    }
+    s_buildSignal.notify_all();
+    for (std::thread& thread : s_buildThreads)
+        thread.join();
+    s_buildThreads.clear();
+    s_buildQueue.clear();
+    s_buildResults.clear();
+    s_pending.clear();
+    s_waiting.clear();
+    rainfall::renderthread::g_rfAsyncPipelineBuilds.store(0, std::memory_order_relaxed);
+}
+
+uint64_t pipelineHash(uint64_t shader, u8 primitive, const rainfall::gpu::RenderState& state) {
+    struct Key {
+        uint64_t shader;
+        rainfall::gpu::RenderState state;
+        u8 primitive;
+    } key;
+    std::memset(&key, 0, sizeof(key));
+    key.shader = shader;
+    key.state = state;
+    key.primitive = primitive;
+    return rainfall::gpu::hashBytes64(&key, sizeof(key), 0);
+}
+
+void enqueue(BuildRequest request) {
+    s_pipelines.emplace(request.pipelineHash, stratus::PipelineHandle{});
+    s_pending.insert(request.pipelineHash);
+    rainfall::renderthread::g_rfAsyncPipelineBuilds.fetch_add(1, std::memory_order_relaxed);
+    {
+        const std::lock_guard lock(s_buildMutex);
+        s_buildQueue.push_back(std::move(request));
+    }
+    s_buildSignal.notify_one();
+}
+
+void hurry(uint64_t hash) {
+    const std::lock_guard lock(s_buildMutex);
+    const auto queued =
+        std::find_if(s_buildQueue.begin(), s_buildQueue.end(),
+                     [hash](const BuildRequest& request) { return request.pipelineHash == hash; });
+    if (queued != s_buildQueue.end())
+        std::rotate(s_buildQueue.begin(), queued, queued + 1);
+}
+
+void collectLocked() {
+    for (const BuildResult& result : s_buildResults) {
+        s_pipelines[result.pipelineHash] = result.pipeline;
+        s_pending.erase(result.pipelineHash);
+        s_waiting.erase(result.pipelineHash);
+    }
+    rainfall::renderthread::g_rfAsyncPipelineBuilds.fetch_sub(
+        static_cast<unsigned>(s_buildResults.size()), std::memory_order_relaxed);
+    s_buildResults.clear();
+}
+
+void prewarm(const void* record, void*) {
+    Recipe recipe;
+    std::memcpy(&recipe, record, sizeof(recipe));
+    const uint64_t hash = pipelineHash(recipe.shaderHash, recipe.primitive, recipe.state);
+    if (s_pipelines.contains(hash))
+        return;
+    std::shared_ptr<ShaderEntry>& shaders = s_shaders[recipe.shaderHash];
+    if (!shaders) {
+        shaders = std::make_shared<ShaderEntry>();
+        shaders->config = recipe.config;
+    }
+    enqueue({hash, recipe.primitive, recipe.state, shaders});
+}
+
+void saveRecipe(const BuildRequest& request, uint64_t shaderHash) {
+    if (s_recipePath.empty())
+        return;
+    Recipe recipe;
+    std::memset(&recipe, 0, sizeof(recipe));
+    recipe.shaderHash = shaderHash;
+    recipe.state = request.state;
+    recipe.primitive = request.primitive;
+    recipe.config = request.shaders->config;
+    rainfall::cache::logAppendMany(s_recipePath.c_str(), kRecipeMagic, sizeof(recipe), &recipe, 1);
+}
+
 }  // namespace
 
 void pipelinesInit(stratus::Device& device, const char* cacheDirectory) {
@@ -312,11 +474,21 @@ void pipelinesInit(stratus::Device& device, const char* cacheDirectory) {
     s_clearPipeline = buildClear();
     s_blurPipeline = buildBlur();
     s_depthCopyPipeline = buildDepthCopy();
+    startBuildThreads();
+    if (s_cacheDirectory.empty())
+        return;
+    std::error_code error;
+    std::filesystem::create_directories(s_cacheDirectory, error);
+    s_recipePath =
+        s_cacheDirectory + "/pipelines_v" + std::to_string(rainfall::gpu::kCacheVersion) + ".bin";
+    rainfall::cache::logLoad(s_recipePath.c_str(), kRecipeMagic, sizeof(Recipe), prewarm, nullptr);
 }
 
 void pipelinesShutdown() {
+    stopBuildThreads();
     s_pipelines.clear();
     s_shaders.clear();
+    s_recipePath.clear();
     s_clearPipeline = {};
     s_blurPipeline = {};
     s_depthCopyPipeline = {};
@@ -336,37 +508,49 @@ stratus::PipelineHandle depthCopyPipeline() {
     return s_depthCopyPipeline;
 }
 
+bool pipelinesWait() {
+    std::unique_lock lock(s_buildMutex);
+    collectLocked();
+    if (s_waiting.empty())
+        return false;
+    s_doneSignal.wait(lock, [] {
+        collectLocked();
+        return s_waiting.empty();
+    });
+    return true;
+}
+
 stratus::PipelineHandle pipelineFor(const rainfall::gpu::FrameData& frame,
                                     const rainfall::gpu::DrawCommand& command) {
     if (command.shaderHash == 0)
         return {};
-    struct Key {
-        uint64_t shader;
-        rainfall::gpu::RenderState state;
-        u8 primitive;
-    } key;
-    std::memset(&key, 0, sizeof(key));
-    key.shader = command.shaderHash;
-    key.state = command.renderState;
-    key.primitive = command.primitiveType;
-    const uint64_t hash = rainfall::gpu::hashBytes64(&key, sizeof(key), 0);
+    const uint64_t hash =
+        pipelineHash(command.shaderHash, command.primitiveType, command.renderState);
 
     const auto found = s_pipelines.find(hash);
-    if (found != s_pipelines.end())
+    if (found != s_pipelines.end()) {
+        if (s_pending.contains(hash) && s_waiting.insert(hash).second)
+            hurry(hash);
         return found->second;
+    }
 
-    const rainfall::shader::Config* config = nullptr;
-    if (command.shaderConfigOffset != kNoConfig)
-        config = reinterpret_cast<const rainfall::shader::Config*>(frame.uniformBuffer +
-                                                                   command.shaderConfigOffset);
-    const ShaderPair& shaders = shadersFor(command.shaderHash, config);
-    stratus::PipelineHandle pipeline;
-    if (shaders.vertex && shaders.fragment)
-        pipeline = build(shaders, command.primitiveType, command.renderState);
-    else if (!config)
-        return {};
-    s_pipelines.emplace(hash, pipeline);
-    return pipeline;
+    auto shaders = s_shaders.find(command.shaderHash);
+    if (shaders == s_shaders.end()) {
+        if (command.shaderConfigOffset == kNoConfig)
+            return {};
+        auto entry = std::make_shared<ShaderEntry>();
+        std::memcpy(&entry->config, frame.uniformBuffer + command.shaderConfigOffset,
+                    sizeof(entry->config));
+        shaders = s_shaders.emplace(command.shaderHash, std::move(entry)).first;
+    }
+
+    const BuildRequest request = {hash, command.primitiveType, command.renderState,
+                                  shaders->second};
+    saveRecipe(request, command.shaderHash);
+    enqueue(request);
+    s_waiting.insert(hash);
+    hurry(hash);
+    return {};
 }
 
 }  // namespace rainfall::stratusgpu
