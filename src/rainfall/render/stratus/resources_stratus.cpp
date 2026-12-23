@@ -26,7 +26,8 @@ struct EfbTarget {
     stratus::TextureHandle texture;
     uint32_t width = 0;
     uint32_t height = 0;
-    bool colorCopy = false;
+    bool depthCopy = false;
+    bool ctfCopy = false;
     std::unordered_map<uint64_t, stratus::TextureHandle> sizes;
 };
 
@@ -284,21 +285,21 @@ stratus::TextureHandle efbTarget(const void* destPtr, uint32_t width, uint32_t h
     return sized;
 }
 
-void efbStandIn(const void* destPtr) {
-    EfbTarget& target = s_efbTargets[reinterpret_cast<uintptr_t>(destPtr)];
-    if (!target.texture)
-        target = {s_black, 1, 1};
-}
-
-void efbNoteColorCopy(const void* destPtr, bool colorCopy) {
+void efbNoteDepthCopy(const void* destPtr, bool depthCopy) {
     const auto found = s_efbTargets.find(reinterpret_cast<uintptr_t>(destPtr));
     if (found != s_efbTargets.end())
-        found->second.colorCopy = colorCopy;
+        found->second.depthCopy = depthCopy;
+}
+
+void efbNoteCtfCopy(const void* destPtr, bool ctfCopy) {
+    const auto found = s_efbTargets.find(reinterpret_cast<uintptr_t>(destPtr));
+    if (found != s_efbTargets.end())
+        found->second.ctfCopy = ctfCopy;
 }
 
 bool efbIsColorCopyDest(const void* destPtr) {
     const auto found = s_efbTargets.find(reinterpret_cast<uintptr_t>(destPtr));
-    return found != s_efbTargets.end() && found->second.colorCopy;
+    return found != s_efbTargets.end() && !found->second.depthCopy && !found->second.ctfCopy;
 }
 
 stratus::TextureHandle efbTexture(const void* destPtr) {

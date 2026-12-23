@@ -213,6 +213,7 @@ private:
     void drawRange(stratus::CommandList& commands, uint32_t first, uint32_t last);
     void copyEfb(stratus::CommandList& commands, uint32_t index);
     void blurCopy(stratus::CommandList& commands, uint32_t index);
+    void copyDepth(stratus::CommandList& commands, uint32_t index, const stratus::Rect& area);
     void destroyBlurTargets();
     stratus::Rect efbRect(const rainfall::gpu::EFBCopyCmd& copy) const;
     void bindUniform(stratus::CommandList& commands, uint32_t slot, uint32_t offset, size_t size);
@@ -294,13 +295,12 @@ rainfall::gpu::Handle Backend::efbGetOrCreate(const void* destPtr, u16 width, u1
                                               u8 isDepth) {
     if (!m_device || !destPtr || !width || !height)
         return rainfall::gpu::kHandleNull;
-    if (isDepth) {
-        efbStandIn(destPtr);
-        return efbHandle(efbTexture(destPtr));
-    }
     const float scaleX = m_renderWidth / m_baseWidth;
     const float scaleY = m_renderHeight / m_baseHeight;
-    return efbHandle(efbTarget(destPtr, std::lround(width * scaleX), std::lround(height * scaleY)));
+    const stratus::TextureHandle target =
+        efbTarget(destPtr, std::lround(width * scaleX), std::lround(height * scaleY));
+    efbNoteDepthCopy(destPtr, isDepth != 0);
+    return efbHandle(target);
 }
 
 bool Backend::allocPersistentVertices(const void* data, u32 size, u64* outHandle, u32* outOffset) {
@@ -736,10 +736,6 @@ void Backend::prepare() {
         const rainfall::gpu::EFBCopyCmd& copy = m_submit->efbCopies[i];
         if (!copy.destPtr || copy.kind != rainfall::efb::kCopyKindTexture)
             continue;
-        if (copy.isDepth) {
-            efbStandIn(copy.destPtr);
-            continue;
-        }
         const stratus::Rect area = efbRect(copy);
         if (!area.width || !area.height)
             continue;
@@ -747,13 +743,14 @@ void Backend::prepare() {
         const uint32_t height = std::lround(copy.dstH * (m_renderHeight / m_baseHeight));
         m_copyTargets[i] = efbTarget(copy.destPtr, width, height);
         m_copySizes[i] = {width, height};
-        efbNoteColorCopy(copy.destPtr, !copy.isCtf);
+        if (!copy.isDepth)
+            efbNoteCtfCopy(copy.destPtr, copy.isCtf);
     }
 
     m_copyBlurs.assign(m_submit->efbCopyCount, {});
     for (uint32_t i = 0; i < m_submit->efbCopyCount; i++) {
         const rainfall::gpu::EFBCopyCmd& copy = m_submit->efbCopies[i];
-        if (!m_copyTargets[i])
+        if (!m_copyTargets[i] || copy.isDepth)
             continue;
         const auto [width, height] = m_copySizes[i];
         const int radius =
@@ -900,17 +897,43 @@ void Backend::copyEfb(stratus::CommandList& commands, uint32_t index) {
         commands.blit({.source = m_savedColor, .target = m_color});
         return;
     }
-    if (!copy.destPtr || copy.isDepth)
+    if (!copy.destPtr)
         return;
     const stratus::Rect area = efbRect(copy);
     if (!area.width || !area.height || !m_copyTargets[index])
         return;
+    if (copy.isDepth) {
+        copyDepth(commands, index, area);
+        return;
+    }
     commands.blit(
         {.source = m_color,
          .target = m_copyTargets[index],
          .sourceArea = area,
          .filter = copy.nearestFilter ? stratus::Filter::Nearest : stratus::Filter::Linear});
     blurCopy(commands, index);
+}
+
+void Backend::copyDepth(stratus::CommandList& commands, uint32_t index, const stratus::Rect& area) {
+    if (!depthCopyPipeline())
+        return;
+    const float width = static_cast<float>(m_renderWidth);
+    const float height = static_cast<float>(m_renderHeight);
+    const float parameters[6] = {area.x / width,
+                                 area.y / height,
+                                 area.width / width,
+                                 area.height / height,
+                                 static_cast<float>(m_copySizes[index].first),
+                                 static_cast<float>(m_copySizes[index].second)};
+    const stratus::BufferSlice slice = commands.writeTransient(std::as_bytes(std::span(parameters)),
+                                                               stratus::BufferUsage::Uniform);
+    commands.beginRenderPass({.target = m_copyTargets[index]});
+    commands.setPipeline(depthCopyPipeline());
+    commands.setTexture(0, m_depth);
+    commands.setSampler(0, m_nearest);
+    commands.setUniformBuffer(0, slice.buffer, slice.offset);
+    commands.draw(3);
+    commands.endRenderPass();
 }
 
 void Backend::blurCopy(stratus::CommandList& commands, uint32_t index) {

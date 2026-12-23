@@ -61,6 +61,24 @@ float4 main(float4 position : SV_Position) : SV_Target0 {
 }
 )";
 
+constexpr const char* kDepthCopyFragmentSource = R"(
+struct DepthCopy {
+    float4 area;
+    float2 targetSize;
+};
+[[vk::binding(0, 0)]] Texture2D<float> source;
+[[vk::binding(0, 1)]] SamplerState nearest;
+[[vk::binding(0, 3)]] ConstantBuffer<DepthCopy> copy;
+
+float4 main(float4 position : SV_Position) : SV_Target0 {
+    const float2 at = copy.area.xy + position.xy / copy.targetSize * copy.area.zw;
+    const float z16 = (1.0 - source.SampleLevel(nearest, at, 0.0)) * 65535.0;
+    const float high = floor(z16 / 256.0) / 255.0;
+    const float low = fmod(z16, 256.0) / 255.0;
+    return float4(high, high, high, low);
+}
+)";
+
 struct ShaderPair {
     stratus::ShaderHandle vertex;
     stratus::ShaderHandle fragment;
@@ -73,6 +91,7 @@ std::unordered_map<uint64_t, ShaderPair> s_shaders;
 std::unordered_map<uint64_t, stratus::PipelineHandle> s_pipelines;
 stratus::PipelineHandle s_clearPipeline;
 stratus::PipelineHandle s_blurPipeline;
+stratus::PipelineHandle s_depthCopyPipeline;
 
 stratus::ShaderHandle compile(stratus::ShaderStage stage, const std::string& source) {
     const std::vector<std::byte> code = s_compiler->compile({stage, source, "main"});
@@ -271,6 +290,16 @@ stratus::PipelineHandle buildBlur() {
     return s_device->createPipeline(desc);
 }
 
+stratus::PipelineHandle buildDepthCopy() {
+    stratus::PipelineDesc desc;
+    desc.vertex = compile(stratus::ShaderStage::Vertex, kClearVertexSource);
+    desc.fragment = compile(stratus::ShaderStage::Fragment, kDepthCopyFragmentSource);
+    if (!desc.vertex || !desc.fragment)
+        return {};
+    desc.colorFormat = stratus::TextureFormat::RGBA8;
+    return s_device->createPipeline(desc);
+}
+
 }  // namespace
 
 void pipelinesInit(stratus::Device& device, const char* cacheDirectory) {
@@ -282,6 +311,7 @@ void pipelinesInit(stratus::Device& device, const char* cacheDirectory) {
         {.cacheDirectory = s_cacheDirectory.empty() ? nullptr : s_cacheDirectory.c_str()});
     s_clearPipeline = buildClear();
     s_blurPipeline = buildBlur();
+    s_depthCopyPipeline = buildDepthCopy();
 }
 
 void pipelinesShutdown() {
@@ -289,6 +319,7 @@ void pipelinesShutdown() {
     s_shaders.clear();
     s_clearPipeline = {};
     s_blurPipeline = {};
+    s_depthCopyPipeline = {};
     s_compiler.reset();
     s_device = nullptr;
 }
@@ -299,6 +330,10 @@ stratus::PipelineHandle clearPipeline() {
 
 stratus::PipelineHandle blurPipeline() {
     return s_blurPipeline;
+}
+
+stratus::PipelineHandle depthCopyPipeline() {
+    return s_depthCopyPipeline;
 }
 
 stratus::PipelineHandle pipelineFor(const rainfall::gpu::FrameData& frame,

@@ -24,8 +24,8 @@ void* resolveTexture(const rainfall::gpu::FrameData& frame,
                      const rainfall::gpu::TexBinding& binding, bool* clampToEdge);
 
 stratus::TextureHandle efbTarget(const void* destPtr, uint32_t width, uint32_t height);
-void efbStandIn(const void* destPtr);
-void efbNoteColorCopy(const void* destPtr, bool colorCopy);
+void efbNoteDepthCopy(const void* destPtr, bool depthCopy);
+void efbNoteCtfCopy(const void* destPtr, bool ctfCopy);
 bool efbIsColorCopyDest(const void* destPtr);
 stratus::TextureHandle efbTexture(const void* destPtr);
 void efbCollectRetired();
