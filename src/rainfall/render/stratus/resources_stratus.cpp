@@ -17,6 +17,7 @@ constexpr u8 kWrapRepeat = 1;
 constexpr u8 kWrapMirror = 2;
 constexpr u8 kFirstMipFilter = 2;
 constexpr u8 kFirstLinearMipFilter = 4;
+constexpr u8 kLinearMinFilterBit = 1;
 constexpr int kMaxAnisoShift = 4;
 constexpr uint32_t kBytesPerPixel = 4;
 constexpr int kMaxTextureSize = 4096;
@@ -221,7 +222,9 @@ stratus::SamplerHandle samplerFor(const rainfall::gpu::TexBinding& binding, floa
         binding.texture);
 
     stratus::SamplerDesc desc;
-    desc.filter = params.magFilter ? stratus::Filter::Linear : stratus::Filter::Nearest;
+    desc.minFilter = (params.minFilter & kLinearMinFilterBit) ? stratus::Filter::Linear :
+                                                                stratus::Filter::Nearest;
+    desc.magFilter = params.magFilter ? stratus::Filter::Linear : stratus::Filter::Nearest;
     desc.addressU = addressMode(params.wrapS);
     desc.addressV = addressMode(params.wrapT);
     desc.mipFilter = params.minFilter >= kFirstLinearMipFilter ? stratus::Filter::Linear :
@@ -239,7 +242,8 @@ stratus::SamplerHandle samplerFor(const rainfall::gpu::TexBinding& binding, floa
         float anisotropy;
         uint32_t modes;
     } key = {desc.lodBias, desc.minLod, desc.maxLod, desc.maxAnisotropy,
-             static_cast<uint32_t>(desc.filter) | static_cast<uint32_t>(desc.addressU) << 8 |
+             static_cast<uint32_t>(desc.minFilter) | static_cast<uint32_t>(desc.magFilter) << 1 |
+                 static_cast<uint32_t>(desc.addressU) << 8 |
                  static_cast<uint32_t>(desc.addressV) << 24 |
                  static_cast<uint32_t>(desc.mipFilter) << 16};
     const uint64_t hash = rainfall::gpu::hashBytes64(&key, sizeof(key), 0);

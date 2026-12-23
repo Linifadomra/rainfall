@@ -433,7 +433,8 @@ bool Backend::init(const rainfall::backend::InitParams* params) {
     resourcesInit(*m_device);
     pipelinesInit(*m_device, params->shaderCacheDir);
     createTargets();
-    m_nearest = m_device->createSampler({.filter = stratus::Filter::Nearest});
+    m_nearest = m_device->createSampler(
+        {.minFilter = stratus::Filter::Nearest, .magFilter = stratus::Filter::Nearest});
     for (rainfall::gpu::FrameData& frame : m_frames)
         rainfall::frame::init(&frame, rainfall::gpu::kRingBufferSize,
                               rainfall::gpu::kUniformBufferSize, rainfall::gpu::kMaxDrawCommands);
