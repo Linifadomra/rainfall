@@ -245,6 +245,7 @@ stratus::PipelineHandle build(const ShaderPair& shaders, u8 primitive,
         (state.colorWrite ? stratus::kColorRed | stratus::kColorGreen | stratus::kColorBlue : 0) |
         (state.alphaWrite ? stratus::kColorAlpha : 0);
     desc.topology = topology(primitive);
+    desc.depthClip = state.depthClip != 0;
     return s_device->createPipeline(desc);
 }
 
