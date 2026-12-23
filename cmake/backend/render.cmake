@@ -55,7 +55,6 @@ set(RAINFALL_SDLGPU_RENDER_SOURCES
     src/rainfall/render/sdl/gpu_shader_sdl.cpp
     src/rainfall/render/sdl/renderer_sdl.cpp
     src/rainfall/render/sdl/splash_sdl.cpp
-    src/rainfall/render/sdl/post_process_sdl3.cpp
     src/rainfall/render/sdl/texture_pack_sdl.cpp
 )
 
@@ -66,6 +65,7 @@ endif()
 set(RAINFALL_STRATUS_RENDER_SOURCES
     src/rainfall/render/stratus/backend_stratus.cpp
     src/rainfall/render/stratus/pipelines_stratus.cpp
+    src/rainfall/render/stratus/post_process_stratus.cpp
     src/rainfall/render/stratus/resources_stratus.cpp
 )
 

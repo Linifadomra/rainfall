@@ -77,6 +77,7 @@ public:
     void GXCopyDisp(void* dest, GXBool clear);
     void GXCopyTex(void* dest, GXBool clear);
     void EfbColorSnapshot(u8 kind);
+    void EndScene();
     void SetForceNoDepthWrite(bool enable);
     void GXClearBoundingBox();
     void GXReadBoundingBox(u16* left, u16* top, u16* right, u16* bottom);

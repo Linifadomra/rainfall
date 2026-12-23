@@ -290,6 +290,7 @@ namespace rainfall::efb {
 inline constexpr int kCopyKindTexture = 0;
 inline constexpr int kCopyKindSaveColor = 1;
 inline constexpr int kCopyKindRestoreColor = 2;
+inline constexpr int kCopyKindSceneEnd = 3;
 } // namespace rainfall::efb
 
 namespace rainfall::gpu {

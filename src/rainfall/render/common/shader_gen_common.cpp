@@ -1521,22 +1521,6 @@ std::string bootstrapFragment(const BootstrapTarget& target) {
     return fs.str();
 }
 
-std::string postProcessVertex(bool flipV) {
-    std::string out;
-    out += "struct VSOut {\n";
-    out += "    float4 pos : SV_Position;\n";
-    out += "    float2 uv  : TEXCOORD0;\n";
-    out += "};\n";
-    out += "VSOut VSMain(uint id : SV_VertexID) {\n";
-    out += "    VSOut o;\n";
-    out += "    float2 uv = float2((id << 1) & 2, id & 2);\n";
-    out += "    o.pos = float4(uv * 2.0 - 1.0, 0.0, 1.0);\n";
-    out += flipV ? "    o.uv  = float2(uv.x, 1.0 - uv.y);\n" : "    o.uv  = uv;\n";
-    out += "    return o;\n";
-    out += "}\n";
-    return out;
-}
-
 std::string bloomBlurVertex(Lang language) {
     std::ostringstream vs;
     vs << bloomBlurPreamble(language, false);

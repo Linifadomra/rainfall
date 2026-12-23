@@ -14,6 +14,7 @@
 #include <unordered_map>
 #include <vector>
 #include "pipelines_stratus.h"
+#include "post_process_stratus.h"
 #include "rainfall/dev/dev.h"
 #include "rainfall/dev/overlay.h"
 #include "rainfall/dev/snapshot.h"
@@ -242,6 +243,7 @@ private:
     std::vector<stratus::BufferHandle> m_commandPages;
     BoundState m_bound;
     uint32_t m_generation = 1;
+    bool m_sceneEnded = false;
     std::thread m_thread;
     std::mutex m_threadMutex;
     std::condition_variable m_threadSignal;
@@ -430,6 +432,9 @@ bool Backend::init(const rainfall::backend::InitParams* params) {
 
     resourcesInit(*m_device);
     pipelinesInit(*m_device, params->shaderCacheDir);
+#if RF_POST_PROCESSING
+    postProcessInit(*m_device, params->shaderCacheDir);
+#endif
     createTargets();
     m_nearest = m_device->createSampler(
         {.minFilter = stratus::Filter::Nearest, .magFilter = stratus::Filter::Nearest});
@@ -617,6 +622,9 @@ void Backend::shutdown() {
     if (m_device)
         m_device->waitIdle();
     pipelinesShutdown();
+#if RF_POST_PROCESSING
+    postProcessShutdown();
+#endif
     resourcesShutdown();
     m_device.reset();
     g_rfRenderState.backendName[0] = '\0';
@@ -685,6 +693,9 @@ void Backend::applyRenderSize() {
     m_device->destroy(m_depth);
     destroyBlurTargets();
     efbTrimSizes();
+#if RF_POST_PROCESSING
+    postProcessResize();
+#endif
     createTargets();
 }
 
@@ -720,6 +731,9 @@ void Backend::endFrame() {
 
     m_submit = &frame;
     prepare();
+#if RF_POST_PROCESSING
+    postProcessSnapshot();
+#endif
     bool waitForOverlay = false;
 #if RAINFALL_DEV_MODE
     const uint64_t ticks = SDL_GetTicksNS();
@@ -862,6 +876,9 @@ void Backend::render(stratus::CommandList& commands) {
                                     stratus::BufferUsage::Index);
 
     beginScenePass(commands, true, m_submit->clearColor);
+#if RF_POST_PROCESSING
+    m_sceneEnded = false;
+#endif
     uint32_t next = 0;
     for (uint32_t i = 0; i < m_submit->efbCopyCount; i++) {
         const rainfall::gpu::EFBCopyCmd& copy = m_submit->efbCopies[i];
@@ -887,7 +904,14 @@ void Backend::render(stratus::CommandList& commands) {
 
     rainfall::renderer::helpers::ViewportRect window;
     rainfall::renderer::helpers::applyLetterbox(m_width, m_height, m_gameAspect.load(), &window);
-    commands.blit({.source = m_color,
+    stratus::TextureHandle presented = m_color;
+#if RF_POST_PROCESSING
+    presented =
+        postProcessRun(commands, m_color, m_depth, static_cast<uint32_t>(m_renderWidth),
+                       static_cast<uint32_t>(m_renderHeight),
+                       m_sceneEnded ? PostProcessStage::Frame : PostProcessStage::Everything);
+#endif
+    commands.blit({.source = presented,
                    .targetArea = {window.x, window.y, static_cast<uint32_t>(window.width),
                                   static_cast<uint32_t>(window.height)},
                    .flipX = m_submit->mirrorMode != 0});
@@ -932,6 +956,19 @@ void Backend::copyEfb(stratus::CommandList& commands, uint32_t index) {
         commands.blit({.source = m_savedColor, .target = m_color});
         return;
     }
+#if RF_POST_PROCESSING
+    if (copy.kind == rainfall::efb::kCopyKindSceneEnd) {
+        if (m_sceneEnded)
+            return;
+        const stratus::TextureHandle result =
+            postProcessRun(commands, m_color, m_depth, static_cast<uint32_t>(m_renderWidth),
+                           static_cast<uint32_t>(m_renderHeight), PostProcessStage::Scene);
+        if (result.id != m_color.id)
+            commands.blit({.source = result, .target = m_color});
+        m_sceneEnded = true;
+        return;
+    }
+#endif
     if (!copy.destPtr)
         return;
     const stratus::Rect area = efbRect(copy);

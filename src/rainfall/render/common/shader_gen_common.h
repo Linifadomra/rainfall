@@ -69,7 +69,6 @@ struct BootstrapTarget {
 
 std::string bootstrapVertex(const BootstrapTarget& target);
 std::string bootstrapFragment(const BootstrapTarget& target);
-std::string postProcessVertex(bool flipV);
 
 std::string bloomBlurVertex(Lang language);
 std::string bloomBlurFragment(Lang language);

@@ -24,8 +24,6 @@
 #include "rainfall/window.h"
 #include "rainfall/platform.h"
 #include "backend_sdlgpu_internal.h"
-#include "post_process_sdl3_internal.h"
-#include "rainfall/render/rf/post_process.h"
 #include "rainfall/heap_diag.h"
 #include "rainfall/log.h"
 #include <SDL3/SDL_gpu.h>
@@ -731,14 +729,8 @@ static void applyRenderScaleNow(float scale) {
     }
 
     createOffscreenColor(s_renderWidth, s_renderHeight);
-#if RF_POST_PROCESSING
-    rainfall::postprocess::sdl3OnResize((u32)s_renderWidth, (u32)s_renderHeight);
-#endif
 
     createDepthTexture(s_renderWidth, s_renderHeight);
-#if RF_POST_PROCESSING
-    rainfall::postprocess::sdl3SetDepthTexture(s_depthTextureSlots[s_curSlot], s_depthIsSampleable);
-#endif
     g_rfRenderState.renderWidth       = s_renderWidth;
     g_rfRenderState.renderHeight      = s_renderHeight;
     g_rfRenderState.cpuDepthBuffer    = s_cpuDepthBuffer;
@@ -1358,11 +1350,6 @@ static bool presentOffscreen(bool mirror) {
     if (!s_swapchainTexture && !rainfall::sdlgpu::acquireSwapchainForPresent())
         return false;
     SDL_GPUTexture* blitSrc = s_offscreenColorSlots[s_curSlot];
-#if RF_POST_PROCESSING
-    rainfall::postprocess::sdl3SetDepthTexture(s_depthTextureSlots[s_curSlot], s_depthIsSampleable);
-    rainfall::postprocess::sdl3Execute(s_cmdBuf, s_offscreenColorSlots[s_curSlot],
-                              (u32)s_renderWidth, (u32)s_renderHeight, &blitSrc);
-#endif
     if (s_upscaleEnabled && !mirror &&
         s_renderWidth < s_viewport.width && s_renderHeight < s_viewport.height) {
         rainfall::sdlgpu::clearSwapchainToBlack();
@@ -1645,7 +1632,7 @@ static void processFrame(gpu::FrameData* frameData) {
                 dt.clear_depth = 0.0f;
                 dt.load_op = needsClear ? SDL_GPU_LOADOP_CLEAR : SDL_GPU_LOADOP_LOAD;
                 const bool tailKeepDepth = s_upscaleEnabled ||
-                    (s_depthDownloadBuffer[0] && frameData->peekZRequestCount > 0) || rainfall::postprocess::needsDepth();
+                    (s_depthDownloadBuffer[0] && frameData->peekZRequestCount > 0);
                 dt.store_op = tailKeepDepth ? SDL_GPU_STOREOP_STORE : SDL_GPU_STOREOP_DONT_CARE;
                 if (s_hasStencil) {
                     dt.stencil_load_op = needsClear ? SDL_GPU_LOADOP_CLEAR : SDL_GPU_LOADOP_DONT_CARE;
@@ -1689,7 +1676,7 @@ static void processFrame(gpu::FrameData* frameData) {
         depthTarget.clear_depth = 0.0f;
         depthTarget.load_op = SDL_GPU_LOADOP_CLEAR;
         const bool keepDepth = s_upscaleEnabled ||
-            (s_depthDownloadBuffer[0] && frameData->peekZRequestCount > 0) || rainfall::postprocess::needsDepth();
+            (s_depthDownloadBuffer[0] && frameData->peekZRequestCount > 0);
         depthTarget.store_op = keepDepth ? SDL_GPU_STOREOP_STORE : SDL_GPU_STOREOP_DONT_CARE;
         if (s_hasStencil) {
             depthTarget.stencil_load_op = SDL_GPU_LOADOP_CLEAR;
@@ -2202,10 +2189,6 @@ bool rendererInit(const backend::InitParams* params) {
         s_gpuDevice, static_cast<SDL_Window*>(s_window->getNativeHandle()));
     s_colorFormat = scFmt;
     createOffscreenColor(s_renderWidth, s_renderHeight);
-#if RF_POST_PROCESSING
-    rainfall::postprocess::sdl3Init(s_gpuDevice, s_colorFormat);
-    rainfall::postprocess::sdl3SetDepthTexture(s_depthTextureSlots[s_curSlot], s_depthIsSampleable);
-#endif
 
     s_vertexBufferSize = gpu::kRingBufferSize;
     SDL_GPUBufferCreateInfo vbCI = {};
@@ -2350,9 +2333,6 @@ void rendererShutdown() {
     rainfall::gpu::pipelineStopBuildThreads();
 
     gpu::DeviceScopeLock lock;
-#if RF_POST_PROCESSING
-    rainfall::postprocess::sdl3Shutdown();
-#endif
     rainfall::efb::bloomBlurSDL3Shutdown();
     rainfall::gpu::pipelineShutdown();
     rainfall::sdlgpu::shutdownPersistentVertices();
