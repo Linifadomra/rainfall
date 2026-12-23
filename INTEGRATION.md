@@ -94,7 +94,7 @@ The options a host usually sets:
 | `RAINFALL_USE_INICPP` | Uses the bundled ini-cpp parser. |
 | `RAINFALL_DEV_MODE` | Includes the debug overlay, capture and crash dumps. |
 | `RAINFALL_DEV_IMGUI` | Includes the ImGui dev menu. Needs `RAINFALL_DEV_MODE`. |
-| `RAINFALL_STRATUS_RENDERER` | Renders through Stratus instead of SDL3 GPU. Work in progress. |
+| `RAINFALL_STRATUS_RENDERER` | Renders through Stratus. |
 | `RAINFALL_POST_PROCESSING` | Includes [post-processing](#post-processing). Needs `RAINFALL_STRATUS_RENDERER`. |
 | `RAINFALL_INCLUDE_EXTRAS` | Includes optional extras. |
 | `RAINFALL_EXTRAS_DISCORD_RPC` | Includes Discord Rich Presence. Needs `RAINFALL_INCLUDE_EXTRAS`. |
