@@ -88,6 +88,8 @@ struct InitParams {
 
     void (*onDeko3dPresentOverlay)(void* colorTargetView, int fbWidth, int fbHeight);
 
+    void (*onStratusPresentOverlay)(void* commandList, int fbWidth, int fbHeight);
+
     void (*onRenderThreadStart)(void* userData);
     void* renderThreadUserData;
 };

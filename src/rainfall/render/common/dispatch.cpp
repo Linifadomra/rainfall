@@ -78,6 +78,7 @@ static void fillBackendInitParams(const RendererConfig* cfg,
     out->onDepthEFBCopy = (void*)cfg->onDepthEFBCopy;
     out->onGLPresentOverlay = cfg->onGLPresentOverlay;
     out->onDeko3dPresentOverlay = cfg->onDeko3dPresentOverlay;
+    out->onStratusPresentOverlay = cfg->onStratusPresentOverlay;
     out->onRenderThreadStart = cfg->onRenderThreadStart;
     out->renderThreadUserData = cfg->renderThreadUserData;
 }

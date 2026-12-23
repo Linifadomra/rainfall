@@ -122,6 +122,7 @@ public:
     }
 
     void useApi(stratus::Backend api) { m_api = api; }
+    stratus::Device* device() const { return m_device.get(); }
     bool init(const rainfall::backend::InitParams* params) override;
     void shutdown() override;
     bool beginFrame() override;
@@ -250,6 +251,7 @@ private:
     bool m_pending = false;
     bool m_quit = false;
     void (*m_onEvent)(void*) = nullptr;
+    void (*m_onPresentOverlay)(void*, int, int) = nullptr;
     void (*m_getClearColor)(float*, float*, float*, float*) = nullptr;
 
     struct DepthReadback {
@@ -401,6 +403,7 @@ bool Backend::init(const rainfall::backend::InitParams* params) {
         return false;
     stratus::logging::setCallback(forwardLog);
     m_onEvent = params->onEvent;
+    m_onPresentOverlay = params->onStratusPresentOverlay;
     m_getClearColor = params->getClearColor;
     if (!openWindow(*params))
         return false;
@@ -500,6 +503,8 @@ void Backend::present() {
     publishDepthReadbacks();
     deliverScreenshot();
     render(*commands);
+    if (m_onPresentOverlay)
+        m_onPresentOverlay(commands, m_width, m_height);
 #if RAINFALL_DEV_MODE
     rainfall::dev::overlayRender(*commands, m_overlayDrawData);
 #endif
@@ -1195,7 +1200,7 @@ IRFBackend* createStratus(bool useOpenGL) {
 }  // namespace rainfall::backend
 
 void* rainfall::renderer::getDevice() {
-    return nullptr;
+    return rainfall::stratusgpu::s_backend.device();
 }
 void* rainfall::renderer::getQueue() {
     return nullptr;

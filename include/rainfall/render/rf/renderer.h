@@ -35,6 +35,8 @@ struct RendererConfig {
 
     void (*onDeko3dPresentOverlay)(void* colorTargetView, int fbWidth, int fbHeight);
 
+    void (*onStratusPresentOverlay)(void* commandList, int fbWidth, int fbHeight);
+
     rainfall::Window* hostWindow;
 
     bool mirrorMode;
