@@ -54,51 +54,87 @@ stratus::AddressMode addressMode(u8 wrap) {
     }
 }
 
-void* createTexture(u16 width, u16 height, int levels, const u8* const* mipData) {
-    if (!s_device || width == 0 || height == 0 || levels <= 0)
+bool formatInfo(u8 gpuFormat, stratus::TextureFormat& outFormat, uint32_t& outBpp) {
+    switch (gpuFormat) {
+    case rainfall::texturecache::kFmtR8:
+        outFormat = stratus::TextureFormat::R8;
+        outBpp = 1;
+        return true;
+    case rainfall::texturecache::kFmtRg8:
+        outFormat = stratus::TextureFormat::RG8;
+        outBpp = 2;
+        return true;
+    case rainfall::texturecache::kFmtRgba8:
+        outFormat = stratus::TextureFormat::RGBA8;
+        outBpp = kBytesPerPixel;
+        return true;
+    default:
+        return false;
+    }
+}
+
+void* createExplicitFormattedTexture(u16 width, u16 height, u8 gpuFormat, int levels,
+                                     const u8* const* mipData) {
+    stratus::TextureFormat format = stratus::TextureFormat::RGBA8;
+    uint32_t bpp = 0;
+    if (!s_device || !mipData || width == 0 || height == 0 || levels <= 0 ||
+        !formatInfo(gpuFormat, format, bpp))
         return nullptr;
+    const uint32_t full = std::bit_width(static_cast<uint32_t>(std::max(width, height)));
+    const uint32_t limit = std::min<uint32_t>(static_cast<uint32_t>(levels), full);
     std::vector<std::byte> pixels;
-    int used = 0;
-    for (int level = 0; level < levels; level++) {
+    uint32_t used = 0;
+    for (uint32_t level = 0; level < limit; level++) {
         if (!mipData[level])
             break;
         const uint32_t levelWidth = std::max(1u, static_cast<uint32_t>(width) >> level);
         const uint32_t levelHeight = std::max(1u, static_cast<uint32_t>(height) >> level);
+        const size_t texels = size_t{levelWidth} * levelHeight;
+        if (texels / levelWidth != levelHeight || texels > SIZE_MAX / bpp)
+            return nullptr;
+        const size_t levelBytes = texels * bpp;
         const auto* bytes = reinterpret_cast<const std::byte*>(mipData[level]);
-        pixels.insert(pixels.end(), bytes,
-                      bytes + size_t{levelWidth} * levelHeight * kBytesPerPixel);
+        pixels.insert(pixels.end(), bytes, bytes + levelBytes);
         used++;
     }
     if (used == 0)
         return nullptr;
-    return toPointer(s_device->createTexture({.width = width,
+    return toPointer(s_device->createTexture({.format = format,
+                                              .width = width,
                                               .height = height,
                                               .data = pixels,
-                                              .mipLevels = static_cast<uint32_t>(used)}));
+                                              .mipLevels = used}));
 }
 
-void* createMipmappedTexture(u16 width, u16 height, const u8* data, int levels) {
-    if (!s_device || !data || width == 0 || height == 0)
+void* createTexture(u16 width, u16 height, int levels, const u8* const* mipData) {
+    return createExplicitFormattedTexture(width, height, rainfall::texturecache::kFmtRgba8, levels,
+                                          mipData);
+}
+
+void* createFormattedTexture(u16 width, u16 height, u8 gpuFormat, const u8* data, int levels) {
+    stratus::TextureFormat format = stratus::TextureFormat::RGBA8;
+    uint32_t bpp = 0;
+    if (!s_device || !data || width == 0 || height == 0 || !formatInfo(gpuFormat, format, bpp))
         return nullptr;
     const uint32_t full = std::bit_width(static_cast<uint32_t>(std::max(width, height)));
     const uint32_t count = std::clamp<uint32_t>(levels < 1 ? 1 : levels, 1, full);
+    if (count > 1 && format != stratus::TextureFormat::RGBA8)
+        return nullptr;
+    const size_t texels = size_t{width} * height;
+    if (texels / width != height || texels > SIZE_MAX / bpp)
+        return nullptr;
     const std::span<const std::byte> pixels(reinterpret_cast<const std::byte*>(data),
-                                            size_t{width} * height * kBytesPerPixel);
-    return toPointer(s_device->createTexture({.width = width,
+                                            texels * bpp);
+    return toPointer(s_device->createTexture({.format = format,
+                                              .width = width,
                                               .height = height,
                                               .data = pixels,
                                               .mipLevels = count,
                                               .generateMipmaps = count > 1}));
 }
 
-void* createIndexTexture(u16 width, u16 height, u8 gpuFormat, const u8* data, int levels) {
-    if (!s_device || !data || width == 0 || height == 0 || levels != 1 ||
-        gpuFormat != rainfall::texturecache::kFmtR8)
-        return nullptr;
-    const std::span<const std::byte> pixels(reinterpret_cast<const std::byte*>(data),
-                                            size_t{width} * height);
-    return toPointer(s_device->createTexture(
-        {.format = stratus::TextureFormat::R8, .width = width, .height = height, .data = pixels}));
+void* createMipmappedTexture(u16 width, u16 height, const u8* data, int levels) {
+    return createFormattedTexture(width, height, rainfall::texturecache::kFmtRgba8, data, levels);
 }
 
 void* efbLookup(const void* destPtr, u16, u16) {
@@ -212,10 +248,8 @@ void resourcesInit(stratus::Device& device) {
     callbacks.efbInvalidateRange = efbInvalidateRange;
     callbacks.textureCreate = createMipmappedTexture;
     callbacks.textureCreateExplicit = createTexture;
-    callbacks.textureCreateFmt = createIndexTexture;
-    callbacks.textureCreateExplicitFmt = [](u16, u16, u8, int, const u8* const*) -> void* {
-        return nullptr;
-    };
+    callbacks.textureCreateFmt = createFormattedTexture;
+    callbacks.textureCreateExplicitFmt = createExplicitFormattedTexture;
     callbacks.paletteIndexSupported = 1;
     callbacks.textureDestroy = [](void* texture) {
         if (texture)
