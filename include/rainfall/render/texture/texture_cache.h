@@ -114,6 +114,7 @@ struct Callbacks {
     void* (*textureCreate)(u16 width, u16 height, const u8* rgbaData, int numLevels);
     void* (*textureCreateExplicit)(u16 width, u16 height, int numLevels,
                                              const u8* const* mipData);
+    int intensitySupported;
     int intensityNeedsShaderSwizzle;
     int paletteIndexSupported;
     void* (*textureCreateFmt)(u16 width, u16 height, u8 gpuFormat, const u8* data, int numLevels);

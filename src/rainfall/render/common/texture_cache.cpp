@@ -373,7 +373,8 @@ void rainfall::TextureCache::init(rainfall::texturecache::Callbacks callbacks, r
     std::unique_lock<std::shared_mutex> lock(m_mutex);
     m_callbacks = callbacks;
     m_palettes = palettes;
-    rainfall::texturecache::setIntensitySupported(callbacks.textureCreateFmt != nullptr &&
+    rainfall::texturecache::setIntensitySupported(callbacks.intensitySupported != 0 &&
+                                               callbacks.textureCreateFmt != nullptr &&
                                                callbacks.textureCreateExplicitFmt != nullptr,
                                                callbacks.intensityNeedsShaderSwizzle != 0);
     rainfall::texturecache::setPaletteIndexSupported(

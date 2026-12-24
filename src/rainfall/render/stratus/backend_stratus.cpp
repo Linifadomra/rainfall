@@ -25,6 +25,7 @@
 #include "rainfall/log.h"
 #include "rainfall/render/backend.h"
 #include "rainfall/render/common/efb_copy_policy.h"
+#include "rainfall/render/common/efb_poke_z.h"
 #include "rainfall/render/common/renderer_helpers.h"
 #include "rainfall/render/gpu/gpu.h"
 #include "rainfall/render/gpu/gpu_pipeline.h"
@@ -220,6 +221,9 @@ private:
     void render(stratus::CommandList& commands);
     void prepare();
     void beginScenePass(stratus::CommandList& commands, bool clear, const float* color);
+    void takePokedDepth();
+    void uploadPokedDepth(stratus::CommandList& commands);
+    void applyPokedDepth(stratus::CommandList& commands);
     void clearArea(stratus::CommandList& commands, const rainfall::gpu::EFBCopyCmd& copy);
     void drawRange(stratus::CommandList& commands, uint32_t first, uint32_t last);
     void copyEfb(stratus::CommandList& commands, uint32_t index);
@@ -294,6 +298,10 @@ private:
     uint64_t m_lastFrameTicks = 0;
     stratus::TextureHandle m_color;
     stratus::TextureHandle m_depth;
+    stratus::TextureHandle m_pokeTexture;
+    rainfall::render::efb::PokeZDirtyRect m_pokeRect = {};
+    std::vector<u32> m_pokeValues;
+    std::vector<float> m_pokeDepths;
     stratus::SamplerHandle m_nearest;
     stratus::TextureHandle m_savedColor;
     std::vector<stratus::PipelineHandle> m_resolved;
@@ -463,6 +471,13 @@ bool Backend::init(const rainfall::backend::InitParams* params) {
     postProcessInit(*m_device, params->shaderCacheDir);
 #endif
     createTargets();
+    namespace efb = rainfall::render::efb;
+    efb::pokeZInit();
+    m_pokeValues.resize(size_t{efb::kPokeZWidth} * efb::kPokeZHeight);
+    m_pokeDepths.resize(m_pokeValues.size());
+    m_pokeTexture = m_device->createTexture({.format = stratus::TextureFormat::R32F,
+                                             .width = efb::kPokeZWidth,
+                                             .height = efb::kPokeZHeight});
     m_nearest = m_device->createSampler(
         {.minFilter = stratus::Filter::Nearest, .magFilter = stratus::Filter::Nearest});
     for (rainfall::gpu::FrameData& frame : m_frames)
@@ -643,6 +658,8 @@ void Backend::shutdown() {
     }
     m_submit = nullptr;
     m_depthReadbacks.clear();
+    rainfall::render::efb::pokeZShutdown();
+    m_pokeRect = {};
     m_screenshot = {};
     m_blurTargets.clear();
     m_pages.clear();
@@ -765,6 +782,7 @@ void Backend::endFrame() {
     rainfall::deferred::flushDeferredReleases();
 
     m_submit = &frame;
+    takePokedDepth();
     prepare();
 #if RF_POST_PROCESSING
     postProcessSnapshot();
@@ -896,6 +914,52 @@ void Backend::beginScenePass(stratus::CommandList& commands, bool clear, const f
     m_bound = {};
 }
 
+void Backend::takePokedDepth() {
+    m_pokeRect = {};
+    if (!rainfall::render::efb::pokeZTakeDirty(&m_pokeRect, m_pokeValues.data(),
+                                               static_cast<u32>(m_pokeValues.size()))) {
+        rainfall::render::efb::pokeZOnDepthClear();
+        return;
+    }
+    const size_t count = size_t{m_pokeRect.w} * m_pokeRect.h;
+    for (size_t i = 0; i < count; i++)
+        m_pokeDepths[i] = rainfall::render::efb::gxZ24ToReversedDepth(m_pokeValues[i]);
+}
+
+void Backend::uploadPokedDepth(stratus::CommandList& commands) {
+    if (!m_pokeRect.w)
+        return;
+    commands.updateTexture(m_pokeTexture, {.width = m_pokeRect.w, .height = m_pokeRect.h},
+                           std::as_bytes(std::span(m_pokeDepths.data(),
+                                                   size_t{m_pokeRect.w} * m_pokeRect.h)));
+}
+
+void Backend::applyPokedDepth(stratus::CommandList& commands) {
+    if (!m_pokeRect.w || !pokeDepthPipeline())
+        return;
+    const float scaleX = m_renderWidth / m_baseWidth;
+    const float scaleY = m_renderHeight / m_baseHeight;
+    const float poke[4] = {1.0f / scaleX, 1.0f / scaleY, static_cast<float>(m_pokeRect.x),
+                           static_cast<float>(m_pokeRect.y)};
+    const int left = std::clamp<int>(std::lround(m_pokeRect.x * scaleX), 0, m_renderWidth);
+    const int top = std::clamp<int>(std::lround(m_pokeRect.y * scaleY), 0, m_renderHeight);
+    const int right = std::clamp<int>(std::lround((m_pokeRect.x + m_pokeRect.w) * scaleX), left,
+                                      m_renderWidth);
+    const int bottom = std::clamp<int>(std::lround((m_pokeRect.y + m_pokeRect.h) * scaleY), top,
+                                       m_renderHeight);
+    const stratus::BufferSlice slice =
+        commands.writeTransient(std::as_bytes(std::span(poke)), stratus::BufferUsage::Uniform);
+    commands.setPipeline(pokeDepthPipeline());
+    commands.setViewport({0.0f, 0.0f, static_cast<float>(m_renderWidth),
+                          static_cast<float>(m_renderHeight), 0.0f, 1.0f});
+    commands.setScissor(
+        {left, top, static_cast<uint32_t>(right - left), static_cast<uint32_t>(bottom - top)});
+    commands.setTexture(0, m_pokeTexture);
+    commands.setUniformBuffer(kDrawSlot, slice.buffer, slice.offset);
+    commands.draw(3);
+    m_bound = {};
+}
+
 void Backend::render(stratus::CommandList& commands) {
     const auto bytes = [](const void* data, size_t size) {
         return std::span(static_cast<const std::byte*>(data), size);
@@ -910,7 +974,9 @@ void Backend::render(stratus::CommandList& commands) {
             commands.writeTransient(bytes(m_submit->cpuIndexBuffer, m_submit->indexWriteOffset),
                                     stratus::BufferUsage::Index);
 
+    uploadPokedDepth(commands);
     beginScenePass(commands, true, m_submit->clearColor);
+    applyPokedDepth(commands);
 #if RF_POST_PROCESSING
     m_sceneEnded = false;
 #endif

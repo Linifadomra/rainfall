@@ -53,6 +53,27 @@ float4 main() : SV_Target0 {
 }
 )";
 
+constexpr const char* kPokeDepthFragmentSource = R"(
+struct Poke {
+    float2 scale;
+    float2 origin;
+};
+[[vk::binding(0, 0)]] Texture2D<float> depths;
+[[vk::binding(0, 3)]] ConstantBuffer<Poke> poke;
+
+struct Output {
+    float4 color : SV_Target0;
+    float depth : SV_Depth;
+};
+
+Output main(float4 position : SV_Position) {
+    Output result;
+    result.color = float4(0.0, 0.0, 0.0, 0.0);
+    result.depth = depths.Load(int3(int2(position.xy * poke.scale - poke.origin), 0));
+    return result;
+}
+)";
+
 constexpr const char* kBlurFragmentSource = R"(
 struct Blur {
     float2 axis;
@@ -152,6 +173,7 @@ u32 s_cacheHits = 0;
 u32 s_cacheMisses = 0;
 stratus::PipelineHandle s_clearPipeline;
 stratus::PipelineHandle s_blurPipeline;
+stratus::PipelineHandle s_pokeDepthPipeline;
 stratus::PipelineHandle s_depthCopyPipeline;
 
 stratus::ShaderHandle compile(stratus::ShaderStage stage, const std::string& source) {
@@ -341,6 +363,19 @@ stratus::PipelineHandle buildClear() {
     return s_device->createPipeline(desc);
 }
 
+stratus::PipelineHandle buildPokeDepth() {
+    stratus::PipelineDesc desc;
+    desc.vertex = compile(stratus::ShaderStage::Vertex, kClearVertexSource);
+    desc.fragment = compile(stratus::ShaderStage::Fragment, kPokeDepthFragmentSource);
+    if (!desc.vertex || !desc.fragment)
+        return {};
+    desc.colorFormat = stratus::TextureFormat::RGBA8;
+    desc.colorWriteMask = 0;
+    desc.depthStencil = true;
+    desc.depth = {true, true, stratus::CompareOp::Always};
+    return s_device->createPipeline(desc);
+}
+
 stratus::PipelineHandle buildBlur() {
     stratus::PipelineDesc desc;
     desc.vertex = compile(stratus::ShaderStage::Vertex, kClearVertexSource);
@@ -499,6 +534,7 @@ void pipelinesInit(stratus::Device& device, const char* cacheDirectory) {
     s_compiler = stratus::createShaderCompiler(
         {.cacheDirectory = s_cacheDirectory.empty() ? nullptr : s_cacheDirectory.c_str()});
     s_clearPipeline = buildClear();
+    s_pokeDepthPipeline = buildPokeDepth();
     s_blurPipeline = buildBlur();
     s_depthCopyPipeline = buildDepthCopy();
     startBuildThreads();
@@ -517,10 +553,15 @@ void pipelinesShutdown() {
     s_shaders.clear();
     s_recipePath.clear();
     s_clearPipeline = {};
+    s_pokeDepthPipeline = {};
     s_blurPipeline = {};
     s_depthCopyPipeline = {};
     s_compiler.reset();
     s_device = nullptr;
+}
+
+stratus::PipelineHandle pokeDepthPipeline() {
+    return s_pokeDepthPipeline;
 }
 
 stratus::PipelineHandle clearPipeline() {

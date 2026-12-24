@@ -9,6 +9,7 @@ void pipelinesInit(stratus::Device& device, const char* cacheDirectory);
 void pipelinesShutdown();
 
 stratus::PipelineHandle clearPipeline();
+stratus::PipelineHandle pokeDepthPipeline();
 stratus::PipelineHandle blurPipeline();
 stratus::PipelineHandle depthCopyPipeline();
 bool pipelinesWait();

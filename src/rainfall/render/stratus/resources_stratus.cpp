@@ -91,6 +91,16 @@ void* createMipmappedTexture(u16 width, u16 height, const u8* data, int levels) 
                                               .generateMipmaps = count > 1}));
 }
 
+void* createIndexTexture(u16 width, u16 height, u8 gpuFormat, const u8* data, int levels) {
+    if (!s_device || !data || width == 0 || height == 0 || levels != 1 ||
+        gpuFormat != rainfall::texturecache::kFmtR8)
+        return nullptr;
+    const std::span<const std::byte> pixels(reinterpret_cast<const std::byte*>(data),
+                                            size_t{width} * height);
+    return toPointer(s_device->createTexture(
+        {.format = stratus::TextureFormat::R8, .width = width, .height = height, .data = pixels}));
+}
+
 void* efbLookup(const void* destPtr, u16, u16) {
     const auto found = s_efbTargets.find(reinterpret_cast<uintptr_t>(destPtr));
     return found == s_efbTargets.end() ? nullptr : toPointer(found->second.texture);
@@ -202,6 +212,11 @@ void resourcesInit(stratus::Device& device) {
     callbacks.efbInvalidateRange = efbInvalidateRange;
     callbacks.textureCreate = createMipmappedTexture;
     callbacks.textureCreateExplicit = createTexture;
+    callbacks.textureCreateFmt = createIndexTexture;
+    callbacks.textureCreateExplicitFmt = [](u16, u16, u8, int, const u8* const*) -> void* {
+        return nullptr;
+    };
+    callbacks.paletteIndexSupported = 1;
     callbacks.textureDestroy = [](void* texture) {
         if (texture)
             retire(toTexture(texture));
