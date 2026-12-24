@@ -359,11 +359,13 @@ static float getActionAxis(const rainfall::InputLocalState* state, int action, i
 } // namespace rainfall::input
 
 
+static constexpr float kHeldThreshold = 0.5f;
+
 bool rainfall::input::hooksIsActionHeld(const rainfall::InputLocalState* state, int action) {
     if (!state) return false;
     for (int slot = 0; slot < state->slotCount; slot++) {
         rainfall::input::Binding b = getBinding(state, action, slot);
-        if (getBindingValue(state, b) > 0.0f)
+        if (getBindingValue(state, b) > kHeldThreshold)
             return true;
     }
     return false;
