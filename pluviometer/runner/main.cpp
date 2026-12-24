@@ -333,6 +333,7 @@ struct Backend {
 
 constexpr Backend kBackends[] = {
     {"vulkan", rainfall::backend::Choice::Vulkan},
+    {"opengl", rainfall::backend::Choice::Opengl},
 };
 
 static const char* selfExePath(char* buf, uint32_t buflen) {

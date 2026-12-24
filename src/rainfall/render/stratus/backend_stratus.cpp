@@ -234,6 +234,7 @@ private:
     SDL_MetalView m_metalView = nullptr;
 #endif
     std::unique_ptr<stratus::Device> m_device;
+    bool m_headless = false;
     rainfall::Window m_ownedWindow;
     rainfall::Window* m_window = nullptr;
     bool m_ownsWindow = false;
@@ -426,7 +427,9 @@ bool Backend::init(const rainfall::backend::InitParams* params) {
     const stratus::NativeWindow surface{stratus::WindowSystem::MetalLayer, nullptr,
                                         SDL_Metal_GetLayer(m_metalView)};
 #else
-    const stratus::NativeWindow surface = nativeWindow(window);
+    const char* driver = SDL_GetCurrentVideoDriver();
+    m_headless = driver && std::strcmp(driver, "offscreen") == 0;
+    const stratus::NativeWindow surface = m_headless ? stratus::NativeWindow{} : nativeWindow(window);
 #endif
     m_device = stratus::createDevice({.backend = m_api,
                                       .window = surface,
@@ -524,10 +527,11 @@ void Backend::present() {
     publishDepthReadbacks();
     deliverScreenshot();
     render(*commands);
-    if (m_onPresentOverlay)
+    if (m_onPresentOverlay && !m_headless)
         m_onPresentOverlay(commands, m_width, m_height);
 #if RAINFALL_DEV_MODE
-    rainfall::dev::overlayRender(*commands, m_overlayDrawData);
+    if (!m_headless)
+        rainfall::dev::overlayRender(*commands, m_overlayDrawData);
 #endif
     m_device->endFrame();
 }
@@ -929,6 +933,8 @@ void Backend::render(stratus::CommandList& commands) {
     commands.endRenderPass();
     readDepthSamples(commands);
     readScreenshot(commands);
+    if (m_headless)
+        return;
 
     commands.beginRenderPass({.clearColor = {0.0f, 0.0f, 0.0f, 1.0f}});
     commands.endRenderPass();
