@@ -1,4 +1,4 @@
-if(RAINFALL_SWITCH_BUILD OR APPLE)
+if(RAINFALL_SWITCH_BUILD OR IOS)
     if(RAINFALL_STRATUS_RENDERER)
         message(FATAL_ERROR "The Stratus renderer does not support this platform yet")
     endif()

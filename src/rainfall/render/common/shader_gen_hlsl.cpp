@@ -23,7 +23,7 @@ inline constexpr int kHlslMaxDrawInstances = rainfall::gpu::kMaxDrawInstances;
 namespace rainfall::shadergen {
 static rainfall::shader::Target makeHLSLTarget() {
     rainfall::shader::Target target;
-#ifdef __APPLE__
+#if defined(__APPLE__) && !HAS_STRATUS_RENDERER
     target.language = rainfall::shader::Lang::Msl;
 #else
     target.language = rainfall::shader::Lang::Hlsl;

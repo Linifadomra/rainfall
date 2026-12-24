@@ -1,4 +1,7 @@
 #include <SDL3/SDL.h>
+#ifdef __APPLE__
+#include <SDL3/SDL_metal.h>
+#endif
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -50,6 +53,7 @@ void forwardLog(stratus::LogLevel level, const char* tag, const char* message, v
     }
 }
 
+#ifndef __APPLE__
 stratus::NativeWindow nativeWindow(SDL_Window* window) {
     const SDL_PropertiesID properties = SDL_GetWindowProperties(window);
     const auto pointer = [properties](const char* name) {
@@ -71,6 +75,7 @@ stratus::NativeWindow nativeWindow(SDL_Window* window) {
             reinterpret_cast<void*>(xid)};
 #endif
 }
+#endif
 
 constexpr float kRasterOffset = 1.0f / 12.0f;
 constexpr uint32_t kNoOffset = 0xFFFFFFFFu;
@@ -225,6 +230,9 @@ private:
     void bindUniform(stratus::CommandList& commands, uint32_t slot, uint32_t offset, size_t size);
 
     stratus::Backend m_api = stratus::Backend::Vulkan;
+#ifdef __APPLE__
+    SDL_MetalView m_metalView = nullptr;
+#endif
     std::unique_ptr<stratus::Device> m_device;
     rainfall::Window m_ownedWindow;
     rainfall::Window* m_window = nullptr;
@@ -409,8 +417,19 @@ bool Backend::init(const rainfall::backend::InitParams* params) {
         return false;
 
     SDL_Window* window = static_cast<SDL_Window*>(m_window->getNativeHandle());
+#ifdef __APPLE__
+    m_metalView = SDL_Metal_CreateView(window);
+    if (!m_metalView) {
+        rainfall::logging::error("stratus", "Metal view creation failed: %s", SDL_GetError());
+        return false;
+    }
+    const stratus::NativeWindow surface{stratus::WindowSystem::MetalLayer, nullptr,
+                                        SDL_Metal_GetLayer(m_metalView)};
+#else
+    const stratus::NativeWindow surface = nativeWindow(window);
+#endif
     m_device = stratus::createDevice({.backend = m_api,
-                                      .window = nativeWindow(window),
+                                      .window = surface,
                                       .width = static_cast<uint32_t>(m_width),
                                       .height = static_cast<uint32_t>(m_height)});
     if (!m_device)
@@ -431,7 +450,9 @@ bool Backend::init(const rainfall::backend::InitParams* params) {
     g_rfRenderState.windowHeight = m_height;
     g_rfRenderState.hasStencil = true;
     std::snprintf(g_rfRenderState.backendName, sizeof(g_rfRenderState.backendName), "%s",
-                  m_api == stratus::Backend::OpenGL ? "opengl" : "vulkan");
+                  m_api == stratus::Backend::Metal  ? "metal" :
+                  m_api == stratus::Backend::OpenGL ? "opengl" :
+                                                      "vulkan");
 
     resourcesInit(*m_device);
     pipelinesInit(*m_device, params->shaderCacheDir);
@@ -632,6 +653,11 @@ void Backend::shutdown() {
 #endif
     resourcesShutdown();
     m_device.reset();
+#ifdef __APPLE__
+    if (m_metalView)
+        SDL_Metal_DestroyView(m_metalView);
+    m_metalView = nullptr;
+#endif
     g_rfRenderState.backendName[0] = '\0';
     closeWindow();
 }
@@ -1193,8 +1219,13 @@ Backend s_backend;
 
 namespace rainfall::backend {
 IRFBackend* createStratus(bool useOpenGL) {
+#ifdef __APPLE__
+    (void)useOpenGL;
+    rainfall::stratusgpu::s_backend.useApi(stratus::Backend::Metal);
+#else
     rainfall::stratusgpu::s_backend.useApi(useOpenGL ? stratus::Backend::OpenGL :
                                                        stratus::Backend::Vulkan);
+#endif
     return &rainfall::stratusgpu::s_backend;
 }
 }  // namespace rainfall::backend
