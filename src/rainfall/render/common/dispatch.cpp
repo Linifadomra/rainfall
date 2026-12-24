@@ -86,6 +86,7 @@ static const char* backendChoiceName(Choice c) {
         case Choice::Vulkan:  return "vulkan";
         case Choice::Opengl:  return "opengl";
         case Choice::Deko3d:  return "deko3d";
+        case Choice::D3d12:   return "d3d12";
     }
     return "?";
 }
@@ -101,8 +102,15 @@ IRFBackend* backendSelect(Choice          choice,
     }
 #endif
 
+#ifndef _WIN32
+    if (choice == Choice::D3d12) {
+        rainfall::logging::warn("render", "Direct3D 12 needs Windows, selecting automatically");
+        choice = Choice::Auto;
+    }
+#endif
+
 #if HAS_STRATUS_RENDERER
-    backend = rainfall::backend::createStratus(choice == Choice::Opengl);
+    backend = rainfall::backend::createStratus(choice);
     if (backend->init(params)) {
         rainfall::logging::info("render", "backend = %s", backend->name);
         return backend;

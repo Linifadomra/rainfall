@@ -439,10 +439,17 @@ bool Backend::init(const rainfall::backend::InitParams* params) {
     m_headless = driver && std::strcmp(driver, "offscreen") == 0;
     const stratus::NativeWindow surface = m_headless ? stratus::NativeWindow{} : nativeWindow(window);
 #endif
+    const std::string cacheDirectory =
+        params->shaderCacheDir && params->shaderCacheDir[0] ?
+            std::string(params->shaderCacheDir) + "/stratus" :
+            std::string();
     m_device = stratus::createDevice({.backend = m_api,
                                       .window = surface,
                                       .width = static_cast<uint32_t>(m_width),
-                                      .height = static_cast<uint32_t>(m_height)});
+                                      .height = static_cast<uint32_t>(m_height),
+                                      .cacheDirectory = cacheDirectory.empty() ?
+                                                            nullptr :
+                                                            cacheDirectory.c_str()});
     if (!m_device)
         return false;
 
@@ -463,6 +470,7 @@ bool Backend::init(const rainfall::backend::InitParams* params) {
     std::snprintf(g_rfRenderState.backendName, sizeof(g_rfRenderState.backendName), "%s",
                   m_api == stratus::Backend::Metal  ? "metal" :
                   m_api == stratus::Backend::OpenGL ? "opengl" :
+                  m_api == stratus::Backend::D3D12  ? "d3d12" :
                                                       "vulkan");
 
     resourcesInit(*m_device);
@@ -1290,13 +1298,14 @@ Backend s_backend;
 }  // namespace rainfall::stratusgpu
 
 namespace rainfall::backend {
-IRFBackend* createStratus(bool useOpenGL) {
+IRFBackend* createStratus(Choice choice) {
 #ifdef __APPLE__
-    (void)useOpenGL;
+    (void)choice;
     rainfall::stratusgpu::s_backend.useApi(stratus::Backend::Metal);
 #else
-    rainfall::stratusgpu::s_backend.useApi(useOpenGL ? stratus::Backend::OpenGL :
-                                                       stratus::Backend::Vulkan);
+    rainfall::stratusgpu::s_backend.useApi(choice == Choice::Opengl  ? stratus::Backend::OpenGL :
+                                           choice == Choice::D3d12 ? stratus::Backend::D3D12 :
+                                                                     stratus::Backend::Vulkan);
 #endif
     return &rainfall::stratusgpu::s_backend;
 }

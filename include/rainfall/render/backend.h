@@ -61,6 +61,7 @@ enum class Choice {
     Vulkan = 1,
     Opengl = 2,
     Deko3d = 3,
+    D3d12 = 4,
 };
 } // namespace rainfall::backend
 
@@ -224,7 +225,7 @@ extern std::atomic<int> s_pendingVSync;
 extern std::atomic<float> s_pendingRenderScale;
 
 namespace rainfall::backend {
-RF_EXPORT IRFBackend* createStratus(bool useOpenGL);
+RF_EXPORT IRFBackend* createStratus(Choice choice);
 RF_EXPORT IRFBackend* createDeko3d();
 } // namespace rainfall::backend
 
