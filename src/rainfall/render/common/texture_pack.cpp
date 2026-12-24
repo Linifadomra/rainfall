@@ -134,16 +134,28 @@ bool equalsIgnoreCase(const char* left, const char* right, size_t length)
 struct PackKey {
     u64 texHash;
     u64 tlutHash;
+    u16 width;
+    u16 height;
+    u8  format;
     bool operator==(const PackKey& o) const
     {
-        return texHash == o.texHash && tlutHash == o.tlutHash;
+        return texHash == o.texHash && tlutHash == o.tlutHash &&
+               width == o.width && height == o.height && format == o.format;
+    }
+    bool operator!=(const PackKey& o) const
+    {
+        return !(*this == o);
     }
 };
 
 struct PackKeyHash {
     size_t operator()(const PackKey& k) const
     {
-        return (size_t)(k.texHash ^ (k.tlutHash * 0x9e3779b97f4a7c15ULL));
+        u64 h = k.texHash ^ (k.tlutHash * 0x9e3779b97f4a7c15ULL);
+        const u64 meta = ((u64)k.width << 24) | ((u64)k.height << 8) | (u64)k.format;
+        h ^= meta * 0xbf58476d1ce4e5b9ULL;
+        h ^= h >> 33;
+        return (size_t)h;
     }
 };
 
@@ -214,15 +226,17 @@ rainfall::PackString s_rootDir;
 rainfall::PackString s_dumpDir;
 
 bool s_initialized  = false;
-bool s_enabled      = true;
-bool s_dumpEnabled  = false;
-volatile bool s_hasPacks = false;
+u64  s_scanEpoch    = 0;
+std::atomic<bool> s_enabled{true};
+std::atomic<bool> s_dumpEnabled{false};
+std::atomic<bool> s_hasPacks{false};
 u32  s_overrideHits = 0;
 u32  s_unsupportedWarned = 0;
 
 struct PaletteRecord {
     std::shared_ptr<const std::vector<u8> > raw;
-    u64 legacyHash;
+    u64 legacyHash = 0;
+    u64 lastUsedSeq = 0;
 };
 
 constexpr u64 kPaletteContentSeed = 0x9e3779b97f4a7c15ULL;
@@ -233,6 +247,7 @@ PaletteRecord s_tlutRecord[rainfall::texturecache::kMaxPalettes];
 std::mutex s_tlutMutex;
 std::unordered_map<u64, PaletteRecord> s_paletteByContent;
 size_t s_paletteByContentBytes = 0;
+u64 s_paletteSeq = 0;
 thread_local u64 t_currentPaletteHash = 0;
 
 thread_local u32 t_currentTlutIdx = 0;
@@ -489,49 +504,176 @@ bool isHexToken(const char* s, size_t len)
     return true;
 }
 
-bool parseTexFilename(const std::string& stem, u64* outHash, u64* outTlutHash, u32* outMipIdx)
+bool parseUintStrict(const char* s, size_t len, u32 maxVal, u32* outVal)
+{
+    if (len == 0) {
+        return false;
+    }
+    u64 val = 0;
+    for (size_t i = 0; i < len; i++) {
+        const char c = s[i];
+        if (c < '0' || c > '9') {
+            return false;
+        }
+        val = val * 10u + (u64)(c - '0');
+        if (val > maxVal) {
+            return false;
+        }
+    }
+    *outVal = (u32)val;
+    return true;
+}
+
+bool parseHex64Strict(const char* s, size_t len, u64* outVal)
+{
+    if (!isHexToken(s, len)) {
+        return false;
+    }
+    u64 val = 0;
+    for (size_t i = 0; i < 16; i++) {
+        const char c = s[i];
+        u64 nib = 0;
+        if (c >= '0' && c <= '9') {
+            nib = (u64)(c - '0');
+        } else if (c >= 'a' && c <= 'f') {
+            nib = (u64)(c - 'a' + 10);
+        } else {
+            nib = (u64)(c - 'A' + 10);
+        }
+        val = (val << 4) | nib;
+    }
+    *outVal = val;
+    return true;
+}
+
+bool parseTexFilename(const std::string& stem, u64* outHash, u64* outTlutHash,
+                      u16* outWidth, u16* outHeight, u8* outFormat, u32* outMipIdx)
 {
     *outHash     = 0;
     *outTlutHash = 0;
+    *outWidth    = 0;
+    *outHeight   = 0;
+    *outFormat   = 0;
     *outMipIdx   = 0;
 
     if (stem.size() < 6 || stem.compare(0, 5, "tex1_") != 0) {
         return false;
     }
 
-    int hashesFound = 0;
-    size_t start    = 5;
+    struct Token {
+        const char* ptr;
+        size_t len;
+    };
+    Token tokens[8];
+    size_t tokCount = 0;
+    size_t start = 5;
     while (start <= stem.size()) {
         size_t end = stem.find('_', start);
         if (end == std::string::npos) {
             end = stem.size();
         }
         const size_t len = end - start;
-        const char*  tok = stem.c_str() + start;
-
-        if (len >= 4 && strncmp(tok, "mip", 3) == 0) {
-            char* endPtr = nullptr;
-            const long idx = strtol(tok + 3, &endPtr, 10);
-            if (endPtr == tok + len && idx > 0 && idx < 16) {
-                *outMipIdx = (u32)idx;
-            }
-        } else if (isHexToken(tok, len)) {
-            char buf[17];
-            memcpy(buf, tok, 16);
-            buf[16] = '\0';
-            if (hashesFound == 0) {
-                *outHash = strtoull(buf, nullptr, 16);
-                hashesFound++;
-            } else if (hashesFound == 1) {
-                *outTlutHash = strtoull(buf, nullptr, 16);
-                hashesFound++;
-            }
+        if (len == 0 || tokCount >= 8) {
+            return false;
         }
-
+        tokens[tokCount++] = { stem.c_str() + start, len };
+        if (end == stem.size()) {
+            break;
+        }
         start = end + 1;
     }
 
-    return hashesFound > 0;
+    if (tokCount < 3) {
+        return false;
+    }
+
+    size_t idx = 0;
+
+    // <W>x<H>
+    const Token& dimTok = tokens[idx++];
+    const char* xPos = (const char*)memchr(dimTok.ptr, 'x', dimTok.len);
+    if (!xPos) {
+        return false;
+    }
+    const size_t wLen = (size_t)(xPos - dimTok.ptr);
+    const size_t hLen = dimTok.len - wLen - 1;
+    u32 w = 0, h = 0;
+    if (!parseUintStrict(dimTok.ptr, wLen, 65535u, &w) ||
+        !parseUintStrict(xPos + 1, hLen, 65535u, &h) ||
+        w == 0 || h == 0) {
+        return false;
+    }
+
+    // Optional _m
+    if (idx < tokCount && tokens[idx].len == 1 && tokens[idx].ptr[0] == 'm') {
+        idx++;
+    }
+
+    // <texHash16>
+    if (idx >= tokCount) {
+        return false;
+    }
+    u64 texHash = 0;
+    if (!parseHex64Strict(tokens[idx].ptr, tokens[idx].len, &texHash)) {
+        return false;
+    }
+    idx++;
+
+    // Optional [_mip<N>] at the end
+    u32 mipIdx = 0;
+    size_t endIdx = tokCount;
+    if (endIdx > idx && tokens[endIdx - 1].len >= 4 &&
+        strncmp(tokens[endIdx - 1].ptr, "mip", 3) == 0) {
+        u32 parsedMip = 0;
+        if (!parseUintStrict(tokens[endIdx - 1].ptr + 3, tokens[endIdx - 1].len - 3, 15u, &parsedMip) ||
+            parsedMip == 0) {
+            return false;
+        }
+        mipIdx = parsedMip;
+        endIdx--;
+    }
+
+    // Optional [_arb] arbitrary-mipmap tag
+    if (endIdx > idx && tokens[endIdx - 1].len == 3 &&
+        memcmp(tokens[endIdx - 1].ptr, "arb", 3) == 0) {
+        endIdx--;
+    }
+
+    const size_t rem = endIdx - idx;
+    u64 tlutHash = 0;
+    bool hasTlutToken = false;
+    if (rem == 2) {
+        hasTlutToken = true;
+        if (tokens[idx].len == 1 && tokens[idx].ptr[0] == '$') {
+            tlutHash = 0;
+        } else if (!parseHex64Strict(tokens[idx].ptr, tokens[idx].len, &tlutHash)) {
+            return false;
+        }
+        idx++;
+    } else if (rem != 1) {
+        return false;
+    }
+
+    u32 fmt = 0;
+    if (!parseUintStrict(tokens[idx].ptr, tokens[idx].len, 14u, &fmt)) {
+        return false;
+    }
+    if (fmt == 7u || (fmt >= 11u && fmt <= 13u)) {
+        return false;
+    }
+
+    const bool isPaletted = Rainfall::isTexFormatPaletted((u8)fmt);
+    if (hasTlutToken != isPaletted) {
+        return false;
+    }
+
+    *outHash     = texHash;
+    *outTlutHash = tlutHash;
+    *outWidth    = (u16)w;
+    *outHeight   = (u16)h;
+    *outFormat   = (u8)fmt;
+    *outMipIdx   = mipIdx;
+    return true;
 }
 
 bool naturalLess(const std::string& a, const std::string& b)
@@ -568,21 +710,122 @@ bool naturalLess(const std::string& a, const std::string& b)
     return (a.size() - i) < (b.size() - j);
 }
 
-bool folderPriorityLess(const fs::path& a, const fs::path& b)
+bool hasSupportedExt(const std::string& fname, size_t dot)
 {
-    auto ai = a.begin(), bi = b.begin();
-    const auto ae = a.end(), be = b.end();
-    for (; ai != ae && bi != be; ++ai, ++bi) {
-        const bool aLast = std::next(ai) == ae;
-        const bool bLast = std::next(bi) == be;
-        if (aLast != bLast) {
-            return aLast;
-        }
-        const std::string as = ai->string(), bs = bi->string();
-        if (naturalLess(as, bs)) return true;
-        if (naturalLess(bs, as)) return false;
+    const char* ext = fname.c_str() + dot;
+    const size_t len = fname.size() - dot;
+    if (len == 4) {
+        return equalsIgnoreCase(ext, ".dds", 4) || equalsIgnoreCase(ext, ".png", 4) ||
+               equalsIgnoreCase(ext, ".tga", 4) || equalsIgnoreCase(ext, ".bmp", 4) ||
+               equalsIgnoreCase(ext, ".jpg", 4);
     }
-    return ai == ae && bi != be;
+    return len == 5 && equalsIgnoreCase(ext, ".jpeg", 5);
+}
+
+void scanPackDir(TexturePack& pack, const fs::path& dirPath, u32* mipsLinked)
+{
+    struct ParsedFile {
+        std::string name;
+        u64 hash;
+        u64 tlutHash;
+        u16 width;
+        u16 height;
+        u8  format;
+        u32 mipIdx;
+    };
+    struct SubDir {
+        std::string name;
+        fs::path path;
+    };
+
+    std::vector<ParsedFile> files;
+    std::vector<SubDir> subdirs;
+    bool hasMips = false;
+
+    std::error_code ec;
+    for (const auto& entry : fs::directory_iterator(dirPath, ec)) {
+        if (ec) {
+            break;
+        }
+        std::error_code stEc;
+        if (entry.is_symlink(stEc) || stEc) {
+            continue;
+        }
+        if (entry.is_directory(stEc)) {
+            subdirs.push_back({ entry.path().filename().string(), entry.path() });
+            continue;
+        }
+        if (!entry.is_regular_file(stEc)) {
+            continue;
+        }
+
+        const std::string fname = entry.path().filename().string();
+        if (fname.find(".mat.") != std::string::npos) {
+            continue;
+        }
+        const size_t dot = fname.rfind('.');
+        if (dot == std::string::npos || !hasSupportedExt(fname, dot)) {
+            continue;
+        }
+
+        const std::string stem = fname.substr(0, dot);
+        u64 hash, tlutHash;
+        u16 width, height;
+        u8 format;
+        u32 mipIdx;
+        if (!parseTexFilename(stem, &hash, &tlutHash, &width, &height, &format, &mipIdx)) {
+            continue;
+        }
+        if (mipIdx > 0) {
+            hasMips = true;
+        }
+        files.push_back({ fname, hash, tlutHash, width, height, format, mipIdx });
+    }
+
+    if (!files.empty()) {
+        std::sort(files.begin(), files.end(), [](const ParsedFile& a, const ParsedFile& b) {
+            return naturalLess(a.name, b.name);
+        });
+
+        std::string dirPrefix = dirPath.string();
+        if (!dirPrefix.empty() && dirPrefix.back() != '/' && dirPrefix.back() != '\\') {
+            dirPrefix.push_back('/');
+        }
+
+        std::unordered_map<PackKey, PackEntry*, PackKeyHash> dirBases;
+        for (const ParsedFile& f : files) {
+            if (f.mipIdx > 0) {
+                continue;
+            }
+            const PackKey key{ f.hash, f.tlutHash, f.width, f.height, f.format };
+            PackEntry entry;
+            entry.filePath = (dirPrefix + f.name).c_str();
+            auto res = pack.index.emplace(key, std::move(entry));
+            if (hasMips && res.second) {
+                dirBases.emplace(key, &res.first->second);
+            }
+        }
+
+        if (hasMips) {
+            for (const ParsedFile& f : files) {
+                if (f.mipIdx == 0) {
+                    continue;
+                }
+                auto it = dirBases.find(PackKey{ f.hash, f.tlutHash, f.width, f.height, f.format });
+                if (it != dirBases.end()) {
+                    it->second->mipPaths[f.mipIdx] = (dirPrefix + f.name).c_str();
+                    (*mipsLinked)++;
+                }
+            }
+        }
+    }
+
+    std::sort(subdirs.begin(), subdirs.end(), [](const SubDir& a, const SubDir& b) {
+        return naturalLess(a.name, b.name);
+    });
+    for (const SubDir& sub : subdirs) {
+        scanPackDir(pack, sub.path, mipsLinked);
+    }
 }
 
 bool loadPackFromDir(TexturePack& pack, const fs::path& dirPath)
@@ -591,74 +834,8 @@ bool loadPackFromDir(TexturePack& pack, const fs::path& dirPath)
     pack.rootPath = dirPath.string().c_str();
     pack.name     = dirPath.filename().string().c_str();
 
-    struct PendingMip {
-        u64 hash;
-        u64 tlutHash;
-        u32 mipIdx;
-        rainfall::PackString path;
-    };
-    std::vector<PendingMip, rainfall::HostAllocator<PendingMip> > pendingMips;
-
-    std::vector<fs::path> files;
-    std::error_code ec;
-    for (const auto& fileEntry : fs::recursive_directory_iterator(dirPath, ec)) {
-        if (ec) {
-            break;
-        }
-        if (fileEntry.is_regular_file(ec)) {
-            files.push_back(fileEntry.path().lexically_relative(dirPath));
-        }
-    }
-    std::sort(files.begin(), files.end(), folderPriorityLess);
-
-    for (const fs::path& relPath : files) {
-        const fs::path fullPath = dirPath / relPath;
-
-        const std::string fname = relPath.filename().string();
-        if (fname.find(".mat.") != std::string::npos) {
-            continue;
-        }
-
-        std::string ext = relPath.extension().string();
-        std::transform(ext.begin(), ext.end(), ext.begin(),
-                       [](unsigned char c) { return (char)tolower(c); });
-        if (ext != ".dds" && ext != ".png" && ext != ".tga" && ext != ".bmp" &&
-            ext != ".jpg" && ext != ".jpeg") {
-            continue;
-        }
-
-        const std::string stem = relPath.stem().string();
-        u64 hash, tlutHash;
-        u32 mipIdx;
-        if (!parseTexFilename(stem, &hash, &tlutHash, &mipIdx)) {
-            continue;
-        }
-
-        if (mipIdx > 0) {
-            PendingMip pm;
-            pm.hash     = hash;
-            pm.tlutHash = tlutHash;
-            pm.mipIdx   = mipIdx;
-            pm.path     = fullPath.string().c_str();
-            pendingMips.push_back(pm);
-            continue;
-        }
-
-        PackEntry entry;
-        entry.filePath = fullPath.string().c_str();
-        pack.index.emplace(PackKey{ hash, tlutHash }, std::move(entry));
-    }
-
     u32 mipsLinked = 0;
-    for (const PendingMip& pm : pendingMips) {
-        auto it = pack.index.find(PackKey{ pm.hash, pm.tlutHash });
-        if (it != pack.index.end() &&
-            fs::path(pm.path.c_str()).parent_path() ==
-                fs::path(it->second.filePath.c_str()).parent_path()) {
-            it->second.mipPaths[pm.mipIdx] = pm.path;
-            mipsLinked++;
-        }
-    }
+    scanPackDir(pack, dirPath, &mipsLinked);
 
     pack.paletteVariantTexHashes.clear();
     for (const auto& kv : pack.index) {
@@ -859,6 +1036,7 @@ PaletteRecord lookupPalette(u32 tlutIdx, u64 contentHash)
     if (contentHash != 0) {
         const auto found = s_paletteByContent.find(contentHash);
         if (found != s_paletteByContent.end()) {
+            found->second.lastUsedSeq = ++s_paletteSeq;
             return found->second;
         }
     }
@@ -866,6 +1044,69 @@ PaletteRecord lookupPalette(u32 tlutIdx, u64 contentHash)
         return s_tlutRecord[tlutIdx];
     }
     return PaletteRecord{};
+}
+
+void compactPaletteCacheLocked()
+{
+    std::unordered_set<const void*> activeRaw;
+    for (int i = 0; i < rainfall::texturecache::kMaxPalettes; i++) {
+        if (s_tlutRecord[i].raw) {
+            activeRaw.insert(s_tlutRecord[i].raw.get());
+        }
+    }
+
+    struct Candidate {
+        u64 key;
+        u64 seq;
+    };
+    std::vector<Candidate> inactive;
+    inactive.reserve(s_paletteByContent.size());
+
+    std::unordered_map<u64, PaletteRecord> kept;
+    kept.reserve(kPaletteContentMaxEntries / 2 + 64);
+    std::unordered_set<const void*> keptRaw;
+    size_t keptBytes = 0;
+
+    for (const auto& kv : s_paletteByContent) {
+        const void* rawPtr = kv.second.raw ? kv.second.raw.get() : nullptr;
+        if (rawPtr && activeRaw.count(rawPtr)) {
+            kept.emplace(kv.first, kv.second);
+            if (keptRaw.insert(rawPtr).second) {
+                keptBytes += kv.second.raw->size();
+            }
+        } else {
+            inactive.push_back({ kv.first, kv.second.lastUsedSeq });
+        }
+    }
+
+    std::sort(inactive.begin(), inactive.end(), [](const Candidate& a, const Candidate& b) {
+        return a.seq > b.seq;
+    });
+
+    const size_t targetEntries = kPaletteContentMaxEntries / 2;
+    const size_t targetBytes = kPaletteContentMaxBytes / 2;
+    for (const Candidate& cand : inactive) {
+        if (kept.size() >= targetEntries || keptBytes >= targetBytes) {
+            break;
+        }
+        const auto it = s_paletteByContent.find(cand.key);
+        if (it == s_paletteByContent.end() || !it->second.raw) {
+            continue;
+        }
+        const void* rawPtr = it->second.raw.get();
+        const size_t addBytes = keptRaw.count(rawPtr) ? 0u : it->second.raw->size();
+        if (keptBytes + addBytes > targetBytes && !kept.empty()) {
+            continue;
+        }
+        kept.emplace(it->first, it->second);
+        if (addBytes > 0) {
+            keptRaw.insert(rawPtr);
+            keptBytes += addBytes;
+        }
+    }
+
+    s_paletteByContent.swap(kept);
+    s_paletteByContentBytes = keptBytes;
 }
 
 bool scanPaletteIndexRange(const u8* data, u32 size, u8 format, u32* outMin, u32* outMax)
@@ -925,13 +1166,13 @@ u64 dolphinTlutHash(const PaletteRecord& palette, const void* imagePtr, u32 imag
 void* overrideCallback(const void* imagePtr, u16 width, u16 height, u8 format,
                                  u16* outWidth, u16* outHeight, u32* outMipLevels)
 {
-    if (!s_hasPacks) {
+    if (!s_hasPacks.load(std::memory_order_acquire)) {
         return nullptr;
     }
 
     std::lock_guard<std::recursive_mutex> lock(s_mutex);
 
-    if (!s_initialized || !s_enabled || !imagePtr || s_packs.empty() || !s_backend) {
+    if (!s_initialized || !s_enabled.load(std::memory_order_relaxed) || !imagePtr || s_packs.empty() || !s_backend) {
         return nullptr;
     }
 
@@ -949,9 +1190,9 @@ void* overrideCallback(const void* imagePtr, u16 width, u16 height, u8 format,
         legacyTlutHash = palette.legacyHash;
     }
 
-    const PackKey key{ texHash, tlutHash };
-    const PackKey legacyKey{ texHash, legacyTlutHash };
-    const PackKey fallbackKey{ texHash, 0 };
+    const PackKey key{ texHash, tlutHash, width, height, format };
+    const PackKey legacyKey{ texHash, legacyTlutHash, width, height, format };
+    const PackKey fallbackKey{ texHash, 0, width, height, format };
 
     auto cached = s_gpuCache.find(key);
     if (cached != s_gpuCache.end()) {
@@ -1059,7 +1300,8 @@ void texPackSetBackend(IRFTexturePackBackend* backend)
 void rainfall::texpack::noteTlutData(u32 tlutIdx, const void* data, u32 byteSize,
                                      const u8* rgba, u16 entries)
 {
-    if (!s_hasPacks && !s_dumpEnabled) {
+    if (!s_hasPacks.load(std::memory_order_acquire) &&
+        !s_dumpEnabled.load(std::memory_order_relaxed)) {
         return;
     }
     if (tlutIdx >= rainfall::texturecache::kMaxPalettes || !data || byteSize == 0) {
@@ -1070,6 +1312,7 @@ void rainfall::texpack::noteTlutData(u32 tlutIdx, const void* data, u32 byteSize
     const u64 contentHash = hasContent ? paletteContentHash(rgba, entries) : 0;
 
     std::lock_guard<std::mutex> lock(s_tlutMutex);
+    const u64 seq = ++s_paletteSeq;
     PaletteRecord record;
     bool newRaw = false;
     if (hasContent) {
@@ -1077,12 +1320,14 @@ void rainfall::texpack::noteTlutData(u32 tlutIdx, const void* data, u32 byteSize
         if (found != s_paletteByContent.end() && found->second.legacyHash == legacyHash &&
             found->second.raw && found->second.raw->size() == byteSize) {
             record = found->second;
+            record.lastUsedSeq = seq;
         }
     }
     if (!record.raw) {
         const u8* bytes = (const u8*)data;
         record.raw = std::make_shared<const std::vector<u8> >(bytes, bytes + byteSize);
         record.legacyHash = legacyHash;
+        record.lastUsedSeq = seq;
         newRaw = true;
     }
     s_tlutRecord[tlutIdx] = record;
@@ -1091,13 +1336,18 @@ void rainfall::texpack::noteTlutData(u32 tlutIdx, const void* data, u32 byteSize
     }
     if (s_paletteByContent.size() > kPaletteContentMaxEntries ||
         s_paletteByContentBytes > kPaletteContentMaxBytes) {
-        s_paletteByContent.clear();
-        s_paletteByContentBytes = 0;
+        compactPaletteCacheLocked();
     }
     s_paletteByContent[contentHash] = record;
     const u32 clamped[2] = { entries < 16u ? entries : 16u, entries < 256u ? entries : 256u };
     for (u32 n : clamped) {
-        s_paletteByContent.emplace(paletteContentHash(rgba, n), record);
+        const u64 aliasHash = paletteContentHash(rgba, n);
+        auto it = s_paletteByContent.find(aliasHash);
+        if (it == s_paletteByContent.end()) {
+            s_paletteByContent.emplace(aliasHash, record);
+        } else if (it->second.raw == record.raw) {
+            it->second.lastUsedSeq = seq;
+        }
     }
     if (newRaw) {
         s_paletteByContentBytes += byteSize;
@@ -1117,133 +1367,175 @@ void rainfall::texpack::noteTlutIndex(u32 tlutIdx, u8 format)
 
 void rainfall::texpack::rescan()
 {
-    std::lock_guard<std::recursive_mutex> lock(s_mutex);
-    if (!s_initialized) {
-        return;
-    }
-
-    g_rfTextureCache.invalidateRange(0, UINTPTR_MAX);
-    releaseGpuCacheLocked();
-    s_packs.clear();
-    s_hasPacks = false;
-
-    std::error_code ec;
-    const fs::path root(s_rootDir.c_str());
-    const bool hasRoot = fs::exists(root, ec) && fs::is_directory(root, ec);
-    if (!hasRoot && s_customPackDirs.empty()) {
-        rainfall::logging::warn("texpack", "no texture pack directory at %s", s_rootDir.c_str());
-        return;
+    rainfall::PackString rootDir;
+    std::vector<CustomPackDirEntry, rainfall::HostAllocator<CustomPackDirEntry> > customDirs;
+    u64 scanEpoch = 0;
+    {
+        std::lock_guard<std::recursive_mutex> lock(s_mutex);
+        if (!s_initialized) {
+            return;
+        }
+        rootDir = s_rootDir;
+        customDirs = s_customPackDirs;
+        scanEpoch = ++s_scanEpoch;
     }
 
     std::vector<TexturePack, rainfall::HostAllocator<TexturePack> > found;
-    for (const CustomPackDirEntry& dir : s_customPackDirs) {
-        TexturePack pack;
-        pack.priority = 1;
-        pack.enabled  = true;
-        if (loadPackFromDir(pack, fs::path(dir.path.c_str()))) {
-            pack.name = dir.name;
-            found.push_back(std::move(pack));
+    std::error_code ec;
+    const fs::path root(rootDir.c_str());
+    const bool hasRoot = fs::exists(root, ec) && fs::is_directory(root, ec);
+    if (!hasRoot && customDirs.empty()) {
+        rainfall::logging::warn("texpack", "no texture pack directory at %s", rootDir.c_str());
+    } else {
+        for (const CustomPackDirEntry& dir : customDirs) {
+            TexturePack pack;
+            pack.priority = 1;
+            pack.enabled  = true;
+            if (loadPackFromDir(pack, fs::path(dir.path.c_str()))) {
+                pack.name = dir.name;
+                found.push_back(std::move(pack));
+            }
+        }
+        if (hasRoot) {
+            for (fs::directory_iterator it(root, ec), end; !ec && it != end; it.increment(ec)) {
+                const auto& entry = *it;
+                if (!entry.is_directory(ec)) {
+                    continue;
+                }
+                TexturePack pack;
+                pack.priority = 0;
+                pack.enabled  = true;
+                if (loadPackFromDir(pack, entry.path())) {
+                    found.push_back(std::move(pack));
+                }
+            }
         }
     }
-    for (fs::directory_iterator it(hasRoot ? root : fs::path(), ec), end; hasRoot && !ec && it != end; it.increment(ec)) {
-        const auto& entry = *it;
-        if (!entry.is_directory(ec)) {
-            continue;
-        }
-        TexturePack pack;
-        pack.priority = 0;
-        pack.enabled  = true;
-        if (loadPackFromDir(pack, entry.path())) {
-            found.push_back(std::move(pack));
-        }
-    }
-
-    s_packs = std::move(found);
-    sortPacksLocked();
 
     u32 total = 0;
-    for (const TexturePack& p : s_packs) {
-        total += (u32)p.index.size();
+    u32 packCount = 0;
+    bool hasPacks = false;
+    std::vector<TexturePack, rainfall::HostAllocator<TexturePack> > oldPacks;
+    {
+        std::lock_guard<std::recursive_mutex> lock(s_mutex);
+        if (!s_initialized || s_scanEpoch != scanEpoch || s_rootDir != rootDir) {
+            return;
+        }
+
+        s_scanEpoch++;
+        oldPacks.swap(s_packs);
+        s_packs = std::move(found);
+        sortPacksLocked();
+
+        for (const TexturePack& p : s_packs) {
+            total += (u32)p.index.size();
+        }
+        packCount = (u32)s_packs.size();
+        hasPacks = !s_packs.empty();
+        s_hasPacks.store(hasPacks, std::memory_order_release);
+
+        g_rfTextureCache.invalidateRange(0, UINTPTR_MAX);
+        releaseGpuCacheLocked();
     }
-    s_hasPacks = !s_packs.empty();
-    rainfall::logging::info("texpack", "%u pack(s), %u texture(s) indexed from %s%s", (unsigned)s_packs.size(),
-            (unsigned)total, s_rootDir.c_str(),
-            s_hasPacks ? "" : " (override path disabled, no hashing performed)");
+    oldPacks.clear();
+
+    if (hasRoot || !customDirs.empty()) {
+        rainfall::logging::info("texpack", "%u pack(s), %u texture(s) indexed from %s%s", (unsigned)packCount,
+                (unsigned)total, rootDir.c_str(),
+                hasPacks ? "" : " (override path disabled, no hashing performed)");
+    }
 }
 
 void rainfall::texpack::init(const char* baseDir)
 {
-    std::lock_guard<std::recursive_mutex> lock(s_mutex);
+    {
+        std::lock_guard<std::recursive_mutex> lock(s_mutex);
 
-    rainfall::PackString base;
-    if (baseDir && baseDir[0]) {
-        base = baseDir;
-    } else if (const char* platformBase = rainfall::platform::getBasePath()) {
-        base = platformBase;
-        rainfall::platform::freePath(platformBase);
-    } else {
-        base = ".";
+        rainfall::PackString base;
+        if (baseDir && baseDir[0]) {
+            base = baseDir;
+        } else if (const char* platformBase = rainfall::platform::getBasePath()) {
+            base = platformBase;
+            rainfall::platform::freePath(platformBase);
+        } else {
+            base = ".";
+        }
+        if (!base.empty() && base[base.size() - 1] != '/' && base[base.size() - 1] != '\\') {
+            base += "/";
+        }
+
+        s_rootDir = base;
+        s_rootDir += rainfall::texpack::kDirName;
+        s_rootDir += "/";
+        s_rootDir += rainfall::texpack::kSubdir;
+
+        s_dumpDir = base;
+        s_dumpDir += rainfall::texpack::kDumpDir;
+        s_dumpDir += "/textures";
+
+        std::error_code ec;
+        fs::create_directories(fs::path(s_rootDir.c_str()), ec);
+
+        s_dumpEnabled.store(false, std::memory_order_relaxed);
+        s_initialized = true;
+        s_scanEpoch++;
+        s_enabled.store(true, std::memory_order_relaxed);
+        g_rfTextureCache.setOverride(overrideCallback);
     }
-    if (!base.empty() && base[base.size() - 1] != '/' && base[base.size() - 1] != '\\') {
-        base += "/";
-    }
-
-    s_rootDir = base;
-    s_rootDir += rainfall::texpack::kDirName;
-    s_rootDir += "/";
-    s_rootDir += rainfall::texpack::kSubdir;
-
-    s_dumpDir = base;
-    s_dumpDir += rainfall::texpack::kDumpDir;
-    s_dumpDir += "/textures";
-
-    std::error_code ec;
-    fs::create_directories(fs::path(s_rootDir.c_str()), ec);
-
-    s_dumpEnabled = false;
-    s_initialized = true;
-    s_enabled     = true;
 
     rainfall::texpack::rescan();
-    g_rfTextureCache.setOverride(overrideCallback);
 }
 
 void rainfall::texpack::initCustom(const char* packDir, const char* dumpDir)
 {
-    std::lock_guard<std::recursive_mutex> lock(s_mutex);
-    if (s_initialized) {
-        rainfall::logging::warn("texpack", "already initialized");
-        return;
-    }
+    {
+        std::lock_guard<std::recursive_mutex> lock(s_mutex);
+        if (s_initialized) {
+            rainfall::logging::warn("texpack", "already initialized");
+            return;
+        }
 
-    s_rootDir = packDir ? packDir : "";
-    s_dumpDir = dumpDir ? dumpDir : "";
-    if (!s_dumpDir.empty()) {
-        s_dumpDir += "/textures";
-    }
+        s_rootDir = packDir ? packDir : "";
+        s_dumpDir = dumpDir ? dumpDir : "";
+        if (!s_dumpDir.empty()) {
+            s_dumpDir += "/textures";
+        }
 
-    std::error_code ec;
-    if (!s_rootDir.empty()) {
-        fs::create_directories(fs::path(s_rootDir.c_str()), ec);
-    }
+        std::error_code ec;
+        if (!s_rootDir.empty()) {
+            fs::create_directories(fs::path(s_rootDir.c_str()), ec);
+        }
 
-    s_dumpEnabled = false;
-    s_initialized = true;
-    s_enabled     = true;
+        s_dumpEnabled.store(false, std::memory_order_relaxed);
+        s_initialized = true;
+        s_scanEpoch++;
+        s_enabled.store(true, std::memory_order_relaxed);
+        g_rfTextureCache.setOverride(overrideCallback);
+    }
 
     rainfall::texpack::rescan();
-    g_rfTextureCache.setOverride(overrideCallback);
 }
 
 void rainfall::texpack::shutdown()
 {
     std::lock_guard<std::recursive_mutex> lock(s_mutex);
+    s_scanEpoch++;
     g_rfTextureCache.setOverride(nullptr);
     g_rfTextureCache.invalidateRange(0, UINTPTR_MAX);
     releaseGpuCacheLocked();
     s_packs.clear();
-    s_hasPacks = false;
+    s_hasPacks.store(false, std::memory_order_release);
+    s_dumpEnabled.store(false, std::memory_order_relaxed);
     s_dumped.clear();
+    {
+        std::lock_guard<std::mutex> tlutLock(s_tlutMutex);
+        for (int i = 0; i < rainfall::texturecache::kMaxPalettes; i++) {
+            s_tlutRecord[i] = PaletteRecord{};
+        }
+        s_paletteByContent.clear();
+        s_paletteByContentBytes = 0;
+        s_paletteSeq = 0;
+    }
     s_initialized = false;
 }
 
@@ -1280,16 +1572,17 @@ const char* rainfall::texpack::getRootDir()
 void rainfall::texpack::setEnabled(int enabled)
 {
     std::lock_guard<std::recursive_mutex> lock(s_mutex);
-    if (s_enabled == (enabled != 0)) {
+    const bool want = (enabled != 0);
+    if (s_enabled.load(std::memory_order_relaxed) == want) {
         return;
     }
-    s_enabled = (enabled != 0);
+    s_enabled.store(want, std::memory_order_relaxed);
     g_rfTextureCache.invalidateRange(0, UINTPTR_MAX);
 }
 
 int rainfall::texpack::isEnabled()
 {
-    return s_enabled ? 1 : 0;
+    return s_enabled.load(std::memory_order_relaxed) ? 1 : 0;
 }
 
 namespace rainfall::texpack {
@@ -1325,14 +1618,17 @@ bool isPackEnabled(u32 index)
 
 void setCustomPackDirs(const CustomPackDir* packs, u32 count)
 {
-    std::lock_guard<std::recursive_mutex> lock(s_mutex);
+    std::unique_lock<std::recursive_mutex> lock(s_mutex);
     s_customPackDirs.clear();
     for (u32 index = 0; packs && index < count; ++index) {
         if (packs[index].name && packs[index].path) {
             s_customPackDirs.push_back({packs[index].name, packs[index].path});
         }
     }
-    if (s_initialized) {
+    ++s_scanEpoch;
+    const bool shouldRescan = s_initialized;
+    lock.unlock();
+    if (shouldRescan) {
         rainfall::texpack::rescan();
     }
 }
@@ -1364,12 +1660,12 @@ void rainfall::texpack::setDumpEnabled(int enabled)
         fs::create_directories(fs::path(s_dumpDir.c_str()), ec);
         rainfall::logging::info("texpack", "texture dumping enabled, writing to %s", s_dumpDir.c_str());
     }
-    s_dumpEnabled = (enabled != 0);
+    s_dumpEnabled.store(enabled != 0, std::memory_order_relaxed);
 }
 
 int rainfall::texpack::isDumpEnabled()
 {
-    return s_dumpEnabled ? 1 : 0;
+    return s_dumpEnabled.load(std::memory_order_relaxed) ? 1 : 0;
 }
 
 const char* rainfall::texpack::getDumpDir()
@@ -1381,7 +1677,7 @@ void rainfall::texpack::dumpTexture(const void* imagePtr, u16 width, u16 height,
                                     u32 tlutIdx, int hasMips, const u8* paletteRGBA,
                                     u8 paletteFormat, u16 paletteEntries)
 {
-    if (!s_dumpEnabled || !imagePtr || width == 0 || height == 0) {
+    if (!s_dumpEnabled.load(std::memory_order_relaxed) || !imagePtr || width == 0 || height == 0) {
         return;
     }
 
@@ -1461,7 +1757,7 @@ void rainfall::texpack::getMipStats(MipStats* out)
 
 void rainfall::texpack::adjustSampler(const void* gpuTexture, u8* minFilter, f32* minLOD, f32* maxLOD)
 {
-    if (!s_hasPacks || !gpuTexture) return;
+    if (!s_hasPacks.load(std::memory_order_acquire) || !gpuTexture) return;
 
     PackTexInfo info;
     {
