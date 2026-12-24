@@ -23,9 +23,11 @@
 #include "rainfall/dev/snapshot.h"
 #include "rainfall/dev/stats.h"
 #include "rainfall/log.h"
+#include "rainfall/platform.h"
 #include "rainfall/render/backend.h"
 #include "rainfall/render/common/efb_copy_policy.h"
 #include "rainfall/render/common/efb_poke_z.h"
+#include "rainfall/render/common/gpu_threaded_internal.h"
 #include "rainfall/render/common/renderer_helpers.h"
 #include "rainfall/render/gpu/gpu.h"
 #include "rainfall/render/gpu/gpu_pipeline.h"
@@ -192,7 +194,9 @@ public:
         if (vertexBytes)
             *vertexBytes = g_rfRenderState.lastVertexBytes;
     }
-    rainfall::gpu::Handle getNativeDevice() override { return rainfall::gpu::kHandleNull; }
+    rainfall::gpu::Handle getNativeDevice() override {
+        return static_cast<rainfall::gpu::Handle>(reinterpret_cast<uintptr_t>(m_device.get()));
+    }
 
     void setCustomHLSLSource(const char*) override {}
     void precompileCustomHLSL(const char*) override {}
@@ -266,6 +270,8 @@ private:
     void (*m_onEvent)(void*) = nullptr;
     void (*m_onPresentOverlay)(void*, int, int) = nullptr;
     void (*m_getClearColor)(float*, float*, float*, float*) = nullptr;
+    void (*m_onRenderThreadStart)(void*) = nullptr;
+    void* m_renderThreadUserData = nullptr;
 
     struct DepthReadback {
         stratus::ReadbackHandle handle;
@@ -294,6 +300,7 @@ private:
 
     std::mutex m_screenshotMutex;
     Screenshot m_screenshot;
+    std::vector<std::byte> m_screenshotScratch;
     void* m_overlayDrawData = nullptr;
     uint64_t m_lastFrameTicks = 0;
     stratus::TextureHandle m_color;
@@ -422,6 +429,9 @@ bool Backend::init(const rainfall::backend::InitParams* params) {
     m_onEvent = params->onEvent;
     m_onPresentOverlay = params->onStratusPresentOverlay;
     m_getClearColor = params->getClearColor;
+    m_onRenderThreadStart = params->onRenderThreadStart;
+    m_renderThreadUserData = params->renderThreadUserData;
+    lodBiasInShader = (m_api == stratus::Backend::Metal);
     if (!openWindow(*params))
         return false;
 
@@ -511,17 +521,19 @@ void Backend::startRenderThread() {
     m_pending = false;
     m_quit = false;
     m_thread = std::thread([this] { renderLoop(); });
+    rainfall::renderthread::noteRenderThreadActive(true);
 }
 
 void Backend::stopRenderThread() {
-    if (!m_thread.joinable())
-        return;
-    {
-        const std::lock_guard lock(m_threadMutex);
-        m_quit = true;
+    if (m_thread.joinable()) {
+        {
+            const std::lock_guard lock(m_threadMutex);
+            m_quit = true;
+        }
+        m_threadSignal.notify_all();
+        m_thread.join();
     }
-    m_threadSignal.notify_all();
-    m_thread.join();
+    rainfall::renderthread::noteRenderThreadActive(false);
 }
 
 void Backend::waitForRender() {
@@ -530,6 +542,8 @@ void Backend::waitForRender() {
 }
 
 void Backend::renderLoop() {
+    if (m_onRenderThreadStart)
+        m_onRenderThreadStart(m_renderThreadUserData);
     std::unique_lock lock(m_threadMutex);
     while (true) {
         m_threadSignal.wait(lock, [this] { return m_pending || m_quit; });
@@ -540,10 +554,16 @@ void Backend::renderLoop() {
         lock.lock();
         m_pending = false;
         m_threadSignal.notify_all();
+        lock.unlock();
+        rainfall::renderthread::noteFrameDone();
+        lock.lock();
     }
 }
 
 void Backend::present() {
+    const int vsync = ::s_pendingVSync.exchange(-1, std::memory_order_acquire);
+    if (vsync >= 0)
+        m_device->setVsync(vsync == 1);
     stratus::CommandList* commands = m_device->beginFrame();
     if (!commands)
         return;
@@ -623,14 +643,15 @@ void Backend::readScreenshot(stratus::CommandList& commands) {
 
 void Backend::deliverScreenshot() {
     Screenshot ready;
-    std::vector<std::byte> pixels;
     {
         const std::lock_guard lock(m_screenshotMutex);
         if (!m_screenshot.handle)
             return;
-        pixels.resize(size_t{4} * m_screenshot.width * m_screenshot.height);
+        const size_t required = size_t{4} * m_screenshot.width * m_screenshot.height;
+        if (m_screenshotScratch.size() != required)
+            m_screenshotScratch.resize(required);
         const stratus::ReadbackStatus status =
-            m_device->collectReadback(m_screenshot.handle, pixels);
+            m_device->collectReadback(m_screenshot.handle, m_screenshotScratch);
         if (status == stratus::ReadbackStatus::Pending)
             return;
         if (status == stratus::ReadbackStatus::Ready)
@@ -640,15 +661,15 @@ void Backend::deliverScreenshot() {
     if (ready.mirrored) {
         constexpr size_t kBytesPerPixel = 4;
         const size_t pitch = kBytesPerPixel * ready.width;
-        for (auto row = pixels.begin(); row != pixels.end(); row += pitch) {
+        for (auto row = m_screenshotScratch.begin(); row != m_screenshotScratch.end(); row += pitch) {
             for (size_t left = 0, right = pitch - kBytesPerPixel; left < right;
                  left += kBytesPerPixel, right -= kBytesPerPixel)
                 std::swap_ranges(row + left, row + left + kBytesPerPixel, row + right);
         }
     }
     if (ready.callback)
-        ready.callback(reinterpret_cast<const unsigned char*>(pixels.data()), ready.width,
-                       ready.height, ready.user);
+        ready.callback(reinterpret_cast<const unsigned char*>(m_screenshotScratch.data()),
+                       ready.width, ready.height, ready.user);
 }
 
 void Backend::shutdown() {
@@ -669,6 +690,10 @@ void Backend::shutdown() {
     rainfall::render::efb::pokeZShutdown();
     m_pokeRect = {};
     m_screenshot = {};
+    m_screenshotScratch.clear();
+    m_screenshotScratch.shrink_to_fit();
+    m_onRenderThreadStart = nullptr;
+    m_renderThreadUserData = nullptr;
     m_blurTargets.clear();
     m_pages.clear();
     m_previousPages.clear();
@@ -777,9 +802,6 @@ void Backend::endFrame() {
     waitForRender();
     resizeToWindow();
     applyRenderSize();
-    const int vsync = ::s_pendingVSync.exchange(-1, std::memory_order_acquire);
-    if (vsync >= 0)
-        m_device->setVsync(vsync == 1);
 #if RAINFALL_DEV_MODE
     rainfall::dev::overlayFreeDrawData(m_overlayDrawData);
     m_overlayDrawData = nullptr;
@@ -816,6 +838,7 @@ void Backend::endFrame() {
     {
         const std::lock_guard lock(m_threadMutex);
         m_pending = true;
+        rainfall::renderthread::noteFrameSubmitted();
     }
     m_threadSignal.notify_all();
     if (waitForOverlay)
