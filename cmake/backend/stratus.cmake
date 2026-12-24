@@ -1,7 +1,4 @@
 if(RAINFALL_SWITCH_BUILD)
-    if(RAINFALL_STRATUS_RENDERER)
-        message(FATAL_ERROR "The Stratus renderer does not support this platform yet")
-    endif()
     return()
 endif()
 
@@ -11,7 +8,7 @@ if(NOT EXISTS "${_stratus_dir}/CMakeLists.txt")
 endif()
 
 set(STRATUS_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
-if(RAINFALL_STRATUS_RENDERER AND TARGET rainfall_imgui_core)
+if(TARGET rainfall_imgui_core)
     set(STRATUS_IMGUI ON CACHE BOOL "" FORCE)
     set(STRATUS_IMGUI_TARGET rainfall_imgui_core CACHE STRING "" FORCE)
 else()

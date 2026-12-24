@@ -17,19 +17,12 @@ struct RendererConfig {
     float renderScale;
     rainfall::WindowMode windowMode;
     const char* windowTitle;
-    const char* gpuDriver;
     const char* shaderCacheDir;
 
     backend::Choice backendChoice;
 
     void (*getClearColor)(float* r, float* g, float* b, float* a);
     void (*onEvent)(void* event);
-
-    void (*onDepthEFBCopy)(void* cmdBuf, void* depthTex, void* destTex,
-                           u16 srcX, u16 srcY, u16 srcW, u16 srcH);
-
-    void (*onSwapchainOverlay)(void* cmdBuf, void* swapchainTex, void* sceneTex,
-                               int swapchainW, int swapchainH);
 
     void (*onGLPresentOverlay)(int fbWidth, int fbHeight);
 

@@ -7,17 +7,12 @@ set(_imgui_core_sources
     ${RAINFALL_IMGUI_DIR}/imgui_widgets.cpp
 )
 
-if(RAINFALL_STRATUS_RENDERER)
-    add_library(rainfall_imgui_core STATIC ${_imgui_core_sources})
-    target_include_directories(rainfall_imgui_core PUBLIC ${RAINFALL_IMGUI_DIR})
-    target_link_libraries(rainfall PUBLIC $<BUILD_INTERFACE:rainfall_imgui_core>)
-else()
-    target_sources(rainfall PRIVATE ${_imgui_core_sources})
-endif()
+add_library(rainfall_imgui_core STATIC ${_imgui_core_sources})
+target_include_directories(rainfall_imgui_core PUBLIC ${RAINFALL_IMGUI_DIR})
+target_link_libraries(rainfall PUBLIC $<BUILD_INTERFACE:rainfall_imgui_core>)
 
 target_sources(rainfall PRIVATE
     ${RAINFALL_IMGUI_DIR}/backends/imgui_impl_sdl3.cpp
-    ${RAINFALL_IMGUI_DIR}/backends/imgui_impl_sdlgpu3.cpp
 )
 
 target_include_directories(rainfall PUBLIC

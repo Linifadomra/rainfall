@@ -70,12 +70,9 @@ static void fillBackendInitParams(const RendererConfig* cfg,
     out->windowMode    = cfg->windowMode;
     out->windowTitle   = cfg->windowTitle   ? cfg->windowTitle   : "Rainfall";
     out->shaderCacheDir = cfg->shaderCacheDir ? cfg->shaderCacheDir : "";
-    out->gpuDriver     = cfg->gpuDriver;
     out->window        = cfg->hostWindow;
     out->getClearColor = cfg->getClearColor;
     out->onEvent       = (void (*)(void*))cfg->onEvent;
-    out->onSwapchainOverlay = (void*)cfg->onSwapchainOverlay;
-    out->onDepthEFBCopy = (void*)cfg->onDepthEFBCopy;
     out->onGLPresentOverlay = cfg->onGLPresentOverlay;
     out->onDeko3dPresentOverlay = cfg->onDeko3dPresentOverlay;
     out->onStratusPresentOverlay = cfg->onStratusPresentOverlay;
@@ -86,7 +83,7 @@ static void fillBackendInitParams(const RendererConfig* cfg,
 static const char* backendChoiceName(Choice c) {
     switch (c) {
         case Choice::Auto:    return "auto";
-        case Choice::Sdl3gpu: return "sdl3gpu";
+        case Choice::Vulkan:  return "vulkan";
         case Choice::Opengl:  return "opengl";
         case Choice::Deko3d:  return "deko3d";
     }
@@ -112,27 +109,6 @@ IRFBackend* backendSelect(Choice          choice,
     }
     backend->shutdown();
     backend = nullptr;
-#endif
-
-#if HAS_SDL3_GPU
-    if (choice == Choice::Sdl3gpu || choice == Choice::Auto) {
-        backend = rainfall::backend::createSDL3();
-        if (backend) {
-            if (backend->init(params)) {
-                rainfall::logging::info("render", "backend = %s", backend->name);
-                return backend;
-            }
-            backend->shutdown();
-            backend = nullptr;
-            if (choice == Choice::Sdl3gpu) {
-                rainfall::logging::error("render", "hardcoded backend 'sdl3gpu' failed to init");
-                return nullptr;
-            }
-        } else if (choice == Choice::Sdl3gpu) {
-            rainfall::logging::error("render", "backend 'sdl3gpu' is not built into this binary");
-            return nullptr;
-        }
-    }
 #endif
 
 #if HAS_DEKO3D_BACKEND

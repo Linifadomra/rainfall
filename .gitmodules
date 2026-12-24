@@ -1,6 +1,3 @@
-[submodule "external/SDL_shadercross"]
-	path = external/SDL_shadercross
-	url = https://github.com/Linifadomra/SDL_shadercross.git
 [submodule "external/imgui"]
 	path = external/imgui
 	url = https://github.com/ocornut/imgui

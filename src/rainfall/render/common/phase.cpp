@@ -16,7 +16,6 @@ PhaseStat s_stats[RF_PHASE_STAT_COUNT] = {};
 
 const char* const s_statNames[RF_PHASE_STAT_COUNT] = {
     "shader-compile",
-    "  of which dxc",
     "pipeline-create",
     "texture-decode",
     "displist-capture",

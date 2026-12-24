@@ -20,7 +20,7 @@ Originally made for [Courage Reborn](https://github.com/Linifadomra/Courage-Rebo
 Game code calls GX exactly as it would on real hardware. Rainfall handles the rest. shaders, pipelines, textures, and submission on a dedicated render thread.
 
 Backends:
-- **SDL3 GPU** - Vulkan, D3D12, Metal
+- **[Stratus](https://github.com/Pucas01/Stratus)** - Vulkan, OpenGL, OpenGL ES, Metal
 - **deko3D**
 
 ### Features

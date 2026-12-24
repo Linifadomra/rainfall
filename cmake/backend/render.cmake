@@ -47,21 +47,6 @@ if(RAINFALL_INCLUDE_GX_API)
     )
 endif()
 
-set(RAINFALL_SDLGPU_RENDER_SOURCES
-    src/rainfall/render/sdl/backend_sdlgpu.cpp
-    src/rainfall/render/sdl/bloom_blur_sdl.cpp
-    src/rainfall/render/sdl/efb_poke_z_sdl.cpp
-    src/rainfall/render/sdl/gpu_pipeline_sdl.cpp
-    src/rainfall/render/sdl/gpu_shader_sdl.cpp
-    src/rainfall/render/sdl/renderer_sdl.cpp
-    src/rainfall/render/sdl/splash_sdl.cpp
-    src/rainfall/render/sdl/texture_pack_sdl.cpp
-)
-
-if(APPLE)
-    list(APPEND RAINFALL_SDLGPU_RENDER_SOURCES src/rainfall/render/sdl/metalfx.mm)
-endif()
-
 set(RAINFALL_STRATUS_RENDER_SOURCES
     src/rainfall/render/stratus/backend_stratus.cpp
     src/rainfall/render/stratus/pipelines_stratus.cpp
@@ -82,14 +67,9 @@ if(RAINFALL_SWITCH_BUILD)
         ${RAINFALL_COMMON_RENDER_SOURCES}
         ${RAINFALL_DEKO3D_RENDER_SOURCES}
     )
-elseif(RAINFALL_STRATUS_RENDERER)
-    set(RAINFALL_RENDER_SOURCES
-        ${RAINFALL_COMMON_RENDER_SOURCES}
-        ${RAINFALL_STRATUS_RENDER_SOURCES}
-    )
 else()
     set(RAINFALL_RENDER_SOURCES
         ${RAINFALL_COMMON_RENDER_SOURCES}
-        ${RAINFALL_SDLGPU_RENDER_SOURCES}
+        ${RAINFALL_STRATUS_RENDER_SOURCES}
     )
 endif()

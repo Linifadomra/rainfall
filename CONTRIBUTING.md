@@ -63,9 +63,8 @@ rainfall/
 │   │   ├── render/
 │   │   │   ├── common/ ← GX state, shader generation, caches
 │   │   │   ├── deko3d/
-│   │   │   ├── gl/
 │   │   │   ├── gx_internal/
-│   │   │   └── sdl/
+│   │   │   └── stratus/
 │   │   └── window/
 │   └── revolution/ ← Wii SDK APIs
 └── Doxyfile
@@ -76,11 +75,8 @@ rainfall/
 Rainfall builds with CMake. Your host normally builds it for you, and you can also build it on its own.
 
 - CMake 3.20 or newer and a compiler with C++20 and C11 support.
-- SDL3 and SDL3_shadercross. Install them with vcpkg, which reads `vcpkg.json`, or point `SDL3_DIR` or `CMAKE_PREFIX_PATH` at an existing SDL3 install. If SDL_shadercross is not installed, CMake builds the copy in `external/SDL_shadercross`.
+- SDL3. Install it with vcpkg, which reads `vcpkg.json`, or point `SDL3_DIR` or `CMAKE_PREFIX_PATH` at an existing SDL3 install.
 - The submodules: `git submodule update --init --recursive`.
-
-> [!TIP]
-> On Windows and 64-bit Linux, CMake downloads a pre-built DirectX Shader Compiler for you.
 
 ## Building
 
@@ -95,7 +91,6 @@ Set these with `-D<name>=ON` or `-D<name>=OFF`.
 
 | Option | Default | What it does |
 |---|---|---|
-| `RAINFALL_USE_SDL3_GPU` | ON | Builds the SDL3 GPU renderer. Needs SDL_shadercross. |
 | `RAINFALL_INCLUDE_GX_API` | ON | Includes the GX API implementations. Turn it off if the host provides them. |
 | `RAINFALL_INCLUDE_AUDIO` | OFF | Includes the audio system. |
 | `RAINFALL_INCLUDE_MOVIE` | OFF | Includes THP movie playback. |
@@ -123,7 +118,7 @@ Open an issue on the [issue tracker](https://github.com/Linifadomra/rainfall/iss
 
 - What went wrong, the steps to reproduce it, and what you expected.
 - The host project and game version you saw it in.
-- Your OS, CPU, RAM, GPU and VRAM, and which render backend you used (SDL3 GPU, OpenGL or deko3D).
+- Your OS, CPU, RAM, GPU and VRAM, and which render backend you used (Vulkan, Metal, OpenGL or deko3D).
 - Screenshots or video, if they help.
 
 # Part 3: Pull Requests

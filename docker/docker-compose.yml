@@ -112,7 +112,6 @@ services:
         cmake -S /src -B /build/macos-arm64/rainfall -G Ninja \
           -DCMAKE_TOOLCHAIN_FILE=/opt/toolchains/arm64-apple-macos.cmake \
           -DCMAKE_BUILD_TYPE=Release \
-          -DSDLSHADERCROSS_DXC=OFF \
           -DCMAKE_C_COMPILER_LAUNCHER=ccache \
           -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
           -DCMAKE_OBJC_COMPILER_LAUNCHER=ccache \

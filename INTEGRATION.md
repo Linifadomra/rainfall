@@ -94,8 +94,7 @@ The options a host usually sets:
 | `RAINFALL_USE_INICPP` | Uses the bundled ini-cpp parser. |
 | `RAINFALL_DEV_MODE` | Includes the debug overlay, capture and crash dumps. |
 | `RAINFALL_DEV_IMGUI` | Includes the ImGui dev menu. Needs `RAINFALL_DEV_MODE`. |
-| `RAINFALL_STRATUS_RENDERER` | Renders through Stratus. |
-| `RAINFALL_POST_PROCESSING` | Includes [post-processing](#post-processing). Needs `RAINFALL_STRATUS_RENDERER`. |
+| `RAINFALL_POST_PROCESSING` | Includes [post-processing](#post-processing). Not available on Switch. |
 | `RAINFALL_INCLUDE_EXTRAS` | Includes optional extras. |
 | `RAINFALL_EXTRAS_DISCORD_RPC` | Includes Discord Rich Presence. Needs `RAINFALL_INCLUDE_EXTRAS`. |
 
@@ -148,14 +147,13 @@ if (!rainfall::renderer::init(&config)) {
 | `renderScale` | Scales the internal render resolution. |
 | `windowMode` | `RF_WINDOW_MODE_WINDOWED`, `RF_WINDOW_MODE_BORDERLESS` or `RF_WINDOW_MODE_FULLSCREEN`. |
 | `windowTitle` | The window title. |
-| `gpuDriver` | The GPU driver name for SDL3 GPU. Leave it null for the default. |
 | `shaderCacheDir` | Where compiled shaders are cached. |
 | `backendChoice` | Which renderer to use. See [Backends](#backends). |
 | `getClearColor` | Returns the color the frame is cleared to. |
 | `onEvent` | Called with each SDL event, so your project can handle input. |
 | `hostWindow` | A window your project already created, as an `RFWindow`, for Rainfall to use. |
 | `mirrorMode` | Mirrors the final output. |
-| `onSwapchainOverlay`, `onGLPresentOverlay`, `onDeko3dPresentOverlay` | Let your project draw on top of the final image, one for each backend. |
+| `onStratusPresentOverlay`, `onGLPresentOverlay`, `onDeko3dPresentOverlay` | Let your project draw on top of the final image, one for each backend. |
 
 ## Backends
 
@@ -164,7 +162,7 @@ Set `backendChoice` to one of these.
 | Value | Backend |
 |---|---|
 | `RF_BACKEND_CHOICE_AUTO` | Rainfall automaticly picks one. |
-| `RF_BACKEND_CHOICE_SDL3GPU` | SDL3 GPU (Vulkan, D3D12, Metal). |
+| `RF_BACKEND_CHOICE_VULKAN` | Vulkan. Metal on Apple platforms. |
 | `RF_BACKEND_CHOICE_OPENGL` | OpenGL. |
 | `RF_BACKEND_CHOICE_DEKO3D` | deko3D, on Switch. |
 

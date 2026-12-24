@@ -12,11 +12,7 @@
 #include <rainfall/render/gx_internal/draw.h>
 #include <rainfall/render/gx_internal/texture.h>
 #include <rainfall/render/gpu/gpu.h>
-#if HAS_SDL3_GPU
-#include <rainfall/render/gpu/gpu_pipeline.h>
-#endif
 #include <rainfall/render/texture/texture_cache.h>
 #include <rainfall/render/rf/renderer.h>
-#include <rainfall/render/rf/splash.h>
 
 #endif

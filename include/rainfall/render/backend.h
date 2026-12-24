@@ -49,7 +49,6 @@ inline constexpr int kPointlist = 4;
 namespace rainfall::backend {
 enum class Kind {
     None = 0,
-    Sdl3gpu = 1,
     Opengl = 2,
     Deko3d = 3,
     Stratus = 4,
@@ -59,7 +58,7 @@ enum class Kind {
 namespace rainfall::backend {
 enum class Choice {
     Auto = 0,
-    Sdl3gpu = 1,
+    Vulkan = 1,
     Opengl = 2,
     Deko3d = 3,
 };
@@ -74,16 +73,11 @@ struct InitParams {
     float renderScale;
     rainfall::WindowMode windowMode;
     const char* windowTitle;
-    const char* gpuDriver;
     const char* shaderCacheDir;
     rainfall::Window* window;
 
     void (*getClearColor)(float* r, float* g, float* b, float* a);
     void (*onEvent)(void* sdlEvent);
-    void* onDepthEFBCopy;
-
-    void* onSwapchainOverlay;
-
     void (*onGLPresentOverlay)(int fbWidth, int fbHeight);
 
     void (*onDeko3dPresentOverlay)(void* colorTargetView, int fbWidth, int fbHeight);
@@ -230,7 +224,6 @@ extern std::atomic<int> s_pendingVSync;
 extern std::atomic<float> s_pendingRenderScale;
 
 namespace rainfall::backend {
-RF_EXPORT IRFBackend* createSDL3();
 RF_EXPORT IRFBackend* createStratus(bool useOpenGL);
 RF_EXPORT IRFBackend* createDeko3d();
 } // namespace rainfall::backend
