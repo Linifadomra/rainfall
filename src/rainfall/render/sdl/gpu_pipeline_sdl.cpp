@@ -2952,6 +2952,10 @@ void pipelineShutdown() {
             SDL_ReleaseGPUTexture(s_device, e.texture);
     }
     s_textureDeferredRelease.clear();
+    {
+        std::lock_guard<std::mutex> lock(s_intensityTexturesMutex);
+        s_intensityTextures.clear();
+    }
 
     s_bootstrapPipelineTriList = nullptr;
     s_bootstrapPipelineTriStrip = nullptr;
@@ -3305,6 +3309,7 @@ void textureFlushDeferredRelease() {
         s_textureDeferredRelease.resize(kept);
     }
     for (SDL_GPUTexture* tex : toRelease) {
+        intensityTextureForget(tex);
         SDL_ReleaseGPUTexture(s_device, tex);
     }
 }
