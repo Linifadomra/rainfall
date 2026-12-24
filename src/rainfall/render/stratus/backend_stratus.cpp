@@ -215,6 +215,7 @@ private:
     void stopRenderThread();
     void waitForRender();
     void renderLoop();
+    void resetRenderStats();
     void present();
     void publishDepthReadbacks();
     void deliverScreenshot();
@@ -303,7 +304,14 @@ private:
     Screenshot m_screenshot;
     std::vector<std::byte> m_screenshotScratch;
     void* m_overlayDrawData = nullptr;
-    uint64_t m_lastFrameTicks = 0;
+    u64 m_gameWaitWindowStartNs = 0;
+    double m_gameWaitAccumMs = 0.0;
+    u32 m_gameWaitCountAccum = 0;
+    u64 m_renderStatsWindowStartNs = 0;
+    double m_renderWaitAccumMs = 0.0;
+    double m_renderFrameAccumMs = 0.0;
+    u32 m_renderFrameAccumCount = 0;
+    bool m_renderFramePublished = false;
     stratus::TextureHandle m_color;
     stratus::TextureHandle m_depth;
     stratus::TextureHandle m_pokeTexture;
@@ -504,6 +512,7 @@ bool Backend::init(const rainfall::backend::InitParams* params) {
                               rainfall::gpu::kUniformBufferSize, rainfall::gpu::kMaxDrawCommands);
     m_writeIndex = 0;
     recordFrame(m_frames[m_writeIndex]);
+    resetRenderStats();
     startRenderThread();
 #if RAINFALL_DEV_MODE
     if (rainfall::dev::commonInit())
@@ -537,9 +546,44 @@ void Backend::stopRenderThread() {
     rainfall::renderthread::noteRenderThreadActive(false);
 }
 
+void Backend::resetRenderStats() {
+    g_rfRenderState.lastDrawCount.store(0, std::memory_order_relaxed);
+    g_rfRenderState.lastPreMergeCount.store(0, std::memory_order_relaxed);
+    g_rfRenderState.lastVertexBytes.store(0, std::memory_order_relaxed);
+    g_rfRenderState.lastRenderFrameMs.store(0.0f, std::memory_order_relaxed);
+    g_rfRenderState.lastGameThreadWaitMs.store(0.0f, std::memory_order_relaxed);
+    g_rfRenderState.lastRenderThreadWaitMs.store(0.0f, std::memory_order_relaxed);
+    g_rfRenderState.lastGameThreadWaitCount.store(0, std::memory_order_relaxed);
+    m_gameWaitWindowStartNs = 0;
+    m_gameWaitAccumMs = 0.0;
+    m_gameWaitCountAccum = 0;
+    m_renderStatsWindowStartNs = 0;
+    m_renderWaitAccumMs = 0.0;
+    m_renderFrameAccumMs = 0.0;
+    m_renderFrameAccumCount = 0;
+    m_renderFramePublished = false;
+}
+
 void Backend::waitForRender() {
     std::unique_lock lock(m_threadMutex);
+    const u64 waitStartNs = m_pending ? rainfall::platform::getTicksNS() : 0;
     m_threadSignal.wait(lock, [this] { return !m_pending; });
+    const u64 nowNs = rainfall::platform::getTicksNS();
+    if (waitStartNs != 0) {
+        m_gameWaitAccumMs += rainfall::gpu::threadedNsToMs(nowNs - waitStartNs);
+        m_gameWaitCountAccum++;
+    }
+    if (m_gameWaitWindowStartNs == 0)
+        m_gameWaitWindowStartNs = nowNs;
+    if (nowNs - m_gameWaitWindowStartNs >= 1000000000ull) {
+        g_rfRenderState.lastGameThreadWaitMs.store(static_cast<float>(m_gameWaitAccumMs),
+                                                   std::memory_order_relaxed);
+        g_rfRenderState.lastGameThreadWaitCount.store(m_gameWaitCountAccum,
+                                                      std::memory_order_relaxed);
+        m_gameWaitAccumMs = 0.0;
+        m_gameWaitCountAccum = 0;
+        m_gameWaitWindowStartNs = nowNs;
+    }
 }
 
 void Backend::renderLoop() {
@@ -547,11 +591,42 @@ void Backend::renderLoop() {
         m_onRenderThreadStart(m_renderThreadUserData);
     std::unique_lock lock(m_threadMutex);
     while (true) {
+        const u64 waitStartNs = rainfall::platform::getTicksNS();
         m_threadSignal.wait(lock, [this] { return m_pending || m_quit; });
         if (!m_pending)
             return;
+        const u64 frameStartNs = rainfall::platform::getTicksNS();
+        m_renderWaitAccumMs += rainfall::gpu::threadedNsToMs(frameStartNs - waitStartNs);
         lock.unlock();
         present();
+        const u64 frameEndNs = rainfall::platform::getTicksNS();
+        const float frameMs = rainfall::gpu::threadedNsToMs(frameEndNs - frameStartNs);
+        m_renderFrameAccumMs += frameMs;
+        m_renderFrameAccumCount++;
+        if (m_renderStatsWindowStartNs == 0)
+            m_renderStatsWindowStartNs = frameEndNs;
+        if (!m_renderFramePublished) {
+            g_rfRenderState.lastRenderFrameMs.store(frameMs, std::memory_order_relaxed);
+            m_renderFramePublished = true;
+        }
+        if (frameEndNs - m_renderStatsWindowStartNs >= 1000000000ull) {
+            g_rfRenderState.lastRenderFrameMs.store(
+                m_renderFrameAccumCount > 0 ?
+                    static_cast<float>(m_renderFrameAccumMs /
+                                       static_cast<double>(m_renderFrameAccumCount)) :
+                    0.0f,
+                std::memory_order_relaxed);
+            g_rfRenderState.lastRenderThreadWaitMs.store(
+                m_renderFrameAccumCount > 0 ?
+                    static_cast<float>(m_renderWaitAccumMs /
+                                       static_cast<double>(m_renderFrameAccumCount)) :
+                    0.0f,
+                std::memory_order_relaxed);
+            m_renderFrameAccumMs = 0.0;
+            m_renderFrameAccumCount = 0;
+            m_renderWaitAccumMs = 0.0;
+            m_renderStatsWindowStartNs = frameEndNs;
+        }
         lock.lock();
         m_pending = false;
         m_threadSignal.notify_all();
@@ -675,6 +750,7 @@ void Backend::deliverScreenshot() {
 
 void Backend::shutdown() {
     stopRenderThread();
+    resetRenderStats();
 #if RAINFALL_DEV_MODE
     rainfall::dev::overlayFreeDrawData(m_overlayDrawData);
     m_overlayDrawData = nullptr;
@@ -799,6 +875,12 @@ void Backend::endFrame() {
     const uint32_t recorded = frame.commandCount;
     rainfall::frame::finalizeCommands(&frame);
     const uint32_t merged = merge ? rainfall::frame::mergeCommands(&frame) : 0;
+    const uint32_t postMerge = recorded >= merged ? recorded - merged : 0;
+    frame.preMergeCommandCount = recorded;
+    frame.postMergeCommandCount = postMerge;
+    g_rfRenderState.lastPreMergeCount.store(recorded, std::memory_order_relaxed);
+    g_rfRenderState.lastDrawCount.store(postMerge, std::memory_order_relaxed);
+    g_rfRenderState.lastVertexBytes.store(frame.cpuWriteOffset, std::memory_order_relaxed);
 
     waitForRender();
     resizeToWindow();
@@ -820,12 +902,11 @@ void Backend::endFrame() {
 #endif
     bool waitForOverlay = false;
 #if RAINFALL_DEV_MODE
-    const uint64_t ticks = SDL_GetTicksNS();
-    if (m_lastFrameTicks)
-        rainfall::dev::overlaySetRenderStats((ticks - m_lastFrameTicks) / 1.0e6f, 0.0f,
-                                             frame.commandCount - merged, recorded);
-    m_lastFrameTicks = ticks;
-    rainfall::dev::statsEndFrame(recorded, frame.commandCount - merged, frame.cpuWriteOffset,
+    rainfall::dev::overlaySetRenderStats(
+        g_rfRenderState.lastRenderFrameMs.load(std::memory_order_relaxed),
+        g_rfRenderState.lastRenderThreadWaitMs.load(std::memory_order_relaxed),
+        postMerge, recorded);
+    rainfall::dev::statsEndFrame(recorded, postMerge, frame.cpuWriteOffset,
                                  frame.uniformWriteOffset, rainfall::gpu::kRingBufferSize,
                                  rainfall::gpu::kUniformBufferSize);
     m_overlayDrawData = rainfall::dev::overlayEndFrameUI();
