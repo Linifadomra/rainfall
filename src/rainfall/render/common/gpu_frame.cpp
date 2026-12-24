@@ -451,7 +451,7 @@ void* decodeTexBinding(const gpu::FrameData* frame, const gpu::TexBinding& bindi
         return g_rfTextureCache.getOrDecodeWithPalette(
             binding.sourceData, binding.width, binding.height, binding.format, binding.wrapS,
             binding.wrapT, binding.minFilter, binding.magFilter, snapRGBA, snapFmt, snapEntries,
-            snapHash, binding.maxLOD, outIsEFB);
+            snapHash, binding.maxLOD, outIsEFB, nullptr, binding.tlutIdx);
     }
     return g_rfTextureCache.getOrDecode(
         binding.sourceData, binding.width, binding.height, binding.format, binding.wrapS,

@@ -168,7 +168,7 @@ public:
                                  const u8* paletteRGBA, u8 paletteFormat,
                                  u16 paletteEntries, u64 paletteHash,
                                  u8 maxLOD = 0, bool* outIsEFB = nullptr,
-                                 u32* outDataHash = nullptr);
+                                 u32* outDataHash = nullptr, u32 tlutIdx = 0);
 
     void* getOrDecodeIndexed(const void* imagePtr, u16 width, u16 height,
                              u8 format, u8 wrapS, u8 wrapT,
@@ -211,6 +211,7 @@ private:
     rainfall::VoidPtrSet m_validTextures;
     rainfall::UintPtrSet m_pendingErase;
     std::atomic<u32> m_generation;
+    std::atomic<u32> m_invalidateGeneration;
 
     rainfall::texturecache::Callbacks m_callbacks;
     rainfall::PaletteEntry* m_palettes;
