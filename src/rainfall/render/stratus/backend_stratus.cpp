@@ -440,7 +440,6 @@ bool Backend::init(const rainfall::backend::InitParams* params) {
     m_getClearColor = params->getClearColor;
     m_onRenderThreadStart = params->onRenderThreadStart;
     m_renderThreadUserData = params->renderThreadUserData;
-    lodBiasInShader = (m_api == stratus::Backend::Metal);
     if (!openWindow(*params))
         return false;
 
@@ -535,14 +534,14 @@ void Backend::startRenderThread() {
 }
 
 void Backend::stopRenderThread() {
-    if (m_thread.joinable()) {
-        {
-            const std::lock_guard lock(m_threadMutex);
-            m_quit = true;
-        }
-        m_threadSignal.notify_all();
-        m_thread.join();
+    if (!m_thread.joinable())
+        return;
+    {
+        const std::lock_guard lock(m_threadMutex);
+        m_quit = true;
     }
+    m_threadSignal.notify_all();
+    m_thread.join();
     rainfall::renderthread::noteRenderThreadActive(false);
 }
 
@@ -627,19 +626,19 @@ void Backend::renderLoop() {
             m_renderWaitAccumMs = 0.0;
             m_renderStatsWindowStartNs = frameEndNs;
         }
+        rainfall::renderthread::noteFrameDone();
         lock.lock();
         m_pending = false;
         m_threadSignal.notify_all();
-        lock.unlock();
-        rainfall::renderthread::noteFrameDone();
-        lock.lock();
     }
 }
 
 void Backend::present() {
-    const int vsync = ::s_pendingVSync.exchange(-1, std::memory_order_acquire);
-    if (vsync >= 0)
-        m_device->setVsync(vsync == 1);
+    if (m_api == stratus::Backend::OpenGL) {
+        const int vsync = ::s_pendingVSync.exchange(-1, std::memory_order_acq_rel);
+        if (vsync >= 0)
+            m_device->setVsync(vsync == 1);
+    }
     stratus::CommandList* commands = m_device->beginFrame();
     if (!commands)
         return;
@@ -883,6 +882,11 @@ void Backend::endFrame() {
     g_rfRenderState.lastVertexBytes.store(frame.cpuWriteOffset, std::memory_order_relaxed);
 
     waitForRender();
+    if (m_api != stratus::Backend::OpenGL) {
+        const int vsync = ::s_pendingVSync.exchange(-1, std::memory_order_acq_rel);
+        if (vsync >= 0)
+            m_device->setVsync(vsync == 1);
+    }
     resizeToWindow();
     applyRenderSize();
 #if RAINFALL_DEV_MODE

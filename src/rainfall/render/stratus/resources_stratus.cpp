@@ -1,6 +1,7 @@
 #include "resources_stratus.h"
 #include <algorithm>
 #include <bit>
+#include <cstdint>
 #include <cstring>
 #include <unordered_map>
 #include <vector>
