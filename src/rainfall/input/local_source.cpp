@@ -76,7 +76,6 @@ void LocalSource::SetKeyboardEnabled(bool enabled) {
 void LocalSource::LockMouse()           { rainfall::input::hooksLockMouse(&m_state); }
 void LocalSource::UnlockMouse()         { rainfall::input::hooksUnlockMouse(&m_state); }
 bool LocalSource::IsMouseLocked() const { return rainfall::input::hooksIsLockMouse(&m_state); }
-void LocalSource::Tick() { pcRumbleTick(m_rumble, m_state.gamepadDeviceIndex); }
 
 LocalSource* getLocalSource(int channel) {
     static LocalSource s_local[input::kMaxGamepads];
