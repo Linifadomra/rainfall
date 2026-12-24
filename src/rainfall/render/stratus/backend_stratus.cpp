@@ -171,8 +171,9 @@ public:
     void resetPersistentVertices() override;
     void flushDrawCommands(rainfall::gpu::FrameData*) override {}
     void flushDrawCommandRange(rainfall::gpu::FrameData*, u32, u32) override {}
-    u64 hashPipelineKey(u64 shaderHash, u8 primitive, const rainfall::gpu::RenderState*) override {
-        return rainfall::gpu::hashBytes64(&primitive, sizeof(primitive), shaderHash);
+    u64 hashPipelineKey(u64 shaderHash, u8 primitive,
+                        const rainfall::gpu::RenderState* state) override {
+        return pipelineHash(shaderHash, primitive, state);
     }
 
     void setWindowViewport(int, int, int, int) override {}

@@ -13,6 +13,7 @@ stratus::PipelineHandle pokeDepthPipeline();
 stratus::PipelineHandle blurPipeline();
 stratus::PipelineHandle depthCopyPipeline();
 bool pipelinesWait();
+uint64_t pipelineHash(uint64_t shader, u8 primitive, const rainfall::gpu::RenderState* state);
 stratus::PipelineHandle pipelineFor(const rainfall::gpu::FrameData& frame,
                                     const rainfall::gpu::DrawCommand& command);
 
