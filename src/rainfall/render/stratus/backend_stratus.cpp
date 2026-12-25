@@ -42,6 +42,12 @@
 namespace rainfall::stratusgpu {
 namespace {
 
+#if defined(__ANDROID__)
+constexpr stratus::Backend kOpenGl = stratus::Backend::OpenGLES;
+#else
+constexpr stratus::Backend kOpenGl = stratus::Backend::OpenGL;
+#endif
+
 void forwardLog(stratus::LogLevel level, const char* tag, const char* message, void*) {
     switch (level) {
     case stratus::LogLevel::Error:
@@ -487,7 +493,7 @@ bool Backend::init(const rainfall::backend::InitParams* params) {
     g_rfRenderState.hasStencil = true;
     std::snprintf(g_rfRenderState.backendName, sizeof(g_rfRenderState.backendName), "%s",
                   m_api == stratus::Backend::Metal  ? "metal" :
-                  m_api == stratus::Backend::OpenGL ? "opengl" :
+                  m_api == kOpenGl ? "opengl" :
                   m_api == stratus::Backend::D3D12  ? "d3d12" :
                                                       "vulkan");
 
@@ -634,7 +640,7 @@ void Backend::renderLoop() {
 }
 
 void Backend::present() {
-    if (m_api == stratus::Backend::OpenGL) {
+    if (m_api == kOpenGl) {
         const int vsync = ::s_pendingVSync.exchange(-1, std::memory_order_acq_rel);
         if (vsync >= 0)
             m_device->setVsync(vsync == 1);
@@ -882,7 +888,7 @@ void Backend::endFrame() {
     g_rfRenderState.lastVertexBytes.store(frame.cpuWriteOffset, std::memory_order_relaxed);
 
     waitForRender();
-    if (m_api != stratus::Backend::OpenGL) {
+    if (m_api != kOpenGl) {
         const int vsync = ::s_pendingVSync.exchange(-1, std::memory_order_acq_rel);
         if (vsync >= 0)
             m_device->setVsync(vsync == 1);
@@ -1412,7 +1418,7 @@ IRFBackend* createStratus(Choice choice) {
     (void)choice;
     rainfall::stratusgpu::s_backend.useApi(stratus::Backend::Metal);
 #else
-    rainfall::stratusgpu::s_backend.useApi(choice == Choice::Opengl  ? stratus::Backend::OpenGL :
+    rainfall::stratusgpu::s_backend.useApi(choice == Choice::Opengl  ? rainfall::stratusgpu::kOpenGl :
                                            choice == Choice::D3d12 ? stratus::Backend::D3D12 :
                                                                      stratus::Backend::Vulkan);
 #endif
