@@ -16,6 +16,7 @@ bool s_compareEnable = true;
 GXCompare s_compareFunc = GX_ALWAYS;
 bool s_updateEnable = true;
 bool s_dirty = false;
+bool s_written = false;
 u16 s_dirtyX0 = 0, s_dirtyY0 = 0, s_dirtyX1 = 0, s_dirtyY1 = 0;
 
 bool compareZ(u32 src, u32 dst, GXCompare func) {
@@ -59,6 +60,7 @@ void pokeZInit() {
         s_poked = nullptr;
         return;
     }
+    s_written = true;
     pokeZOnDepthClear();
     s_compareEnable = true;
     s_compareFunc = GX_ALWAYS;
@@ -74,12 +76,13 @@ void pokeZShutdown() {
 }
 
 void pokeZOnDepthClear() {
-    if (!s_depth || !s_poked)
+    if (!s_depth || !s_poked || !s_written)
         return;
     for (u32 i = 0; i < kPixelCount; i++)
         s_depth[i] = kFarZ24;
     memset(s_poked, 0, kPixelCount);
     s_dirty = false;
+    s_written = false;
 }
 
 void pokeZMode(GXBool compare_enable, GXCompare func, GXBool update_enable) {
@@ -103,6 +106,7 @@ void pokeZ(u16 x, u16 y, u32 z) {
 
     s_depth[index] = z24;
     s_poked[index] = 1;
+    s_written = true;
     expandDirty(x, y);
 }
 
