@@ -115,6 +115,29 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/backend/stratus.cmake)
 
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/state.cmake)
 
+include(CheckIPOSupported)
+check_ipo_supported(RESULT RAINFALL_USE_IPO)
+
+set(RAINFALL_IPO_LINK_OPTIONS "")
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    find_program(RAINFALL_LLD ld.lld REQUIRED)
+    set(RAINFALL_IPO_LINK_OPTIONS -fuse-ld=lld)
+endif()
+
+foreach(target rainfall stratus)
+    if(NOT MSVC)
+        target_compile_options(${target} PRIVATE $<$<NOT:$<CONFIG:Debug>>:-O3>)
+    endif()
+    if(RAINFALL_USE_IPO)
+        set_target_properties(${target} PROPERTIES
+            INTERPROCEDURAL_OPTIMIZATION_RELEASE ON
+            INTERPROCEDURAL_OPTIMIZATION_RELWITHDEBINFO ON
+            INTERPROCEDURAL_OPTIMIZATION_MINSIZEREL ON
+        )
+        target_link_options(${target} INTERFACE ${RAINFALL_IPO_LINK_OPTIONS})
+    endif()
+endforeach()
+
 if(RAINFALL_SWITCH_BUILD)
     target_compile_definitions(rainfall PUBLIC
         HAS_SDL3=0
