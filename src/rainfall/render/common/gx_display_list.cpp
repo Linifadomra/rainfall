@@ -160,25 +160,18 @@ struct CacheKey {
 
 namespace rainfall::dl {
 static inline u64 hashValue(u64 seed, u64 value) {
-    return rainfall::gpu::hashBytes64(&value, sizeof(value), seed);
+    u64 h = (seed ^ value) * 0x9E3779B97F4A7C15ull;
+    return h ^ (h >> 32);
 }
 
-static u64 hashVertexAttribute(u64 h, const rainfall::gx::State* state, int attr) {
-    const GXAttrType desc = state->vtxDesc[attr];
-    h = hashValue(h, ((u64)attr << 8) | (u64)desc);
-    if (desc == GX_NONE || attr < GX_VA_POS) {
-        return h;
+static inline u64 packAttrFmts(const rainfall::gx::State* state, int attr, int first) {
+    u64 packed = 0;
+    for (int i = 0; i < 4; i++) {
+        const rainfall::VtxAttrFmt& fmt = state->vtxFmts[first + i].attrs[attr];
+        const u64 bits = ((u64)fmt.cnt & 0xF) | (((u64)fmt.type & 0xF) << 4) | (((u64)fmt.frac & 0xFF) << 8);
+        packed |= bits << (i * 16);
     }
-    for (int fmt = 0; fmt < GX_MAX_VTXFMT; fmt++) {
-        const rainfall::VtxAttrFmt& attrFmt = state->vtxFmts[fmt].attrs[attr];
-        h = hashValue(h, (u64)attrFmt.cnt | ((u64)attrFmt.type << 16) | ((u64)attrFmt.frac << 32));
-    }
-    if (desc == GX_INDEX8 || desc == GX_INDEX16) {
-        const rainfall::VtxArray& array = state->vtxArrays[attr];
-        h = hashValue(h, (u64)reinterpret_cast<uintptr_t>(array.data));
-        h = hashValue(h, (u64)array.stride | ((u64)array.nativeEndian << 8));
-    }
-    return h;
+    return packed;
 }
 
 static u64 hashDefaultVertexColor(u64 h, const rainfall::gx::State* state) {
@@ -194,45 +187,29 @@ static u64 hashDefaultVertexColor(u64 h, const rainfall::gx::State* state) {
     return h;
 }
 
-static u64 computeVertexDecodeHash(const rainfall::gx::State* state) {
-    u64 h = 0;
-    for (int attr = GX_VA_PNMTXIDX; attr <= GX_VA_TEX7; attr++) {
-        h = hashVertexAttribute(h, state, attr);
+static inline u64 computeVertexDecodeHash(const rainfall::gx::State* state) {
+    static_assert(GX_VA_TEX7 < 32 && GX_MAX_VTXFMT == 8);
+    u64 descs = 0;
+    for (int attr = GX_VA_PNMTXIDX; attr <= GX_VA_TEX7; attr++)
+        descs |= ((u64)state->vtxDesc[attr] & 3) << (attr * 2);
+    u64 h = hashValue(0, descs);
+    for (int attr = GX_VA_POS; attr <= GX_VA_TEX7; attr++) {
+        const GXAttrType desc = state->vtxDesc[attr];
+        if (desc == GX_NONE)
+            continue;
+        h = hashValue(h, packAttrFmts(state, attr, 0));
+        h = hashValue(h, packAttrFmts(state, attr, 4));
+        if (desc == GX_INDEX8 || desc == GX_INDEX16) {
+            const rainfall::VtxArray& array = state->vtxArrays[attr];
+            h = hashValue(h, (u64)reinterpret_cast<uintptr_t>(array.data));
+            h = hashValue(h, (u64)array.stride | ((u64)array.nativeEndian << 8));
+        }
     }
     return hashDefaultVertexColor(h, state);
 }
 
-struct DLDecodeStateSnapshot {
-    GXAttrType     vtxDesc[GX_VA_MAX_ATTR];
-    rainfall::VtxFmtConfig vtxFmts[GX_MAX_VTXFMT];
-    rainfall::VtxArray     vtxArrays[GX_VA_MAX_ATTR];
-    GXColorSrc     matSrc0;
-    GXColor        matColor0;
-};
-
 static u64 hashVertexDecodeState(const rainfall::gx::State* state) {
-    static DLDecodeStateSnapshot s_snap;
-    static u64 s_hash = 0;
-    static const rainfall::gx::State* s_state = nullptr;
-    static bool s_valid = false;
-
-    if (s_valid && s_state == state &&
-        memcmp(state->vtxDesc, s_snap.vtxDesc, sizeof(s_snap.vtxDesc)) == 0 &&
-        memcmp(state->vtxFmts, s_snap.vtxFmts, sizeof(s_snap.vtxFmts)) == 0 &&
-        memcmp(state->vtxArrays, s_snap.vtxArrays, sizeof(s_snap.vtxArrays)) == 0 &&
-        state->channelConfig[0].matSrc == s_snap.matSrc0 &&
-        memcmp(&state->chanMatColor[0], &s_snap.matColor0, sizeof(GXColor)) == 0) {
-        return s_hash;
-    }
-    s_hash = computeVertexDecodeHash(state);
-    memcpy(s_snap.vtxDesc, state->vtxDesc, sizeof(s_snap.vtxDesc));
-    memcpy(s_snap.vtxFmts, state->vtxFmts, sizeof(s_snap.vtxFmts));
-    memcpy(s_snap.vtxArrays, state->vtxArrays, sizeof(s_snap.vtxArrays));
-    s_snap.matSrc0 = state->channelConfig[0].matSrc;
-    s_snap.matColor0 = state->chanMatColor[0];
-    s_state = state;
-    s_valid = true;
-    return s_hash;
+    return computeVertexDecodeHash(state);
 }
 } // namespace rainfall::dl
 
@@ -1239,8 +1216,16 @@ static void parseDisplayListInternal(const void* list, u32 nbytes, bool emitDraw
     while (pos < nbytes) {
         u8 cmd = data[pos++];
 
-        if (cmd == GX_NOP)
+        if (cmd == GX_NOP) {
+            while (pos + 8 <= nbytes) {
+                u64 word;
+                memcpy(&word, data + pos, sizeof(word));
+                if (word != 0)
+                    break;
+                pos += 8;
+            }
             continue;
+        }
 
         if (cmd >= 0x80 && cmd < 0xC0) {
             if (pos + 2 > nbytes)
