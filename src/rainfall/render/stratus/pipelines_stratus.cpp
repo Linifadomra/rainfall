@@ -450,8 +450,8 @@ bool wireframeForced() {
 #endif
 }
 
-uint64_t pipelineHash(uint64_t shader, u8 primitive, const rainfall::gpu::RenderState& state,
-                      bool wireframe) {
+uint64_t pipelineHashWithWireframe(uint64_t shader, u8 primitive,
+                                   const rainfall::gpu::RenderState& state, bool wireframe) {
     struct Key {
         uint64_t shader;
         rainfall::gpu::RenderState state;
@@ -500,7 +500,8 @@ void collectLocked() {
 void prewarm(const void* record, void*) {
     Recipe recipe;
     std::memcpy(&recipe, record, sizeof(recipe));
-    const uint64_t hash = pipelineHash(recipe.shaderHash, recipe.primitive, recipe.state, false);
+    const uint64_t hash =
+        pipelineHashWithWireframe(recipe.shaderHash, recipe.primitive, recipe.state, false);
     if (s_pipelines.contains(hash))
         return;
     std::shared_ptr<ShaderEntry>& shaders = s_shaders[recipe.shaderHash];
@@ -588,13 +589,27 @@ bool pipelinesWait() {
     return true;
 }
 
+uint64_t pipelineHash(uint64_t shader, u8 primitive, const rainfall::gpu::RenderState* state) {
+    rainfall::gpu::RenderState resolved = {};
+    if (state) {
+        resolved = *state;
+    } else {
+        resolved.depthFunc = 3;
+        resolved.depthTest = 1;
+        resolved.depthWrite = 1;
+        resolved.colorWrite = 1;
+        resolved.alphaWrite = 1;
+    }
+    return pipelineHashWithWireframe(shader, primitive, resolved, wireframeForced());
+}
+
 stratus::PipelineHandle pipelineFor(const rainfall::gpu::FrameData& frame,
                                     const rainfall::gpu::DrawCommand& command) {
     if (command.shaderHash == 0)
         return {};
     const bool wireframe = wireframeForced();
-    const uint64_t hash =
-        pipelineHash(command.shaderHash, command.primitiveType, command.renderState, wireframe);
+    const uint64_t hash = pipelineHashWithWireframe(command.shaderHash, command.primitiveType,
+                                                    command.renderState, wireframe);
 
     const auto found = s_pipelines.find(hash);
     if (found != s_pipelines.end()) {
