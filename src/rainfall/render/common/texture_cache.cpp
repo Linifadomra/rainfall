@@ -175,6 +175,7 @@ std::unordered_map<uintptr_t, uint32_t, std::hash<uintptr_t>, std::equal_to<uint
                    rainfall::HostAllocator<std::pair<const uintptr_t, uint32_t> > >
     s_blobSizes;
 std::mutex s_blobMutex;
+std::atomic<uint32_t> s_blobGeneration{1};
 
 void (*s_hostInvalidateRange)(uintptr_t, uintptr_t) = nullptr;
 
@@ -238,15 +239,30 @@ void pcEmbeddedBlobRegister(const void* ptr, uint32_t byteSize) {
     }
     std::lock_guard<std::mutex> lock(rainfall::texturecache::s_blobMutex);
     rainfall::texturecache::s_blobSizes[reinterpret_cast<uintptr_t>(ptr)] = byteSize;
+    rainfall::texturecache::s_blobGeneration.fetch_add(1, std::memory_order_release);
 }
 
 uint32_t pcEmbeddedBlobByteSize(const void* ptr) {
     if (!ptr) {
         return 0;
     }
+    struct Entry {
+        uintptr_t key = 0;
+        uint32_t generation = 0;
+        uint32_t size = 0;
+    };
+    static thread_local Entry s_recent[1024];
+    const uintptr_t key = reinterpret_cast<uintptr_t>(ptr);
+    const uint32_t generation =
+        rainfall::texturecache::s_blobGeneration.load(std::memory_order_acquire);
+    Entry& entry = s_recent[((key >> 5) ^ (key >> 15)) & 1023u];
+    if (entry.key == key && entry.generation == generation)
+        return entry.size;
     std::lock_guard<std::mutex> lock(rainfall::texturecache::s_blobMutex);
-    auto it = rainfall::texturecache::s_blobSizes.find(reinterpret_cast<uintptr_t>(ptr));
-    return it != rainfall::texturecache::s_blobSizes.end() ? it->second : 0;
+    auto it = rainfall::texturecache::s_blobSizes.find(key);
+    const uint32_t size = it != rainfall::texturecache::s_blobSizes.end() ? it->second : 0;
+    entry = {key, generation, size};
+    return size;
 }
 
 void pcEmbeddedTexClampDims(const void* ptr, uint8_t format, uint16_t* width, uint16_t* height) {

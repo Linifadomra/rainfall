@@ -1,6 +1,7 @@
 #include "rainfall/input/backend/touch/touch_overlay.h"
 
 #include <SDL3/SDL.h>
+#include <algorithm>
 #include <cmath>
 #include <rainfall/input/backend/gyro/gyro_aim.h>
 
@@ -25,6 +26,9 @@ struct Control {
     float radius;
     int touchId;
 };
+
+static constexpr float kDesignWidth = 1280.0f;
+static constexpr float kDesignHeight = 720.0f;
 
 static SDL_JoystickID s_virtualId = 0;
 static SDL_Joystick* s_virtualJoy = nullptr;
@@ -70,31 +74,35 @@ static void rebuildLayout(float w, float h, float L, float T, float R, float B) 
     s_controlCount = 0;
     s_leftStickIdx = s_rightStickIdx = -1;
 
-    addStick(TOUCH_CTRL_LSTICK, L + 120, h - B - 120, 70, false);
+    const float s = std::min(w / kDesignWidth, h / kDesignHeight);
+
+    addStick(TOUCH_CTRL_LSTICK, L + 120 * s, h - B - 120 * s, 70 * s, false);
     s_leftStickIdx = s_controlCount - 1;
 
-    addStick(TOUCH_CTRL_CSTICK, w - R - 280, h - B - 120, 75, true);
+    addStick(TOUCH_CTRL_CSTICK, w - R - 280 * s, h - B - 120 * s, 75 * s, true);
     s_rightStickIdx = s_controlCount - 1;
 
-    float ax = w - R - 60;
-    float ay = h - B - 100;
-    addButton(TOUCH_CTRL_A,     VBTN_A,     ax,          ay,        110 * 0.55f);
-    addButton(TOUCH_CTRL_B,     VBTN_B,     ax - 90,     ay - 20,    75 * 0.55f);
-    addButton(TOUCH_CTRL_X,     VBTN_X,     ax + 10,     ay - 95,    70 * 0.55f);
-    addButton(TOUCH_CTRL_Y,     VBTN_Y,     ax - 85,     ay - 110,   70 * 0.55f);
-    addButton(TOUCH_CTRL_Z,     VBTN_RB,    w - R - 40,  T + 60,     70 * 0.55f);
-    addButton(TOUCH_CTRL_START, VBTN_START, w * 0.5f,    T + 40,     55 * 0.55f);
-    addButton(TOUCH_CTRL_BACK,  VBTN_BACK,  w * 0.5f - 90, T + 40,   55 * 0.55f);
-    addTrigger(TOUCH_CTRL_LTRIG, VAXIS_LT,  L + 40,      T + 60,     80 * 0.55f);
-    addTrigger(TOUCH_CTRL_RTRIG, VAXIS_RT,  w - R - 130, T + 60,     80 * 0.55f);
+    const float ax = w - R - 160 * s;
+    const float ay = h - B - 150 * s;
+    addButton(TOUCH_CTRL_A,     VBTN_A,     ax,           ay,           68 * s);
+    addButton(TOUCH_CTRL_B,     VBTN_B,     ax - 118 * s, ay + 48 * s,  44 * s);
+    addButton(TOUCH_CTRL_X,     VBTN_X,     ax + 122 * s, ay - 16 * s,  50 * s);
+    addButton(TOUCH_CTRL_Y,     VBTN_Y,     ax - 14 * s,  ay - 126 * s, 50 * s);
 
-    float dx = L + 250;
-    float dy = T + 140;
-    float ds = 48;
-    addButton(TOUCH_CTRL_DPAD_UP,    VBTN_DUP,    dx,        dy - ds, ds * 0.55f);
-    addButton(TOUCH_CTRL_DPAD_DOWN,  VBTN_DDOWN,  dx,        dy + ds, ds * 0.55f);
-    addButton(TOUCH_CTRL_DPAD_LEFT,  VBTN_DLEFT,  dx - ds,   dy,      ds * 0.55f);
-    addButton(TOUCH_CTRL_DPAD_RIGHT, VBTN_DRIGHT, dx + ds,   dy,      ds * 0.55f);
+    addTrigger(TOUCH_CTRL_LTRIG, VAXIS_LT,  L + 90 * s,     T + 165 * s, 60 * s);
+    addTrigger(TOUCH_CTRL_RTRIG, VAXIS_RT,  w - R - 90 * s, T + 165 * s, 60 * s);
+    addButton(TOUCH_CTRL_Z,     VBTN_RB,    w - R - 90 * s, T + 262 * s, 42 * s);
+
+    addButton(TOUCH_CTRL_BACK,  VBTN_BACK,  w * 0.5f - 46 * s, T + 34 * s, 32 * s);
+    addButton(TOUCH_CTRL_START, VBTN_START, w * 0.5f + 46 * s, T + 34 * s, 32 * s);
+
+    const float dx = L + 340 * s;
+    const float dy = T + 190 * s;
+    const float ds = 54 * s;
+    addButton(TOUCH_CTRL_DPAD_UP,    VBTN_DUP,    dx,      dy - ds, ds * 0.52f);
+    addButton(TOUCH_CTRL_DPAD_DOWN,  VBTN_DDOWN,  dx,      dy + ds, ds * 0.52f);
+    addButton(TOUCH_CTRL_DPAD_LEFT,  VBTN_DLEFT,  dx - ds, dy,      ds * 0.52f);
+    addButton(TOUCH_CTRL_DPAD_RIGHT, VBTN_DRIGHT, dx + ds, dy,      ds * 0.52f);
 }
 
 static int controlAt(float px, float py) {
