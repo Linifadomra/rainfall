@@ -373,14 +373,10 @@ static SDL_GPUShader* compileShaderDirect(SDL_GPUDevice* device, const char* sou
     }
 
     shaderCI.entrypoint = first;
-    SDL_GPUShader* shader;
-    {
-        rainfall::gpu::DeviceScopeLock lock;
+    SDL_GPUShader* shader = SDL_CreateGPUShader(device, &shaderCI);
+    if (!shader && second) {
+        shaderCI.entrypoint = second;
         shader = SDL_CreateGPUShader(device, &shaderCI);
-        if (!shader && second) {
-            shaderCI.entrypoint = second;
-            shader = SDL_CreateGPUShader(device, &shaderCI);
-        }
     }
     SDL_free(compiledCode);
     return shader;
@@ -427,14 +423,10 @@ SDL_GPUShader* createShaderFromCachedSource(SDL_GPUDevice* device, u64 srcHash,
     }
 
     shaderCI.entrypoint = first;
-    SDL_GPUShader* shader;
-    {
-        rainfall::gpu::DeviceScopeLock lock;
+    SDL_GPUShader* shader = SDL_CreateGPUShader(device, &shaderCI);
+    if (!shader && second) {
+        shaderCI.entrypoint = second;
         shader = SDL_CreateGPUShader(device, &shaderCI);
-        if (!shader && second) {
-            shaderCI.entrypoint = second;
-            shader = SDL_CreateGPUShader(device, &shaderCI);
-        }
     }
 
     rainfall::cache::blobFree(cachedData);
@@ -771,11 +763,7 @@ static SDL_GPUGraphicsPipeline* createPipelineWithState(SDL_GPUShader* vs, SDL_G
     pipelineCI.depth_stencil_state = depthStencil;
     pipelineCI.target_info = targetInfo;
 
-    SDL_GPUGraphicsPipeline* pipeline;
-    {
-        rainfall::gpu::DeviceScopeLock lock;
-        pipeline = SDL_CreateGPUGraphicsPipeline(s_device, &pipelineCI);
-    }
+    SDL_GPUGraphicsPipeline* pipeline = SDL_CreateGPUGraphicsPipeline(s_device, &pipelineCI);
     if (!pipeline) {
         const char* sdlError = SDL_GetError();
         const int colorFmt =
@@ -1641,6 +1629,7 @@ static std::condition_variable           s_buildDoneCv;
 static std::deque<rainfall::PipelineBuildRequest> s_buildQueue;
 static std::vector<rainfall::PipelineBuildResult> s_buildResults;
 static std::unordered_set<u64>           s_buildPending;
+static std::unordered_set<u64>           s_drawPending;
 } // namespace rainfall::gpu
 
 namespace rainfall::gpu {
@@ -1742,6 +1731,7 @@ struct SFBuildThreadGuard {
             s_buildThreadStop = true;
             s_buildQueue.clear();
             s_buildPending.clear();
+            s_drawPending.clear();
             rainfall::renderthread::g_rfAsyncPipelineBuilds.store(0, std::memory_order_relaxed);
         }
         s_buildCv.notify_all();
@@ -1854,6 +1844,7 @@ static void pipelineStopBuildThread() {
     s_buildQueue.clear();
     s_buildResults.clear();
     s_buildPending.clear();
+    s_drawPending.clear();
     s_prewarmOutstanding = 0;
     s_shaderOnlyOutstanding = 0;
     rainfall::renderthread::g_rfAsyncPipelineBuilds.store(0, std::memory_order_relaxed);
@@ -1874,7 +1865,8 @@ static void pipelineDrainBuildResults() {
         done.swap(s_buildResults);
     }
     for (const PipelineBuildResult& r : done) {
-        s_buildPending.erase(r.key);
+        std::unordered_set<u64>& pending = (r.isPrewarm || r.shaderOnly) ? s_buildPending : s_drawPending;
+        pending.erase(r.key);
         if (r.shaderOnly) {
             if (s_shaderOnlyOutstanding > 0)
                 s_shaderOnlyOutstanding--;
@@ -2008,7 +2000,8 @@ static void savePipelineRecipe(u64 key, u64 shaderHash, u8 primType,
 static bool enqueuePipelineBuild(u64 key, u64 shaderHash, u8 primType,
                                  const rainfall::gpu::RenderState* state,
                                  const rainfall::shader::Config* shaderConfig, bool isPrewarm) {
-    if (s_buildPending.find(key) != s_buildPending.end())
+    std::unordered_set<u64>& pending = isPrewarm ? s_buildPending : s_drawPending;
+    if (!pending.insert(key).second)
         return false;
 
     rainfall::PipelineBuildRequest req;
@@ -2028,11 +2021,13 @@ static bool enqueuePipelineBuild(u64 key, u64 shaderHash, u8 primType,
     else
         memset(&req.config, 0, sizeof(req.config));
 
-    s_buildPending.insert(key);
     rainfall::renderthread::g_rfAsyncPipelineBuilds.fetch_add(1, std::memory_order_relaxed);
     {
         std::lock_guard<std::mutex> lock(s_buildMutex);
-        s_buildQueue.push_back(req);
+        if (isPrewarm)
+            s_buildQueue.push_back(req);
+        else
+            s_buildQueue.push_front(req);
         s_buildQueuedTotal++;
     }
     s_buildCv.notify_one();
@@ -2438,33 +2433,7 @@ static SDL_GPUGraphicsPipeline* getOrCreatePipeline(u64 shaderHash, u8 primType,
     savePipelineRecipe(key, shaderHash, primType, state);
 
     if (s_buildThreadRunning) {
-        if (s_buildPending.find(key) == s_buildPending.end()) {
-            rainfall::PipelineBuildRequest req;
-            req.key        = key;
-            req.shaderHash = shaderHash;
-            req.primType   = primType;
-            req.hasConfig  = (shaderConfig != nullptr);
-            req.isPrewarm  = false;
-            req.shaderOnly = false;
-            req.epoch      = s_pipelineCacheEpoch;
-            if (state)
-                req.state = *state;
-            else
-                memset(&req.state, 0, sizeof(req.state));
-            if (shaderConfig)
-                req.config = *shaderConfig;
-            else
-                memset(&req.config, 0, sizeof(req.config));
-
-            s_buildPending.insert(key);
-            rainfall::renderthread::g_rfAsyncPipelineBuilds.fetch_add(1, std::memory_order_relaxed);
-            {
-                std::lock_guard<std::mutex> lock(s_buildMutex);
-                s_buildQueue.push_front(req);
-                s_buildQueuedTotal++;
-            }
-            s_buildCv.notify_one();
-        }
+        enqueuePipelineBuild(key, shaderHash, primType, state, shaderConfig, false);
         return nullptr;
     }
 
