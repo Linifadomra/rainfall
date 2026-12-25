@@ -2252,6 +2252,13 @@ u32 shaderPrebuildRemaining() {
     return (done >= total) ? 0 : (total - done);
 }
 
+PrebuildProgress shaderPrebuildProgress() {
+    const u32 pipelinesDone = s_progPipelineDone.load(std::memory_order_acquire);
+    if (pipelinesDone > 0)
+        return {true, pipelinesDone, s_progPipelineTotal.load(std::memory_order_acquire)};
+    return {false, s_progShaderDone.load(std::memory_order_acquire), s_progShaderTotal.load(std::memory_order_acquire)};
+}
+
 static void prebuildDropQueuedBackgroundWork() {
     std::lock_guard<std::mutex> lock(s_buildMutex);
     for (std::deque<PipelineBuildRequest>::iterator it = s_buildQueue.begin();
