@@ -1561,8 +1561,18 @@ static void createWhiteTexture() {
 
 
 namespace rainfall::gpu {
+static RenderState effectiveRenderState(RenderState state) {
+    if (!state.depthTest) state.depthFunc = state.depthWrite = 0;
+    if (!state.colorWrite && !state.alphaWrite) state.blendMode = GX_BM_NONE;
+    if (state.blendMode != GX_BM_BLEND) state.srcFactor = state.dstFactor = 0;
+    if (state.blendMode != GX_BM_LOGIC) state.logicOp = 0;
+    if (state.blendMode == GX_BM_NONE) state.dstAlphaEnabled = 0;
+    return state;
+}
+
 u64 hashPipelineKey(u64 shaderHash, u8 primType, const RenderState* state) {
-    u64 key = PipelineCache::hashKey(shaderHash, primType, state);
+    const RenderState effective = effectiveRenderState(*state);
+    u64 key = PipelineCache::hashKey(shaderHash, primType, &effective);
 #if RAINFALL_DEV_MODE
     {
         dev::GXOverrides* ov = rainfall::dev::tweakerGetOverrides();
@@ -1991,7 +2001,7 @@ static void savePipelineRecipe(u64 key, u64 shaderHash, u8 primType,
     rainfall::PipelineRecipeRecord rec = {};
     rec.shaderHash = shaderHash;
     rec.primType   = primType;
-    rec.state      = *state;
+    rec.state      = effectiveRenderState(*state);
     s_pendingRecipes.push_back(rec);
     if (s_pendingRecipes.size() >= 16)
         flushPipelineRecipes();
