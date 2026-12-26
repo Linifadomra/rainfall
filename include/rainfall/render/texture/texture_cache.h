@@ -211,7 +211,12 @@ private:
     rainfall::VoidPtrSet m_validTextures;
     rainfall::UintPtrSet m_pendingErase;
     std::atomic<u32> m_generation;
-    std::atomic<u32> m_invalidateGeneration;
+    struct PendingDecode {
+        uintptr_t address;
+        bool stale;
+    };
+    std::vector<PendingDecode*> m_pendingDecodes;
+    void markPendingStaleLocked(uintptr_t start, uintptr_t end);
 
     rainfall::texturecache::Callbacks m_callbacks;
     rainfall::PaletteEntry* m_palettes;

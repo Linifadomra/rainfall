@@ -356,8 +356,15 @@ void rainfall::TextureCache::invalidateEntryLocked(
     m_pendingErase.insert(it->first);
 }
 
+void rainfall::TextureCache::markPendingStaleLocked(uintptr_t start, uintptr_t end) {
+    for (PendingDecode* pending : m_pendingDecodes) {
+        if (pending->address >= start && pending->address < end)
+            pending->stale = true;
+    }
+}
+
 rainfall::TextureCache::TextureCache()
-    : m_callbacks{}, m_palettes(nullptr), m_generation(1), m_invalidateGeneration(1) {
+    : m_callbacks{}, m_palettes(nullptr), m_generation(1) {
 }
 
 rainfall::TextureCache::~TextureCache() {
@@ -584,7 +591,7 @@ void* rainfall::TextureCache::getOrDecodeImpl(const void* imagePtr, u16 width, u
         }
 
         rainfall::texturecache::Callbacks callbacks;
-        u32 genBefore = 0;
+        PendingDecode pending = {reinterpret_cast<uintptr_t>(imagePtr), false};
         {
             std::unique_lock<std::shared_mutex> lock(m_mutex);
 
@@ -696,7 +703,7 @@ void* rainfall::TextureCache::getOrDecodeImpl(const void* imagePtr, u16 width, u
             }
 
             callbacks = m_callbacks;
-            genBefore = m_invalidateGeneration.load(std::memory_order_acquire);
+            m_pendingDecodes.push_back(&pending);
         }
 
         rainfall::Texture entry = decodeEntryOutsideLock(imagePtr, clampW, clampH, format,
@@ -704,6 +711,10 @@ void* rainfall::TextureCache::getOrDecodeImpl(const void* imagePtr, u16 width, u
                                                   paletteRGBA, paletteFormat, paletteEntries,
                                                   paletteHash, tlutIdx, maxLOD, callbacks);
         if (!entry.gpuTexture) {
+            {
+                std::unique_lock<std::shared_mutex> lock(m_mutex);
+                std::erase(m_pendingDecodes, &pending);
+            }
             const bool deferralExpected = callbacks.textureCreateDeferralExpected &&
                                           callbacks.textureCreateDeferralExpected();
             if (!deferralExpected) {
@@ -719,7 +730,8 @@ void* rainfall::TextureCache::getOrDecodeImpl(const void* imagePtr, u16 width, u
         void* winnerTex = nullptr;
         {
             std::unique_lock<std::shared_mutex> lock(m_mutex);
-            if (m_invalidateGeneration.load(std::memory_order_acquire) != genBefore) {
+            std::erase(m_pendingDecodes, &pending);
+            if (pending.stale) {
                 if (entry.gpuTexture && !entry.isOverride) {
                     discardTex = (SDL_GPUTexture*)entry.gpuTexture;
                     if (m_validTextures.erase(discardTex))
@@ -779,7 +791,7 @@ void* rainfall::TextureCache::lookupCached(const void* imagePtr) const {
 void rainfall::TextureCache::invalidate(const void* imagePtr) {
     uintptr_t key = reinterpret_cast<uintptr_t>(imagePtr);
     std::unique_lock<std::shared_mutex> lock(m_mutex);
-    m_invalidateGeneration.fetch_add(1, std::memory_order_release);
+    markPendingStaleLocked(key, key + 1);
     bool invalidated = false;
     for (auto it = m_cache.begin(); it != m_cache.end(); ++it) {
         if (rainfall::texturecache::entryImageAddr(it->first, it->second) == key) {
@@ -797,7 +809,7 @@ void rainfall::TextureCache::invalidateRange(uintptr_t start, uintptr_t end) {
     void (*efbInvalidate)(uintptr_t, uintptr_t) = nullptr;
     {
         std::unique_lock<std::shared_mutex> lock(m_mutex);
-        m_invalidateGeneration.fetch_add(1, std::memory_order_release);
+        markPendingStaleLocked(start, end);
         bool invalidated = false;
         for (auto it = m_cache.begin(); it != m_cache.end(); ++it) {
             uintptr_t addr = rainfall::texturecache::entryImageAddr(it->first, it->second);
@@ -818,7 +830,7 @@ void rainfall::TextureCache::invalidateDecodedAll() {
     if (rainfall::texturecache::s_hostInvalidateRange)
         rainfall::texturecache::s_hostInvalidateRange(0, ~(uintptr_t)0);
     std::unique_lock<std::shared_mutex> lock(m_mutex);
-    m_invalidateGeneration.fetch_add(1, std::memory_order_release);
+    markPendingStaleLocked(0, ~static_cast<uintptr_t>(0));
     if (m_cache.empty())
         return;
     bool any = false;
@@ -838,7 +850,7 @@ void rainfall::TextureCache::invalidateAll() {
 
 void rainfall::TextureCache::destroyAll() {
     std::unique_lock<std::shared_mutex> lock(m_mutex);
-    m_invalidateGeneration.fetch_add(1, std::memory_order_release);
+    markPendingStaleLocked(0, ~static_cast<uintptr_t>(0));
     if (!m_cache.empty()) {
         for (auto& pair : m_cache) {
             if (pair.second.gpuTexture && (pair.second.isEFB || pair.second.isOverride))
@@ -1248,7 +1260,7 @@ void rainfall::TextureCache::collectStats(rainfall::texturecache::CacheStats* ou
 void rainfall::TextureCache::setOverride(
                                          void* (*fn)(const void*, u16, u16, u8, u16*, u16*, u32*)) {
     std::unique_lock<std::shared_mutex> lock(m_mutex);
-    m_invalidateGeneration.fetch_add(1, std::memory_order_release);
+    markPendingStaleLocked(0, ~static_cast<uintptr_t>(0));
     m_callbacks.textureOverride = fn;
 }
 

@@ -663,7 +663,7 @@ bool parseTexFilename(const std::string& stem, u64* outHash, u64* outTlutHash,
     }
 
     const bool isPaletted = Rainfall::isTexFormatPaletted((u8)fmt);
-    if (hasTlutToken != isPaletted) {
+    if (hasTlutToken && !isPaletted) {
         return false;
     }
 
@@ -748,11 +748,14 @@ void scanPackDir(TexturePack& pack, const fs::path& dirPath, u32* mipsLinked)
             break;
         }
         std::error_code stEc;
-        if (entry.is_symlink(stEc) || stEc) {
+        const bool isLink = entry.is_symlink(stEc);
+        if (stEc) {
             continue;
         }
         if (entry.is_directory(stEc)) {
-            subdirs.push_back({ entry.path().filename().string(), entry.path() });
+            if (!isLink) {
+                subdirs.push_back({ entry.path().filename().string(), entry.path() });
+            }
             continue;
         }
         if (!entry.is_regular_file(stEc)) {
@@ -1532,9 +1535,6 @@ void rainfall::texpack::shutdown()
         for (int i = 0; i < rainfall::texturecache::kMaxPalettes; i++) {
             s_tlutRecord[i] = PaletteRecord{};
         }
-        s_paletteByContent.clear();
-        s_paletteByContentBytes = 0;
-        s_paletteSeq = 0;
     }
     s_initialized = false;
 }
@@ -1697,7 +1697,8 @@ void rainfall::texpack::dumpTexture(const void* imagePtr, u16 width, u16 height,
 
     {
         std::lock_guard<std::recursive_mutex> lock(s_mutex);
-        const u64 dumpKey = texHash ^ (tlutHash * 0x9e3779b97f4a7c15ULL);
+        const u64 meta = ((u64)width << 24) | ((u64)height << 8) | (u64)format;
+        const u64 dumpKey = texHash ^ (tlutHash * 0x9e3779b97f4a7c15ULL) ^ (meta * 0xbf58476d1ce4e5b9ULL);
         if (s_dumped.find(dumpKey) != s_dumped.end()) {
             return;
         }
