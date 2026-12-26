@@ -126,7 +126,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_CXX_COMPILER_ID MATCHES "Clang")
     set(RAINFALL_IPO_LINK_OPTIONS -fuse-ld=lld)
 endif()
 
-foreach(target rainfall stratus)
+foreach(target rainfall)
     if(NOT MSVC)
         target_compile_options(${target} PRIVATE $<$<NOT:$<CONFIG:Debug>>:-O3>)
     endif()
