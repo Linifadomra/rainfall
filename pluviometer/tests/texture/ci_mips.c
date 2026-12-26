@@ -56,7 +56,7 @@ static void draw(void) {
     GXInitTlutObj(&tlut, palette8, GX_TL_RGB5A3, 256);
     GXLoadTlut(&tlut, GX_BIGTLUT0);
 
-    const f32 repeats[6] = {2.0f, 3.0f, 4.0f, 8.0f, 12.0f, 16.0f};
+    const f32 repeats[6] = {2.0f, 3.0f, 4.0f, 8.0f, 16.0f, 32.0f};
     const GXTexFilter filters[3] = {GX_NEAR_MIP_NEAR, GX_LIN_MIP_NEAR, GX_LIN_MIP_LIN};
     for (int row = 0; row < 3; row++) {
         for (int i = 0; i < 6; i++) {
