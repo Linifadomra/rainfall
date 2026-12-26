@@ -114,6 +114,16 @@ struct VertexPage {
     uint32_t used = 0;
 };
 
+struct PreparedCopy {
+    stratus::Rect area = {};
+    stratus::TextureHandle target;
+    uint32_t width = 0;
+    uint32_t height = 0;
+    stratus::TextureHandle temporary;
+    int radius = 0;
+    bool enabled = false;
+};
+
 struct BoundState {
     uint32_t pipeline = 0;
     uint32_t vertexBuffer = 0;
@@ -232,6 +242,7 @@ private:
     stratus::BufferHandle vertexPage(u64 handle) const;
     void render(stratus::CommandList& commands);
     void prepare();
+    void renderScene(stratus::CommandList& commands);
     void beginScenePass(stratus::CommandList& commands, bool clear, const float* color);
     void takePokedDepth();
     void uploadPokedDepth(stratus::CommandList& commands);
@@ -239,11 +250,11 @@ private:
     void clearArea(stratus::CommandList& commands, const rainfall::gpu::EFBCopyCmd& copy);
     void drawRange(stratus::CommandList& commands, uint32_t first, uint32_t last);
     void copyEfb(stratus::CommandList& commands, uint32_t index);
-    void blurCopy(stratus::CommandList& commands, uint32_t index);
-    void copyDepth(stratus::CommandList& commands, uint32_t index, const stratus::Rect& area);
+    void blurCopy(stratus::CommandList& commands, const PreparedCopy& copy);
+    void copyDepth(stratus::CommandList& commands, const PreparedCopy& copy);
     void destroyBlurTargets();
     stratus::Rect efbRect(const rainfall::gpu::EFBCopyCmd& copy) const;
-    void bindUniform(stratus::CommandList& commands, uint32_t slot, uint32_t offset, size_t size);
+    void bindUniform(stratus::CommandList& commands, uint32_t slot, uint32_t offset);
 
     stratus::Backend m_api = stratus::Backend::Vulkan;
 #ifdef __APPLE__
@@ -260,8 +271,6 @@ private:
     rainfall::gpu::FrameData m_frames[kFrameCount] = {};
     rainfall::gpu::FrameData* m_submit = nullptr;
     uint32_t m_writeIndex = 0;
-    std::vector<stratus::TextureHandle> m_copyTargets;
-    std::vector<std::pair<uint32_t, uint32_t>> m_copySizes;
     std::vector<VertexPage> m_pages;
     std::vector<VertexPage> m_previousPages;
     std::vector<stratus::BufferHandle> m_retiredPages;
@@ -288,12 +297,7 @@ private:
         s16 y[rainfall::gpu::kPeekzMax] = {};
     };
 
-    struct CopyBlur {
-        stratus::TextureHandle temporary;
-        int radius = 0;
-    };
-
-    std::vector<CopyBlur> m_copyBlurs;
+    std::vector<PreparedCopy> m_copies;
     std::unordered_map<uint64_t, stratus::TextureHandle> m_blurTargets;
     std::deque<DepthReadback> m_depthReadbacks;
 
@@ -329,6 +333,7 @@ private:
     std::vector<stratus::PipelineHandle> m_resolved;
     stratus::BufferSlice m_vertices;
     stratus::BufferSlice m_indices;
+    stratus::BufferSlice m_uniforms;
     uint32_t m_uniformOffsets[stratus::kMaxUniformSlots] = {};
     float m_renderScale = 1.0f;
     int m_renderWidth = 0;
@@ -512,9 +517,11 @@ bool Backend::init(const rainfall::backend::InitParams* params) {
                                              .height = efb::kPokeZHeight});
     m_nearest = m_device->createSampler(
         {.minFilter = stratus::Filter::Nearest, .magFilter = stratus::Filter::Nearest});
-    for (rainfall::gpu::FrameData& frame : m_frames)
+    for (rainfall::gpu::FrameData& frame : m_frames) {
         rainfall::frame::init(&frame, rainfall::gpu::kRingBufferSize,
                               rainfall::gpu::kUniformBufferSize, rainfall::gpu::kMaxDrawCommands);
+        frame.uniformAlignment = stratus::kUniformOffsetAlignment;
+    }
     m_writeIndex = 0;
     recordFrame(m_frames[m_writeIndex]);
     resetRenderStats();
@@ -907,9 +914,6 @@ void Backend::endFrame() {
     m_submit = &frame;
     takePokedDepth();
     prepare();
-#if RF_POST_PROCESSING
-    postProcessSnapshot();
-#endif
     bool waitForOverlay = false;
 #if RAINFALL_DEV_MODE
     rainfall::dev::overlaySetRenderStats(
@@ -947,29 +951,42 @@ void Backend::endFrame() {
 }
 
 void Backend::prepare() {
-    m_copyTargets.assign(m_submit->efbCopyCount, {});
-    m_copySizes.assign(m_submit->efbCopyCount, {});
+#if RF_POST_PROCESSING
+    const bool hasSceneEffects = postProcessSnapshot();
+    m_sceneEnded = false;
+#endif
+    m_copies.assign(m_submit->efbCopyCount, {});
     for (uint32_t i = 0; i < m_submit->efbCopyCount; i++) {
         const rainfall::gpu::EFBCopyCmd& copy = m_submit->efbCopies[i];
+        PreparedCopy& prepared = m_copies[i];
+        if (copy.kind == rainfall::efb::kCopyKindSaveColor ||
+            copy.kind == rainfall::efb::kCopyKindRestoreColor) {
+            prepared.enabled = true;
+            continue;
+        }
+#if RF_POST_PROCESSING
+        if (copy.kind == rainfall::efb::kCopyKindSceneEnd) {
+            prepared.enabled = hasSceneEffects && !m_sceneEnded;
+            m_sceneEnded = true;
+            continue;
+        }
+#endif
         if (!copy.destPtr || copy.kind != rainfall::efb::kCopyKindTexture)
             continue;
-        const stratus::Rect area = efbRect(copy);
-        if (!area.width || !area.height)
+        prepared.area = efbRect(copy);
+        if (!prepared.area.width || !prepared.area.height)
             continue;
         const uint32_t width = std::lround(copy.dstW * (m_renderWidth / m_baseWidth));
         const uint32_t height = std::lround(copy.dstH * (m_renderHeight / m_baseHeight));
-        m_copyTargets[i] = efbTarget(copy.destPtr, width, height);
-        m_copySizes[i] = {width, height};
-        if (!copy.isDepth)
-            efbNoteCtfCopy(copy.destPtr, copy.isCtf);
-    }
-
-    m_copyBlurs.assign(m_submit->efbCopyCount, {});
-    for (uint32_t i = 0; i < m_submit->efbCopyCount; i++) {
-        const rainfall::gpu::EFBCopyCmd& copy = m_submit->efbCopies[i];
-        if (!m_copyTargets[i] || copy.isDepth)
+        prepared.target = efbTarget(copy.destPtr, width, height);
+        prepared.enabled = bool(prepared.target);
+        prepared.width = width;
+        prepared.height = height;
+        if (copy.isDepth)
             continue;
-        const auto [width, height] = m_copySizes[i];
+        efbNoteCtfCopy(copy.destPtr, copy.isCtf);
+        if (!prepared.target)
+            continue;
         const int radius =
             rainfall::efb::copyBloomBlurRadius(rainfall::renderer::isBloomBlurEnabled(), copy.isCtf,
                                                copy.dstW, copy.dstH, static_cast<u16>(width));
@@ -980,7 +997,8 @@ void Backend::prepare() {
         if (!temporary)
             temporary =
                 m_device->createTexture({.width = width, .height = height, .renderTarget = true});
-        m_copyBlurs[i] = {temporary, radius};
+        prepared.temporary = temporary;
+        prepared.radius = radius;
     }
 
     m_resolved.assign(m_submit->commandCount, {});
@@ -1084,63 +1102,67 @@ void Backend::applyPokedDepth(stratus::CommandList& commands) {
 }
 
 void Backend::render(stratus::CommandList& commands) {
-    const auto bytes = [](const void* data, size_t size) {
-        return std::span(static_cast<const std::byte*>(data), size);
+    const auto upload = [&](const void* data, size_t size, stratus::BufferUsage usage) {
+        if (!size)
+            return stratus::BufferSlice{};
+        return commands.writeTransient(std::span(static_cast<const std::byte*>(data), size), usage);
     };
-    m_vertices = {};
-    m_indices = {};
-    if (m_submit->cpuWriteOffset)
-        m_vertices = commands.writeTransient(bytes(m_submit->cpuBuffer, m_submit->cpuWriteOffset),
-                                             stratus::BufferUsage::Vertex);
-    if (m_submit->indexWriteOffset)
-        m_indices =
-            commands.writeTransient(bytes(m_submit->cpuIndexBuffer, m_submit->indexWriteOffset),
-                                    stratus::BufferUsage::Index);
+    m_vertices = upload(m_submit->cpuBuffer, m_submit->cpuWriteOffset, stratus::BufferUsage::Vertex);
+    m_indices = upload(m_submit->cpuIndexBuffer, m_submit->indexWriteOffset,
+                       stratus::BufferUsage::Index);
+    m_uniforms = upload(m_submit->uniformBuffer, m_submit->uniformWriteOffset,
+                        stratus::BufferUsage::Uniform);
 
     uploadPokedDepth(commands);
-    beginScenePass(commands, true, m_submit->clearColor);
-    applyPokedDepth(commands);
-#if RF_POST_PROCESSING
-    m_sceneEnded = false;
-#endif
-    uint32_t next = 0;
-    for (uint32_t i = 0; i < m_submit->efbCopyCount; i++) {
-        const rainfall::gpu::EFBCopyCmd& copy = m_submit->efbCopies[i];
-        const uint32_t until = std::min(copy.afterCommandIndex, m_submit->commandCount);
-        if (until > next) {
-            drawRange(commands, next, until);
-            next = until;
-        }
-        commands.endRenderPass();
-        copyEfb(commands, i);
-
-        beginScenePass(commands, false, m_submit->clearColor);
-        if (copy.clear)
-            clearArea(commands, copy);
-    }
-    drawRange(commands, next, m_submit->commandCount);
-    commands.endRenderPass();
+    renderScene(commands);
     readDepthSamples(commands);
     readScreenshot(commands);
     if (m_headless)
         return;
 
-    commands.beginRenderPass({.clearColor = {0.0f, 0.0f, 0.0f, 1.0f}});
-    commands.endRenderPass();
-
     rainfall::renderer::helpers::ViewportRect window;
     rainfall::renderer::helpers::applyLetterbox(m_width, m_height, m_gameAspect.load(), &window);
+    if (window.x || window.y || window.width != m_width || window.height != m_height) {
+        commands.beginRenderPass({.clearColor = {0.0f, 0.0f, 0.0f, 1.0f}});
+        commands.endRenderPass();
+    }
     stratus::TextureHandle presented = m_color;
 #if RF_POST_PROCESSING
-    presented =
-        postProcessRun(commands, m_color, m_depth, static_cast<uint32_t>(m_renderWidth),
-                       static_cast<uint32_t>(m_renderHeight),
-                       m_sceneEnded ? PostProcessStage::Frame : PostProcessStage::Everything);
+    postProcessRun(commands, presented, m_depth, static_cast<uint32_t>(m_renderWidth),
+                   static_cast<uint32_t>(m_renderHeight),
+                   m_sceneEnded ? PostProcessStage::Frame : PostProcessStage::Everything);
 #endif
     commands.blit({.source = presented,
                    .targetArea = {window.x, window.y, static_cast<uint32_t>(window.width),
                                   static_cast<uint32_t>(window.height)},
                    .flipX = m_submit->mirrorMode != 0});
+}
+
+void Backend::renderScene(stratus::CommandList& commands) {
+    beginScenePass(commands, true, m_submit->clearColor);
+    applyPokedDepth(commands);
+    uint32_t next = 0;
+    for (uint32_t i = 0; i < m_submit->efbCopyCount; i++) {
+        const rainfall::gpu::EFBCopyCmd& copy = m_submit->efbCopies[i];
+        if (!m_copies[i].enabled && !copy.clear)
+            continue;
+        const uint32_t until = std::min(copy.afterCommandIndex, m_submit->commandCount);
+        if (until > next) {
+            drawRange(commands, next, until);
+            next = until;
+        }
+        if (m_copies[i].enabled) {
+            commands.endRenderPass();
+            copyEfb(commands, i);
+            if (!copy.clear && next == m_submit->commandCount && i + 1 == m_submit->efbCopyCount)
+                return;
+            beginScenePass(commands, false, m_submit->clearColor);
+        }
+        if (copy.clear)
+            clearArea(commands, copy);
+    }
+    drawRange(commands, next, m_submit->commandCount);
+    commands.endRenderPass();
 }
 
 void Backend::clearArea(stratus::CommandList& commands, const rainfall::gpu::EFBCopyCmd& copy) {
@@ -1157,6 +1179,7 @@ void Backend::clearArea(stratus::CommandList& commands, const rainfall::gpu::EFB
     commands.setScissor(area);
     commands.setUniformBuffer(kDrawSlot, slice.buffer, slice.offset);
     commands.draw(3);
+    m_uniformOffsets[kDrawSlot] = kNoOffset;
     m_bound = {};
 }
 
@@ -1184,48 +1207,39 @@ void Backend::copyEfb(stratus::CommandList& commands, uint32_t index) {
     }
 #if RF_POST_PROCESSING
     if (copy.kind == rainfall::efb::kCopyKindSceneEnd) {
-        if (m_sceneEnded)
-            return;
-        const stratus::TextureHandle result =
-            postProcessRun(commands, m_color, m_depth, static_cast<uint32_t>(m_renderWidth),
-                           static_cast<uint32_t>(m_renderHeight), PostProcessStage::Scene);
-        if (result.id != m_color.id)
-            commands.blit({.source = result, .target = m_color});
-        m_sceneEnded = true;
+        postProcessRun(commands, m_color, m_depth, static_cast<uint32_t>(m_renderWidth),
+                       static_cast<uint32_t>(m_renderHeight), PostProcessStage::Scene);
         return;
     }
 #endif
-    if (!copy.destPtr)
-        return;
-    const stratus::Rect area = efbRect(copy);
-    if (!area.width || !area.height || !m_copyTargets[index])
-        return;
+    const PreparedCopy& prepared = m_copies[index];
     if (copy.isDepth) {
-        copyDepth(commands, index, area);
+        copyDepth(commands, prepared);
         return;
     }
     commands.blit(
         {.source = m_color,
-         .target = m_copyTargets[index],
-         .sourceArea = area,
+         .target = prepared.target,
+         .sourceArea = prepared.area,
          .filter = copy.nearestFilter ? stratus::Filter::Nearest : stratus::Filter::Linear});
-    blurCopy(commands, index);
+    blurCopy(commands, prepared);
 }
 
-void Backend::copyDepth(stratus::CommandList& commands, uint32_t index, const stratus::Rect& area) {
+void Backend::copyDepth(stratus::CommandList& commands, const PreparedCopy& copy) {
     if (!depthCopyPipeline())
         return;
     const float width = static_cast<float>(m_renderWidth);
     const float height = static_cast<float>(m_renderHeight);
+    const stratus::Rect& area = copy.area;
     const float parameters[6] = {area.x / width,
                                  area.y / height,
                                  area.width / width,
                                  area.height / height,
-                                 static_cast<float>(m_copySizes[index].first),
-                                 static_cast<float>(m_copySizes[index].second)};
+                                 static_cast<float>(copy.width),
+                                 static_cast<float>(copy.height)};
     const stratus::BufferSlice slice = commands.writeTransient(std::as_bytes(std::span(parameters)),
                                                                stratus::BufferUsage::Uniform);
-    commands.beginRenderPass({.target = m_copyTargets[index]});
+    commands.beginRenderPass({.target = copy.target});
     commands.setPipeline(depthCopyPipeline());
     commands.setTexture(0, m_depth);
     commands.setSampler(0, m_nearest);
@@ -1234,25 +1248,23 @@ void Backend::copyDepth(stratus::CommandList& commands, uint32_t index, const st
     commands.endRenderPass();
 }
 
-void Backend::blurCopy(stratus::CommandList& commands, uint32_t index) {
-    const CopyBlur& blur = m_copyBlurs[index];
-    if (!blur.radius || !blur.temporary || !blurPipeline())
+void Backend::blurCopy(stratus::CommandList& commands, const PreparedCopy& copy) {
+    if (!copy.radius || !copy.temporary)
         return;
-    const auto pass = [&](stratus::TextureHandle source, stratus::TextureHandle target, float x,
-                          float y) {
-        const float parameters[4] = {x, y, static_cast<float>(blur.radius), 0.0f};
-        const stratus::BufferSlice slice = commands.writeTransient(
-            std::as_bytes(std::span(parameters)), stratus::BufferUsage::Uniform);
+    const stratus::PipelineHandle pipeline = blurPipeline();
+    if (!pipeline)
+        return;
+    const auto pass = [&](stratus::TextureHandle source, stratus::TextureHandle target, int x, int y) {
+        const int parameters[4] = {x, y, copy.radius, 0};
         commands.beginRenderPass({.target = target});
-        commands.setPipeline(blurPipeline());
+        commands.setPipeline(pipeline);
         commands.setTexture(0, source);
-        commands.setSampler(0, m_nearest);
-        commands.setUniformBuffer(0, slice.buffer, slice.offset);
+        commands.setConstants(std::as_bytes(std::span(parameters)));
         commands.draw(3);
         commands.endRenderPass();
     };
-    pass(m_copyTargets[index], blur.temporary, 1.0f, 0.0f);
-    pass(blur.temporary, m_copyTargets[index], 0.0f, 1.0f);
+    pass(copy.target, copy.temporary, 1, 0);
+    pass(copy.temporary, copy.target, 0, 1);
 }
 
 void Backend::destroyBlurTargets() {
@@ -1261,14 +1273,10 @@ void Backend::destroyBlurTargets() {
     m_blurTargets.clear();
 }
 
-void Backend::bindUniform(stratus::CommandList& commands, uint32_t slot, uint32_t offset,
-                          size_t size) {
+void Backend::bindUniform(stratus::CommandList& commands, uint32_t slot, uint32_t offset) {
     if (offset == kNoOffset || m_uniformOffsets[slot] == offset)
         return;
-    const stratus::BufferSlice slice = commands.writeTransient(
-        std::span(reinterpret_cast<const std::byte*>(m_submit->uniformBuffer + offset), size),
-        stratus::BufferUsage::Uniform);
-    commands.setUniformBuffer(slot, slice.buffer, slice.offset);
+    commands.setUniformBuffer(slot, m_uniforms.buffer, m_uniforms.offset + offset);
     m_uniformOffsets[slot] = offset;
 }
 
@@ -1328,16 +1336,11 @@ void Backend::drawRange(stratus::CommandList& commands, uint32_t first, uint32_t
             m_bound.scissor = clip;
         }
 
-        bindUniform(commands, kDrawSlot, command.drawVtxUniformOffset,
-                    sizeof(rainfall::gpu::DrawVtxUniforms));
-        bindUniform(commands, kStateSlot, command.stateVtxUniformOffset,
-                    sizeof(rainfall::gpu::StateVtxUniforms));
-        bindUniform(commands, kBoneSlot, command.boneVtxUniformOffset,
-                    sizeof(rainfall::gpu::BoneVtxUniforms));
-        bindUniform(commands, kFragmentSlot, command.fragUniformOffset,
-                    sizeof(rainfall::gpu::FragUniforms));
-        bindUniform(commands, kPaletteSlot, command.fragPaletteUniformOffset,
-                    sizeof(rainfall::gpu::FragPaletteUniforms));
+        bindUniform(commands, kDrawSlot, command.drawVtxUniformOffset);
+        bindUniform(commands, kStateSlot, command.stateVtxUniformOffset);
+        bindUniform(commands, kBoneSlot, command.boneVtxUniformOffset);
+        bindUniform(commands, kFragmentSlot, command.fragUniformOffset);
+        bindUniform(commands, kPaletteSlot, command.fragPaletteUniformOffset);
 
         const bool bound = command.numTexBindings > 0 &&
                            command.texBindingsOffset != rainfall::gpu::kTexbindingsOffsetNone;

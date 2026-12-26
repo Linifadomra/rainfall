@@ -76,27 +76,25 @@ Output main(float4 position : SV_Position) {
 
 constexpr const char* kBlurFragmentSource = R"(
 struct Blur {
-    float2 axis;
-    float radius;
+    int2 axis;
+    int radius;
 };
 [[vk::binding(0, 0)]] Texture2D<float4> source;
-[[vk::binding(0, 1)]] SamplerState nearest;
-[[vk::binding(0, 3)]] ConstantBuffer<Blur> blur;
+[[vk::push_constant]] Blur blur;
 
 float4 main(float4 position : SV_Position) : SV_Target0 {
     uint width, height;
     source.GetDimensions(width, height);
-    const float2 size = float2(width, height);
-    const int radius = int(blur.radius);
-    float4 sum = float4(0.0, 0.0, 0.0, 0.0);
-    float count = 0.0;
-    for (int offset = -radius; offset <= radius; offset++) {
-        const float2 at = position.xy + blur.axis * float(offset);
-        if (any(at < float2(0.0, 0.0)) || any(at >= size)) continue;
-        sum += source.SampleLevel(nearest, at / size, 0.0);
-        count += 1.0;
-    }
-    return sum / max(count, 1.0);
+    const int2 pixel = int2(position.xy);
+    const int2 axis = blur.axis;
+    const int radius = blur.radius;
+    const int center = dot(pixel, axis);
+    const int first = max(-radius, -center);
+    const int last = min(radius, dot(int2(width, height), axis) - center - 1);
+    float4 sum = 0.0;
+    for (int offset = first; offset <= last; offset++)
+        sum += source.Load(int3(pixel + axis * offset, 0));
+    return sum / float(last - first + 1);
 }
 )";
 

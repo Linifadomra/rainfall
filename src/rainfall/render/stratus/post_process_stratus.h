@@ -19,10 +19,10 @@ enum class PostProcessStage {
 
 void postProcessInit(stratus::Device& device, const char* cacheDirectory);
 void postProcessShutdown();
-void postProcessSnapshot();
+bool postProcessSnapshot();
 void postProcessResize();
-stratus::TextureHandle postProcessRun(stratus::CommandList& commands, stratus::TextureHandle color,
-                                      stratus::TextureHandle depth, uint32_t width,
-                                      uint32_t height, PostProcessStage stage);
+void postProcessRun(stratus::CommandList& commands, stratus::TextureHandle& color,
+                    stratus::TextureHandle depth, uint32_t width, uint32_t height,
+                    PostProcessStage stage);
 
 }  // namespace rainfall::stratusgpu

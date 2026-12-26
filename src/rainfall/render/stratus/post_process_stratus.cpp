@@ -3,12 +3,12 @@
 #include "post_process_stratus.h"
 #include <cstring>
 #include <SDL3/SDL_timer.h>
-#include <algorithm>
 #include <memory>
 #include <mutex>
 #include <span>
 #include <stratus/shader_compiler.h>
 #include <string>
+#include <utility>
 #include <vector>
 #include "rainfall/log.h"
 #include "rainfall/render/rf/post_process.h"
@@ -98,13 +98,6 @@ stratus::ShaderHandle compile(stratus::ShaderStage stage, const std::string& sou
     return s_device->createShader({stage, code, "main"});
 }
 
-void ensureTargets(uint32_t width, uint32_t height) {
-    if (s_targets[0])
-        return;
-    for (stratus::TextureHandle& target : s_targets)
-        target = s_device->createTexture({.width = width, .height = height, .renderTarget = true});
-}
-
 }  // namespace
 
 void postProcessInit(stratus::Device& device, const char* cacheDirectory) {
@@ -130,9 +123,10 @@ void postProcessShutdown() {
     s_device = nullptr;
 }
 
-void postProcessSnapshot() {
+bool postProcessSnapshot() {
     const std::lock_guard lock(s_mutex);
     s_active.clear();
+    bool hasSceneEffects = false;
     s_time = static_cast<float>(SDL_GetTicksNS() / 1.0e9);
     for (u32 i = 0; i < rainfall::postprocess::kMaxEffects; i++) {
         if (!rainfall::postprocess::slotIsActive(i) || !s_effects[i].pipeline)
@@ -144,7 +138,9 @@ void postProcessSnapshot() {
         if (size > 0)
             std::memcpy(active.uniforms, rainfall::postprocess::getSlotUniforms(i), size);
         s_active.push_back(active);
+        hasSceneEffects |= !s_effects[i].includeHud;
     }
+    return hasSceneEffects;
 }
 
 void postProcessResize() {
@@ -156,40 +152,45 @@ void postProcessResize() {
     }
 }
 
-stratus::TextureHandle postProcessRun(stratus::CommandList& commands, stratus::TextureHandle color,
-                                      stratus::TextureHandle depth, uint32_t width,
-                                      uint32_t height, PostProcessStage stage) {
+void postProcessRun(stratus::CommandList& commands, stratus::TextureHandle& color,
+                    stratus::TextureHandle depth, uint32_t width, uint32_t height,
+                    PostProcessStage stage) {
     const std::lock_guard lock(s_mutex);
-    const auto runs = [stage](const Effect& effect) {
-        return effect.pipeline &&
-               (stage == PostProcessStage::Everything ||
-                effect.includeHud == (stage == PostProcessStage::Frame));
-    };
-    if (std::none_of(s_active.begin(), s_active.end(),
-                     [&runs](const ActiveEffect& active) { return runs(s_effects[active.slot]); }))
-        return color;
-    ensureTargets(width, height);
-    const FrameInfo info = {{static_cast<float>(width), static_cast<float>(height)},
-                            {1.0f / width, 1.0f / height},
-                            s_time};
-    const stratus::BufferSlice frame = commands.writeTransient(
-        std::as_bytes(std::span(&info, 1)), stratus::BufferUsage::Uniform);
-
-    stratus::TextureHandle read = color;
+    stratus::BufferSlice frame;
     uint32_t next = 0;
     for (const ActiveEffect& active : s_active) {
-        if (!runs(s_effects[active.slot]))
+        const Effect& effect = s_effects[active.slot];
+        if (!effect.pipeline)
             continue;
+        if (stage != PostProcessStage::Everything &&
+            effect.includeHud != (stage == PostProcessStage::Frame))
+            continue;
+
+        if (!frame) {
+            const FrameInfo info = {{static_cast<float>(width), static_cast<float>(height)},
+                                    {1.0f / width, 1.0f / height},
+                                    s_time};
+            frame = commands.writeTransient(std::as_bytes(std::span(&info, 1)),
+                                            stratus::BufferUsage::Uniform);
+            if (!frame)
+                return;
+        }
         stratus::BufferSlice params;
         if (active.hasUniforms)
             params = commands.writeTransient(std::as_bytes(std::span(active.uniforms)),
                                              stratus::BufferUsage::Uniform);
-        commands.beginRenderPass({.target = s_targets[next]});
-        commands.setPipeline(s_effects[active.slot].pipeline);
+        stratus::TextureHandle& target = s_targets[next];
+        if (!target) {
+            target = s_device->createTexture({.width = width, .height = height, .renderTarget = true});
+            if (!target)
+                return;
+        }
+        commands.beginRenderPass({.target = target});
+        commands.setPipeline(effect.pipeline);
         commands.setViewport(
             {0.0f, 0.0f, static_cast<float>(width), static_cast<float>(height), 0.0f, 1.0f});
         commands.setScissor({0, 0, width, height});
-        commands.setTexture(kColorSlot, read);
+        commands.setTexture(kColorSlot, color);
         commands.setTexture(kDepthSlot, depth);
         commands.setSampler(kColorSlot, s_linear);
         commands.setSampler(kDepthSlot, s_nearest);
@@ -198,10 +199,13 @@ stratus::TextureHandle postProcessRun(stratus::CommandList& commands, stratus::T
             commands.setUniformBuffer(kParamsSlot, params.buffer, params.offset);
         commands.draw(3);
         commands.endRenderPass();
-        read = s_targets[next];
-        next ^= 1;
+        if (stage == PostProcessStage::Scene) {
+            std::swap(color, target);
+        } else {
+            color = target;
+            next ^= 1;
+        }
     }
-    return read;
 }
 
 }  // namespace rainfall::stratusgpu

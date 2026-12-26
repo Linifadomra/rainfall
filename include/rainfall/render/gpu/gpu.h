@@ -372,6 +372,7 @@ struct FrameData {
     u8* uniformBuffer;
     u32 uniformBufferCapacity;
     u32 uniformWriteOffset;
+    u32 uniformAlignment;
 
     rainfall::gpu::DrawCommand* commands;
     u32 commandCapacity;

@@ -181,6 +181,7 @@ void init(gpu::FrameData* frame, u32 ringSize, u32 uniformSize, u32 maxCommands)
         return;
     }
 
+    frame->uniformAlignment = 16;
     frame->uniformBufferCapacity = uniformSize;
     frame->uniformBuffer = (u8*)malloc(frame->uniformBufferCapacity);
     if (!frame->uniformBuffer) {
@@ -604,7 +605,8 @@ void setLastDrawIndexed(gpu::FrameData* frame, u32 indexByteOffset, u32 indexCou
 }
 
 static u32 frameAllocUniform(gpu::FrameData* frame, u32 size) {
-    u32 aligned = (size + 15) & ~15u;
+    const u32 mask = frame->uniformAlignment - 1;
+    const u32 aligned = (size + mask) & ~mask;
     if (frame->uniformWriteOffset + aligned > frame->uniformBufferCapacity) {
         u32 newCap = frame->uniformBufferCapacity;
         while (newCap < frame->uniformWriteOffset + aligned) newCap *= 2;
