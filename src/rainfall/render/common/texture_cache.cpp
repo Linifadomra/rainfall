@@ -372,6 +372,13 @@ void rainfall::TextureCache::invalidateEntryLocked(
     m_pendingErase.insert(it->first);
 }
 
+void rainfall::TextureCache::markPendingStaleLocked(uintptr_t start, uintptr_t end) {
+    for (PendingDecode* pending : m_pendingDecodes) {
+        if (pending->address >= start && pending->address < end)
+            pending->stale = true;
+    }
+}
+
 rainfall::TextureCache::TextureCache()
     : m_callbacks{}, m_palettes(nullptr), m_generation(1) {
 }
@@ -527,9 +534,10 @@ void* rainfall::TextureCache::getOrDecodeWithPalette(const void* imagePtr, u16 w
                                                      u8 minFilter, u8 magFilter,
                                                      const u8* paletteRGBA, u8 paletteFormat,
                                                      u16 paletteEntries, u64 paletteHash,
-                                                     u8 maxLOD, bool* outIsEFB, u32* outDataHash) {
+                                                     u8 maxLOD, bool* outIsEFB, u32* outDataHash,
+                                                     u32 tlutIdx) {
     return getOrDecodeImpl(imagePtr, width, height, format, wrapS, wrapT, minFilter, magFilter,
-                           paletteRGBA, paletteFormat, paletteEntries, paletteHash, 0,
+                           paletteRGBA, paletteFormat, paletteEntries, paletteHash, tlutIdx,
                            maxLOD, outIsEFB, outDataHash);
 }
 
@@ -573,7 +581,7 @@ void* rainfall::TextureCache::getOrDecodeImpl(const void* imagePtr, u16 width, u
         key ^= (uintptr_t)(paletteHash ^ (paletteHash >> 32));
     }
 
-    const u32 currentHash = computeDataHash(imagePtr, clampW, clampH, format);
+    u32 currentHash = computeDataHash(imagePtr, clampW, clampH, format);
 
     bool isEFBDest = false;
     {
@@ -593,148 +601,191 @@ void* rainfall::TextureCache::getOrDecodeImpl(const void* imagePtr, u16 width, u
         }
     }
 
-    rainfall::texturecache::Callbacks callbacks;
-    {
-        std::unique_lock<std::shared_mutex> lock(m_mutex);
-
-        if (m_callbacks.efbLookup) {
-            SDL_GPUTexture* efbTex = m_callbacks.efbLookup(imagePtr, width, height);
-            if (efbTex) {
-                auto efbRange = m_cache.equal_range(key);
-                for (auto efbIt = efbRange.first; efbIt != efbRange.second; ++efbIt) {
-                    if (!rainfall::texturecache::textureVariantIdentity(efbIt->second, clampW, clampH, format, minFilter))
-                        continue;
-                    rainfall::Texture& prev = efbIt->second;
-                    if (prev.gpuTexture && prev.gpuTexture != efbTex) {
-                        if (prev.isOverride) {
-                            m_validTextures.erase(prev.gpuTexture);
-                            incrementGeneration();
-                        } else if (!prev.isEFB) {
-                            deferDestroyImpl((SDL_GPUTexture*)prev.gpuTexture);
-                        }
-                    }
-                    prev.isOverride = false;
-                    efbIt->second.gpuTexture = efbTex;
-                    efbIt->second.isEFB = true;
-                    m_validTextures.insert(efbTex);
-                    return rainfall::texturecache::snapshotGpuTexture(efbIt->second, outIsEFB, outDataHash);
-                }
-                rainfall::Texture entry = {};
-                entry.width = width; entry.height = height; entry.format = format;
-                entry.wrapS = wrapS; entry.wrapT = wrapT;
-                entry.minFilter = minFilter; entry.magFilter = magFilter;
-                entry.gpuTexture = efbTex; entry.isEFB = true;
-                auto inserted = m_cache.emplace(key, entry);
-                m_validTextures.insert(efbTex);
-                return rainfall::texturecache::snapshotGpuTexture(inserted->second, outIsEFB, outDataHash);
-            }
+    for (int attempt = 0; attempt < 2; ++attempt) {
+        if (attempt > 0) {
+            currentHash = computeDataHash(imagePtr, clampW, clampH, format);
         }
 
-        if (isEFBDest) {
-            auto staleRange = m_cache.equal_range(key);
-            for (auto staleIt = staleRange.first; staleIt != staleRange.second;) {
-                rainfall::Texture& stale = staleIt->second;
-                if (stale.gpuTexture && stale.isOverride) {
-                    m_validTextures.erase(stale.gpuTexture);
-                    incrementGeneration();
+        rainfall::texturecache::Callbacks callbacks;
+        PendingDecode pending = {reinterpret_cast<uintptr_t>(imagePtr), false};
+        {
+            std::unique_lock<std::shared_mutex> lock(m_mutex);
+
+            if (m_callbacks.efbIsKnownDest)
+                isEFBDest = m_callbacks.efbIsKnownDest(imagePtr) != 0;
+
+            if (m_callbacks.efbLookup) {
+                SDL_GPUTexture* efbTex = m_callbacks.efbLookup(imagePtr, width, height);
+                if (efbTex) {
+                    auto efbRange = m_cache.equal_range(key);
+                    for (auto efbIt = efbRange.first; efbIt != efbRange.second; ++efbIt) {
+                        if (!rainfall::texturecache::textureVariantIdentity(efbIt->second, clampW, clampH, format, minFilter))
+                            continue;
+                        rainfall::Texture& prev = efbIt->second;
+                        if (prev.gpuTexture && prev.gpuTexture != efbTex) {
+                            if (prev.isOverride) {
+                                m_validTextures.erase(prev.gpuTexture);
+                                incrementGeneration();
+                            } else if (!prev.isEFB) {
+                                deferDestroyImpl((SDL_GPUTexture*)prev.gpuTexture);
+                            }
+                        }
+                        prev.isOverride = false;
+                        efbIt->second.gpuTexture = efbTex;
+                        efbIt->second.isEFB = true;
+                        m_validTextures.insert(efbTex);
+                        return rainfall::texturecache::snapshotGpuTexture(efbIt->second, outIsEFB, outDataHash);
+                    }
+                    rainfall::Texture entry = {};
+                    entry.width = width; entry.height = height; entry.format = format;
+                    entry.wrapS = wrapS; entry.wrapT = wrapT;
+                    entry.minFilter = minFilter; entry.magFilter = magFilter;
+                    entry.gpuTexture = efbTex; entry.isEFB = true;
+                    auto inserted = m_cache.emplace(key, entry);
+                    m_validTextures.insert(efbTex);
+                    return rainfall::texturecache::snapshotGpuTexture(inserted->second, outIsEFB, outDataHash);
                 }
-                if (stale.gpuTexture && !stale.isEFB && !stale.isOverride)
-                    deferDestroyImpl((SDL_GPUTexture*)stale.gpuTexture);
-                staleIt = m_cache.erase(staleIt);
             }
-            m_pendingErase.erase(key);
+
+            if (isEFBDest) {
+                auto staleRange = m_cache.equal_range(key);
+                for (auto staleIt = staleRange.first; staleIt != staleRange.second;) {
+                    rainfall::Texture& stale = staleIt->second;
+                    if (stale.gpuTexture && stale.isOverride) {
+                        m_validTextures.erase(stale.gpuTexture);
+                        incrementGeneration();
+                    }
+                    if (stale.gpuTexture && !stale.isEFB && !stale.isOverride)
+                        deferDestroyImpl((SDL_GPUTexture*)stale.gpuTexture);
+                    staleIt = m_cache.erase(staleIt);
+                }
+                m_pendingErase.erase(key);
+                return nullptr;
+            }
+
+            {
+                auto stale = m_cache.equal_range(key);
+                for (auto cand = stale.first; cand != stale.second;) {
+                    rainfall::Texture& old = cand->second;
+                    if (old.isEFB ||
+                        (old.width == clampW && old.height == clampH && old.format == format)) {
+                        ++cand;
+                        continue;
+                    }
+                    if (old.gpuTexture && old.isOverride) {
+                        m_validTextures.erase(old.gpuTexture);
+                        incrementGeneration();
+                    }
+                    if (old.gpuTexture && !old.isOverride)
+                        deferDestroyImpl((SDL_GPUTexture*)old.gpuTexture);
+                    cand = m_cache.erase(cand);
+                }
+            }
+
+            auto range = m_cache.equal_range(key);
+            auto it = range.second;
+            for (auto cand = range.first; cand != range.second; ++cand) {
+                if (rainfall::texturecache::textureVariantIdentity(cand->second, clampW, clampH, format, minFilter)) {
+                    it = cand;
+                    break;
+                }
+            }
+            if (it != range.second) {
+                rainfall::Texture& tex = it->second;
+
+                if (tex.isEFB) {
+                    m_cache.erase(it);
+                } else {
+                    bool needsRedecode = !tex.gpuTexture ||
+                        !rainfall::texturecache::textureEntryMatches(tex, clampW, clampH, format, currentHash, paletteHash);
+
+                    if (!needsRedecode) {
+                        if (tex.wrapS != wrapS || tex.wrapT != wrapT ||
+                            tex.minFilter != minFilter || tex.magFilter != magFilter) {
+                            tex.wrapS = wrapS; tex.wrapT = wrapT;
+                            tex.minFilter = minFilter; tex.magFilter = magFilter;
+                        }
+                        return rainfall::texturecache::snapshotGpuTexture(tex, outIsEFB, outDataHash);
+                    }
+
+                    if (tex.gpuTexture && tex.isOverride) {
+                        m_validTextures.erase(tex.gpuTexture);
+                        incrementGeneration();
+                    }
+                    if (tex.gpuTexture && !tex.isEFB && !tex.isOverride)
+                        deferDestroyImpl((SDL_GPUTexture*)tex.gpuTexture);
+                    m_cache.erase(it);
+                }
+            }
+
+            callbacks = m_callbacks;
+            m_pendingDecodes.push_back(&pending);
+        }
+
+        rainfall::Texture entry = decodeEntryOutsideLock(imagePtr, clampW, clampH, format,
+                                                  wrapS, wrapT, minFilter, magFilter,
+                                                  paletteRGBA, paletteFormat, paletteEntries,
+                                                  paletteHash, tlutIdx, maxLOD, callbacks);
+        if (!entry.gpuTexture) {
+            {
+                std::unique_lock<std::shared_mutex> lock(m_mutex);
+                std::erase(m_pendingDecodes, &pending);
+            }
+            const bool deferralExpected = callbacks.textureCreateDeferralExpected &&
+                                          callbacks.textureCreateDeferralExpected();
+            if (!deferralExpected) {
+                g_rfOverflowStats.textureDecodeOrCreateFail++;
+                RF_OVERFLOW_WARN("texture decode/create failed ptr=%p w=%u h=%u fmt=%u "
+                                 "(object renders white)", imagePtr, clampW, clampH, format);
+            }
             return nullptr;
         }
 
+        SDL_GPUTexture* discardTex = nullptr;
+        bool retryInvalidated = false;
+        void* winnerTex = nullptr;
         {
-            auto stale = m_cache.equal_range(key);
-            for (auto cand = stale.first; cand != stale.second;) {
-                rainfall::Texture& old = cand->second;
-                if (old.isEFB ||
-                    (old.width == clampW && old.height == clampH && old.format == format)) {
-                    ++cand;
-                    continue;
+            std::unique_lock<std::shared_mutex> lock(m_mutex);
+            std::erase(m_pendingDecodes, &pending);
+            if (pending.stale) {
+                if (entry.gpuTexture && !entry.isOverride) {
+                    discardTex = (SDL_GPUTexture*)entry.gpuTexture;
+                    if (m_validTextures.erase(discardTex))
+                        incrementGeneration();
                 }
-                if (old.gpuTexture && old.isOverride) {
-                    m_validTextures.erase(old.gpuTexture);
-                    incrementGeneration();
-                }
-                if (old.gpuTexture && !old.isOverride)
-                    deferDestroyImpl((SDL_GPUTexture*)old.gpuTexture);
-                cand = m_cache.erase(cand);
-            }
-        }
-
-        auto range = m_cache.equal_range(key);
-        auto it = range.second;
-        for (auto cand = range.first; cand != range.second; ++cand) {
-            if (rainfall::texturecache::textureVariantIdentity(cand->second, clampW, clampH, format, minFilter)) {
-                it = cand;
-                break;
-            }
-        }
-        if (it != range.second) {
-            rainfall::Texture& tex = it->second;
-
-            if (tex.isEFB) {
-                m_cache.erase(it);
+                retryInvalidated = true;
             } else {
-                bool needsRedecode = !tex.gpuTexture ||
-                    !rainfall::texturecache::textureEntryMatches(tex, clampW, clampH, format, currentHash, paletteHash);
-
-                if (!needsRedecode) {
-                    if (tex.wrapS != wrapS || tex.wrapT != wrapT ||
-                        tex.minFilter != minFilter || tex.magFilter != magFilter) {
-                        tex.wrapS = wrapS; tex.wrapT = wrapT;
-                        tex.minFilter = minFilter; tex.magFilter = magFilter;
+                auto range = m_cache.equal_range(key);
+                for (auto cand = range.first; cand != range.second; ++cand) {
+                    if (cand->second.gpuTexture &&
+                        rainfall::texturecache::textureVariantIdentity(cand->second, clampW, clampH, format, minFilter)) {
+                        if (entry.gpuTexture && !entry.isOverride) {
+                            discardTex = (SDL_GPUTexture*)entry.gpuTexture;
+                            if (m_validTextures.erase(discardTex))
+                                incrementGeneration();
+                        }
+                        winnerTex = rainfall::texturecache::snapshotGpuTexture(cand->second, outIsEFB, outDataHash);
+                        break;
                     }
-                    return rainfall::texturecache::snapshotGpuTexture(tex, outIsEFB, outDataHash);
                 }
-
-                if (tex.gpuTexture && tex.isOverride) {
-                    m_validTextures.erase(tex.gpuTexture);
-                    incrementGeneration();
+                if (!winnerTex) {
+                    auto it = m_cache.emplace(key, entry);
+                    if (entry.gpuTexture)
+                        m_validTextures.insert(entry.gpuTexture);
+                    return rainfall::texturecache::snapshotGpuTexture(it->second, outIsEFB, outDataHash);
                 }
-                if (tex.gpuTexture && !tex.isEFB && !tex.isOverride)
-                    deferDestroyImpl((SDL_GPUTexture*)tex.gpuTexture);
-                m_cache.erase(it);
             }
         }
 
-        callbacks = m_callbacks;
+        if (discardTex && callbacks.textureDestroy)
+            callbacks.textureDestroy(discardTex);
+        if (winnerTex)
+            return winnerTex;
+        if (!retryInvalidated)
+            return nullptr;
     }
 
-    rainfall::Texture entry = decodeEntryOutsideLock(imagePtr, clampW, clampH, format,
-                                              wrapS, wrapT, minFilter, magFilter,
-                                              paletteRGBA, paletteFormat, paletteEntries,
-                                              paletteHash, tlutIdx, maxLOD, callbacks);
-    if (!entry.gpuTexture) {
-        const bool deferralExpected = callbacks.textureCreateDeferralExpected &&
-                                      callbacks.textureCreateDeferralExpected();
-        if (!deferralExpected) {
-            g_rfOverflowStats.textureDecodeOrCreateFail++;
-            RF_OVERFLOW_WARN("texture decode/create failed ptr=%p w=%u h=%u fmt=%u "
-                             "(object renders white)", imagePtr, clampW, clampH, format);
-        }
-        return nullptr;
-    }
-
-    {
-        std::unique_lock<std::shared_mutex> lock(m_mutex);
-        auto range = m_cache.equal_range(key);
-        for (auto cand = range.first; cand != range.second; ++cand) {
-            if (cand->second.gpuTexture &&
-                rainfall::texturecache::textureVariantIdentity(cand->second, clampW, clampH, format, minFilter)) {
-                if (entry.gpuTexture && !entry.isOverride && callbacks.textureDestroy)
-                    callbacks.textureDestroy((SDL_GPUTexture*)entry.gpuTexture);
-                return rainfall::texturecache::snapshotGpuTexture(cand->second, outIsEFB, outDataHash);
-            }
-        }
-        auto it = m_cache.emplace(key, entry);
-        if (entry.gpuTexture)
-            m_validTextures.insert(entry.gpuTexture);
-        return rainfall::texturecache::snapshotGpuTexture(it->second, outIsEFB, outDataHash);
-    }
+    return nullptr;
 }
 
 void* rainfall::TextureCache::lookupCached(const void* imagePtr) const {
@@ -756,6 +807,7 @@ void* rainfall::TextureCache::lookupCached(const void* imagePtr) const {
 void rainfall::TextureCache::invalidate(const void* imagePtr) {
     uintptr_t key = reinterpret_cast<uintptr_t>(imagePtr);
     std::unique_lock<std::shared_mutex> lock(m_mutex);
+    markPendingStaleLocked(key, key + 1);
     bool invalidated = false;
     for (auto it = m_cache.begin(); it != m_cache.end(); ++it) {
         if (rainfall::texturecache::entryImageAddr(it->first, it->second) == key) {
@@ -773,6 +825,7 @@ void rainfall::TextureCache::invalidateRange(uintptr_t start, uintptr_t end) {
     void (*efbInvalidate)(uintptr_t, uintptr_t) = nullptr;
     {
         std::unique_lock<std::shared_mutex> lock(m_mutex);
+        markPendingStaleLocked(start, end);
         bool invalidated = false;
         for (auto it = m_cache.begin(); it != m_cache.end(); ++it) {
             uintptr_t addr = rainfall::texturecache::entryImageAddr(it->first, it->second);
@@ -793,6 +846,7 @@ void rainfall::TextureCache::invalidateDecodedAll() {
     if (rainfall::texturecache::s_hostInvalidateRange)
         rainfall::texturecache::s_hostInvalidateRange(0, ~(uintptr_t)0);
     std::unique_lock<std::shared_mutex> lock(m_mutex);
+    markPendingStaleLocked(0, ~static_cast<uintptr_t>(0));
     if (m_cache.empty())
         return;
     bool any = false;
@@ -812,6 +866,7 @@ void rainfall::TextureCache::invalidateAll() {
 
 void rainfall::TextureCache::destroyAll() {
     std::unique_lock<std::shared_mutex> lock(m_mutex);
+    markPendingStaleLocked(0, ~static_cast<uintptr_t>(0));
     if (!m_cache.empty()) {
         for (auto& pair : m_cache) {
             if (pair.second.gpuTexture && (pair.second.isEFB || pair.second.isOverride))
@@ -1221,6 +1276,7 @@ void rainfall::TextureCache::collectStats(rainfall::texturecache::CacheStats* ou
 void rainfall::TextureCache::setOverride(
                                          void* (*fn)(const void*, u16, u16, u8, u16*, u16*, u32*)) {
     std::unique_lock<std::shared_mutex> lock(m_mutex);
+    markPendingStaleLocked(0, ~static_cast<uintptr_t>(0));
     m_callbacks.textureOverride = fn;
 }
 

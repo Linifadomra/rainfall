@@ -168,7 +168,7 @@ public:
                                  const u8* paletteRGBA, u8 paletteFormat,
                                  u16 paletteEntries, u64 paletteHash,
                                  u8 maxLOD = 0, bool* outIsEFB = nullptr,
-                                 u32* outDataHash = nullptr);
+                                 u32* outDataHash = nullptr, u32 tlutIdx = 0);
 
     void* getOrDecodeIndexed(const void* imagePtr, u16 width, u16 height,
                              u8 format, u8 wrapS, u8 wrapT,
@@ -211,6 +211,12 @@ private:
     rainfall::VoidPtrSet m_validTextures;
     rainfall::UintPtrSet m_pendingErase;
     std::atomic<u32> m_generation;
+    struct PendingDecode {
+        uintptr_t address;
+        bool stale;
+    };
+    std::vector<PendingDecode*> m_pendingDecodes;
+    void markPendingStaleLocked(uintptr_t start, uintptr_t end);
 
     rainfall::texturecache::Callbacks m_callbacks;
     rainfall::PaletteEntry* m_palettes;
