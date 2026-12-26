@@ -6,7 +6,7 @@
 #define B_W 20
 #define B_H 12
 
-static u8 c8_data[192] __attribute__((aligned(32)));
+static u8 c8_data[384] __attribute__((aligned(32)));
 static u8 c4_data[192] __attribute__((aligned(32)));
 static u8 palette8[512] __attribute__((aligned(32)));
 static u8 palette4[32] __attribute__((aligned(32)));

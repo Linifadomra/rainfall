@@ -512,7 +512,7 @@ void decodeC8(const u8* src, u8* dst, u16 width, u16 height,
 
     const u32 tileW = (width + 7) / 8;
     const u32 tileH = (height + 3) / 4;
-    const u32 srcSize = (u32)width * height;
+    const u32 srcSize = tileW * tileH * 32;
 
     u32 srcIdx = 0;
     for (u32 ty = 0; ty < tileH; ty++) {
