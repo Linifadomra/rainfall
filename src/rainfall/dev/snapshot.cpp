@@ -6,6 +6,7 @@
 
 #include <cstring>
 #include <vector>
+#include <string>
 
 namespace rainfall::dev {
 namespace {
@@ -27,6 +28,9 @@ struct Snapshot {
 Snapshot s_snapshot;
 bool s_hasSnapshot = false;
 bool s_pending = false;
+bool s_replayRequested = false;
+FrameReplayResult s_replayResult;
+std::string s_exportPath;
 
 void copyIn(ByteVec& dst, const void* src, size_t bytes) {
     dst.resize(bytes);
@@ -94,6 +98,27 @@ void restore(gpu::FrameData* dst) {
 }
 
 } // namespace
+
+const char* frameExportPath() {
+    return s_exportPath.empty() ? nullptr : s_exportPath.c_str();
+}
+
+void frameReplayRequest(const char* exportPath) {
+    s_exportPath = exportPath ? exportPath : "";
+    s_replayRequested = true;
+    s_replayResult = {};
+}
+
+FrameReplayResult* frameReplayBegin() {
+    if (!s_replayRequested) return nullptr;
+    s_replayRequested = false;
+    return &s_replayResult;
+}
+
+const FrameReplayResult& frameReplayResult() {
+    return s_replayResult;
+}
+
 } // namespace rainfall::dev
 
 void rainfall::dev::frameSnapshotRequest() {
@@ -126,6 +151,8 @@ bool rainfall::dev::frameSnapshotGetDraw(u32 index, gpu::DrawCommand* out) {
 }
 
 void rainfall::dev::frameSnapshotShutdown() {
+    s_replayRequested = false;
+    s_exportPath.clear();
     frameSnapshotRelease();
 }
 
@@ -137,9 +164,14 @@ void rainfall::dev::frameSnapshotApply(gpu::FrameData* frame) {
         s_pending = false;
         return;
     }
-    if (!s_hasSnapshot || !fits(frame)) return;
+    if (!s_hasSnapshot) return;
+    if (!fits(frame)) {
+        s_replayRequested = false;
+        return;
+    }
 
     restore(frame);
+    if (s_replayRequested && frameExportPath()) return;
 
     GXOverrides* ov = tweakerGetOverrides();
     if (!ov) return;

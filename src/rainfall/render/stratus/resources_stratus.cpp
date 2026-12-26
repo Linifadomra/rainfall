@@ -1,4 +1,5 @@
 #include "resources_stratus.h"
+#include "frame_archive.h"
 #include <algorithm>
 #include <bit>
 #include <cstdint>
@@ -38,6 +39,15 @@ std::unordered_map<uint64_t, stratus::SamplerHandle> s_samplers;
 stratus::TextureHandle s_black;
 std::vector<stratus::TextureHandle> s_retired;
 std::vector<stratus::TextureHandle> s_expired;
+
+stratus::TextureHandle makeTexture(const stratus::TextureDesc& desc) {
+    const auto texture = s_device->createTexture(desc);
+#if RAINFALL_DEV_MODE
+    if (texture)
+        rememberTexture(texture, desc);
+#endif
+    return texture;
+}
 
 void retire(stratus::TextureHandle texture) {
     if (texture && texture.id != s_black.id)
@@ -100,7 +110,7 @@ void* createExplicitFormattedTexture(u16 width, u16 height, u8 gpuFormat, int le
     }
     if (used == 0)
         return nullptr;
-    return toPointer(s_device->createTexture({.format = format,
+    return toPointer(makeTexture({.format = format,
                                               .width = width,
                                               .height = height,
                                               .data = pixels,
@@ -126,7 +136,7 @@ void* createFormattedTexture(u16 width, u16 height, u8 gpuFormat, const u8* data
         return nullptr;
     const std::span<const std::byte> pixels(reinterpret_cast<const std::byte*>(data),
                                             texels * bpp);
-    return toPointer(s_device->createTexture({.format = format,
+    return toPointer(makeTexture({.format = format,
                                               .width = width,
                                               .height = height,
                                               .data = pixels,
@@ -214,7 +224,7 @@ public:
         }
         if (!used)
             return nullptr;
-        return toPointer(s_device->createTexture(
+        return toPointer(makeTexture(
             {.format = format,
              .width = width,
              .height = height,
@@ -240,7 +250,7 @@ IRFTexturePackBackend* texturePackStore() {
 void resourcesInit(stratus::Device& device) {
     s_device = &device;
     constexpr uint32_t kOpaqueBlack = 0xFF000000;
-    s_black = device.createTexture(
+    s_black = makeTexture(
         {.width = 1, .height = 1, .data = std::as_bytes(std::span(&kOpaqueBlack, 1))});
 
     rainfall::texturecache::Callbacks callbacks = {};
@@ -260,6 +270,9 @@ void resourcesInit(stratus::Device& device) {
 }
 
 void resourcesShutdown() {
+#if RAINFALL_DEV_MODE
+    clearFrameResources();
+#endif
     s_efbTargets.clear();
     s_retired.clear();
     s_expired.clear();
@@ -301,8 +314,12 @@ stratus::SamplerHandle samplerFor(const rainfall::gpu::TexBinding& binding, floa
                  static_cast<uint32_t>(desc.mipFilter) << 16};
     const uint64_t hash = rainfall::gpu::hashBytes64(&key, sizeof(key), 0);
     auto found = s_samplers.find(hash);
-    if (found == s_samplers.end())
+    if (found == s_samplers.end()) {
         found = s_samplers.emplace(hash, s_device->createSampler(desc)).first;
+#if RAINFALL_DEV_MODE
+        rememberSampler(found->second, desc);
+#endif
+    }
     return found->second;
 }
 
@@ -328,7 +345,7 @@ stratus::TextureHandle efbTarget(const void* destPtr, uint32_t width, uint32_t h
     EfbTarget& target = s_efbTargets[reinterpret_cast<uintptr_t>(destPtr)];
     stratus::TextureHandle& sized = target.sizes[static_cast<uint64_t>(height) << 32 | width];
     if (!sized)
-        sized = s_device->createTexture({.width = width, .height = height, .renderTarget = true});
+        sized = makeTexture({.width = width, .height = height, .renderTarget = true});
     target.texture = sized;
     target.width = width;
     target.height = height;
@@ -369,8 +386,12 @@ void efbTrimSizes() {
 }
 
 void efbCollectRetired() {
-    for (const stratus::TextureHandle texture : s_expired)
+    for (const stratus::TextureHandle texture : s_expired) {
+#if RAINFALL_DEV_MODE
+        forgetTexture(texture);
+#endif
         s_device->destroy(texture);
+    }
     s_expired.clear();
     s_expired.swap(s_retired);
 }

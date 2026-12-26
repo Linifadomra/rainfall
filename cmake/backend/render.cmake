@@ -54,6 +54,10 @@ set(RAINFALL_STRATUS_RENDER_SOURCES
     src/rainfall/render/stratus/resources_stratus.cpp
 )
 
+if(RAINFALL_DEV_MODE)
+    list(APPEND RAINFALL_STRATUS_RENDER_SOURCES src/rainfall/render/stratus/frame_archive.cpp)
+endif()
+
 set(RAINFALL_DEKO3D_RENDER_SOURCES
     src/rainfall/render/deko3d/backend_deko3d.cpp
     src/rainfall/render/deko3d/deko3d_context.cpp

@@ -206,19 +206,55 @@ std::string stTo3x4Src(std::string src, u8 tgSrc) {
     return src;
 }
 
-static void writeTevRegular(std::ostringstream& fs, const char* d, const char* a, const char* b,
-                            const char* c, u8 bias, u8 op, u8 scale) {
-    const char* dBias = (bias == GX_TB_ADDHALF) ? " + 128" : (bias == GX_TB_SUBHALF) ? " - 128" : "";
-    const char* scaleL = (scale == GX_CS_SCALE_2) ? " << 1" : (scale == GX_CS_SCALE_4) ? " << 2" : "";
-    const char* scaleR = (scale == GX_CS_DIVIDE_2) ? " >> 1" : "";
-    const char* opCh = (op == GX_TEV_SUB) ? "-" : "+";
-    const char* roundBias = (scale == GX_CS_DIVIDE_2) ? "" : (op == GX_TEV_SUB) ? " + 127" : " + 128";
-    fs << "(("
-       << "((" << d << dBias << ")" << scaleL << ") " << opCh << " "
-       << "((("
-       << "((" << a << " << 8) + (" << b << " - " << a << ") * (" << c << " + (" << c
-       << " >> 7)))" << scaleL << ")" << roundBias << ") >> 8)"
-       << ")" << scaleR << ")";
+template <typename T>
+static bool tevOutputInRange(const T& op, u8 zeroArg) {
+    return op.clamp && op.d == zeroArg && op.bias == GX_TB_ZERO && op.op == GX_TEV_ADD &&
+           (op.scale == GX_CS_SCALE_1 || op.scale == GX_CS_DIVIDE_2);
+}
+
+template <typename T>
+static void writeTevRegular(std::ostringstream& fs, const T& stage, const char* d, const char* a,
+                            const char* b, const char* c, u8 zeroArg, u8 oneArg) {
+    const char* dBias =
+        (stage.bias == GX_TB_ADDHALF) ? " + 128.0" : (stage.bias == GX_TB_SUBHALF) ? " - 128.0" : "";
+    const char* scaleL =
+        (stage.scale == GX_CS_SCALE_2) ? " * 2.0" : (stage.scale == GX_CS_SCALE_4) ? " * 4.0" : "";
+    const bool aZero = stage.a == zeroArg;
+    const bool bZero = stage.b == zeroArg;
+    const bool cZero = stage.c == zeroArg;
+    const bool cOne = oneArg != 0xFF && stage.c == oneArg;
+    const bool aOne = oneArg != 0xFF && stage.a == oneArg;
+    const bool bOne = oneArg != 0xFF && stage.b == oneArg;
+    const bool dZero = stage.d == zeroArg && stage.bias == GX_TB_ZERO;
+    const bool mixZero = (aZero && bZero) || (cZero && aZero) || (cOne && bZero);
+
+    if (stage.scale == GX_CS_DIVIDE_2)
+        fs << "floor((";
+    if (mixZero) {
+        fs << "((" << d << dBias << ")" << scaleL << ")";
+    } else {
+        if (!dZero || stage.op == GX_TEV_SUB)
+            fs << "((" << d << dBias << ")" << scaleL << ") "
+               << (stage.op == GX_TEV_SUB ? "-" : "+") << " ";
+        if (cZero || stage.a == stage.b) {
+            fs << "(" << a << scaleL << ")";
+        } else if (cOne) {
+            fs << "(" << b << scaleL << ")";
+        } else if (aZero && bOne && stage.scale == GX_CS_SCALE_1) {
+            fs << c;
+        } else if (aOne && bZero && stage.scale == GX_CS_SCALE_1) {
+            fs << "(255.0 - " << c << ")";
+        } else {
+            const char* roundBias = (stage.scale == GX_CS_DIVIDE_2) ? "" :
+                                    (stage.op == GX_TEV_SUB)        ? " + (127.0 / 256.0)" :
+                                                                      " + 0.5";
+            fs << "floor(((" << a << " + (" << b << " - " << a << ") * ((" << c
+               << " + step(128.0, " << c << ")) * (1.0 / 256.0)))" << scaleL << ")"
+               << roundBias << ")";
+        }
+    }
+    if (stage.scale == GX_CS_DIVIDE_2)
+        fs << ") * 0.5)";
 }
 
 std::string vertexShader(const Config& config,
@@ -968,6 +1004,36 @@ std::string fragmentShader(const Config& config,
     }
     fs << "    // INJECT_BEFORE_TEV\n\n";
 
+    const char* regName[] = {"prev", "tevReg0", "tevReg1", "tevReg2"};
+    bool hasRawColor[4] = {}, hasRawAlpha[4] = {};
+    bool clampedColor[4] = {}, clampedAlpha[4] = {};
+    fs << "    float4 raw0, raw1, raw2, raw3;\n";
+    const auto wrap256 = [](const std::string& expr) {
+        return "(" + expr + " - 256.0 * floor((" + expr + ") * (1.0 / 256.0)))";
+    };
+    const auto tevRawColor = [&](u8 arg, const char* var, bool wrap) {
+        const unsigned reg = arg / 2;
+        const bool alpha = (arg & 1) != 0;
+        const bool fromReg = arg <= GX_CC_A2;
+        const std::string raw =
+            (fromReg && (alpha ? hasRawAlpha[reg] : hasRawColor[reg]))
+                ? tevArgFmt("raw%u.%s", reg, alpha ? "aaa" : "rgb")
+                : ("floor(" + std::string(var) + " * 255.0 + 0.5)");
+        const bool unit =
+            colorArgIsUnitRange(arg) || (fromReg && (alpha ? clampedAlpha[reg] : clampedColor[reg]));
+        return (!wrap || unit) ? raw : wrap256(raw);
+    };
+    const auto tevRawAlpha = [&](u8 arg, const char* var, bool wrap) {
+        const bool fromReg = arg <= GX_CA_A2;
+        const std::string raw =
+            (fromReg && hasRawAlpha[arg])
+                ? tevArgFmt("raw%u.a", static_cast<unsigned>(arg))
+                : ("floor(" + std::string(var) + " * 255.0 + 0.5)");
+        const bool unit = alphaArgIsUnitRange(arg) || (fromReg && clampedAlpha[arg]);
+        return (!wrap || unit) ? raw : wrap256(raw);
+    };
+
+    unsigned alphaReg = GX_TEVPREV;
     for (int stageIdx = 0; stageIdx < config.numTevStages; stageIdx++) {
         const auto& stage = config.tevStages[stageIdx];
 
@@ -1205,16 +1271,8 @@ std::string fragmentShader(const Config& config,
         fs << "        float3 cC = " << cC << ";\n";
         fs << "        float3 cD = " << cD << ";\n";
 
-        const char* colorOut;
-        switch (stage.color.outReg) {
-            case GX_TEVPREV: colorOut = "prev.rgb"; break;
-            case GX_TEVREG0: colorOut = "tevReg0.rgb"; break;
-            case GX_TEVREG1: colorOut = "tevReg1.rgb"; break;
-            case GX_TEVREG2: colorOut = "tevReg2.rgb"; break;
-            default:         colorOut = "prev.rgb"; break;
-        }
-
-        bool isColorComp = (stage.color.op >= GX_TEV_COMP_R8_GT);
+        const unsigned colorReg = stage.color.outReg < 4 ? stage.color.outReg : 0;
+        const bool isColorComp = (stage.color.op >= GX_TEV_COMP_R8_GT);
         if (isColorComp) {
             switch (stage.color.op) {
                 case GX_TEV_COMP_R8_GT:
@@ -1237,22 +1295,27 @@ std::string fragmentShader(const Config& config,
                     fs << "        float3 colorResult = cD;\n"; break;
             }
             if (stage.color.clamp)
-                fs << "        " << colorOut << " = clamp(colorResult, 0.0, 1.0);\n";
+                fs << "        " << regName[colorReg] << ".rgb = clamp(colorResult, 0.0, 1.0);\n";
             else
-                fs << "        " << colorOut << " = clamp(colorResult, -1024.0 / 255.0, 1023.0 / 255.0);\n";
+                fs << "        " << regName[colorReg] << ".rgb = clamp(colorResult, -1024.0 / 255.0, 1023.0 / 255.0);\n";
         } else {
-            fs << "        int3 iA = int3(round(cA * 255.0)) & int3(255, 255, 255);\n";
-            fs << "        int3 iB = int3(round(cB * 255.0)) & int3(255, 255, 255);\n";
-            fs << "        int3 iC = int3(round(cC * 255.0)) & int3(255, 255, 255);\n";
-            fs << "        int3 iD = int3(round(cD * 255.0));\n";
-            fs << "        int3 colorResult = ";
-            writeTevRegular(fs, "iD", "iA", "iB", "iC", stage.color.bias, stage.color.op, stage.color.scale);
+            fs << "        float3 iA = " << tevRawColor(stage.color.a, "cA", true) << ";\n";
+            fs << "        float3 iB = " << tevRawColor(stage.color.b, "cB", true) << ";\n";
+            fs << "        float3 iC = " << tevRawColor(stage.color.c, "cC", true) << ";\n";
+            fs << "        float3 iD = " << tevRawColor(stage.color.d, "cD", false) << ";\n";
+            fs << "        float3 colorResult = ";
+            writeTevRegular(fs, stage.color, "iD", "iA", "iB", "iC", GX_CC_ZERO, GX_CC_ONE);
             fs << ";\n";
-            if (stage.color.clamp)
-                fs << "        " << colorOut << " = float3(clamp(colorResult, 0, 255)) / 255.0;\n";
+            if (tevOutputInRange(stage.color, GX_CC_ZERO))
+                fs << "        raw" << colorReg << ".rgb = colorResult;\n";
             else
-                fs << "        " << colorOut << " = float3(clamp(colorResult, -1024, 1023)) / 255.0;\n";
+                fs << "        raw" << colorReg << ".rgb = clamp(colorResult, "
+                   << (stage.color.clamp ? "0.0, 255.0" : "-1024.0, 1023.0") << ");\n";
+            fs << "        " << regName[colorReg] << ".rgb = raw"
+               << colorReg << ".rgb * (1.0 / 255.0);\n";
         }
+        hasRawColor[colorReg] = !isColorComp;
+        clampedColor[colorReg] = stage.color.clamp != 0;
 
         const std::string aA = tevAlphaArg(stage.alpha.a, stageIdx, config, stage);
         const std::string aB = tevAlphaArg(stage.alpha.b, stageIdx, config, stage);
@@ -1264,16 +1327,8 @@ std::string fragmentShader(const Config& config,
         fs << "        float aC = " << aC << ";\n";
         fs << "        float aD = " << aD << ";\n";
 
-        const char* alphaOut;
-        switch (stage.alpha.outReg) {
-            case GX_TEVPREV: alphaOut = "prev.a"; break;
-            case GX_TEVREG0: alphaOut = "tevReg0.a"; break;
-            case GX_TEVREG1: alphaOut = "tevReg1.a"; break;
-            case GX_TEVREG2: alphaOut = "tevReg2.a"; break;
-            default:         alphaOut = "prev.a"; break;
-        }
-
-        bool isAlphaComp = (stage.alpha.op >= GX_TEV_COMP_R8_GT);
+        alphaReg = stage.alpha.outReg < 4 ? stage.alpha.outReg : 0;
+        const bool isAlphaComp = (stage.alpha.op >= GX_TEV_COMP_R8_GT);
         if (isAlphaComp) {
             switch (stage.alpha.op) {
                 case GX_TEV_COMP_R8_GT: case GX_TEV_COMP_GR16_GT:
@@ -1286,29 +1341,33 @@ std::string fragmentShader(const Config& config,
                     fs << "        float alphaResult = aD;\n"; break;
             }
             if (stage.alpha.clamp)
-                fs << "        " << alphaOut << " = clamp(alphaResult, 0.0, 1.0);\n";
+                fs << "        " << regName[alphaReg] << ".a = clamp(alphaResult, 0.0, 1.0);\n";
             else
-                fs << "        " << alphaOut << " = clamp(alphaResult, -1024.0 / 255.0, 1023.0 / 255.0);\n";
+                fs << "        " << regName[alphaReg] << ".a = clamp(alphaResult, -1024.0 / 255.0, 1023.0 / 255.0);\n";
         } else {
-            fs << "        int iAa = int(round(aA * 255.0)) & 255;\n";
-            fs << "        int iAb = int(round(aB * 255.0)) & 255;\n";
-            fs << "        int iAc = int(round(aC * 255.0)) & 255;\n";
-            fs << "        int iAd = int(round(aD * 255.0));\n";
-            fs << "        int alphaResult = ";
-            writeTevRegular(fs, "iAd", "iAa", "iAb", "iAc", stage.alpha.bias, stage.alpha.op, stage.alpha.scale);
+            fs << "        float iAa = " << tevRawAlpha(stage.alpha.a, "aA", true) << ";\n";
+            fs << "        float iAb = " << tevRawAlpha(stage.alpha.b, "aB", true) << ";\n";
+            fs << "        float iAc = " << tevRawAlpha(stage.alpha.c, "aC", true) << ";\n";
+            fs << "        float iAd = " << tevRawAlpha(stage.alpha.d, "aD", false) << ";\n";
+            fs << "        float alphaResult = ";
+            writeTevRegular(fs, stage.alpha, "iAd", "iAa", "iAb", "iAc", GX_CA_ZERO, 0xFF);
             fs << ";\n";
-            if (stage.alpha.clamp)
-                fs << "        " << alphaOut << " = float(clamp(alphaResult, 0, 255)) / 255.0;\n";
+            if (tevOutputInRange(stage.alpha, GX_CA_ZERO))
+                fs << "        raw" << alphaReg << ".a = alphaResult;\n";
             else
-                fs << "        " << alphaOut << " = float(clamp(alphaResult, -1024, 1023)) / 255.0;\n";
+                fs << "        raw" << alphaReg << ".a = clamp(alphaResult, "
+                   << (stage.alpha.clamp ? "0.0, 255.0" : "-1024.0, 1023.0") << ");\n";
+            fs << "        " << regName[alphaReg] << ".a = raw"
+               << alphaReg << ".a * (1.0 / 255.0);\n";
         }
+        hasRawAlpha[alphaReg] = !isAlphaComp;
+        clampedAlpha[alphaReg] = stage.alpha.clamp != 0;
 
         fs << "    }\n\n";
     }
 
     if (config.numTevStages > 0) {
         const TevStageConfig& lastStage = config.tevStages[config.numTevStages - 1];
-        const char* regName[] = {"prev", "tevReg0", "tevReg1", "tevReg2"};
         if (lastStage.color.outReg != GX_TEVPREV && lastStage.color.outReg < 4)
             fs << "    prev.rgb = " << regName[lastStage.color.outReg] << ".rgb;\n";
         if (lastStage.alpha.outReg != GX_TEVPREV && lastStage.alpha.outReg < 4)
@@ -1320,7 +1379,10 @@ std::string fragmentShader(const Config& config,
     }
 
     if (config.alphaCompareEnabled) {
-        fs << "    int alphaRef = int(round(prev.a * 255.0));\n";
+        if (hasRawAlpha[alphaReg])
+            fs << "    int alphaRef = int(raw" << alphaReg << ".a) & 255;\n";
+        else
+            fs << "    int alphaRef = int(round(prev.a * 255.0));\n";
         auto genComp = [](u8 comp, u8 ref) -> std::string {
             std::ostringstream ss;
             switch (comp) {
@@ -1360,11 +1422,16 @@ std::string fragmentShader(const Config& config,
             fs << "    {\n";
             fs << "        float offset = (2.0 * (RF_FS_SCREEN_X * _timePad.x)) - 1.0 - u_fogParams.w;\n";
             fs << "        float floatindex = clamp(9.0 - abs(offset) * 9.0, 0.0, 9.0);\n";
-            fs << "        uint indexlower = uint(floatindex);\n";
-            fs << "        uint indexupper = min(indexlower + 1u, 9u);\n";
-            fs << "        float klower = u_fogRangeK[indexlower >> 2u][indexlower & 3u];\n";
-            fs << "        float kupper = u_fogRangeK[indexupper >> 2u][indexupper & 3u];\n";
-            fs << "        float k = lerp(klower, kupper, frac(floatindex));\n";
+            fs << "        uint idx = uint(floatindex);\n";
+            fs << "        float2 k01 = (idx & 1u) != 0u ? float2(u_fogRangeK[0].y, u_fogRangeK[0].z) : float2(u_fogRangeK[0].x, u_fogRangeK[0].y);\n";
+            fs << "        float2 k23 = (idx & 1u) != 0u ? float2(u_fogRangeK[0].w, u_fogRangeK[1].x) : float2(u_fogRangeK[0].z, u_fogRangeK[0].w);\n";
+            fs << "        float2 k45 = (idx & 1u) != 0u ? float2(u_fogRangeK[1].y, u_fogRangeK[1].z) : float2(u_fogRangeK[1].x, u_fogRangeK[1].y);\n";
+            fs << "        float2 k67 = (idx & 1u) != 0u ? float2(u_fogRangeK[1].w, u_fogRangeK[2].x) : float2(u_fogRangeK[1].z, u_fogRangeK[1].w);\n";
+            fs << "        float2 k89 = (idx & 1u) != 0u ? u_fogRangeK[2].yy : u_fogRangeK[2].xy;\n";
+            fs << "        float2 k03 = (idx & 2u) != 0u ? k23 : k01;\n";
+            fs << "        float2 k47 = (idx & 2u) != 0u ? k67 : k45;\n";
+            fs << "        float2 kp = (idx & 8u) != 0u ? k89 : ((idx & 4u) != 0u ? k47 : k03);\n";
+            fs << "        float k = lerp(kp.x, kp.y, frac(floatindex));\n";
             fs << "        fogZe *= sqrt(offset * offset + k * k) / k;\n";
             fs << "    }\n";
         }
