@@ -94,7 +94,10 @@ void Device::GetShaderConfig(shader::Config* config, int uniformMtx) {
     }
     for (int i = 0; i < m_submitState.numIndStages && i < 4; i++) {
         const u8 tm = (u8)m_submitState.indStages[i].texMapId;
-        if (tm < 8 && m_submitState.textures[tm].indexedMemory) {
+        if (tm >= 8)
+            continue;
+        config->texEnabled |= (1 << tm);
+        if (m_submitState.textures[tm].indexedMemory) {
             m_submitState.textures[tm].useIndexedSampling = 0;
             m_submitState.textures[tm].indexedMemory = 0;
             m_submitState.textures[tm].indexedLinear = 0;
@@ -103,7 +106,7 @@ void Device::GetShaderConfig(shader::Config* config, int uniformMtx) {
     int firstIndexedTlut = -1;
     for (int i = 0; i < 8; i++) {
         TexObjState& ts = m_submitState.textures[i];
-        if (!ts.valid || !ts.useIndexedSampling)
+        if (!(config->texEnabled & (1 << i)) || !ts.valid || !ts.useIndexedSampling)
             continue;
         if (firstIndexedTlut < 0) {
             firstIndexedTlut = (int)ts.tlutName;
@@ -114,6 +117,8 @@ void Device::GetShaderConfig(shader::Config* config, int uniformMtx) {
         }
     }
     for (int i = 0; i < 8; i++) {
+        if (!(config->texEnabled & (1 << i)))
+            continue;
         if (m_submitState.textures[i].valid || m_submitState.textures[i].gpuTexture) {
             const u8 lumaMode = m_submitState.textures[i].efbLumaMode;
             if (lumaMode == 1 || lumaMode == 3)
@@ -184,8 +189,6 @@ void Device::GetShaderConfig(shader::Config* config, int uniformMtx) {
         config->indStages[i].texMapId = (u8)m_submitState.indStages[i].texMapId;
         config->indStages[i].scaleS = (u8)m_submitState.indStages[i].scaleS;
         config->indStages[i].scaleT = (u8)m_submitState.indStages[i].scaleT;
-        if ((u8)m_submitState.indStages[i].texMapId < 8)
-            config->texEnabled |= (1 << (u8)m_submitState.indStages[i].texMapId);
     }
 
     config->numTexGens = m_submitState.numTexGens;

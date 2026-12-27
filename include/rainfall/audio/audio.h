@@ -68,6 +68,8 @@ void mixerLock();
 
 void mixerUnlock();
 
+void raiseThreadPriority();
+
 } // namespace rainfall::audio
 
 extern "C" {

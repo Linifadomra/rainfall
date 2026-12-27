@@ -11,6 +11,7 @@ if(RAINFALL_DEV_MODE)
         src/rainfall/dev/snapshot.cpp
         src/rainfall/dev/overlay.cpp
         src/rainfall/dev/console.cpp
+        src/rainfall/dev/shader_scan.cpp
     )
     target_sources(rainfall PRIVATE ${RAINFALL_DEV_SOURCES})
     target_compile_definitions(rainfall PUBLIC RAINFALL_DEV_MODE=1)

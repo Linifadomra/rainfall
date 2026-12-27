@@ -83,6 +83,12 @@ inline constexpr int kCancelled = 3;
 } // namespace rainfall::gpu
 
 namespace rainfall::gpu {
+struct PrebuildProgress {
+    bool pipelines;
+    u32  done;
+    u32  total;
+};
+
 void shaderPrebuildBegin(const char* seedDir);
 void shaderPrebuildCancel();
 u32  shaderPrebuildStep(float budgetMs);
@@ -91,6 +97,7 @@ u32  shaderPrebuildTotal();
 u32  shaderPrebuildCompleted();
 int  shaderPrebuildState();
 int  shaderPrebuildActive();
+PrebuildProgress shaderPrebuildProgress();
 
 void setCustomHLSLSource(const char* source);
 void setCustomHLSLSources(const char* vsSource, const char* fsSource);

@@ -97,6 +97,10 @@ void rainfall::audio::mixerUnlock() {
     mutexUnlock(&g_audioMixerLock);
 }
 
+void rainfall::audio::raiseThreadPriority() {
+    svcSetThreadPriority(CUR_THREAD_HANDLE, NX_AUDIO_THREAD_PRIO);
+}
+
 namespace rainfall::audio {
 static size_t alignBufferSize(size_t n) {
     return (n + 0xFFFu) & ~0xFFFu;

@@ -20,6 +20,10 @@ extern "C" unsigned int __stdcall timeEndPeriod(unsigned int uPeriod);
 #include <ctime>
 #endif
 
+#ifdef __APPLE__
+#include <mach/mach.h>
+#endif
+
 #include "dolphin/types.h"
 #include "dolphin/ai.h"
 #include "dolphin/dsp.h"
@@ -127,6 +131,34 @@ void rainfall::audio::mixerUnlock() {
     g_audioMixerMutex.unlock();
 }
 
+void rainfall::audio::raiseThreadPriority() {
+    SDL_SetCurrentThreadPriority(SDL_THREAD_PRIORITY_TIME_CRITICAL);
+
+#ifdef __APPLE__
+    const u32 period = (u32)(SDL_GetPerformanceFrequency() * PC_DMA_FRAME_SAMPLES / PC_AUDIO_SAMPLE_RATE);
+    thread_time_constraint_policy_data_t policy = {
+        .period = period,
+        .computation = period / 4,
+        .constraint = period / 2,
+        .preemptible = TRUE,
+    };
+    const kern_return_t result = thread_policy_set(pthread_mach_thread_np(pthread_self()), THREAD_TIME_CONSTRAINT_POLICY,
+                                                   (thread_policy_t)&policy, THREAD_TIME_CONSTRAINT_POLICY_COUNT);
+    if (result != KERN_SUCCESS) {
+        rainfall::logging::warn("audio", "real-time audio thread refused: %s", mach_error_string(result));
+    }
+#elif !defined(_WIN32)
+    struct sched_param sp = {};
+    sp.sched_priority = sched_get_priority_min(SCHED_FIFO) + 1;
+    if (pthread_setschedparam(pthread_self(), SCHED_FIFO, &sp) != 0) {
+        sp.sched_priority = sched_get_priority_min(SCHED_RR);
+        if (pthread_setschedparam(pthread_self(), SCHED_RR, &sp) != 0) {
+            setpriority(PRIO_PROCESS, 0, -10);
+        }
+    }
+#endif
+}
+
 namespace rainfall::audio {
 static bool initSDLAudio() {
     static bool registeredAtExit = false;
@@ -159,21 +191,10 @@ namespace rainfall::audio {
 static int SDLCALL audioThreadProc(void* param) {
     (void)param;
 
-    SDL_SetCurrentThreadPriority(SDL_THREAD_PRIORITY_TIME_CRITICAL);
+    rainfall::audio::raiseThreadPriority();
 
 #ifdef _WIN32
     timeBeginPeriod(1);
-#else
-    {
-        struct sched_param sp = {};
-        sp.sched_priority = sched_get_priority_min(SCHED_FIFO) + 1;
-        if (pthread_setschedparam(pthread_self(), SCHED_FIFO, &sp) != 0) {
-            sp.sched_priority = sched_get_priority_min(SCHED_RR);
-            if (pthread_setschedparam(pthread_self(), SCHED_RR, &sp) != 0) {
-                setpriority(PRIO_PROCESS, 0, -10);
-            }
-        }
-    }
 #endif
 
     Uint64 dmaIntervalTicks;
