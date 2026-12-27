@@ -3,10 +3,13 @@
 #include "rainfall/render/common/efb_poke_z.h"
 #include "rainfall/render/rf/renderer.h"
 
+#include <atomic>
+
 namespace rainfall::gx {
 
 static GXDrawSyncCallback s_drawSyncCallback = nullptr;
 static u16 s_drawSyncToken = 0;
+static std::atomic<GXDrawDoneCallback> s_drawDoneCallback{nullptr};
 
 void Device::GXSetMisc(GXMiscToken token, u32 val) { rainfall::logging::stub(); (void)token; (void)val; }
 void Device::GXFlush() { rainfall::logging::stub(); }
@@ -17,9 +20,17 @@ void Device::GXSetDrawSync(u16 token) {
     if (s_drawSyncCallback) s_drawSyncCallback(token);
 }
 u16  Device::GXReadDrawSync() { return s_drawSyncToken; }
-void Device::GXSetDrawDone() { rainfall::logging::stub(); }
-void Device::GXWaitDrawDone() { rainfall::logging::stub(); }
-void Device::GXDrawDone() { rainfall::logging::stub(); }
+void Device::GXSetDrawDone() {
+    GXDrawDoneCallback cb = s_drawDoneCallback.load(std::memory_order_acquire);
+    if (cb) {
+        cb();
+    }
+}
+void Device::GXWaitDrawDone() {}
+void Device::GXDrawDone() {
+    GXSetDrawDone();
+    GXWaitDrawDone();
+}
 void Device::GXPixModeSync() { rainfall::logging::stub(); }
 void Device::GXTexModeSync() { rainfall::logging::stub(); }
 
@@ -30,7 +41,9 @@ GXDrawSyncCallback Device::GXSetDrawSyncCallback(GXDrawSyncCallback cb) {
     s_drawSyncCallback = cb;
     return old;
 }
-GXDrawDoneCallback Device::GXSetDrawDoneCallback(GXDrawDoneCallback cb) { rainfall::logging::stub(); (void)cb; return nullptr; }
+GXDrawDoneCallback Device::GXSetDrawDoneCallback(GXDrawDoneCallback cb) {
+    return s_drawDoneCallback.exchange(cb, std::memory_order_acq_rel);
+}
 
 void Device::GXInitFifoBase(GXFifoObj* fifo, void* base, u32 size) { rainfall::logging::stub(); (void)fifo; (void)base; (void)size; }
 void Device::GXInitFifoPtrs(GXFifoObj* fifo, void* readPtr, void* writePtr) { rainfall::logging::stub(); (void)fifo; (void)readPtr; (void)writePtr; }

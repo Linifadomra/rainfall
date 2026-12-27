@@ -293,6 +293,7 @@ void DCFlushRange(void* addr, u32 nBytes) { rainfall::dl::cacheNoteCpuWrite(addr
 void DCFlushRangeNoSync(void* addr, u32 nBytes) { rainfall::dl::cacheNoteCpuWrite(addr, nBytes); }
 void DCStoreRange(void* addr, u32 nBytes) { rainfall::dl::cacheNoteCpuWrite(addr, nBytes); }
 void DCStoreRangeNoSync(void* addr, u32 nBytes) { rainfall::dl::cacheNoteCpuWrite(addr, nBytes); }
+void DCTouchRange(void* addr, u32 nBytes) { (void)addr; (void)nBytes; }
 void ICInvalidateRange(void* addr, u32 nBytes) {}
 void LCEnable() {}
 void LCDisable() {}
