@@ -654,7 +654,7 @@ std::string expandGlslNames(std::string source) {
     return source;
 }
 
-std::string bloomBlurPreamble(Lang language, bool fragment, bool depthAware) {
+std::string bloomBlurPreamble(Lang language, bool fragment) {
     std::string out;
     if (language == Lang::Hlsl) {
         if (!fragment) {
@@ -666,7 +666,7 @@ std::string bloomBlurPreamble(Lang language, bool fragment, bool depthAware) {
                    "    return o;\\\n"
                    "}\n";
         } else {
-            out += "cbuffer Params : register(b0, space3) { float4 u_params; float4 u_depthMap; };\n"
+            out += "cbuffer Params : register(b0, space3) { float4 u_params; };\n"
                    "Texture2D<float4> u_src : register(t0, space2);\n"
                    "SamplerState u_srcSamp : register(s0, space2);\n"
                    "#define RF_BLUR_FS_MAIN float4 PSMain(float4 pos : SV_Position) : SV_Target0 {\n"
@@ -677,11 +677,6 @@ std::string bloomBlurPreamble(Lang language, bool fragment, bool depthAware) {
                    "#define RF_BLUR_AXIS (u_params.y > 0.5 ? int2(1, 0) : int2(0, 1))\n"
                    "#define RF_BLUR_LOAD(p) u_src.Load(int3(p, 0))\n"
                    "#define RF_BLUR_FS_WRITE(x) return x;\n";
-            if (depthAware) {
-                out += "Texture2D<float> u_depth : register(t1, space2);\n"
-                       "SamplerState u_depthSamp : register(s1, space2);\n"
-                       "#define RF_BLUR_DEPTH(p) u_depth.Load(int3(int2(u_depthMap.xy + (float2(p) + 0.5) * u_depthMap.zw), 0))\n";
-            }
         }
         return out;
     }
@@ -697,14 +692,10 @@ std::string bloomBlurPreamble(Lang language, bool fragment, bool depthAware) {
                    "    return o;\\\n"
                    "}\n";
         } else {
-            out += "struct Params { float4 u_params; float4 u_depthMap; };\n"
+            out += "struct Params { float4 u_params; };\n"
                    "#define RF_BLUR_FS_MAIN fragment float4 PSMain(float4 pos [[position]], \\\n"
-                   "                                               constant Params& params [[buffer(0)]], \\\n";
-            if (depthAware) {
-                out += "                                               depth2d<float> u_depth [[texture(1)]], \\\n";
-            }
-            out += "                                               texture2d<float> u_src [[texture(0)]]) {\n"
-                   "#define RF_BLUR_DEPTH(p) u_depth.read(uint2(params.u_depthMap.xy + (float2(p) + 0.5) * params.u_depthMap.zw))\n"
+                   "                                               constant Params& params [[buffer(0)]], \\\n"
+                   "                                               texture2d<float> u_src [[texture(0)]]) {\n"
                    "#define RF_BLUR_FS_END }\n"
                    "#define RF_BLUR_POS int2(pos.xy)\n"
                    "#define RF_BLUR_TEX_DIMS(w, h) { w = u_src.get_width(); h = u_src.get_height(); }\n"
@@ -744,12 +735,6 @@ std::string bloomBlurPreamble(Lang language, bool fragment, bool depthAware) {
                "#define RF_BLUR_AXIS uAxis\n"
                "#define RF_BLUR_LOAD(p) texelFetch(uSrc, p, 0)\n"
                "#define RF_BLUR_FS_WRITE(x) oColor = x;\n";
-        if (depthAware) {
-            out += "uniform sampler2D uDepth;\n"
-                   "uniform vec4 uDepthMap;\n"
-                   "uniform vec2 uDepthRange;\n"
-                   "#define RF_BLUR_DEPTH(p) (uDepthRange.x + uDepthRange.y * texelFetch(uDepth, ivec2(uDepthMap.xy + (vec2(p) + 0.5) * uDepthMap.zw), 0).r)\n";
-        }
     }
     return out;
 }

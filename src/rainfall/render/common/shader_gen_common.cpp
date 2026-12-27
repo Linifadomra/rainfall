@@ -1532,9 +1532,9 @@ std::string bloomBlurVertex(Lang language) {
     return vs.str();
 }
 
-std::string bloomBlurFragment(Lang language, bool depthAware) {
+std::string bloomBlurFragment(Lang language) {
     std::ostringstream fs;
-    fs << bloomBlurPreamble(language, true, depthAware);
+    fs << bloomBlurPreamble(language, true);
     fs << "RF_BLUR_FS_MAIN\n"
           "    uint w, h;\n"
           "    RF_BLUR_TEX_DIMS(w, h);\n"
@@ -1542,18 +1542,12 @@ std::string bloomBlurFragment(Lang language, bool depthAware) {
           "    int2 axis = RF_BLUR_AXIS;\n"
           "    float4 sum = float4(0.0, 0.0, 0.0, 0.0);\n"
           "    float count = 0.0;\n"
-          "    int radius = RF_BLUR_RADIUS;\n";
-    if (depthAware)
-        fs << "    float farthest = RF_BLUR_DEPTH(c) * 1.05;\n";
-    fs << "    for (int o = -radius; o <= radius; o++) {\n"
+          "    int radius = RF_BLUR_RADIUS;\n"
+          "    for (int o = -radius; o <= radius; o++) {\n"
           "        int2 p = c + axis * o;\n"
-          "        if (p.x >= 0 && p.y >= 0 && p.x < int(w) && p.y < int(h)) {\n";
-    if (depthAware)
-        fs << "            float weight = (o == 0 || RF_BLUR_DEPTH(p) <= farthest) ? float(radius + 1 - abs(o)) : 0.0;\n";
-    else
-        fs << "            float weight = 1.0;\n";
-    fs << "            sum += RF_BLUR_LOAD(p) * weight;\n"
-          "            count += weight;\n"
+          "        if (p.x >= 0 && p.y >= 0 && p.x < int(w) && p.y < int(h)) {\n"
+          "            sum += RF_BLUR_LOAD(p);\n"
+          "            count += 1.0;\n"
           "        }\n"
           "    }\n"
           "    RF_BLUR_FS_WRITE(sum / max(count, 1.0));\n"

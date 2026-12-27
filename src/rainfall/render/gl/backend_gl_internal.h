@@ -23,7 +23,7 @@ void efbNoteIsCtf(const void* destPtr, u8 isCtf);
 int  efbIsCtfDest(const void* destPtr);
 
 gpu::Handle efbGetOrCreate(const void* destPtr, u16 w, u16 h, u8 isDepth);
-void efbComputeCap(u16 w, u16 h, u16* outW, u16* outH);
+void efbComputeCap(u8 isDepth, u16 w, u16 h, u16* outW, u16* outH);
 void textureFlushUploads();
 
 void resetPersistentVertices(void* state);

@@ -15,13 +15,6 @@ static inline int copyBloomBlurRadius(int enabled, u8 isCtf, u16 dstW, u16 dstH,
     int radius = (int)lroundf((float)capW / (float)dstW);
     return radius > 32 ? 32 : radius;
 }
-
-static inline int copySoftBlurRadius(u8 softBlur, u16 dstW, u16 capW) {
-    if (!softBlur || dstW == 0)
-        return 0;
-    int radius = (int)lroundf((float)capW / (float)dstW);
-    return radius > 32 ? 32 : radius;
-}
 } // namespace rainfall::efb
 
 namespace rainfall::efb {
