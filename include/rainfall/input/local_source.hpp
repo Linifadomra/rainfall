@@ -14,7 +14,6 @@ public:
     void Read(Status* out) override;
     void Reset() override;
     void SetMotor(u32 command) override;
-    void Tick() override; 
 
     bool IsActionHeld(int action) const;
 
