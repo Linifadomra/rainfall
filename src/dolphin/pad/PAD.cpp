@@ -1,4 +1,5 @@
 #include "rainfall/platform.h"
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <dolphin/pad.h>
@@ -23,15 +24,96 @@ static s8 stickToS8(f32 value)
     return (s8)scaled;
 }
 
-static s8 clampStick(s8 value)
+static constexpr PADClampRegion kClampRegion = {
+    .minTrigger  = 30,
+    .maxTrigger  = 180,
+    .minStick    = 15,
+    .maxStick    = 72,
+    .xyStick     = 40,
+    .minSubstick = 15,
+    .maxSubstick = 59,
+    .xySubstick  = 31,
+    .radStick    = 56,
+    .radSubstick = 44,
+};
+
+static void clampStick(s8* px, s8* py, s8 max, s8 xy, s8 min)
 {
-    if (value > 127) {
-        return 127;
+    int x = *px;
+    int y = *py;
+    const int signX = (x < 0) ? -1 : 1;
+    const int signY = (y < 0) ? -1 : 1;
+    x = (x < 0) ? -x : x;
+    y = (y < 0) ? -y : y;
+
+    x = (x <= min) ? 0 : (x - min);
+    y = (y <= min) ? 0 : (y - min);
+
+    if (x == 0 && y == 0) {
+        *px = 0;
+        *py = 0;
+        return;
     }
-    if (value < -127) {
-        return -127;
+
+    const int maxVal = max;
+    const int xyVal  = xy;
+    const int limit  = xyVal * maxVal;
+    const int dist   = (y <= x)
+        ? (xyVal * x + (maxVal - xyVal) * y)
+        : (xyVal * y + (maxVal - xyVal) * x);
+
+    if (dist > limit) {
+        x = (limit * x) / dist;
+        y = (limit * y) / dist;
     }
-    return value;
+
+    *px = static_cast<s8>(signX * x);
+    *py = static_cast<s8>(signY * y);
+}
+
+static void clampCircle(s8* px, s8* py, s8 radius, s8 min)
+{
+    int x = *px;
+    int y = *py;
+
+    if (x > -min && x < min) {
+        x = 0;
+    } else if (x > 0) {
+        x -= min;
+    } else {
+        x += min;
+    }
+
+    if (y > -min && y < min) {
+        y = 0;
+    } else if (y > 0) {
+        y -= min;
+    } else {
+        y += min;
+    }
+
+    const int rad     = radius;
+    const int squared = x * x + y * y;
+    if (squared > rad * rad) {
+        const int length = static_cast<int>(std::sqrt(static_cast<f32>(squared)));
+        x = (x * rad) / length;
+        y = (y * rad) / length;
+    }
+
+    *px = static_cast<s8>(x);
+    *py = static_cast<s8>(y);
+}
+
+static void clampTrigger(u8* trigger, u8 min, u8 max)
+{
+    if (*trigger <= min) {
+        *trigger = 0;
+    } else {
+        if (*trigger > max) {
+            *trigger = max;
+        }
+        *trigger = static_cast<u8>(*trigger - min);
+    }
 }
 
 static void writeStatus(PADStatus* out, const rainfall::pad::Status& s)
@@ -254,27 +336,40 @@ void PADClamp(PADStatus* status)
         return;
     }
 
+    const PADClampRegion& region = rainfall::pad::kClampRegion;
     for (int i = 0; i < PAD_MAX_CONTROLLERS; i++) {
         if (status[i].err != PAD_ERR_NONE) {
-            status[i].stickX       = 0;
-            status[i].stickY       = 0;
-            status[i].substickX    = 0;
-            status[i].substickY    = 0;
-            status[i].triggerLeft  = 0;
-            status[i].triggerRight = 0;
             continue;
         }
 
-        status[i].stickX    = rainfall::pad::clampStick(status[i].stickX);
-        status[i].stickY    = rainfall::pad::clampStick(status[i].stickY);
-        status[i].substickX = rainfall::pad::clampStick(status[i].substickX);
-        status[i].substickY = rainfall::pad::clampStick(status[i].substickY);
+        rainfall::pad::clampStick(&status[i].stickX, &status[i].stickY,
+            region.maxStick, region.xyStick, region.minStick);
+        rainfall::pad::clampStick(&status[i].substickX, &status[i].substickY,
+            region.maxSubstick, region.xySubstick, region.minSubstick);
+        rainfall::pad::clampTrigger(&status[i].triggerLeft, region.minTrigger, region.maxTrigger);
+        rainfall::pad::clampTrigger(&status[i].triggerRight, region.minTrigger, region.maxTrigger);
     }
 }
 
 void PADClampCircle(PADStatus* status)
 {
-    PADClamp(status);
+    if (status == nullptr) {
+        return;
+    }
+
+    const PADClampRegion& region = rainfall::pad::kClampRegion;
+    for (int i = 0; i < PAD_MAX_CONTROLLERS; i++) {
+        if (status[i].err != PAD_ERR_NONE) {
+            continue;
+        }
+
+        rainfall::pad::clampCircle(&status[i].stickX, &status[i].stickY,
+            region.radStick, region.minStick);
+        rainfall::pad::clampCircle(&status[i].substickX, &status[i].substickY,
+            region.radSubstick, region.minSubstick);
+        rainfall::pad::clampTrigger(&status[i].triggerLeft, region.minTrigger, region.maxTrigger);
+        rainfall::pad::clampTrigger(&status[i].triggerRight, region.minTrigger, region.maxTrigger);
+    }
 }
 
 void PADSetAnalogMode(u32 mode)
