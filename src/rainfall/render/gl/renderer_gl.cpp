@@ -2963,6 +2963,16 @@ rainfall::gpu::Handle rainfall::backend::GL::getNativeDevice() {
     return rainfall::gpu::kHandleNull;
 }
 
+#if !HAS_SDL3_GPU && (!defined(HAS_DEKO3D_BACKEND) || !HAS_DEKO3D_BACKEND)
+void* rainfall::renderer::getDevice() {
+    return nullptr;
+}
+
+void* rainfall::renderer::getQueue() {
+    return nullptr;
+}
+#endif
+
 void rainfall::backend::GL::setWindowViewport(int x, int y, int w, int h) {
     rainfall::gl::s_flushVpX = x; rainfall::gl::s_flushVpY = y; rainfall::gl::s_flushVpW = w; rainfall::gl::s_flushVpH = h;
 }
