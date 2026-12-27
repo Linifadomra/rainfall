@@ -951,6 +951,17 @@ void PC_PauseAST(bool paused) {
     (void)paused;
 }
 
+void rainfall::audio::shutdown() {
+    if (g_audioInitialized) {
+        rainfall::audioengine::reset();
+    } else {
+        mutexLock(&g_audioStateLock);
+        resetMixerStateLocked();
+        mutexUnlock(&g_audioStateLock);
+        PC_StopAST(0);
+    }
+}
+
 
 namespace rainfall {
 class AudioBackendNX final : public IRFAudioBackend {
