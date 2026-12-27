@@ -24,7 +24,7 @@ std::string bootstrapPreamble(Lang language, bool fragment,
                                          int maxDrawInstances, bool explicitBindings,
                                          bool boneWithPrev, bool drawArray);
 
-std::string bloomBlurPreamble(Lang language, bool fragment);
+std::string bloomBlurPreamble(Lang language, bool fragment, bool depthAware = false);
 
 std::string expandGlslNames(std::string source);
 

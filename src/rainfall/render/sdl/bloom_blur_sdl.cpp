@@ -12,6 +12,8 @@ SDL_GPUTextureFormat s_format = SDL_GPU_TEXTUREFORMAT_INVALID;
 SDL_GPUShader* s_vs = nullptr;
 SDL_GPUShader* s_fs = nullptr;
 SDL_GPUGraphicsPipeline* s_pipeline = nullptr;
+SDL_GPUShader* s_depthAwareFs = nullptr;
+SDL_GPUGraphicsPipeline* s_depthAwarePipeline = nullptr;
 SDL_GPUSampler* s_sampler = nullptr;
 SDL_GPUTexture* s_temp = nullptr;
 u16 s_tempWidth = 0;
@@ -51,6 +53,16 @@ bool ensurePipeline(SDL_GPUDevice* device, SDL_GPUTextureFormat format) {
     info.target_info.color_target_descriptions = &target;
     info.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
     s_pipeline = s_vs != nullptr && s_fs != nullptr ? SDL_CreateGPUGraphicsPipeline(device, &info) : nullptr;
+
+    std::string depthAwareSource = rainfall::shader::bloomBlurFragment(blurLang, true);
+    s_depthAwareFs = rainfall::gpu::compileShaderFromHLSL(device, depthAwareSource.c_str(), "PSMain", SDL_GPU_SHADERSTAGE_FRAGMENT, 1, 2);
+    if (s_vs != nullptr && s_depthAwareFs != nullptr) {
+        info.fragment_shader = s_depthAwareFs;
+        s_depthAwarePipeline = SDL_CreateGPUGraphicsPipeline(device, &info);
+    }
+    if (s_depthAwarePipeline == nullptr) {
+        rainfall::logging::error("bloomblur", "depth aware pipeline setup failed: %s", SDL_GetError());
+    }
 
     SDL_GPUSamplerCreateInfo sampler = {};
     s_sampler = SDL_CreateGPUSampler(device, &sampler);
@@ -105,6 +117,27 @@ void blurPass(SDL_GPUCommandBuffer* cmdBuf, SDL_GPUTexture* src, SDL_GPUTexture*
     SDL_EndGPURenderPass(pass);
 }
 
+void depthAwareBlurPass(SDL_GPUCommandBuffer* cmdBuf, SDL_GPUTexture* src, SDL_GPUTexture* dst, SDL_GPUTexture* depth, int radius,
+                        bool horizontal, const float depthMap[4]) {
+    SDL_GPUColorTargetInfo target = {};
+    target.texture = dst;
+    target.load_op = SDL_GPU_LOADOP_DONT_CARE;
+    target.store_op = SDL_GPU_STOREOP_STORE;
+
+    SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(cmdBuf, &target, 1, nullptr);
+    if (pass == nullptr) {
+        return;
+    }
+
+    const SDL_GPUTextureSamplerBinding bindings[2] = {{src, s_sampler}, {depth, s_sampler}};
+    const float params[8] = {(float)radius, horizontal ? 1.0f : 0.0f, 0.0f, 0.0f, depthMap[0], depthMap[1], depthMap[2], depthMap[3]};
+    SDL_BindGPUGraphicsPipeline(pass, s_depthAwarePipeline);
+    SDL_BindGPUFragmentSamplers(pass, 0, bindings, 2);
+    SDL_PushGPUFragmentUniformData(cmdBuf, 0, params, sizeof(params));
+    SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
+    SDL_EndGPURenderPass(pass);
+}
+
 }
 } // namespace rainfall::efb
 
@@ -123,16 +156,39 @@ void bloomBlurSDL3(SDL_GPUDevice* device, SDL_GPUCommandBuffer* cmdBuf, SDL_GPUT
     }
 }
 
+void depthAwareBlurSDL3(SDL_GPUDevice* device, SDL_GPUCommandBuffer* cmdBuf, SDL_GPUTextureFormat format, SDL_GPUTexture* tex, u16 width,
+                       u16 height, int radius, SDL_GPUTexture* depth, const ScaledSrcRect& depthRect) {
+    if (!ensurePipeline(device, format) || width == 0 || height == 0) {
+        return;
+    }
+    if (s_depthAwarePipeline == nullptr || depth == nullptr) {
+        bloomBlurSDL3(device, cmdBuf, format, tex, width, height, radius);
+        return;
+    }
+
+    const float depthMap[4] = {(float)depthRect.x, (float)depthRect.yTop, (float)depthRect.w / (float)width,
+                               (float)depthRect.h / (float)height};
+    SDL_GPUTexture* temp = ensureTemp(width, height);
+    if (temp != nullptr) {
+        depthAwareBlurPass(cmdBuf, tex, temp, depth, radius, true, depthMap);
+        depthAwareBlurPass(cmdBuf, temp, tex, depth, radius, false, depthMap);
+    }
+}
+
 void bloomBlurSDL3Shutdown() {
     if (s_device != nullptr) {
         if (s_temp != nullptr) SDL_ReleaseGPUTexture(s_device, s_temp);
         if (s_pipeline != nullptr) SDL_ReleaseGPUGraphicsPipeline(s_device, s_pipeline);
+        if (s_depthAwarePipeline != nullptr) SDL_ReleaseGPUGraphicsPipeline(s_device, s_depthAwarePipeline);
+        if (s_depthAwareFs != nullptr) SDL_ReleaseGPUShader(s_device, s_depthAwareFs);
         if (s_sampler != nullptr) SDL_ReleaseGPUSampler(s_device, s_sampler);
         if (s_vs != nullptr) SDL_ReleaseGPUShader(s_device, s_vs);
         if (s_fs != nullptr) SDL_ReleaseGPUShader(s_device, s_fs);
     }
     s_temp = nullptr;
     s_pipeline = nullptr;
+    s_depthAwarePipeline = nullptr;
+    s_depthAwareFs = nullptr;
     s_sampler = nullptr;
     s_vs = nullptr;
     s_fs = nullptr;

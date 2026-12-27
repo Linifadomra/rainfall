@@ -1495,10 +1495,10 @@ void rainfall::backend::GL::efbFlushDeferredDestroy() {
 
 
 namespace rainfall::gl {
-void efbComputeCap(u8 isDepth, u16 w, u16 h, u16* uw, u16* uh) {
+void efbComputeCap(u16 w, u16 h, u16* uw, u16* uh) {
     int gw = rainfall::renderer::getGameWidth();
     int gh = rainfall::renderer::getGameHeight();
-    rainfall::efb::copyComputeExtent(isDepth, w, h, g_rfRenderState.renderWidth, g_rfRenderState.renderHeight,
+    rainfall::efb::copyComputeExtent(0, w, h, g_rfRenderState.renderWidth, g_rfRenderState.renderHeight,
                            gw, gh, 0, uw, uh);
 }
 
@@ -1507,7 +1507,7 @@ gpu::Handle efbGetOrCreate(const void* destPtr, u16 w, u16 h, u8 isDepth) {
     std::lock_guard<std::recursive_mutex> tableLock(s_efbTableMutex);
     efbTableEnsureInit();
     u16 uw, uh;
-    rainfall::gl::efbComputeCap(isDepth, w, h, &uw, &uh);
+    rainfall::gl::efbComputeCap(w, h, &uw, &uh);
     gpu::Handle handle = (gpu::Handle)rainfall::efb::destTableGetOrCreate(&s_efbTable, destPtr, w, h, uw, uh, isDepth);
     if (haveContext) rainfall::gl::releaseContext();
     return handle;

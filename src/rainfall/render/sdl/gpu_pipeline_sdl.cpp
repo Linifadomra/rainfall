@@ -3372,7 +3372,7 @@ static u32 efbComputeMipLevels(u32 w, u32 h) {
     return levels;
 }
 
-static void efbComputeCap(u8 isDepth, u16 w, u16 h, u16* uw, u16* uh) {
+static void efbComputeCap(u16 w, u16 h, u16* uw, u16* uh) {
     int rw = 0, rh = 0;
     if (s_config.callbacks.getRenderWidth)
         rw = s_config.callbacks.getRenderWidth();
@@ -3380,18 +3380,18 @@ static void efbComputeCap(u8 isDepth, u16 w, u16 h, u16* uw, u16* uh) {
         rh = s_config.callbacks.getRenderHeight();
     int gw = rainfall::renderer::getGameWidth();
     int gh = rainfall::renderer::getGameHeight();
-    rainfall::efb::copyComputeExtentScaled(isDepth, w, h, rw, rh, gw, gh, rainfall::efb::kCopyMaxDim, uw, uh);
+    rainfall::efb::copyComputeExtentScaled(0, w, h, rw, rh, gw, gh, rainfall::efb::kCopyMaxDim, uw, uh);
 }
 
 void efbGetCopyExtent(u16 w, u16 h, u16* outW, u16* outH) {
-    rainfall::gpu::efbComputeCap(0, w, h, outW, outH);
+    rainfall::gpu::efbComputeCap(w, h, outW, outH);
 }
 
 SDL_GPUTexture* efbGetOrCreateTexture(SDL_GPUDevice* device, const void* destPtr, u16 w, u16 h,
                                            u8 isDepth) {
     rainfall::gpu::DeviceScopeLock lock;
     u16 uw, uh;
-    rainfall::gpu::efbComputeCap(isDepth, w, h, &uw, &uh);
+    rainfall::gpu::efbComputeCap(w, h, &uw, &uh);
 
     std::vector<SDL_GPUTexture*> pendingUntrack;
     std::vector<const void*> pendingLost;

@@ -169,8 +169,8 @@ TexHandle destTableLookupEx(DestTable* table, const void* destPtr, u16 w, u16 h,
     DestSlot* found = nullptr;
     for (int i = 0; i < table->count; i++) {
         DestSlot* slot = &table->entries[i];
-        if (slot->destPtr == destPtr && slot->texture != kTexNull && slot->width == w &&
-            slot->height == h) {
+        if (slot->destPtr == destPtr && slot->texture != kTexNull && slot->logicalW == w &&
+            slot->logicalH == h) {
             found = slot;
             break;
         }

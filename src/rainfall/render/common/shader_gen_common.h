@@ -72,6 +72,6 @@ std::string bootstrapFragment(const BootstrapTarget& target);
 std::string postProcessVertex(bool flipV);
 
 std::string bloomBlurVertex(Lang language);
-std::string bloomBlurFragment(Lang language);
+std::string bloomBlurFragment(Lang language, bool depthAware = false);
 
 } // namespace rainfall::shader

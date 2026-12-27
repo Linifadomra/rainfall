@@ -1617,7 +1617,11 @@ static void processFrame(gpu::FrameData* frameData) {
                         SDL_BlitGPUTexture(s_cmdBuf, &blit);
                         const int bloomRadius =
                             rainfall::efb::copyBloomBlurRadius(rainfall::renderer::isBloomBlurEnabled(), efb.isCtf, efb.dstW, efb.dstH, efbCapW);
-                        if (bloomRadius > 0) {
+                        const int softRadius = rainfall::efb::copySoftBlurRadius(efb.softBlur, efb.dstW, efbCapW);
+                        if (softRadius > 0) {
+                            rainfall::efb::depthAwareBlurSDL3(s_gpuDevice, s_cmdBuf, s_colorFormat, efbTex, efbCapW, efbCapH, softRadius,
+                                                              s_depthIsSampleable ? s_depthTextureSlots[s_curSlot] : nullptr, src);
+                        } else if (bloomRadius > 0) {
                             rainfall::efb::bloomBlurSDL3(s_gpuDevice, s_cmdBuf, s_colorFormat, efbTex, efbCapW, efbCapH, bloomRadius);
                         }
                         rainfall::gpu::efbNoteIsCtf(efb.destPtr, efb.isCtf);

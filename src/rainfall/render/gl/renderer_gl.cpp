@@ -1775,14 +1775,18 @@ static void executeColorCopyBlit(const rainfall::gpu::EFBCopyCmd& efb, GLuint de
         rainfall::efb::copyUseNearestFilter(efb.nearestFilter) ? GL_NEAREST : GL_LINEAR;
 
     u16 dstW = 0, dstH = 0;
-    rainfall::gl::efbComputeCap(0, efb.dstW, efb.dstH, &dstW, &dstH);
+    rainfall::gl::efbComputeCap(efb.dstW, efb.dstH, &dstW, &dstH);
 
     glBlitFramebuffer(src.x, src.yBottom, srcX1, srcY1,
                       0, (int)dstH, (int)dstW, 0,
                       GL_COLOR_BUFFER_BIT, filter);
 
     const int bloomRadius = rainfall::efb::copyBloomBlurRadius(rainfall::renderer::isBloomBlurEnabled(), efb.isCtf, efb.dstW, efb.dstH, dstW);
-    if (bloomRadius > 0) {
+    const int softRadius = rainfall::efb::copySoftBlurRadius(efb.softBlur, efb.dstW, dstW);
+    if (softRadius > 0) {
+        rainfall::efb::depthAwareBlurGL((unsigned int)destTexture, dstW, dstH, softRadius, s_resolveDepthTex, src,
+                                        rainfall::gl::reversedDepthActive());
+    } else if (bloomRadius > 0) {
         rainfall::efb::bloomBlurGL((unsigned int)destTexture, dstW, dstH, bloomRadius);
     }
 
@@ -1800,6 +1804,9 @@ static void executeDepthCopyIA8(const rainfall::gpu::EFBCopyCmd& efb, GLuint des
                           gameW, gameH, &src);
     if (src.w <= 0 || src.h <= 0) return;
 
+    u16 dstW = 0, dstH = 0;
+    rainfall::gl::efbComputeCap(efb.dstW, efb.dstH, &dstW, &dstH);
+
     float nl = (float)src.x / (float)s_renderWidth;
     float nb = (float)src.yBottom / (float)s_renderHeight;
     float nw = (float)src.w  / (float)s_renderWidth;
@@ -1808,7 +1815,7 @@ static void executeDepthCopyIA8(const rainfall::gpu::EFBCopyCmd& efb, GLuint des
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, s_efbCopyFbo);
     glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
                            GL_TEXTURE_2D, destTex, 0);
-    glViewport(0, 0, efb.dstW, efb.dstH);
+    glViewport(0, 0, dstW, dstH);
 
     glDisable(GL_DEPTH_TEST);
     glDisable(GL_BLEND);
@@ -1824,7 +1831,7 @@ static void executeDepthCopyIA8(const rainfall::gpu::EFBCopyCmd& efb, GLuint des
     glBindTexture(GL_TEXTURE_2D, s_resolveDepthTex);
     if (s_depthToIA8_uDepthTex >= 0) glUniform1i(s_depthToIA8_uDepthTex, 0);
     if (s_depthToIA8_uSrcRect  >= 0) glUniform4f(s_depthToIA8_uSrcRect, nl, nb + nh, nw, -nh);
-    if (s_depthToIA8_uDstSize  >= 0) glUniform2f(s_depthToIA8_uDstSize, (float)efb.dstW, (float)efb.dstH);
+    if (s_depthToIA8_uDstSize  >= 0) glUniform2f(s_depthToIA8_uDstSize, (float)dstW, (float)dstH);
 
     glBindVertexArray(s_depthToIA8Vao);
     glDrawArrays(GL_TRIANGLES, 0, 3);
@@ -2391,7 +2398,7 @@ static void processFrame(gpu::FrameData* frameData) {
                     rainfall::gl::resolveOffscreen(true);
                     executeDepthCopyIA8(efb, destTex);
                 } else {
-                    rainfall::gl::resolveOffscreen(false);
+                    rainfall::gl::resolveOffscreen(efb.softBlur != 0);
                     executeColorCopyBlit(efb, destTex);
                 }
                 rainfall::gl::invalidateRasterStateAfterPass();

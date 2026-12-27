@@ -281,6 +281,7 @@ struct EFBCopyCmd {
     u8 isDepth;
     u8 nearestFilter;
     u8 isCtf;
+    u8 softBlur;
     u8 clearR, clearG, clearB, clearA;
     u8 kind;
 };

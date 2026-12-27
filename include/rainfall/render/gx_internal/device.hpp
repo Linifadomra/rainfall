@@ -410,5 +410,7 @@ Device& getDevice();
 void setEfbCopyFallback(const void* source, const void* fallback);
 const void* getEfbCopyFallbackSource();
 const void* getEfbCopyFallback();
+void setSoftEfbCopy(const void* dest);
+bool isSoftEfbCopy(const void* dest);
 
 } // namespace rainfall::gx

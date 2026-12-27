@@ -27,6 +27,10 @@ void setEfbCopyFallback(const void* dest, const void* fallbackDest) {
     rainfall::gx::setEfbCopyFallback(dest, fallbackDest);
 }
 
+void setSoftEfbCopy(const void* dest) {
+    rainfall::gx::setSoftEfbCopy(dest);
+}
+
 static std::atomic<bool> s_depthAwareRefraction{false};
 
 void setDepthAwareRefraction(bool enabled) {

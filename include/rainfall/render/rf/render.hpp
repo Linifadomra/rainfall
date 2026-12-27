@@ -9,6 +9,7 @@ void setItem3DDrawMode(bool val);
 bool isItem3DDrawMode();
 
 void setEfbCopyFallback(const void* dest, const void* fallbackDest);
+void setSoftEfbCopy(const void* dest);
 void setDepthAwareRefraction(bool enabled);
 bool isDepthAwareRefractionEnabled();
 bool supportsDepthAwareRefraction();

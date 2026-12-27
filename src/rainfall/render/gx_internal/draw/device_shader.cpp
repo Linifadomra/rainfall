@@ -15,6 +15,7 @@ namespace rainfall::gx {
 
 static std::atomic<const void*> s_efbFallbackSource{nullptr};
 static std::atomic<const void*> s_efbFallbackDest{nullptr};
+static std::atomic<const void*> s_softEfbCopyDest{nullptr};
 
 void setEfbCopyFallback(const void* source, const void* fallback) {
     s_efbFallbackSource.store(source, std::memory_order_release);
@@ -27,6 +28,14 @@ const void* getEfbCopyFallbackSource() {
 
 const void* getEfbCopyFallback() {
     return s_efbFallbackDest.load(std::memory_order_acquire);
+}
+
+void setSoftEfbCopy(const void* dest) {
+    s_softEfbCopyDest.store(dest, std::memory_order_release);
+}
+
+bool isSoftEfbCopy(const void* dest) {
+    return dest != nullptr && s_softEfbCopyDest.load(std::memory_order_acquire) == dest;
 }
 
 void Device::GetShaderConfig(shader::Config* config, int uniformMtx) {
