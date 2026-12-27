@@ -124,7 +124,8 @@ static void buildProjectionForMotion(float out[16]) {
     memcpy(out, g_gxState.projection, 64);
     if (rainfall::renderer::clipDepthRemapEnabled()) {
         const bool glClipDepth = (g_rfBackend != nullptr &&
-                                  g_rfBackend->kind == rainfall::backend::Kind::Opengl &&
+                                  (g_rfBackend->kind == rainfall::backend::Kind::Opengl ||
+                                   g_rfBackend->kind == rainfall::backend::Kind::Deko3d) &&
                                   !g_rfBackend->reversedDepth);
         if (glClipDepth) {
             for (int i = 0; i < 4; i++) {
