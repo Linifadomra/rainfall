@@ -124,7 +124,6 @@ u32 PADGetSpec(void)
     return s_padSpec;
 }
 
-static const uint64_t kRumbleMinPulseMs = 90;
 static const uint32_t kRumbleDurationMs = 250;
 
 static float s_rumbleStrength = 1.0f;
@@ -146,9 +145,7 @@ void pcRumbleStart(rainfall::RumbleState& state, int device)
     }
     const uint16_t magnitude = (uint16_t)(0xFFFF * s_rumbleStrength);
     rainfall::input::gamepadRumble(device, magnitude, magnitude, kRumbleDurationMs);
-    state.startTime   = rainfall::platform::getTicks();
-    state.on          = true;
-    state.stopPending = false;
+    state.on = true;
 }
 
 void pcRumbleStopSoft(rainfall::RumbleState& state, int device)
@@ -156,16 +153,7 @@ void pcRumbleStopSoft(rainfall::RumbleState& state, int device)
     if (!state.on) {
         return;
     }
-    uint64_t now = rainfall::platform::getTicks();
-    if (now - state.startTime >= kRumbleMinPulseMs) {
-        if (rainfall::input::gamepadIsConnected(device)) {
-            rainfall::input::gamepadStopRumble(device);
-        }
-        state.on          = false;
-        state.stopPending = false;
-    } else {
-        state.stopPending = true;
-    }
+    pcRumbleStopHard(state, device);
 }
 
 void pcRumbleStopHard(rainfall::RumbleState& state, int device)
@@ -173,23 +161,7 @@ void pcRumbleStopHard(rainfall::RumbleState& state, int device)
     if (rainfall::input::gamepadIsConnected(device)) {
         rainfall::input::gamepadStopRumble(device);
     }
-    state.on          = false;
-    state.stopPending = false;
-    state.startTime   = 0;
-}
-
-void pcRumbleTick(rainfall::RumbleState& state, int device)
-{
-    if (!state.on || !state.stopPending) {
-        return;
-    }
-    if (rainfall::platform::getTicks() - state.startTime >= kRumbleMinPulseMs) {
-        if (rainfall::input::gamepadIsConnected(device)) {
-            rainfall::input::gamepadStopRumble(device);
-        }
-        state.on          = false;
-        state.stopPending = false;
-    }
+    state.on = false;
 }
 
 void PADControlMotor(s32 chan, u32 command)

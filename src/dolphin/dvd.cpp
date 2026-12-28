@@ -1,4 +1,5 @@
 #include "dolphin/dvd.h"
+#include "rainfall/dvd_hook.hpp"
 #include "dolphin/gx/GXPriv.h"
 #include "dolphin/types.h"
 #include <algorithm>
@@ -110,7 +111,36 @@ std::string getFullPath(const std::string& gamePath) {
 
 }
 
+namespace {
+const rainfall::DvdFileHook* s_dvdFileHook = nullptr;
+} // namespace
+
+namespace rainfall {
+
+void setDvdFileHook(const DvdFileHook* hook) {
+    s_dvdFileHook = hook;
+}
+
+const DvdFileHook* getDvdFileHook() {
+    return s_dvdFileHook;
+}
+
+} // namespace rainfall
+
 BOOL DVDOpen(const char* fileName, DVDFileInfo* fileInfo) {
+    if (s_dvdFileHook && s_dvdFileHook->openFile) {
+        void* handle = nullptr;
+        u32 length = 0;
+        if (!s_dvdFileHook->openFile(fileName, &handle, &length)) {
+            return FALSE;
+        }
+        *fileInfo = {};
+        fileInfo->startAddr = 0;
+        fileInfo->length = length;
+        fileInfo->pcFileHandle = static_cast<FILE*>(handle);
+        return TRUE;
+    }
+
     std::string fullPath = rainfall::utils::getFullPath(fileName);
 
     FILE* fp = pc_fopen(fullPath.c_str(), "rb");
@@ -135,7 +165,11 @@ BOOL DVDOpen(const char* fileName, DVDFileInfo* fileInfo) {
 
 BOOL DVDClose(DVDFileInfo* fileInfo) {
     if (fileInfo->pcFileHandle) {
-        fclose((FILE*)fileInfo->pcFileHandle);
+        if (s_dvdFileHook && s_dvdFileHook->closeFile) {
+            s_dvdFileHook->closeFile(fileInfo->pcFileHandle);
+        } else {
+            fclose((FILE*)fileInfo->pcFileHandle);
+        }
         fileInfo->pcFileHandle = NULL;
     }
     return TRUE;
@@ -143,6 +177,10 @@ BOOL DVDClose(DVDFileInfo* fileInfo) {
 
 s32 DVDReadPrio(DVDFileInfo* fileInfo, void* buffer, s32 length, s32 offset, s32 prio) {
     if (!fileInfo->pcFileHandle) return -1;
+
+    if (s_dvdFileHook && s_dvdFileHook->readFile) {
+        return s_dvdFileHook->readFile(fileInfo->pcFileHandle, buffer, length, offset);
+    }
 
     FILE* fp = (FILE*)fileInfo->pcFileHandle;
     fseek(fp, offset, SEEK_SET);
@@ -176,12 +214,18 @@ s32 DVDConvertPathToEntrynum(const char* path) {
         }
     }
 
-    std::string fullPath = rainfall::utils::getFullPath(path);
-    FILE* fp = pc_fopen(fullPath.c_str(), "rb");
-    if (!fp) {
-        return -1;
+    if (s_dvdFileHook && s_dvdFileHook->exists) {
+        if (!s_dvdFileHook->exists(path)) {
+            return -1;
+        }
+    } else {
+        std::string fullPath = rainfall::utils::getFullPath(path);
+        FILE* fp = pc_fopen(fullPath.c_str(), "rb");
+        if (!fp) {
+            return -1;
+        }
+        fclose(fp);
     }
-    fclose(fp);
 
     if (g_dvdEntryCount < 4096) {
         int entryNum = g_dvdEntryCount++;
@@ -199,17 +243,24 @@ extern "C" const char* DVDGetPathFromEntrynum(s32 entryNum) {
     return nullptr;
 }
 
+static DVDDiskID s_diskId = {
+    {'G', 'Z', '2', 'E'},
+    {'0', '1'},
+    0,
+    0x99,
+    0,
+    0,
+    {0}
+};
+
 DVDDiskID* DVDGetCurrentDiskID() {
-    static DVDDiskID diskID = {
-        {'G', 'Z', '2', 'E'},
-        {'0', '1'},
-        0,
-        0x99,
-        0,
-        0,
-        {0}
-    };
-    return &diskID;
+    return &s_diskId;
+}
+
+void DVDSetCurrentDiskID(const DVDDiskID* id) {
+    if (id) {
+        s_diskId = *id;
+    }
 }
 
 BOOL DVDFastOpen(s32 entrynum, DVDFileInfo* fileInfo) {
@@ -244,16 +295,22 @@ BOOL DVDOpenDir(const char* dirName, DVDDir* dir) {
     dir->location = 0;
     dir->next = 0;
 
-    std::error_code ec;
-    const std::filesystem::path fullPath = rainfall::utils::getFullPath(dirName);
-    if (!std::filesystem::is_directory(fullPath, ec) || ec) {
-        return FALSE;
-    }
-
     DirListing listing;
-    for (const auto& entry : std::filesystem::directory_iterator(fullPath, ec)) {
-        std::error_code entryEc;
-        listing.entries.emplace_back(entry.path().filename().string(), entry.is_directory(entryEc));
+    if (s_dvdFileHook && s_dvdFileHook->listDir) {
+        if (!s_dvdFileHook->listDir(dirName, listing.entries)) {
+            return FALSE;
+        }
+    } else {
+        std::error_code ec;
+        const std::filesystem::path fullPath = rainfall::utils::getFullPath(dirName);
+        if (!std::filesystem::is_directory(fullPath, ec) || ec) {
+            return FALSE;
+        }
+
+        for (const auto& entry : std::filesystem::directory_iterator(fullPath, ec)) {
+            std::error_code entryEc;
+            listing.entries.emplace_back(entry.path().filename().string(), entry.is_directory(entryEc));
+        }
     }
     std::sort(listing.entries.begin(), listing.entries.end());
 

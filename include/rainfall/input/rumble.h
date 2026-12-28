@@ -6,9 +6,7 @@
 
 namespace rainfall {
 struct RumbleState {
-    uint64_t startTime   = 0;
-    bool     on          = false;
-    bool     stopPending = false;
+    bool on = false;
 };
 } // namespace rainfall
 
@@ -18,6 +16,5 @@ void pcRumblePreview(float strength);
 void pcRumbleStart(rainfall::RumbleState& state, int device);
 void pcRumbleStopSoft(rainfall::RumbleState& state, int device);
 void pcRumbleStopHard(rainfall::RumbleState& state, int device);
-void pcRumbleTick(rainfall::RumbleState& state, int device);
 
 #endif /* RAINFALL_INPUT_RUMBLE_H */

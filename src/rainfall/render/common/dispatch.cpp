@@ -6,6 +6,7 @@
 #include "rainfall/render/rf/widescreen.h"
 #include "rainfall/render/gpu/gpu.h"
 #include "rainfall/window.h"
+#include "rainfall/vi.h"
 #include "rainfall/profiling.h"
 #include "rainfall/log.h"
 #include <atomic>
@@ -295,6 +296,9 @@ bool rainfall::renderer::beginFrame() {
 void rainfall::renderer::endFrame() {
     RF_ZONE_NAMED("renderer::endFrame");
     if (!g_rfBackend) return;
+    if (rainfall::gpu::FrameData* frameData = rainfall::renderer::getFrameData()) {
+        frameData->viBlack = rainfall::vi::isBlack() ? 1 : 0;
+    }
     s_frameRecording.store(false, std::memory_order_release);
     g_rfBackend->endFrame();
 }

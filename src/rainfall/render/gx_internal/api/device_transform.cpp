@@ -5,11 +5,29 @@
 namespace rainfall::gx {
 
 void Device::GXSetProjection(const f32 mtx[4][4], GXProjectionType type) {
+    if (!mtx)
+        return;
+
+    f32 canonical[4][4] = {};
+    canonical[0][0] = mtx[0][0];
+    canonical[1][1] = mtx[1][1];
+    canonical[2][2] = mtx[2][2];
+    canonical[2][3] = mtx[2][3];
+    if (type == GX_ORTHOGRAPHIC) {
+        canonical[0][3] = mtx[0][3];
+        canonical[1][3] = mtx[1][3];
+        canonical[3][3] = 1.0f;
+    } else {
+        canonical[0][2] = mtx[0][2];
+        canonical[1][2] = mtx[1][2];
+        canonical[3][2] = -1.0f;
+    }
+
     const bool mirror = rainfall::renderer::isMirrorModeEnabled() && type == GX_ORTHOGRAPHIC;
     const bool wide   = rainfall::widescreen::isEnabled() && type == GX_ORTHOGRAPHIC;
     if (mirror || wide) {
         f32 adjusted[4][4];
-        memcpy(adjusted, mtx, sizeof(adjusted));
+        memcpy(adjusted, canonical, sizeof(adjusted));
         if (wide) {
             rainfall::widescreen::applyOrtho(adjusted);
         }
@@ -27,7 +45,7 @@ void Device::GXSetProjection(const f32 mtx[4][4], GXProjectionType type) {
                 m_submitState.projection[0][3] = -m_submitState.projection[0][3];
             }
         } else {
-            memcpy(m_submitState.projection, mtx, sizeof(Mtx44));
+            memcpy(m_submitState.projection, canonical, sizeof(Mtx44));
         }
         m_submitState.projType = type;
         state::setDirty(&m_submitState, gx::dirty::Matrix);
@@ -35,8 +53,8 @@ void Device::GXSetProjection(const f32 mtx[4][4], GXProjectionType type) {
     }
     rainfall::gx::cmdWriteOpcode(gpu::RenderCommandOpcode::GxSetProjection);
     rainfall::gx::cmdWriteU8((u8)type);
-    rainfall::gx::cmdWriteData(mtx, sizeof(Mtx44));
-    memcpy(m_submitState.projection, mtx, sizeof(Mtx44));
+    rainfall::gx::cmdWriteData(canonical, sizeof(Mtx44));
+    memcpy(m_submitState.projection, canonical, sizeof(Mtx44));
     m_submitState.projType = type;
     state::setDirty(&m_submitState, gx::dirty::Matrix);
 }

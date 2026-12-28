@@ -3,6 +3,15 @@
 
 using namespace rainfall::module;
 
+extern "C" {
+const void* __OSStringTable = nullptr;
+}
+
+void OSSetStringTable(const void* stringTable)
+{
+    __OSStringTable = stringTable;
+}
+
 static const char* NameFromModule(OSModuleInfo* module)
 {
     return reinterpret_cast<const char*>(module->nameOffset);

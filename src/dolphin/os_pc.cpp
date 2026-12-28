@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <atomic>
 #include <chrono>
 #include <thread>
 #include "dolphin/os.h"
@@ -377,12 +378,19 @@ u32 OSGetResetCode(void) {
     return 0;
 }
 
+static std::atomic<u32> g_osSoundMode{OS_SOUND_MODE_STEREO};
+
 u32 OSGetSoundMode(void) {
-    return 1;
+    return g_osSoundMode.load(std::memory_order_acquire);
 }
 
 void OSSetSoundMode(u32 mode) {
-    (void)mode;
+    const u32 normalized = (mode == OS_SOUND_MODE_MONO) ? OS_SOUND_MODE_MONO : OS_SOUND_MODE_STEREO;
+    g_osSoundMode.store(normalized, std::memory_order_release);
+}
+
+u16 OSGetFontEncode(void) {
+    return OS_FONT_ENCODE_ANSI;
 }
 
 void OSInitFastCast(void) {}

@@ -1122,10 +1122,13 @@ void Backend::render(stratus::CommandList& commands) {
 
     rainfall::renderer::helpers::ViewportRect window;
     rainfall::renderer::helpers::applyLetterbox(m_width, m_height, m_gameAspect.load(), &window);
-    if (window.x || window.y || window.width != m_width || window.height != m_height) {
+    const bool black = m_submit->viBlack != 0;
+    if (black || window.x || window.y || window.width != m_width || window.height != m_height) {
         commands.beginRenderPass({.clearColor = {0.0f, 0.0f, 0.0f, 1.0f}});
         commands.endRenderPass();
     }
+    if (black)
+        return;
     stratus::TextureHandle presented = m_color;
 #if RF_POST_PROCESSING
     postProcessRun(commands, presented, m_depth, static_cast<uint32_t>(m_renderWidth),

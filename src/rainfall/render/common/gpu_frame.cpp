@@ -122,9 +122,10 @@ u64 hashBytes64(const void* data, u32 size, u64 seed) {
     u64 hash = seed ^ size;
 
     const u32 chunkCount = size >> 3;
-    const u64* chunks = (const u64*)bytes;
     for (u32 i = 0; i < chunkCount; i++) {
-        hash ^= chunks[i];
+        u64 chunk;
+        memcpy(&chunk, bytes + (i << 3), sizeof(chunk));
+        hash ^= chunk;
         hash *= 0x100000001b3ULL;
     }
 
@@ -297,6 +298,7 @@ void reset(gpu::FrameData* frame) {
     frame->peekZRequestCount = 0;
     frame->imguiDrawData = nullptr;
     frame->mirrorMode = 0;
+    frame->viBlack = 0;
 }
 
 #if RF_GPU_STATE_VTX_DEDUP
