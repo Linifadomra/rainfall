@@ -681,7 +681,7 @@ static void resolvePendingDepthReadback() {
     }
 }
 
-static void presentOffscreen(DkCmdBuf cmdbuf, int swapchainSlot) {
+static void presentOffscreen(DkCmdBuf cmdbuf, int swapchainSlot, bool viBlack) {
     DkImageView fbView;
     dkImageViewDefaults(&fbView, &g_framebuffers[swapchainSlot]);
     DkImageView const* colorTargets[] = {&fbView};
@@ -694,22 +694,24 @@ static void presentOffscreen(DkCmdBuf cmdbuf, int swapchainSlot) {
     dkCmdBufSetScissors(cmdbuf, 0, &scissor, 1);
     dkCmdBufClearColorFloat(cmdbuf, 0, DkColorMask_RGBA, 0.0f, 0.0f, 0.0f, 1.0f);
 
-    DkImageView srcView;
-    dkImageViewDefaults(&srcView, &s_offscreenColorImage);
+    if (!viBlack) {
+        DkImageView srcView;
+        dkImageViewDefaults(&srcView, &s_offscreenColorImage);
 
-    const int dstX0 = s_viewport.x;
-    const int dstY0 = static_cast<int>(g_fbHeight) - (s_viewport.y + s_viewport.height);
-    const int dstX1 = s_viewport.x + s_viewport.width;
-    const int dstY1 = dstY0 + s_viewport.height;
+        const int dstX0 = s_viewport.x;
+        const int dstY0 = static_cast<int>(g_fbHeight) - (s_viewport.y + s_viewport.height);
+        const int dstX1 = s_viewport.x + s_viewport.width;
+        const int dstY1 = dstY0 + s_viewport.height;
 
-    DkImageRect srcRect = rainfall::deko3d::dkImageRect2D(0, 0, static_cast<u32>(s_renderWidth),
-                                          static_cast<u32>(s_renderHeight));
-    DkImageRect dstRect = rainfall::deko3d::dkImageRect2D(static_cast<u32>(dstX0), static_cast<u32>(dstY0),
-                                           static_cast<u32>(dstX1 - dstX0),
-                                           static_cast<u32>(dstY1 - dstY0));
+        DkImageRect srcRect = rainfall::deko3d::dkImageRect2D(0, 0, static_cast<u32>(s_renderWidth),
+                                              static_cast<u32>(s_renderHeight));
+        DkImageRect dstRect = rainfall::deko3d::dkImageRect2D(static_cast<u32>(dstX0), static_cast<u32>(dstY0),
+                                               static_cast<u32>(dstX1 - dstX0),
+                                               static_cast<u32>(dstY1 - dstY0));
 
-    dkCmdBufBlitImage(cmdbuf, &srcView, &srcRect, &fbView, &dstRect,
-                      DkBlitFlag_FilterLinear, 0);
+        dkCmdBufBlitImage(cmdbuf, &srcView, &srcRect, &fbView, &dstRect,
+                          DkBlitFlag_FilterLinear, 0);
+    }
 
     dkCmdBufClearColorFloat(cmdbuf, 0, DkColorMask_A, 0.0f, 0.0f, 0.0f, 1.0f);
 }
@@ -877,7 +879,7 @@ static void processFrame(rainfall::gpu::FrameData* frameData) {
     if (dlSlot >= 0 && frameData->peekZRequestCount > 0) {
         recordDepthReadbackCopies(deko3dGetCmdBuf(), frameData, dlSlot);
     }
-    presentOffscreen(deko3dGetCmdBuf(), slot);
+    presentOffscreen(deko3dGetCmdBuf(), slot, frameData->viBlack != 0);
     rainfall::deko3d::signalUniformStreamFences(deko3dGetCmdBuf());
     signalFrameFence(deko3dGetCmdBuf());
 

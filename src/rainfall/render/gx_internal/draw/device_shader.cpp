@@ -242,14 +242,32 @@ void Device::GetShaderConfig(shader::Config* config, int uniformMtx) {
     if (m_submitState.vtxDesc[GX_VA_CLR1] != GX_NONE)
         config->vtxAttrMask |= shader::kVtxClr1;
 
-    bool alphaEnabled =
-        (m_submitState.alphaCompare.comp0 != GX_ALWAYS || m_submitState.alphaCompare.comp1 != GX_ALWAYS);
-    config->alphaCompareEnabled = alphaEnabled ? 1 : 0;
-    config->alphaCompare.comp0 = (u8)m_submitState.alphaCompare.comp0;
-    config->alphaCompare.ref0 = m_submitState.alphaCompare.ref0;
-    config->alphaCompare.op = (u8)m_submitState.alphaCompare.op;
-    config->alphaCompare.comp1 = (u8)m_submitState.alphaCompare.comp1;
-    config->alphaCompare.ref1 = m_submitState.alphaCompare.ref1;
+    const u8 comp0 = (u8)m_submitState.alphaCompare.comp0;
+    const u8 comp1 = (u8)m_submitState.alphaCompare.comp1;
+    const u8 op    = (u8)m_submitState.alphaCompare.op;
+    const bool alwaysPass =
+        (op == GX_AOP_AND  && comp0 == GX_ALWAYS && comp1 == GX_ALWAYS) ||
+        (op == GX_AOP_OR   && (comp0 == GX_ALWAYS || comp1 == GX_ALWAYS)) ||
+        (op == GX_AOP_XOR  && ((comp0 == GX_ALWAYS && comp1 == GX_NEVER) ||
+                               (comp0 == GX_NEVER  && comp1 == GX_ALWAYS))) ||
+        (op == GX_AOP_XNOR && ((comp0 == GX_ALWAYS && comp1 == GX_ALWAYS) ||
+                               (comp0 == GX_NEVER  && comp1 == GX_NEVER))) ||
+        (op != GX_AOP_AND && op != GX_AOP_OR && op != GX_AOP_XOR && op != GX_AOP_XNOR);
+    if (alwaysPass) {
+        config->alphaCompareEnabled = 0;
+        config->alphaCompare.comp0 = 0;
+        config->alphaCompare.ref0 = 0;
+        config->alphaCompare.op = 0;
+        config->alphaCompare.comp1 = 0;
+        config->alphaCompare.ref1 = 0;
+    } else {
+        config->alphaCompareEnabled = 1;
+        config->alphaCompare.comp0 = comp0;
+        config->alphaCompare.ref0 = (comp0 == GX_ALWAYS || comp0 == GX_NEVER) ? 0 : m_submitState.alphaCompare.ref0;
+        config->alphaCompare.op = op;
+        config->alphaCompare.comp1 = comp1;
+        config->alphaCompare.ref1 = (comp1 == GX_ALWAYS || comp1 == GX_NEVER) ? 0 : m_submitState.alphaCompare.ref1;
+    }
 
     config->zTexOp = (u8)m_submitState.zTexture.op;
     config->zTexFmt = (u8)m_submitState.zTexture.fmt;

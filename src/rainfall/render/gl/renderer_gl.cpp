@@ -2208,12 +2208,9 @@ static void resolveOffscreen(bool resolveDepth = false) {
     glBindFramebuffer(GL_FRAMEBUFFER, s_offscreenFbo);
 }
 
-static void blitGameToWindow(GLuint colorTex, bool mirror) {
+static void blitGameToWindow(GLuint colorTex, bool mirror, bool viBlack) {
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, s_resolveFbo);
-    glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, colorTex, 0);
     glDrawBuffer(GL_BACK);
-    glReadBuffer(GL_COLOR_ATTACHMENT0);
     glViewport(0, 0, s_windowWidth, s_windowHeight);
     glDisable(GL_BLEND);
     glDisable(GL_CULL_FACE);
@@ -2224,16 +2221,22 @@ static void blitGameToWindow(GLuint colorTex, bool mirror) {
     glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT);
 
-    const GLint dstLeft = s_viewport.x;
-    const GLint dstRight = s_viewport.x + s_viewport.width;
-    const GLint dstX0 = mirror ? dstRight : dstLeft;
-    const GLint dstY0 = s_windowHeight - (s_viewport.y + s_viewport.height);
-    const GLint dstX1 = mirror ? dstLeft : dstRight;
-    const GLint dstY1 = dstY0 + s_viewport.height;
-    glBlitFramebuffer(0, 0, s_renderWidth, s_renderHeight,
-                      dstX0, dstY0, dstX1, dstY1,
-                      GL_COLOR_BUFFER_BIT, GL_LINEAR);
-    glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, s_resolveColorTex, 0);
+    if (!viBlack) {
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, s_resolveFbo);
+        glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, colorTex, 0);
+        glReadBuffer(GL_COLOR_ATTACHMENT0);
+
+        const GLint dstLeft = s_viewport.x;
+        const GLint dstRight = s_viewport.x + s_viewport.width;
+        const GLint dstX0 = mirror ? dstRight : dstLeft;
+        const GLint dstY0 = s_windowHeight - (s_viewport.y + s_viewport.height);
+        const GLint dstX1 = mirror ? dstLeft : dstRight;
+        const GLint dstY1 = dstY0 + s_viewport.height;
+        glBlitFramebuffer(0, 0, s_renderWidth, s_renderHeight,
+                          dstX0, dstY0, dstX1, dstY1,
+                          GL_COLOR_BUFFER_BIT, GL_LINEAR);
+        glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, s_resolveColorTex, 0);
+    }
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     rainfall::gl::invalidateCachedDrawState();
 }
@@ -2430,10 +2433,12 @@ static void processFrame(gpu::FrameData* frameData) {
 
     GLuint finalColorTex = s_resolveColorTex;
 #if RF_POST_PROCESSING
-    rainfall::postprocess::glExecute(s_resolveColorTex, s_resolveDepthTex,
-                           (u32)s_renderWidth, (u32)s_renderHeight, &finalColorTex);
+    if (!frameData->viBlack) {
+        rainfall::postprocess::glExecute(s_resolveColorTex, s_resolveDepthTex,
+                               (u32)s_renderWidth, (u32)s_renderHeight, &finalColorTex);
+    }
 #endif
-    rainfall::gl::blitGameToWindow(finalColorTex, frameData->mirrorMode != 0);
+    rainfall::gl::blitGameToWindow(finalColorTex, frameData->mirrorMode != 0, frameData->viBlack != 0);
 
     rainfall::texturecache::flushDeferred();
     g_rfBackend->efbFlushDeferredDestroy();
