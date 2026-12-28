@@ -2647,7 +2647,7 @@ bool rainfall::backend::GL::init(const rainfall::backend::InitParams* params) {
     rainfall::window::setActive(rainfall::gl::s_window);
 
 #if RAINFALL_DEV_MODE
-    if (rainfall::dev::commonInit()) {
+    if (rainfall::dev::commonInit(!rainfall::gl::s_initParams.disableDevCrashHandler)) {
         rainfall::dev::overlayInitGL(static_cast<SDL_Window*>(rainfall::gl::s_window->getNativeHandle()));
     }
     rainfall::gl::s_devInitialized = true;

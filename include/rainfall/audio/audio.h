@@ -70,6 +70,9 @@ void mixerUnlock();
 
 void shutdown();
 
+void setMuted(bool muted);
+bool isMuted();
+
 } // namespace rainfall::audio
 
 extern "C" {

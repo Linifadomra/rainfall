@@ -2296,7 +2296,7 @@ bool rendererInit(const backend::InitParams* params) {
     rainfall::efb::pokeZSDLInit(s_gpuDevice, s_colorFormat, s_depthFormat);
 
 #if RAINFALL_DEV_MODE
-    if (rainfall::dev::commonInit()) {
+    if (rainfall::dev::commonInit(!s_initParams.disableDevCrashHandler)) {
         rainfall::dev::overlayInit(s_gpuDevice, static_cast<SDL_Window*>(s_window->getNativeHandle()));
     }
     s_devInitialized = true;

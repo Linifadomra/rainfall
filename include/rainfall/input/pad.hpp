@@ -24,6 +24,7 @@ public:
 
 void tickAll();
 void registerSource(int channel, ISource* source);
+ISource* getSource(int channel);
 
 void setMaxChannels(int count);
 int  GetMaxChannels();

@@ -28,6 +28,7 @@ public:
     void SetCStickInvert(bool invertX, bool invertY);
 
     void SetGamepadDevice(int deviceIndex); // RF_NO_GAMEPAD_DEVICE to disable
+    int  GetGamepadDevice() const;
     void SetKeyboardEnabled(bool enabled);
 
     void LockMouse();

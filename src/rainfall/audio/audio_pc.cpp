@@ -98,8 +98,6 @@ static SDL_Mutex* g_audioPumpMutex = nullptr;
 static SDL_Condition* g_audioPumpCond = nullptr;
 #endif
 
-static bool g_pcAudioMuted = false;
-
 static std::atomic<bool> g_inDMACallback{false};
 
 static std::mutex g_audioThreadMutex;
@@ -131,7 +129,7 @@ static void audioShutdownAtExit() {
     rainfall::audio::shutdown();
 }
 
-static std::mutex g_audioMixerMutex;
+static std::recursive_mutex g_audioMixerMutex;
 } // namespace rainfall::audio
 
 
@@ -159,7 +157,7 @@ static void pushAudioToSDL(s16* data, int numStereoFrames) {
     if (queued < PC_AUDIO_MIN_QUEUE_FRAMES) {
         rainfall::audio::sdlDevicePush(silence, PC_AUDIO_PREROLL_FRAMES - queued);
     }
-    if (g_pcAudioMuted) {
+    if (rainfall::audio::isMuted()) {
         memset(data, 0, numStereoFrames * PC_AUDIO_CHANNELS * sizeof(s16));
     }
     rainfall::audio::sdlDevicePush(data, numStereoFrames);
@@ -218,7 +216,7 @@ static int SDLCALL audioThreadProc(void* param) {
                 const bool gated = PC_BeginInterruptCallback() != FALSE;
                 g_inDMACallback.store(true, std::memory_order_release);
                 {
-                    std::lock_guard<std::mutex> mixerLock(g_audioMixerMutex);
+                    std::lock_guard<std::recursive_mutex> mixerLock(g_audioMixerMutex);
                     g_dmaCallback();
                 }
                 g_inDMACallback.store(false, std::memory_order_release);
@@ -391,14 +389,21 @@ u32 getSampleRate() {
 } // namespace rainfall::audioengine
 
 
+void rainfall::audio::setMuted(bool muted) {
+    rainfall::audio::sdlDeviceSetMuted(muted);
+}
+
+bool rainfall::audio::isMuted() {
+    return rainfall::audio::sdlDeviceGetMuted();
+}
+
 // TODO: currently called via extern "C" in host.
 extern "C" int pcAudioGetMuted() {
-    return rainfall::audio::g_pcAudioMuted ? 1 : 0;
+    return rainfall::audio::isMuted() ? 1 : 0;
 }
 
 extern "C" void pcAudioSetMuted(int muted) {
-    rainfall::audio::g_pcAudioMuted = (muted != 0);
-    rainfall::audio::sdlDeviceSetMuted(rainfall::audio::g_pcAudioMuted);
+    rainfall::audio::setMuted(muted != 0);
 }
 
 namespace rainfall::audio {
@@ -801,7 +806,7 @@ static int SDLCALL astPlaybackThreadProc(void* param) {
                         fadeDone = true;
                     }
                 }
-                float vol = g_pcAudioMuted ? 0.0f : (PC_AST_MASTER_GAIN * g_astFadeVolume * g_astStreamVolume);
+                float vol = rainfall::audio::isMuted() ? 0.0f : (PC_AST_MASTER_GAIN * g_astFadeVolume * g_astStreamVolume);
                 s32 v = (s32)(out[k] * vol);
                 if (v > 32767) v = 32767;
                 if (v < -32768) v = -32768;
@@ -1313,7 +1318,7 @@ void PC_MixAST(s16* output, int numSamples) {
 
     SDL_LockMutex(rainfall::audio::g_astDecodeLock);
 
-    float astVolume = rainfall::audio::g_pcAudioMuted ? 0.0f : rainfall::audio::g_astStreamVolume;
+    float astVolume = rainfall::audio::isMuted() ? 0.0f : rainfall::audio::g_astStreamVolume;
     int astChannels = (int)rainfall::audio::g_astHeader.channels;
 
     for (int i = 0; i < numSamples; i++) {

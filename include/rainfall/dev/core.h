@@ -66,7 +66,7 @@ void shutdown();
 void beginFrame();
 void endFrame();
 
-bool commonInit();
+bool commonInit(bool enableCrashHandler = true);
 void commonShutdown();
 
 u32  getFrameNumber();
@@ -122,7 +122,7 @@ static inline void init(const void* c)  { (void)c; }
 static inline void shutdown()       {}
 static inline void beginFrame()     {}
 static inline void endFrame()       {}
-static inline bool commonInit()     { return false; }
+static inline bool commonInit(bool e = true) { (void)e; return false; }
 static inline void commonShutdown() {}
 static inline u32  getFrameNumber() { return 0; }
 static inline u32  getDrawIndex()   { return 0; }

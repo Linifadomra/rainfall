@@ -1,6 +1,7 @@
 #include "rainfall/input/backend/input_backend.h"
 #include "rainfall/input/backend/mouse/input_mouse.h"
 #include "rainfall/input/backend/gyro/gyro_aim.h"
+#include "rainfall/input/backend/touch/touch_overlay.h"
 #include "rainfall/input/gamepad.h"
 #include "rainfall/input/hooks.h"
 #include "rainfall/input/input.hpp"
@@ -44,8 +45,13 @@ int findFreeSlot() {
     return -1;
 }
 
+bool isTouchOverlayJoystick(SDL_JoystickID which) {
+    const std::uint32_t touchId = rainfall::touchOverlay::getVirtualJoystickId();
+    return touchId != 0 && static_cast<std::uint32_t>(which) == touchId;
+}
+
 rainfall::input::Device gamepadDeviceFor(SDL_JoystickID which) {
-    return SDL_IsJoystickVirtual(which) ? rainfall::input::Device::Touch : rainfall::input::Device::Gamepad;
+    return isTouchOverlayJoystick(which) ? rainfall::input::Device::Touch : rainfall::input::Device::Gamepad;
 }
 
 void enableGamepadGyro(SDL_Gamepad* pad) {
@@ -210,17 +216,35 @@ bool rainfall::input::gamepadIsConnected(int device) {
 }
 
 int rainfall::input::gamepadTouchSlot() {
-    for (int i = 0; i < rainfall::input::kMaxGamepads; i++) {
-        if (gamepads[i] && SDL_IsJoystickVirtual(SDL_GetJoystickID(SDL_GetGamepadJoystick(gamepads[i]))))
-            return i;
-    }
-    return rainfall::input::kNoGamepadDevice;
+    const std::uint32_t touchId = rainfall::touchOverlay::getVirtualJoystickId();
+    if (touchId == 0) return rainfall::input::kNoGamepadDevice;
+    const int slot = findSlotForJoystick(static_cast<SDL_JoystickID>(touchId));
+    return slot >= 0 ? slot : rainfall::input::kNoGamepadDevice;
 }
 
 const char* rainfall::input::gamepadGetName(int device) {
     if (device < 0 || device >= rainfall::input::kMaxGamepads || !gamepads[device]) return "";
     const char* name = SDL_GetGamepadName(gamepads[device]);
     return name ? name : "";
+}
+
+rainfall::input::GamepadType rainfall::input::gamepadGetType(int device) {
+    if (device < 0 || device >= rainfall::input::kMaxGamepads || !gamepads[device]) {
+        return rainfall::input::GamepadType::Unknown;
+    }
+    switch (SDL_GetGamepadType(gamepads[device])) {
+        case SDL_GAMEPAD_TYPE_STANDARD:                   return rainfall::input::GamepadType::Standard;
+        case SDL_GAMEPAD_TYPE_XBOX360:                    return rainfall::input::GamepadType::Xbox360;
+        case SDL_GAMEPAD_TYPE_XBOXONE:                    return rainfall::input::GamepadType::XboxOne;
+        case SDL_GAMEPAD_TYPE_PS3:                        return rainfall::input::GamepadType::PS3;
+        case SDL_GAMEPAD_TYPE_PS4:                        return rainfall::input::GamepadType::PS4;
+        case SDL_GAMEPAD_TYPE_PS5:                        return rainfall::input::GamepadType::PS5;
+        case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO:        return rainfall::input::GamepadType::NintendoSwitchPro;
+        case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_LEFT:  return rainfall::input::GamepadType::NintendoSwitchJoyconLeft;
+        case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_RIGHT: return rainfall::input::GamepadType::NintendoSwitchJoyconRight;
+        case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_PAIR:  return rainfall::input::GamepadType::NintendoSwitchJoyconPair;
+        default:                                          return rainfall::input::GamepadType::Unknown;
+    }
 }
 
 void rainfall::input::gamepadInitAttached() {

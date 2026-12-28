@@ -41,6 +41,8 @@ struct RendererConfig {
 
     void (*onRenderThreadStart)(void* userData);
     void* renderThreadUserData;
+
+    bool disableDevCrashHandler;
 };
 } // namespace rainfall
 
@@ -88,6 +90,8 @@ int getGameHeight();
 void getViewport(int* x, int* y, int* w, int* h);
 bool isInitialized();
 const char* getBackend();
+backend::Kind getBackendKind();
+bool isThreaded();
 
 bool depthIsSampleable();
 bool hasStencil();

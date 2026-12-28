@@ -13,10 +13,14 @@
 #include "imgui.h"
 #endif
 
+#include <atomic>
 #include <cstdio>
 #include <cstdlib>
 #include <cstdarg>
 #include <cctype>
+#include <cstring>
+#include <mutex>
+#include <vector>
 
 namespace rainfall::dev {
 struct ConsoleLine {
@@ -24,8 +28,10 @@ struct ConsoleLine {
     rainfall::dev::ConsoleOutputType type;
 };
 
-static bool s_open = false;
+static std::atomic<bool> s_open{false};
 static bool s_initialized = false;
+
+static std::mutex s_consoleMutex;
 
 static char s_inputBuf[rainfall::dev::kConsoleMaxInput] = {};
 static char s_history[rainfall::dev::kConsoleMaxHistory][rainfall::dev::kConsoleMaxInput] = {};
@@ -40,9 +46,9 @@ static rainfall::ConsoleCommand s_commands[rainfall::dev::kConsoleMaxCommands] =
 static int s_commandCount = 0;
 
 static bool s_scrollToBottom = true;
-static bool s_focusInput = false;
+static std::atomic<bool> s_focusInput{false};
 
-static void addOutput(rainfall::dev::ConsoleOutputType type, const char* text) {
+static void addOutputLocked(rainfall::dev::ConsoleOutputType type, const char* text) {
     int idx = s_outputHead % rainfall::dev::kConsoleMaxOutput;
     strncpy(s_output[idx].text, text, 255);
     s_output[idx].text[255] = '\0';
@@ -52,16 +58,37 @@ static void addOutput(rainfall::dev::ConsoleOutputType type, const char* text) {
     s_scrollToBottom = true;
 }
 
+static void addOutput(rainfall::dev::ConsoleOutputType type, const char* text) {
+    std::lock_guard<std::mutex> lock(s_consoleMutex);
+    addOutputLocked(type, text);
+}
+
+static void registerCommandLocked(const char* name, const char* help, rainfall::ConsoleCommandFn fn) {
+    if (s_commandCount >= rainfall::dev::kConsoleMaxCommands) return;
+    rainfall::ConsoleCommand* cmd = &s_commands[s_commandCount++];
+    strncpy(cmd->name, name, 63); cmd->name[63] = '\0';
+    strncpy(cmd->help, help ? help : "", 127); cmd->help[127] = '\0';
+    cmd->fn = fn;
+}
+
 static void cmdHelp(int argc, const char** argv) {
     (void)argc; (void)argv;
+    std::vector<rainfall::ConsoleCommand> snapshot;
+    {
+        std::lock_guard<std::mutex> lock(s_consoleMutex);
+        int count = s_commandCount;
+        if (count > rainfall::dev::kConsoleMaxCommands) count = rainfall::dev::kConsoleMaxCommands;
+        snapshot.assign(s_commands, s_commands + count);
+    }
     rainfall::dev::consolePrint(rainfall::dev::ConsoleOutputType::Info, "=== Available Commands ===");
-    for (int i = 0; i < s_commandCount; i++) {
-        rainfall::dev::consolePrint(rainfall::dev::ConsoleOutputType::Text, "  %-20s %s", s_commands[i].name, s_commands[i].help);
+    for (const rainfall::ConsoleCommand& cmd : snapshot) {
+        rainfall::dev::consolePrint(rainfall::dev::ConsoleOutputType::Text, "  %-20s %s", cmd.name, cmd.help);
     }
 }
 
 static void cmdClear(int argc, const char** argv) {
     (void)argc; (void)argv;
+    std::lock_guard<std::mutex> lock(s_consoleMutex);
     s_outputCount = 0;
     s_outputHead = 0;
 }
@@ -189,6 +216,7 @@ static void cmdLogLevel(int argc, const char** argv) {
 
 
 void rainfall::dev::consoleInit() {
+    std::lock_guard<std::mutex> lock(s_consoleMutex);
     if (s_initialized) return;
 
     memset(s_inputBuf, 0, sizeof(s_inputBuf));
@@ -196,44 +224,46 @@ void rainfall::dev::consoleInit() {
     s_historyPos = -1;
     s_outputCount = 0;
     s_outputHead = 0;
+    s_scrollToBottom = true;
     s_commandCount = 0;
-    s_open = false;
+    s_open.store(false, std::memory_order_release);
+    s_focusInput.store(false, std::memory_order_release);
 
-    rainfall::dev::consoleRegisterCommand("help",          "List all commands",                cmdHelp);
-    rainfall::dev::consoleRegisterCommand("clear",         "Clear console output",             cmdClear);
-    rainfall::dev::consoleRegisterCommand("stats",         "Show frame statistics",            cmdStats);
-    rainfall::dev::consoleRegisterCommand("capture",       "Capture next frame to file",       cmdCapture);
-    rainfall::dev::consoleRegisterCommand("validate",      "Toggle validation (on/off)",       cmdValidate);
-    rainfall::dev::consoleRegisterCommand("wireframe",     "Toggle wireframe (on/off)",        cmdWireframe);
-    rainfall::dev::consoleRegisterCommand("notex",         "Toggle no-textures (on/off)",      cmdNoTextures);
-    rainfall::dev::consoleRegisterCommand("noblend",       "Toggle no-blend (on/off)",         cmdNoBlend);
-    rainfall::dev::consoleRegisterCommand("nocull",        "Toggle no-cull (on/off)",          cmdNoCull);
-    rainfall::dev::consoleRegisterCommand("nodepth",       "Toggle no-depth (on/off)",         cmdNoDepth);
-    rainfall::dev::consoleRegisterCommand("freeze",        "Toggle freeze frame",              cmdFreeze);
-    rainfall::dev::consoleRegisterCommand("tweak_reset",   "Reset all tweaker overrides",      cmdTweakReset);
-    rainfall::dev::consoleRegisterCommand("loglevel",      "Set log level (debug/info/warn/error)", cmdLogLevel);
+    registerCommandLocked("help",        "List all commands",                    cmdHelp);
+    registerCommandLocked("clear",       "Clear console output",                 cmdClear);
+    registerCommandLocked("stats",       "Show frame statistics",                cmdStats);
+    registerCommandLocked("capture",     "Capture next frame to file",           cmdCapture);
+    registerCommandLocked("validate",    "Toggle validation (on/off)",           cmdValidate);
+    registerCommandLocked("wireframe",   "Toggle wireframe (on/off)",            cmdWireframe);
+    registerCommandLocked("notex",       "Toggle no-textures (on/off)",          cmdNoTextures);
+    registerCommandLocked("noblend",     "Toggle no-blend (on/off)",             cmdNoBlend);
+    registerCommandLocked("nocull",      "Toggle no-cull (on/off)",              cmdNoCull);
+    registerCommandLocked("nodepth",     "Toggle no-depth (on/off)",             cmdNoDepth);
+    registerCommandLocked("freeze",      "Toggle freeze frame",                  cmdFreeze);
+    registerCommandLocked("tweak_reset", "Reset all tweaker overrides",          cmdTweakReset);
+    registerCommandLocked("loglevel",    "Set log level (debug/info/warn/error)", cmdLogLevel);
 
     s_initialized = true;
-    addOutput(rainfall::dev::ConsoleOutputType::Info, "Rainfall Dev Console initialized. Type 'help' for commands.");
+    addOutputLocked(rainfall::dev::ConsoleOutputType::Info, "Rainfall Dev Console initialized. Type 'help' for commands.");
 }
 
 void rainfall::dev::consoleShutdown() {
+    std::lock_guard<std::mutex> lock(s_consoleMutex);
     s_initialized = false;
 }
 
 void rainfall::dev::consoleToggle() {
-    s_open = !s_open;
-    if (s_open) s_focusInput = true;
+    bool expected = s_open.load(std::memory_order_acquire);
+    while (!s_open.compare_exchange_weak(expected, !expected, std::memory_order_acq_rel, std::memory_order_acquire)) {}
+    if (!expected) s_focusInput.store(true, std::memory_order_release);
 }
 
-bool rainfall::dev::consoleIsOpen() { return s_open; }
+bool rainfall::dev::consoleIsOpen() { return s_open.load(std::memory_order_acquire); }
 
 void rainfall::dev::consoleRegisterCommand(const char* name, const char* help, rainfall::ConsoleCommandFn fn) {
-    if (s_commandCount >= rainfall::dev::kConsoleMaxCommands) return;
-    rainfall::ConsoleCommand* cmd = &s_commands[s_commandCount++];
-    strncpy(cmd->name, name, 63); cmd->name[63] = '\0';
-    strncpy(cmd->help, help, 127); cmd->help[127] = '\0';
-    cmd->fn = fn;
+    if (!name || !name[0] || !fn) return;
+    std::lock_guard<std::mutex> lock(s_consoleMutex);
+    registerCommandLocked(name, help, fn);
 }
 
 void rainfall::dev::consolePrint(rainfall::dev::ConsoleOutputType type, const char* fmt, ...) {
@@ -254,38 +284,54 @@ void rainfall::dev::consoleExec(const char* cmdLine) {
 
     char display[rainfall::dev::kConsoleMaxInput + 4];
     snprintf(display, sizeof(display), "> %s", line);
-    addOutput(rainfall::dev::ConsoleOutputType::Cmd, display);
 
-    if (s_historyCount < rainfall::dev::kConsoleMaxHistory) {
-        strncpy(s_history[s_historyCount], line, rainfall::dev::kConsoleMaxInput - 1);
-        s_historyCount++;
-    } else {
-        memmove(&s_history[0], &s_history[1], (rainfall::dev::kConsoleMaxHistory - 1) * rainfall::dev::kConsoleMaxInput);
-        strncpy(s_history[rainfall::dev::kConsoleMaxHistory - 1], line, rainfall::dev::kConsoleMaxInput - 1);
+    {
+        std::lock_guard<std::mutex> lock(s_consoleMutex);
+        addOutputLocked(rainfall::dev::ConsoleOutputType::Cmd, display);
+        if (s_historyCount < rainfall::dev::kConsoleMaxHistory) {
+            strncpy(s_history[s_historyCount], line, rainfall::dev::kConsoleMaxInput - 1);
+            s_history[s_historyCount][rainfall::dev::kConsoleMaxInput - 1] = '\0';
+            s_historyCount++;
+        } else {
+            memmove(&s_history[0], &s_history[1], (rainfall::dev::kConsoleMaxHistory - 1) * rainfall::dev::kConsoleMaxInput);
+            strncpy(s_history[rainfall::dev::kConsoleMaxHistory - 1], line, rainfall::dev::kConsoleMaxInput - 1);
+            s_history[rainfall::dev::kConsoleMaxHistory - 1][rainfall::dev::kConsoleMaxInput - 1] = '\0';
+        }
+        s_historyPos = -1;
     }
-    s_historyPos = -1;
 
     const char* argv[16] = {};
     int argc = 0;
-    char* tok = strtok(line, " \t");
-    while (tok && argc < 16) {
-        argv[argc++] = tok;
-        tok = strtok(nullptr, " \t");
+    char* p = line;
+    while (*p && argc < 16) {
+        while (*p == ' ' || *p == '\t') p++;
+        if (!*p) break;
+        argv[argc++] = p;
+        while (*p && *p != ' ' && *p != '\t') p++;
+        if (*p) *p++ = '\0';
     }
     if (argc == 0) return;
 
-    for (int i = 0; i < s_commandCount; i++) {
-        if (strcasecmp(s_commands[i].name, argv[0]) == 0) {
-            s_commands[i].fn(argc, argv);
-            return;
+    rainfall::ConsoleCommandFn fn = nullptr;
+    {
+        std::lock_guard<std::mutex> lock(s_consoleMutex);
+        for (int i = 0; i < s_commandCount; i++) {
+            if (strcasecmp(s_commands[i].name, argv[0]) == 0) {
+                fn = s_commands[i].fn;
+                break;
+            }
         }
+    }
+    if (fn) {
+        fn(argc, argv);
+        return;
     }
 
     rainfall::dev::consolePrint(rainfall::dev::ConsoleOutputType::Error, "Unknown command: '%s'. Type 'help' for available commands.", argv[0]);
 }
 
 bool rainfall::dev::consoleWantsInput() {
-    return s_open;
+    return s_open.load(std::memory_order_acquire);
 }
 
 #ifdef RAINFALL_HAS_IMGUI
@@ -293,45 +339,56 @@ bool rainfall::dev::consoleWantsInput() {
 namespace rainfall::dev {
 static int inputCallback(ImGuiInputTextCallbackData* data) {
     if (data->EventFlag == ImGuiInputTextFlags_CallbackHistory) {
-        if (s_historyCount == 0) return 0;
+        char entry[rainfall::dev::kConsoleMaxInput] = {};
+        bool hasEntry = false;
+        {
+            std::lock_guard<std::mutex> lock(s_consoleMutex);
+            if (s_historyCount == 0) return 0;
 
-        if (data->EventKey == ImGuiKey_UpArrow) {
-            if (s_historyPos == -1) s_historyPos = s_historyCount - 1;
-            else if (s_historyPos > 0) s_historyPos--;
-        } else if (data->EventKey == ImGuiKey_DownArrow) {
-            if (s_historyPos != -1) {
-                s_historyPos++;
-                if (s_historyPos >= s_historyCount) s_historyPos = -1;
+            if (data->EventKey == ImGuiKey_UpArrow) {
+                if (s_historyPos == -1) s_historyPos = s_historyCount - 1;
+                else if (s_historyPos > 0) s_historyPos--;
+            } else if (data->EventKey == ImGuiKey_DownArrow) {
+                if (s_historyPos != -1) {
+                    s_historyPos++;
+                    if (s_historyPos >= s_historyCount) s_historyPos = -1;
+                }
+            }
+
+            if (s_historyPos >= 0) {
+                strncpy(entry, s_history[s_historyPos], sizeof(entry) - 1);
+                hasEntry = true;
             }
         }
 
-        if (s_historyPos >= 0) {
-            data->DeleteChars(0, data->BufTextLen);
-            data->InsertChars(0, s_history[s_historyPos]);
-        } else {
-            data->DeleteChars(0, data->BufTextLen);
+        data->DeleteChars(0, data->BufTextLen);
+        if (hasEntry) {
+            data->InsertChars(0, entry);
         }
     }
     else if (data->EventFlag == ImGuiInputTextFlags_CallbackCompletion) {
         const char* wordStart = data->Buf;
+        const size_t prefixLen = data->BufTextLen > 0 ? (size_t)data->BufTextLen : 0;
+        char matches[rainfall::dev::kConsoleMaxCommands][64];
         int matchCount = 0;
-        int lastMatch = -1;
-        for (int i = 0; i < s_commandCount; i++) {
-            if (strncasecmp(s_commands[i].name, wordStart, data->BufTextLen) == 0) {
-                matchCount++;
-                lastMatch = i;
+        {
+            std::lock_guard<std::mutex> lock(s_consoleMutex);
+            for (int i = 0; i < s_commandCount; i++) {
+                if (strncasecmp(s_commands[i].name, wordStart, prefixLen) == 0) {
+                    strncpy(matches[matchCount], s_commands[i].name, 63);
+                    matches[matchCount][63] = '\0';
+                    matchCount++;
+                }
             }
         }
         if (matchCount == 1) {
             data->DeleteChars(0, data->BufTextLen);
-            data->InsertChars(0, s_commands[lastMatch].name);
+            data->InsertChars(0, matches[0]);
             data->InsertChars(data->BufTextLen, " ");
         } else if (matchCount > 1) {
             rainfall::dev::consolePrint(rainfall::dev::ConsoleOutputType::Text, "Matches:");
-            for (int i = 0; i < s_commandCount; i++) {
-                if (strncasecmp(s_commands[i].name, wordStart, data->BufTextLen) == 0) {
-                    rainfall::dev::consolePrint(rainfall::dev::ConsoleOutputType::Text, "  %s", s_commands[i].name);
-                }
+            for (int i = 0; i < matchCount; i++) {
+                rainfall::dev::consolePrint(rainfall::dev::ConsoleOutputType::Text, "  %s", matches[i]);
             }
         }
     }
@@ -341,7 +398,7 @@ static int inputCallback(ImGuiInputTextCallbackData* data) {
 
 
 void rainfall::dev::consoleDrawImGui() {
-    if (!s_open) return;
+    if (!s_open.load(std::memory_order_acquire)) return;
 
     ImGuiIO& io = ImGui::GetIO();
     float consoleHeight = io.DisplaySize.y * 0.4f;
@@ -363,12 +420,24 @@ void rainfall::dev::consoleDrawImGui() {
         ImGui::BeginChild("ConsoleOutput", ImVec2(0, -footerHeight), false,
                           ImGuiWindowFlags_HorizontalScrollbar);
 
-        u32 start = (s_outputCount < rainfall::dev::kConsoleMaxOutput) ? 0 : (s_outputHead % rainfall::dev::kConsoleMaxOutput);
-        for (u32 i = 0; i < (u32)s_outputCount; i++) {
-            u32 idx = (start + i) % rainfall::dev::kConsoleMaxOutput;
-            const ConsoleLine* line = &s_output[idx];
+        std::vector<ConsoleLine> drawSnapshot;
+        bool scrollToBottom = false;
+        {
+            std::lock_guard<std::mutex> lock(s_consoleMutex);
+            const u32 count = (u32)s_outputCount;
+            drawSnapshot.reserve(count);
+            u32 start = (s_outputCount < rainfall::dev::kConsoleMaxOutput) ? 0 : (u32)(s_outputHead % rainfall::dev::kConsoleMaxOutput);
+            for (u32 i = 0; i < count; i++) {
+                u32 idx = (start + i) % rainfall::dev::kConsoleMaxOutput;
+                drawSnapshot.push_back(s_output[idx]);
+            }
+            scrollToBottom = s_scrollToBottom;
+            s_scrollToBottom = false;
+        }
+
+        for (const ConsoleLine& line : drawSnapshot) {
             ImVec4 color;
-            switch (line->type) {
+            switch (line.type) {
                 case rainfall::dev::ConsoleOutputType::Info:    color = ImVec4(0.4f, 0.7f, 1.0f, 1.0f); break;
                 case rainfall::dev::ConsoleOutputType::Warn:    color = ImVec4(1.0f, 0.9f, 0.3f, 1.0f); break;
                 case rainfall::dev::ConsoleOutputType::Error:   color = ImVec4(1.0f, 0.3f, 0.3f, 1.0f); break;
@@ -376,12 +445,11 @@ void rainfall::dev::consoleDrawImGui() {
                 case rainfall::dev::ConsoleOutputType::Cmd:     color = ImVec4(0.8f, 0.8f, 0.4f, 1.0f); break;
                 default:             color = ImVec4(0.85f, 0.85f, 0.85f, 1.0f); break;
             }
-            ImGui::TextColored(color, "%s", line->text);
+            ImGui::TextColored(color, "%s", line.text);
         }
 
-        if (s_scrollToBottom) {
+        if (scrollToBottom) {
             ImGui::SetScrollHereY(1.0f);
-            s_scrollToBottom = false;
         }
 
         ImGui::EndChild();
@@ -392,9 +460,8 @@ void rainfall::dev::consoleDrawImGui() {
                                           ImGuiInputTextFlags_CallbackCompletion |
                                           ImGuiInputTextFlags_CallbackHistory;
 
-        if (s_focusInput) {
+        if (s_focusInput.exchange(false, std::memory_order_acq_rel)) {
             ImGui::SetKeyboardFocusHere();
-            s_focusInput = false;
         }
 
         ImGui::PushItemWidth(-1);
@@ -404,7 +471,7 @@ void rainfall::dev::consoleDrawImGui() {
                 rainfall::dev::consoleExec(s_inputBuf);
                 s_inputBuf[0] = '\0';
             }
-            s_focusInput = true;
+            s_focusInput.store(true, std::memory_order_release);
         }
         ImGui::PopStyleColor();
         ImGui::PopItemWidth();
