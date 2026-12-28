@@ -56,7 +56,7 @@ OSTime __OSGetSystemTime();
 #define OSNanosecondsToTicks(nsec)   ((((OSTime)(nsec)) * (OS_TIMER_CLOCK / 125000)) / 8000)
 
 // Custom
-#define OSTicksToSeconds(ticks) ((f64)(ticks) / OS_TIMER_CLOCK)
+#define OSTicksToSeconds(ticks) (((OSTime)(ticks)) / OS_TIMER_CLOCK)
 #define OSTicksToMilliseconds(ticks) (((OSTime)(ticks)) / (OS_TIMER_CLOCK / 1000))
 #define OSTicksToMicroseconds(ticks) (((OSTime)(ticks)) / (OS_TIMER_CLOCK / 1000000))
 #define OSSecondsToTicks(sec) ((OSTime)(sec) * OS_TIMER_CLOCK)
