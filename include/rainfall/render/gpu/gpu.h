@@ -418,6 +418,12 @@ struct FrameData {
     void* imguiDrawData;
     u8 mirrorMode;
     u8 viBlack;
+    u32* pokeZData;
+    u32 pokeZCapacity;
+    u16 pokeZX;
+    u16 pokeZY;
+    u16 pokeZW;
+    u16 pokeZH;
 };
 } // namespace rainfall::gpu
 
@@ -515,6 +521,8 @@ const u8* getPaletteSnapshot(const gpu::FrameData* frame, u16 idx,
 void* decodeTexBinding(const gpu::FrameData* frame, const gpu::TexBinding& binding, bool* outIsEFB);
 
 void finalizeCommands(gpu::FrameData* frame);
+bool reservePokeZ(gpu::FrameData* frame, u32 count);
+void snapshotPokeZ(gpu::FrameData* frame);
 
 gpu::FrameData* getData(gpu::FrameData* frame);
 u32 mergeCommands(gpu::FrameData* frame);

@@ -1926,7 +1926,6 @@ static GLuint s_pokeZVao       = 0;
 static GLuint s_pokeZTex       = 0;
 static u32    s_pokeZTexW      = 0;
 static u32    s_pokeZTexH      = 0;
-static std::vector<u32>   s_pokeZDirtyZ24;
 static std::vector<float> s_pokeZDepth;
 } // namespace rainfall::gl
 
@@ -1973,51 +1972,43 @@ static bool createPokeZProgram() {
     return true;
 }
 
-static void applyPokeZ(bool willClearDepth) {
-    rainfall::render::efb::pokeZInit();
-    if (s_pokeZDirtyZ24.empty())
-        s_pokeZDirtyZ24.resize((size_t)rainfall::render::efb::kPokeZWidth *
-                               (size_t)rainfall::render::efb::kPokeZHeight);
-
-    rainfall::render::efb::PokeZDirtyRect dirty = {};
-    if (!rainfall::render::efb::pokeZTakeDirty(&dirty, s_pokeZDirtyZ24.data(),
-                                               (u32)s_pokeZDirtyZ24.size())) {
-        if (willClearDepth) rainfall::render::efb::pokeZOnDepthClear();
+static void applyPokeZ(const gpu::FrameData* frameData) {
+    if (!frameData || !frameData->pokeZData ||
+        frameData->pokeZW == 0 || frameData->pokeZH == 0)
         return;
-    }
     if (!s_pokeZProgram && !rainfall::gl::createPokeZProgram()) return;
 
     const float gameW = s_initParams.gameWidth  > 0 ? (float)s_initParams.gameWidth  : 640.0f;
     const float gameH = s_initParams.gameHeight > 0 ? (float)s_initParams.gameHeight : 480.0f;
     const float scaleX = (float)s_renderWidth / gameW;
     const float scaleY = (float)s_renderHeight / gameH;
-    float rect[4] = {(float)dirty.x * scaleX, (float)dirty.y * scaleY,
-                     (float)dirty.w * scaleX, (float)dirty.h * scaleY};
+    float rect[4] = {(float)frameData->pokeZX * scaleX, (float)frameData->pokeZY * scaleY,
+                     (float)frameData->pokeZW * scaleX, (float)frameData->pokeZH * scaleY};
     if (rect[2] < 1.0f) rect[2] = 1.0f;
     if (rect[3] < 1.0f) rect[3] = 1.0f;
 
-    const u32 count = (u32)dirty.w * dirty.h;
+    const u32 count = (u32)frameData->pokeZW * (u32)frameData->pokeZH;
     s_pokeZDepth.resize(count);
     const bool reversed = rainfall::gl::reversedDepthActive();
     for (u32 i = 0; i < count; i++) {
-        const float rev = rainfall::render::efb::gxZ24ToReversedDepth(s_pokeZDirtyZ24[i]);
+        const float rev = rainfall::render::efb::gxZ24ToReversedDepth(frameData->pokeZData[i]);
         s_pokeZDepth[i] = reversed ? rev : 1.0f - rev;
     }
 
     if (!s_pokeZTex) glGenTextures(1, &s_pokeZTex);
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, s_pokeZTex);
-    if (s_pokeZTexW != dirty.w || s_pokeZTexH != dirty.h) {
+    if (s_pokeZTexW != frameData->pokeZW || s_pokeZTexH != frameData->pokeZH) {
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, 0);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_R32F, dirty.w, dirty.h, 0, GL_RED, GL_FLOAT, nullptr);
-        s_pokeZTexW = dirty.w;
-        s_pokeZTexH = dirty.h;
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_R32F, frameData->pokeZW, frameData->pokeZH, 0, GL_RED, GL_FLOAT, nullptr);
+        s_pokeZTexW = frameData->pokeZW;
+        s_pokeZTexH = frameData->pokeZH;
     }
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, dirty.w, dirty.h, GL_RED, GL_FLOAT, s_pokeZDepth.data());
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, frameData->pokeZW, frameData->pokeZH, GL_RED, GL_FLOAT, s_pokeZDepth.data());
 
     GLint sx = (GLint)rect[0];
     GLint sy = (GLint)rect[1];
@@ -2061,7 +2052,7 @@ static void applyPokeZ(bool willClearDepth) {
 
 
 namespace rainfall::gl {
-static void clearOffscreenWithColor(float r, float g, float b, float a) {
+static void clearOffscreenWithColor(const gpu::FrameData* frameData, float r, float g, float b, float a) {
     glBindFramebuffer(GL_FRAMEBUFFER, s_offscreenFbo);
     glViewport(0, 0, s_renderWidth, s_renderHeight);
     glDisable(GL_SCISSOR_TEST);
@@ -2071,7 +2062,7 @@ static void clearOffscreenWithColor(float r, float g, float b, float a) {
     glClearDepth(rainfall::gl::reversedDepthActive() ? 0.0 : 1.0);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     rainfall::gl::invalidateCachedDrawState();
-    rainfall::gl::applyPokeZ(true);
+    rainfall::gl::applyPokeZ(frameData);
 }
 
 static void clearOffscreenEFBRegion(u16 srcX, u16 srcY, u16 srcW, u16 srcH,
@@ -2191,8 +2182,8 @@ static void flushDrawRangeToOffscreen(gpu::FrameData* frameData,
         glClearDepth(rainfall::gl::reversedDepthActive() ? 0.0 : 1.0);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
         rainfall::gl::invalidateCachedDrawState();
+        rainfall::gl::applyPokeZ(frameData);
     }
-    rainfall::gl::applyPokeZ(clear);
     rainfall::gl::snapshotSceneDepth(frameData, startCmd, endCmd);
     rainfall::gl::flushDrawCommandRangeInternal(s_vertexBuffer, s_vao, frameData, startCmd, endCmd,
                                       0, 0, s_renderWidth, s_renderHeight);
@@ -2386,7 +2377,7 @@ static void processFrame(gpu::FrameData* frameData) {
                 } else if (pending) {
                     clearPendingRegion(pending);
                 } else {
-                    clearOffscreenWithColor(clearR, clearG, clearB, clearA);
+                    clearOffscreenWithColor(frameData, clearR, clearG, clearB, clearA);
                 }
             },
             [&](const gpu::EFBCopyCmd& efb) {
@@ -2420,7 +2411,7 @@ static void processFrame(gpu::FrameData* frameData) {
             rainfall::gl::flushDrawRangeToOffscreen(frameData, 0, frameData->commandCount,
                                           true, clearR, clearG, clearB, clearA);
         } else {
-            clearOffscreenWithColor(clearR, clearG, clearB, clearA);
+            clearOffscreenWithColor(frameData, clearR, clearG, clearB, clearA);
         }
     }
 
@@ -2791,7 +2782,7 @@ bool rainfall::backend::GL::init(const rainfall::backend::InitParams* params) {
 
     float cr = 0, cg = 0, cb = 0, ca = 1;
     if (rainfall::gl::s_getClearColor) rainfall::gl::s_getClearColor(&cr, &cg, &cb, &ca);
-    rainfall::gl::clearOffscreenWithColor(cr, cg, cb, ca);
+    rainfall::gl::clearOffscreenWithColor(nullptr, cr, cg, cb, ca);
 
     rainfall::gl::s_threadedState.currentWriteFrame =
         rainfall::gpu::threadedAcquireWriteFrameIndexBlocking(&rainfall::gl::s_threadedState);

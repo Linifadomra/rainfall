@@ -1555,8 +1555,10 @@ static void processFrame(gpu::FrameData* frameData) {
                     dt.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
                 }
 
-                rainfall::efb::pokeZSDLPrepare(s_cmdBuf, needsClear, s_renderWidth, s_renderHeight,
-                                     s_initParams.gameWidth, s_initParams.gameHeight);
+                if (firstPass) {
+                    rainfall::efb::pokeZSDLPrepare(s_cmdBuf, frameData, s_renderWidth, s_renderHeight,
+                                         s_initParams.gameWidth, s_initParams.gameHeight);
+                }
 
                 char segLabel[64];
                 SDL_snprintf(segLabel, sizeof(segLabel), "seg %u-%u", cmdStart, cmdEnd);
@@ -1569,7 +1571,9 @@ static void processFrame(gpu::FrameData* frameData) {
                                              pending->srcW, pending->srcH, pending->clearR,
                                              pending->clearG, pending->clearB, pending->clearA);
                     }
-                    rainfall::efb::pokeZSDLApply(s_cmdBuf, rp, numCts, s_renderWidth, s_renderHeight);
+                    if (firstPass) {
+                        rainfall::efb::pokeZSDLApply(s_cmdBuf, rp, numCts, s_renderWidth, s_renderHeight);
+                    }
                     if (cmdStart < cmdEnd) {
                         RF_ZONE_NAMED("RenderPass:EFBSplit");
                         rainfall::gpu::flushDrawCommandRange(s_cmdBuf, rp, s_vertexBuffer, frameData, cmdStart, cmdEnd);
@@ -1656,9 +1660,6 @@ static void processFrame(gpu::FrameData* frameData) {
                     dt.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
                 }
 
-                rainfall::efb::pokeZSDLPrepare(s_cmdBuf, needsClear, s_renderWidth, s_renderHeight,
-                                     s_initParams.gameWidth, s_initParams.gameHeight);
-
                 SDL_PushGPUDebugGroup(s_cmdBuf, "seg-tail");
                 snapshotSceneDepth(s_cmdBuf, frameData, cmdStart, frameData->commandCount, needsClear);
                 SDL_GPURenderPass* rp = SDL_BeginGPURenderPass(s_cmdBuf, cts, numCts, &dt);
@@ -1668,7 +1669,6 @@ static void processFrame(gpu::FrameData* frameData) {
                                              pending->srcW, pending->srcH, pending->clearR,
                                              pending->clearG, pending->clearB, pending->clearA);
                     }
-                    rainfall::efb::pokeZSDLApply(s_cmdBuf, rp, numCts, s_renderWidth, s_renderHeight);
                     RF_ZONE_NAMED("RenderPass:EFBTail");
                     rainfall::gpu::flushDrawCommandRange(s_cmdBuf, rp, s_vertexBuffer, frameData,
                                                cmdStart, frameData->commandCount);
@@ -1700,7 +1700,7 @@ static void processFrame(gpu::FrameData* frameData) {
             depthTarget.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
         }
 
-        rainfall::efb::pokeZSDLPrepare(s_cmdBuf, true, s_renderWidth, s_renderHeight,
+        rainfall::efb::pokeZSDLPrepare(s_cmdBuf, frameData, s_renderWidth, s_renderHeight,
                              s_initParams.gameWidth, s_initParams.gameHeight);
 
         snapshotSceneDepth(s_cmdBuf, frameData, 0, frameData->commandCount, true);
