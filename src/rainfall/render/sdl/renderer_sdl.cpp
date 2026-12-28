@@ -1354,9 +1354,13 @@ static u32 fillSceneColorTargets(SDL_GPUColorTargetInfo out[2],
     return count;
 }
 
-static bool presentOffscreen(bool mirror) {
+static bool presentOffscreen(bool mirror, bool viBlack) {
     if (!s_swapchainTexture && !rainfall::sdlgpu::acquireSwapchainForPresent())
         return false;
+    if (viBlack) {
+        rainfall::sdlgpu::clearSwapchainToBlack();
+        return true;
+    }
     SDL_GPUTexture* blitSrc = s_offscreenColorSlots[s_curSlot];
 #if RF_POST_PROCESSING
     rainfall::postprocess::sdl3SetDepthTexture(s_depthTextureSlots[s_curSlot], s_depthIsSampleable);
@@ -1675,7 +1679,7 @@ static void processFrame(gpu::FrameData* frameData) {
         if (!completed)
             return;
 
-        if (!rainfall::sdlgpu::presentOffscreen(frameData->mirrorMode != 0))
+        if (!rainfall::sdlgpu::presentOffscreen(frameData->mirrorMode != 0, frameData->viBlack != 0))
             return;
     } else {
         SDL_GPUColorTargetInfo cts[2];
@@ -1711,8 +1715,10 @@ static void processFrame(gpu::FrameData* frameData) {
         }
 
         if (s_offscreenColorSlots[s_curSlot]) {
-            if (!rainfall::sdlgpu::presentOffscreen(frameData->mirrorMode != 0))
+            if (!rainfall::sdlgpu::presentOffscreen(frameData->mirrorMode != 0, frameData->viBlack != 0))
                 return;
+        } else if (frameData->viBlack != 0) {
+            rainfall::sdlgpu::clearSwapchainToBlack();
         }
     }
 

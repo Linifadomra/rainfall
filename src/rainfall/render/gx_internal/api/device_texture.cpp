@@ -90,6 +90,43 @@ inline bool texFormatIsPaletted(u8 format) {
     return format == GX_TF_C4 || format == GX_TF_C8 || format == GX_TF_C14X2;
 }
 
+bool updatePalettedIndexedSampling(TexObjState& ts, bool isEfb) {
+    const u8 prev = ts.useIndexedSampling;
+    if (!texFormatIsPaletted((u8)ts.format) ||
+        ts.tlutName >= GX_MAX_PALETTES || !g_palettes[ts.tlutName].valid) {
+        ts.useIndexedSampling = 0;
+        ts.indexedMemory = 0;
+        ts.indexedLinear = 0;
+        return ts.useIndexedSampling != prev;
+    }
+    if (isEfb) {
+        if (!ts.useIndexedSampling) {
+            ts.useIndexedSampling = 1;
+            ts.indexedLinear = (ts.magFilter != GX_NEAR) ? 1 : 0;
+            ts.minFilter = GX_NEAR;
+            ts.magFilter = GX_NEAR;
+        }
+        return ts.useIndexedSampling != prev;
+    }
+    const u8 fmt = (u8)ts.format;
+    if (ts.data && ts.width > 0 && ts.height > 0 && ts.width <= 4096 && ts.height <= 4096 &&
+        (fmt == GX_TF_C4 || fmt == GX_TF_C8) &&
+        rainfall::texturecache::paletteIndexSupported() &&
+        ts.minFilter == ts.magFilter &&
+        (ts.minFilter == GX_NEAR || ts.minFilter == GX_LINEAR) &&
+        !(rainfall::texpack::isEnabled() && rainfall::texpack::getTextureCount() > 0) &&
+        !rainfall::texpack::isDumpEnabled()) {
+        ts.useIndexedSampling = 1;
+        ts.indexedMemory = 1;
+        ts.indexedLinear = (ts.magFilter != GX_NEAR) ? 1 : 0;
+    } else {
+        ts.useIndexedSampling = 0;
+        ts.indexedMemory = 0;
+        ts.indexedLinear = 0;
+    }
+    return ts.useIndexedSampling != prev;
+}
+
 inline u8 pal_expand3to8(u8 val) { return (val << 5) | (val << 2) | (val >> 1); }
 inline u8 pal_expand4to8(u8 val) { return (val << 4) | val; }
 inline u8 pal_expand5to8(u8 val) { return (val << 3) | (val >> 2); }
@@ -438,12 +475,8 @@ void Device::GXLoadTexObj(const GXTexObj* obj, GXTexMapID id) {
                 else if (pcData->format == GX_TF_IA4)
                     m_submitState.textures[id].efbLumaMode = 4;
             }
-            bool isCI = texFormatIsPaletted(pcData->format);
-            if (isCI && pcData->tlutIdx < GX_MAX_PALETTES && g_palettes[pcData->tlutIdx].valid) {
-                m_submitState.textures[id].useIndexedSampling = 1;
-                m_submitState.textures[id].indexedLinear = (pcData->magFilter != GX_NEAR);
-                m_submitState.textures[id].minFilter = GX_NEAR;
-                m_submitState.textures[id].magFilter = GX_NEAR;
+            if (texFormatIsPaletted(pcData->format)) {
+                updatePalettedIndexedSampling(m_submitState.textures[id], true);
             }
         } else if (dataPtr && pcData->width > 0 && pcData->height > 0 &&
                    texW > 0 && texH > 0 && texW <= 4096 && texH <= 4096) {
@@ -452,17 +485,7 @@ void Device::GXLoadTexObj(const GXTexObj* obj, GXTexMapID id) {
             if (texFormatIsPaletted(pcData->format)) {
                 texObjInvalidateCache(mutablePcData);
                 m_submitState.textures[id].gpuTexture = nullptr;
-                const u8 fmt = (u8)pcData->format;
-                if ((fmt == GX_TF_C4 || fmt == GX_TF_C8) && rainfall::texturecache::paletteIndexSupported() &&
-                    pcData->tlutIdx < GX_MAX_PALETTES && g_palettes[pcData->tlutIdx].valid &&
-                    pcData->minFilter == pcData->magFilter &&
-                    (pcData->minFilter == GX_NEAR || pcData->minFilter == GX_LINEAR) &&
-                    !(rainfall::texpack::isEnabled() && rainfall::texpack::getTextureCount() > 0) &&
-                    !rainfall::texpack::isDumpEnabled()) {
-                    m_submitState.textures[id].useIndexedSampling = 1;
-                    m_submitState.textures[id].indexedMemory = 1;
-                    m_submitState.textures[id].indexedLinear = (pcData->magFilter != GX_NEAR);
-                }
+                updatePalettedIndexedSampling(m_submitState.textures[id], false);
             } else {
                 void* gpuTex = mutablePcData->cachedGpuTexture;
                 if (gpuTex) {
@@ -541,6 +564,22 @@ void Device::GXLoadTlut(const GXTlutObj* obj, u32 id) {
             GX_DecodePaletteEntry(src + i * 2, fmt, g_palettes[id].rgba[i]);
         }
         rainfall::texpack::noteTlutData(id, data, (u32)entries * 2u, (const u8*)g_palettes[id].rgba, entries);
+
+        u32 dirtyFlags = gx::dirty::None;
+        for (int t = 0; t < GX_MAX_TEXMAP; t++) {
+            TexObjState& ts = m_submitState.textures[t];
+            if (!ts.valid || !texFormatIsPaletted((u8)ts.format) || ts.tlutName != id)
+                continue;
+
+            const bool indexedChanged = updatePalettedIndexedSampling(ts, ts.gpuTexture != nullptr);
+            dirtyFlags |= gx::dirty::Texture;
+            if (indexedChanged) {
+                dirtyFlags |= gx::dirty::Tev;
+            }
+        }
+        if (dirtyFlags != gx::dirty::None) {
+            state::setDirty(&m_submitState, dirtyFlags);
+        }
     }
 }
 
