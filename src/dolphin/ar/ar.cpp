@@ -82,7 +82,9 @@ u32 ARAlloc(u32 length) {
 }
 u32 ARFree(u32* length) { (void)length; return 0; }
 
-BOOL ARCheckInit(void) { return TRUE; }
+BOOL ARCheckInit(void) {
+    return __AR_init_flag;
+}
 
 void ARReset(void) {
     __AR_init_flag = FALSE;
@@ -147,10 +149,33 @@ static void __ARReadDMA(uintptr_t mmem_addr, uintptr_t aram_addr, u32 length) {
 }
 
 u32 ARInit(u32* stack_index_addr, u32 num_entries) {
-    s_aramBuffer = (u8*)calloc(1, ARAM_SIZE);
+    BOOL old = OSDisableInterrupts();
+    if (__AR_init_flag == TRUE) {
+        OSRestoreInterrupts(old);
+        return ARAM_USER_BASE;
+    }
+
+    __AR_Callback = NULL;
+    __AR_StackPointer = ARAM_USER_BASE;
+    __AR_FreeBlocks = num_entries;
+    __AR_BlockLength = stack_index_addr;
+
+    if (s_aramBuffer == NULL) {
+        s_aramBuffer = (u8*)calloc(1, ARAM_SIZE);
+    } else {
+        memset(s_aramBuffer, 0, ARAM_SIZE);
+    }
     ASSERTMSGLINE(0, s_aramBuffer != NULL, "Failed to allocate ARAM buffer\n");
+    if (s_aramBuffer == NULL) {
+        OSRestoreInterrupts(old);
+        return 0;
+    }
+
     s_aramAllocOfs = ARAM_USER_BASE;
-    return 0;
+    __ARChecksize();
+    __AR_init_flag = TRUE;
+    OSRestoreInterrupts(old);
+    return __AR_StackPointer;
 }
 
 static void __ARClearArea(u32 start_addr, u32 length) {

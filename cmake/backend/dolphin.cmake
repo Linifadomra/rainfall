@@ -37,14 +37,10 @@ set(RAINFALL_DOLPHIN_SOURCES
         ${DOLPHIN_FOLDER}/card/CARDWrite.cpp
         ${DOLPHIN_FOLDER}/card/CARDInit.cpp
         ${DOLPHIN_FOLDER}/card/CARDStat.cpp
-        # thp
-        ${DOLPHIN_FOLDER}/thp/THP.cpp
         # pad
         ${DOLPHIN_FOLDER}/pad/PAD.cpp
         # gx
         ${DOLPHIN_FOLDER}/gx/GXVerify.cpp
-        # ai
-        ${DOLPHIN_FOLDER}/ai/AI.cpp
 )
 
 if(RAINFALL_INCLUDE_GX_API)

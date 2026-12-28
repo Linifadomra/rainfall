@@ -243,17 +243,24 @@ extern "C" const char* DVDGetPathFromEntrynum(s32 entryNum) {
     return nullptr;
 }
 
+static DVDDiskID s_diskId = {
+    {'G', 'Z', '2', 'E'},
+    {'0', '1'},
+    0,
+    0x99,
+    0,
+    0,
+    {0}
+};
+
 DVDDiskID* DVDGetCurrentDiskID() {
-    static DVDDiskID diskID = {
-        {'G', 'Z', '2', 'E'},
-        {'0', '1'},
-        0,
-        0x99,
-        0,
-        0,
-        {0}
-    };
-    return &diskID;
+    return &s_diskId;
+}
+
+void DVDSetCurrentDiskID(const DVDDiskID* id) {
+    if (id) {
+        s_diskId = *id;
+    }
 }
 
 BOOL DVDFastOpen(s32 entrynum, DVDFileInfo* fileInfo) {

@@ -190,6 +190,7 @@ BOOL DVDGetCurrentDir(char* path, u32 maxlen);
 void* DVDGetFSTLocation(void);
 
 DVDDiskID* DVDGetCurrentDiskID(void);
+void DVDSetCurrentDiskID(const DVDDiskID* id);
 
 // Drive status functions (mostly stubs on PC)
 s32 DVDGetDriveStatus(void);
