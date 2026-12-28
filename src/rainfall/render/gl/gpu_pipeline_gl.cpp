@@ -40,18 +40,10 @@
 #include <vector>
 
 #include "rainfall/platform.h"
-#ifdef _WIN32
-#include <direct.h>
-#define RF_GL_MKDIR(p) _mkdir(p)
-#else
-#include <sys/stat.h>
-#define RF_GL_MKDIR(p) mkdir((p), 0777)
-#endif
 
 namespace rainfall::gl {
 struct Pipeline {
     GLuint program;
-    GLint  samplerUniformLoc[8];
     GLenum cullFace;
     bool   cullEnabled;
     bool   depthTestEnabled;
@@ -349,10 +341,6 @@ static GLuint textureCreateInternal(u16 width, u16 height,
                                         const u8* rgbaData, int numLevels, u8 gpuFormat = 0);
 static void textureFlushUploadsInternal();
 
-bool shaderGetOrCreate(u64 hash, const shader::Config* config,
-                                       GLuint* outVS, GLuint* outFS,
-                                       u32* outNumSamplers);
-
 
 static void setupVertexAttribPointers(u32 baseOffset) {
     struct FloatA { GLuint loc; GLint size; GLenum type; GLboolean norm; GLuint offset; };
@@ -464,23 +452,31 @@ static GLuint linkProgram(GLuint vs, GLuint fs) {
 
 
 namespace rainfall::gl {
-static void initializeSamplerUniforms(Pipeline* pipeline) {
-    if (!pipeline || !pipeline->program) return;
+static void initializeSamplerUniforms(GLuint program) {
+    if (!program) return;
 
-    glUseProgram(pipeline->program);
+    GLint prevProgram = 0;
+    glGetIntegerv(GL_CURRENT_PROGRAM, &prevProgram);
+    glUseProgram(program);
     for (int t = 0; t < 8; t++) {
         char uname[16];
         snprintf(uname, sizeof(uname), "tex%d", t);
-        pipeline->samplerUniformLoc[t] = glGetUniformLocation(pipeline->program, uname);
-        if (pipeline->samplerUniformLoc[t] >= 0) {
-            glUniform1i(pipeline->samplerUniformLoc[t], t);
+        GLint loc = glGetUniformLocation(program, uname);
+        if (loc >= 0) {
+            glUniform1i(loc, t);
         }
     }
-    GLint sceneDepthLoc = glGetUniformLocation(pipeline->program, "rfSceneDepth");
+    GLint sceneDepthLoc = glGetUniformLocation(program, "rfSceneDepth");
     if (sceneDepthLoc >= 0) glUniform1i(sceneDepthLoc, (GLint)kBindSceneDepthTexture);
-    GLint bgCopyLoc = glGetUniformLocation(pipeline->program, "rfBgCopy");
+    GLint bgCopyLoc = glGetUniformLocation(program, "rfBgCopy");
     if (bgCopyLoc >= 0) glUniform1i(bgCopyLoc, (GLint)kBindBgCopyTexture);
-    glUseProgram(0);
+    glUseProgram((GLuint)prevProgram);
+}
+
+void configureProgramBindings(unsigned int program) {
+    if (!program) return;
+    bindProgramUniformBlocks(program);
+    initializeSamplerUniforms(program);
 }
 
 GLuint compileProgramFromSources(const char* vsSrc, const char* fsSrc) {
@@ -580,7 +576,6 @@ static rainfall::gl::Pipeline* createPipelineWithState(GLuint program, GLenum pr
     memset(p, 0, sizeof(*p));
     p->program       = program;
     p->primitiveType = primType;
-    for (int i = 0; i < 8; i++) p->samplerUniformLoc[i] = -2;
 
     if (state) {
         p->cullFace = gxToGLCullFace(state->cullMode, p->cullEnabled);
@@ -787,9 +782,12 @@ struct PipelineCacheEntry {
 #pragma pack(pop)
 
 namespace rainfall::gl {
+static constexpr size_t kPipelineLogFlushThreshold = 16;
 static char s_shaderCacheDir[512] = {};
 static std::unordered_set<u64, std::hash<u64>, std::equal_to<u64>, rainfall::HostAllocator<u64> >
     s_savedPipelineKeys;
+static std::vector<PipelineCacheEntry, rainfall::HostAllocator<PipelineCacheEntry> >
+    s_pendingPipelineCacheEntries;
 
 static float s_gameBaseW = 640.0f;
 static float s_gameBaseH = 480.0f;
@@ -808,7 +806,7 @@ void pipelineSetShaderCacheDir(const char* dir) {
         return;
     }
     snprintf(s_shaderCacheDir, sizeof(s_shaderCacheDir), "%s", dir);
-    RF_GL_MKDIR(s_shaderCacheDir);
+    rainfall::cache::ensureDir(s_shaderCacheDir);
 }
 
 static void buildPipelineCachePath(char* out, size_t outSize) {
@@ -820,19 +818,27 @@ static void buildPipelineCachePath(char* out, size_t outSize) {
              s_shaderCacheDir, (u32)gpu::kCacheVersion);
 }
 
+void flushPipelineCacheLog() {
+    if (s_pendingPipelineCacheEntries.empty())
+        return;
+    char path[600];
+    rainfall::gl::buildPipelineCachePath(path, sizeof(path));
+    if (path[0]) {
+        rainfall::cache::logAppendMany(path, kPipelineCacheMagic,
+                                       (u32)sizeof(PipelineCacheEntry),
+                                       s_pendingPipelineCacheEntries.data(),
+                                       s_pendingPipelineCacheEntries.size());
+    }
+    s_pendingPipelineCacheEntries.clear();
+}
+
 static void shaderCacheRecordPipeline(u64 pipelineKey, u64 shaderHash,
                                           const shader::Config* config,
                                           u8 primType,
                                           const gpu::RenderState* renderState) {
-    if (!config || !renderState)
+    if (!config || !renderState || !s_shaderCacheDir[0] || rainfall::gl::customShaderSourceHash() != 0)
         return;
-    if (s_savedPipelineKeys.count(pipelineKey))
-        return;
-    s_savedPipelineKeys.insert(pipelineKey);
-
-    char path[600];
-    rainfall::gl::buildPipelineCachePath(path, sizeof(path));
-    if (!path[0])
+    if (!s_savedPipelineKeys.insert(pipelineKey).second)
         return;
 
     PipelineCacheEntry entry = {};
@@ -842,8 +848,9 @@ static void shaderCacheRecordPipeline(u64 pipelineKey, u64 shaderHash,
     entry.renderState = *renderState;
     entry.config = *config;
 
-    rainfall::cache::logAppend(path, kPipelineCacheMagic, (u32)sizeof(PipelineCacheEntry),
-                     &entry);
+    s_pendingPipelineCacheEntries.push_back(entry);
+    if (s_pendingPipelineCacheEntries.size() >= kPipelineLogFlushThreshold)
+        flushPipelineCacheLog();
 }
 
 static void pipelinePrecompileFromDisk();
@@ -858,31 +865,29 @@ u64 rainfall::backend::GL::hashPipelineKey(u64 shaderHash, u8 primType,
 namespace rainfall::gl {
 static void* pipelineCacheCreate(u64 shaderHash, u8 primType, const rainfall::gpu::RenderState* state,
                                  const rainfall::shader::Config* shaderConfig) {
-    GLuint vsID = 0, fsID = 0;
-    if (!rainfall::gl::shaderGetOrCreate(shaderHash, shaderConfig, &vsID, &fsID, nullptr))
-        return nullptr;
-
-    GLuint prog = linkProgram(vsID, fsID);
+    GLuint prog = rainfall::gl::programGetOrCreate(shaderHash, shaderConfig);
     if (!prog) return nullptr;
 
     GLenum glPrim = gxPrimToGL(primType);
     rainfall::gl::Pipeline* pipeline = createPipelineWithState(prog, glPrim, state);
-    if (pipeline) {
-        rainfall::gl::initializeSamplerUniforms(pipeline);
-        if (shaderConfig && state) {
-            u64 key = rainfall::PipelineCache::hashKey(shaderHash, primType, state);
-            rainfall::gl::shaderCacheRecordPipeline(key, shaderHash, shaderConfig, primType, state);
-        }
+    if (pipeline && shaderConfig && state) {
+        u64 key = rainfall::PipelineCache::hashKey(shaderHash, primType, state);
+        rainfall::gl::shaderCacheRecordPipeline(key, shaderHash, shaderConfig, primType, state);
     }
     return pipeline;
 }
 
 static void pipelineCacheDestroy(void* pipeline) {
-    rainfall::gl::Pipeline* p = (rainfall::gl::Pipeline*)pipeline;
-    if (p) {
-        if (p->program) glDeleteProgram(p->program);
-        delete p;
-    }
+    // GL programs are deduplicated and owned by the program cache; only free the pipeline state.
+    delete (rainfall::gl::Pipeline*)pipeline;
+}
+
+void pipelineDiscardWithoutContext() {
+    rainfall::gl::flushPipelineCacheLog();
+    s_savedPipelineKeys.clear();
+    s_pendingPipelineCacheEntries.clear();
+    g_rfPipelineCache.clear();
+    g_rfPipelineCache.shutdown();
 }
 
 static rainfall::gl::Pipeline* getOrCreatePipeline(u64 shaderHash, u8 primType,
@@ -936,8 +941,10 @@ static void pipelinePrecompileFromDisk() {
                    rainfall::gl::pipelineCacheLoadRecord, &ctx);
 
     if (ctx.unique > 0) {
-        rainfall::logging::info("gl", "precompiled %u pipeline%s from disk cache",
-                 ctx.unique, ctx.unique == 1 ? "" : "s");
+        u32 binaryHits = 0, links = 0;
+        rainfall::gl::programCacheGetCounts(&binaryHits, &links);
+        rainfall::logging::info("gl", "precompiled %u pipeline%s from disk cache (%u binary hits, %u linked)",
+                 ctx.unique, ctx.unique == 1 ? "" : "s", binaryHits, links);
     }
 }
 } // namespace rainfall::gl
@@ -1686,12 +1693,20 @@ void shaderPrecompile();
 
 void backendBootstrapInit() {
     rainfall::gl::shaderInit();
+    rainfall::gl::programCacheInit(s_shaderCacheDir);
+    s_savedPipelineKeys.clear();
+    s_pendingPipelineCacheEntries.clear();
 
     PipelineCacheCallbacks pipelineCb = {};
     pipelineCb.createPipelineWithState = pipelineCacheCreate;
     pipelineCb.destroyPipeline = pipelineCacheDestroy;
     g_rfPipelineCache.init(pipelineCb);
     g_rfPipelineCache.clear();
+    const u64 customHash = rainfall::gl::customShaderSourceHash();
+    if (customHash != 0) {
+        g_rfPipelineCache.switchCache(customHash);
+    }
+    const bool hasCustomShaders = (customHash != 0);
 
     GLint uboAlign = 256;
     glGetIntegerv(GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT, &uboAlign);
@@ -1752,7 +1767,9 @@ void backendBootstrapInit() {
         g_rfTextureCache.init(texCb, (PaletteEntry*)g_palettes);
     }
 
-    rainfall::gl::pipelinePrecompileFromDisk();
+    if (!hasCustomShaders) {
+        rainfall::gl::pipelinePrecompileFromDisk();
+    }
 }
 
 void backendBootstrapShutdown() {
@@ -1763,6 +1780,10 @@ void backendBootstrapShutdown() {
     rainfall::gl::shutdownUniformStream(&s_fragUniformStream);
     rainfall::gl::shutdownUniformStream(&s_fragPaletteUniformStream);
     rainfall::gl::shutdownUniformStream(&s_drawInstStream);
+
+    rainfall::gl::flushPipelineCacheLog();
+    s_savedPipelineKeys.clear();
+    s_pendingPipelineCacheEntries.clear();
 
     g_rfPipelineCache.clear();
     g_rfPipelineCache.shutdown();
@@ -1792,6 +1813,8 @@ void backendBootstrapShutdown() {
         g_rfBackend->efbCopyCleanup();
         g_rfBackend->efbFlushDeferredDestroy();
         g_rfBackend->shaderShutdown();
+    } else {
+        rainfall::gl::shaderShutdown();
     }
 }
 } // namespace rainfall::gl

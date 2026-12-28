@@ -37,6 +37,10 @@ bool blobWrite(const char* path, const void* data, size_t size);
 bool blobRead(const char* path, void** outData, size_t* outSize);
 
 void blobFree(void* data);
+
+void blobRemove(const char* path);
+
+bool ensureDir(const char* path);
 } // namespace rainfall::cache
 
 #endif

@@ -28,6 +28,27 @@ void textureFlushUploads();
 
 void resetPersistentVertices(void* state);
 
+using GLProc = void (*)();
+
+struct ProgramBinaryProcs {
+    GLProc getProgramBinary = nullptr;
+    GLProc programBinary = nullptr;
+    GLProc programParameteri = nullptr;
+};
+
+void programCacheSetProcs(const ProgramBinaryProcs& procs);
+void programCacheInit(const char* cacheDir);
+unsigned int programGetOrCreate(u64 hash, const shader::Config* config);
+void programCacheGetCounts(u32* outBinaryHits, u32* outLinks);
+u64 customShaderSourceHash();
+void configureProgramBindings(unsigned int program);
+void flushPipelineCacheLog();
+void pipelineDiscardWithoutContext();
+void shaderShutdown();
+void shaderDiscardWithoutContext();
+void lockContextMutex();
+void unlockContextMutex();
+
 void pipelineSetShaderCacheDir(const char* dir);
 void pipelineSetGameBase(float w, float h);
 void backendBootstrapInit();

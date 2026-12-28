@@ -605,6 +605,14 @@ void releaseContext() {
 bool isContextHeld() {
     return s_glContextLockDepth > 0;
 }
+
+void lockContextMutex() {
+    s_glContextMutex.lock();
+}
+
+void unlockContextMutex() {
+    s_glContextMutex.unlock();
+}
 } // namespace rainfall::gl
 
 
@@ -2668,6 +2676,26 @@ bool rainfall::backend::GL::init(const rainfall::backend::InitParams* params) {
     if (!glIsGles && (glMajor > 4 || (glMajor == 4 && glMinor >= 1) || rainfall::gl::hasExtension("GL_ARB_viewport_array"))) {
         rainfall::gl::s_viewportIndexedf = (rainfall::gl::ViewportIndexedfProc)rainfall::gl::procAddressLoader("glViewportIndexedf");
     }
+
+    rainfall::gl::ProgramBinaryProcs binProcs = {};
+#if RAINFALL_USE_GLES3
+    if (glIsGles && glMajor >= 3) {
+        binProcs.getProgramBinary  = reinterpret_cast<rainfall::gl::GLProc>(glad_glGetProgramBinary);
+        binProcs.programBinary     = reinterpret_cast<rainfall::gl::GLProc>(glad_glProgramBinary);
+        binProcs.programParameteri = reinterpret_cast<rainfall::gl::GLProc>(glad_glProgramParameteri);
+    }
+#endif
+    if (!binProcs.getProgramBinary || !binProcs.programBinary || !binProcs.programParameteri) {
+        const bool hasProgramBinary =
+            (glIsGles && glMajor >= 3) ||
+            (!glIsGles && (glMajor > 4 || (glMajor == 4 && glMinor >= 1) ||
+                           rainfall::gl::hasExtension("GL_ARB_get_program_binary")));
+        if (hasProgramBinary) {
+            binProcs.getProgramBinary  = reinterpret_cast<rainfall::gl::GLProc>(rainfall::gl::procAddressLoader("glGetProgramBinary"));
+            binProcs.programBinary     = reinterpret_cast<rainfall::gl::GLProc>(rainfall::gl::procAddressLoader("glProgramBinary"));
+            binProcs.programParameteri = reinterpret_cast<rainfall::gl::GLProc>(rainfall::gl::procAddressLoader("glProgramParameteri"));
+        }
+    }
     rainfall::logging::info("gl", "GL version: %s", glVersionStr ? glVersionStr : "(unknown)");
     rainfall::logging::info("gl", "GL renderer: %s", glGetString(GL_RENDERER));
     #if RAINFALL_USE_GLES3
@@ -2747,6 +2775,7 @@ bool rainfall::backend::GL::init(const rainfall::backend::InitParams* params) {
     memset(&rainfall::gl::s_renderReplayState, 0, sizeof(rainfall::gl::s_renderReplayState));
     rainfall::gx::state::init(&rainfall::gl::s_renderReplayState.gxState);
 
+    rainfall::gl::programCacheSetProcs(binProcs);
     rainfall::gl::backendBootstrapInit();
 
     rainfall::gl::s_initialized = true;
@@ -2844,6 +2873,8 @@ void rainfall::backend::GL::shutdown() {
         memset(rainfall::gl::s_peekZPbo, 0, sizeof(rainfall::gl::s_peekZPbo));
         rainfall::gpu::peekzRingReset(rainfall::gl::s_peekZRing);
         rainfall::gl::discardPersistentVertexPages();
+        rainfall::gl::pipelineDiscardWithoutContext();
+        rainfall::gl::shaderDiscardWithoutContext();
     }
     if (rainfall::gl::s_cpuDepthBuffer) { free(rainfall::gl::s_cpuDepthBuffer); rainfall::gl::s_cpuDepthBuffer = nullptr; }
 
@@ -2863,6 +2894,7 @@ void rainfall::backend::GL::shutdown() {
     g_rfRenderState.lastRenderThreadWaitMs = 0.0f;
     g_rfRenderState.lastGameThreadWaitCount = 0;
 
+    rainfall::gl::programCacheSetProcs({});
     rainfall::gl::s_pipelinesReady = false;
     rainfall::gl::s_initialized    = false;
     reversedDepth    = false;
