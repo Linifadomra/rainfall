@@ -73,6 +73,7 @@ void pokeZShutdown() {
     s_depth = nullptr;
     s_poked = nullptr;
     s_dirty = false;
+    s_written = false;
 }
 
 void pokeZOnDepthClear() {
@@ -119,6 +120,16 @@ bool pokeZTryPeek(u16 x, u16 y, u32* outZ) {
     if (!s_poked[index])
         return false;
     *outZ = s_depth[index];
+    return true;
+}
+
+bool pokeZGetDirtyRect(PokeZDirtyRect* outRect) {
+    if (!s_dirty || !s_depth || !outRect)
+        return false;
+    outRect->x = s_dirtyX0;
+    outRect->y = s_dirtyY0;
+    outRect->w = (u16)(s_dirtyX1 - s_dirtyX0 + 1);
+    outRect->h = (u16)(s_dirtyY1 - s_dirtyY0 + 1);
     return true;
 }
 

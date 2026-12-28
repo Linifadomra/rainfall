@@ -1,5 +1,6 @@
 #include "rainfall/render/gpu/gpu.h"
 #include "rainfall/render/backend.h"
+#include "rainfall/render/common/efb_poke_z.h"
 #include "rainfall/render/texture/texture_cache.h"
 #include "rainfall/render/gpu/rf_overflow_log.h"
 #include "rainfall/heap_diag.h"
@@ -265,6 +266,7 @@ void shutdown(gpu::FrameData* frame) {
     free(frame->texBindingsPool);
     free(frame->paletteArena);
     free(frame->paletteSnapshots);
+    free(frame->pokeZData);
     memset(frame, 0, sizeof(*frame));
 }
 
@@ -298,6 +300,10 @@ void reset(gpu::FrameData* frame) {
     frame->imguiDrawData = nullptr;
     frame->mirrorMode = 0;
     frame->viBlack = 0;
+    frame->pokeZX = 0;
+    frame->pokeZY = 0;
+    frame->pokeZW = 0;
+    frame->pokeZH = 0;
 }
 
 #if RF_GPU_STATE_VTX_DEDUP
@@ -909,6 +915,32 @@ void finalizeCommands(gpu::FrameData* frame) {
             }
         cmd.flags |= gpu::kHashFinalized;
     }
+}
+
+bool reservePokeZ(gpu::FrameData* frame, u32 count) {
+    if (!frame || count == 0) return false;
+    if (frame->pokeZData && frame->pokeZCapacity >= count) return true;
+    u32* grown = (u32*)realloc(frame->pokeZData, (size_t)count * sizeof(u32));
+    if (!grown) return false;
+    frame->pokeZData = grown;
+    frame->pokeZCapacity = count;
+    return true;
+}
+
+void snapshotPokeZ(gpu::FrameData* frame) {
+    if (!frame) return;
+    render::efb::PokeZDirtyRect dirty = {};
+    if (render::efb::pokeZGetDirtyRect(&dirty)) {
+        const u32 count = (u32)dirty.w * (u32)dirty.h;
+        if (reservePokeZ(frame, count) &&
+            render::efb::pokeZTakeDirty(&dirty, frame->pokeZData, frame->pokeZCapacity)) {
+            frame->pokeZX = dirty.x;
+            frame->pokeZY = dirty.y;
+            frame->pokeZW = dirty.w;
+            frame->pokeZH = dirty.h;
+        }
+    }
+    render::efb::pokeZOnDepthClear();
 }
 
 gpu::FrameData* getData(gpu::FrameData* frame) {

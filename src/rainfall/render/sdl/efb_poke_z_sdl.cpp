@@ -2,6 +2,7 @@
 
 #include "rainfall/log.h"
 #include "rainfall/render/common/efb_poke_z.h"
+#include "rainfall/render/gpu/gpu.h"
 #include "rainfall/render/gpu/gpu_pipeline.h"
 
 #include <cstdlib>
@@ -41,7 +42,6 @@ SDL_GPUGraphicsPipeline* s_pipelineMrt = nullptr;
 SDL_GPUSampler* s_sampler = nullptr;
 SDL_GPUTexture* s_uploadTexture = nullptr;
 SDL_GPUTransferBuffer* s_transferBuffer = nullptr;
-u32* s_dirtyZ24 = nullptr;
 u32 s_uploadWidth = 0;
 u32 s_uploadHeight = 0;
 u32 s_transferBytes = 0;
@@ -153,14 +153,6 @@ void pokeZSDLInit(SDL_GPUDevice* device, SDL_GPUTextureFormat colorFormat,
         rainfall::efb::pokeZSDLShutdown();
         return;
     }
-
-    namespace efb = rainfall::render::efb;
-    s_dirtyZ24 = (u32*)malloc((size_t)efb::kPokeZWidth * efb::kPokeZHeight * sizeof(u32));
-    if (!s_dirtyZ24) {
-        rainfall::efb::pokeZSDLShutdown();
-        return;
-    }
-    efb::pokeZInit();
 }
 
 void pokeZSDLShutdown() {
@@ -173,7 +165,6 @@ void pokeZSDLShutdown() {
         if (s_uploadTexture) SDL_ReleaseGPUTexture(s_device, s_uploadTexture);
         if (s_transferBuffer) SDL_ReleaseGPUTransferBuffer(s_device, s_transferBuffer);
     }
-    free(s_dirtyZ24);
     s_device = nullptr;
     s_pipeline = nullptr;
     s_pipelineMrt = nullptr;
@@ -182,51 +173,42 @@ void pokeZSDLShutdown() {
     s_sampler = nullptr;
     s_uploadTexture = nullptr;
     s_transferBuffer = nullptr;
-    s_dirtyZ24 = nullptr;
     s_uploadWidth = 0;
     s_uploadHeight = 0;
     s_transferBytes = 0;
     s_pending = false;
-    rainfall::render::efb::pokeZShutdown();
 }
 
-bool pokeZSDLPrepare(SDL_GPUCommandBuffer* cmdBuf, bool willClearDepth,
+bool pokeZSDLPrepare(SDL_GPUCommandBuffer* cmdBuf, const rainfall::gpu::FrameData* frameData,
                           int renderWidth, int renderHeight, int gameWidth, int gameHeight) {
     namespace efb = rainfall::render::efb;
     s_pending = false;
-    if (!cmdBuf || !s_pipeline || !s_dirtyZ24)
+    if (!cmdBuf || !s_pipeline || !frameData || !frameData->pokeZData ||
+        frameData->pokeZW == 0 || frameData->pokeZH == 0)
         return false;
-
-    efb::PokeZDirtyRect dirtyRect = {};
-    if (!efb::pokeZTakeDirty(&dirtyRect, s_dirtyZ24,
-                             (u32)efb::kPokeZWidth * efb::kPokeZHeight)) {
-        if (willClearDepth)
-            efb::pokeZOnDepthClear();
-        return false;
-    }
 
     if (gameWidth <= 0) gameWidth = 640;
     if (gameHeight <= 0) gameHeight = 480;
     const float scaleX = (float)renderWidth / (float)gameWidth;
     const float scaleY = (float)renderHeight / (float)gameHeight;
-    s_renderRect[0] = (float)dirtyRect.x * scaleX;
-    s_renderRect[1] = (float)dirtyRect.y * scaleY;
-    s_renderRect[2] = (float)dirtyRect.w * scaleX;
-    s_renderRect[3] = (float)dirtyRect.h * scaleY;
+    s_renderRect[0] = (float)frameData->pokeZX * scaleX;
+    s_renderRect[1] = (float)frameData->pokeZY * scaleY;
+    s_renderRect[2] = (float)frameData->pokeZW * scaleX;
+    s_renderRect[3] = (float)frameData->pokeZH * scaleY;
     if (s_renderRect[2] < 1.0f) s_renderRect[2] = 1.0f;
     if (s_renderRect[3] < 1.0f) s_renderRect[3] = 1.0f;
 
-    const u32 width = dirtyRect.w;
-    const u32 height = dirtyRect.h;
+    const u32 width = frameData->pokeZW;
+    const u32 height = frameData->pokeZH;
     if (!ensureUploadResources(width, height))
         return false;
 
-    float* mapped = (float*)SDL_MapGPUTransferBuffer(s_device, s_transferBuffer, false);
+    float* mapped = (float*)SDL_MapGPUTransferBuffer(s_device, s_transferBuffer, true);
     if (!mapped)
         return false;
     const u32 count = width * height;
     for (u32 i = 0; i < count; i++)
-        mapped[i] = efb::gxZ24ToReversedDepth(s_dirtyZ24[i]);
+        mapped[i] = efb::gxZ24ToReversedDepth(frameData->pokeZData[i]);
     SDL_UnmapGPUTransferBuffer(s_device, s_transferBuffer);
 
     SDL_GPUCopyPass* copyPass = SDL_BeginGPUCopyPass(cmdBuf);
@@ -241,7 +223,7 @@ bool pokeZSDLPrepare(SDL_GPUCommandBuffer* cmdBuf, bool willClearDepth,
     destination.w = width;
     destination.h = height;
     destination.d = 1;
-    SDL_UploadToGPUTexture(copyPass, &source, &destination, false);
+    SDL_UploadToGPUTexture(copyPass, &source, &destination, true);
     SDL_EndGPUCopyPass(copyPass);
 
     s_pending = true;
