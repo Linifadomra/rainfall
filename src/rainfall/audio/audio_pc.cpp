@@ -70,6 +70,9 @@ struct ADPCMState {
 #ifndef PC_DMA_FRAME_SAMPLES
 #define PC_DMA_FRAME_SAMPLES    560
 #endif
+
+#define PC_AUDIO_MAX_CATCH_UP_PUMPS 4
+#define PC_AUDIO_MAX_QUEUE_FRAMES (PC_AUDIO_PREROLL_FRAMES + PC_AUDIO_MAX_CATCH_UP_PUMPS * PC_DMA_FRAME_SAMPLES)
 } // namespace rainfall::audio
 
 
@@ -210,9 +213,13 @@ static int SDLCALL audioThreadProc(void* param) {
         Uint64 now = SDL_GetPerformanceCounter();
 
         int pumps = 0;
-        while (stillRunning() && now >= nextPump && pumps < 4) {
+        while (stillRunning() && now >= nextPump && pumps < PC_AUDIO_MAX_CATCH_UP_PUMPS) {
             nextPump += dmaIntervalTicks;
             pumps++;
+
+            if (rainfall::audio::sdlDeviceGetQueuedFrames() >= PC_AUDIO_MAX_QUEUE_FRAMES) {
+                continue;
+            }
 
             if (SDL_GetAtomicInt(&g_dmaEnabledAtomic) && g_dmaCallback) {
                 const bool gated = PC_BeginInterruptCallback() != FALSE;
@@ -755,24 +762,20 @@ static int SDLCALL astPlaybackThreadProc(void* param) {
         g_astPlaying = false;
         return 1;
     }
-    SDL_ResumeAudioStreamDevice(astStream);
 
     SDL_LockMutex(g_astDecodeLock);
     g_astOutputStream = astStream;
+    if (!g_astPaused) {
+        SDL_ResumeAudioStreamDevice(astStream);
+    }
     SDL_UnlockMutex(g_astDecodeLock);
 
-    bool wasPaused = false;
     bool fadeDone = false;
     while (g_astPlaying && !fadeDone) {
         if (g_astPaused) {
-            if (!wasPaused) {
-                SDL_ClearAudioStream(astStream);
-                wasPaused = true;
-            }
             SDL_Delay(10);
             continue;
         }
-        wasPaused = false;
 
         s16 scaledBuf[4096];
         int toPush = 0;
@@ -938,7 +941,21 @@ namespace rainfall::audio {
 } // namespace rainfall::audio
 
 void PC_PauseAST(bool paused) {
+    if (!rainfall::audio::g_astDecodeLock) {
+        rainfall::audio::g_astPaused = paused;
+        return;
+    }
+
+    SDL_LockMutex(rainfall::audio::g_astDecodeLock);
     rainfall::audio::g_astPaused = paused;
+    if (rainfall::audio::g_astOutputStream) {
+        if (paused) {
+            SDL_PauseAudioStreamDevice(rainfall::audio::g_astOutputStream);
+        } else {
+            SDL_ResumeAudioStreamDevice(rainfall::audio::g_astOutputStream);
+        }
+    }
+    SDL_UnlockMutex(rainfall::audio::g_astDecodeLock);
 }
 
 namespace rainfall::audio {

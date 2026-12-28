@@ -26,7 +26,9 @@ void initProj(const gx::State& state, Proj* proj) {
         proj->mvp[r][3] = p[r][0] * mv[0][3] + p[r][1] * mv[1][3] + p[r][2] * mv[2][3] + p[r][3];
     }
     proj->remapDepth = rainfall::renderer::clipDepthRemapEnabled();
-    proj->glClipDepth = (g_rfBackend != nullptr && g_rfBackend->kind == backend::Kind::Opengl &&
+    proj->glClipDepth = (g_rfBackend != nullptr &&
+                         (g_rfBackend->kind == backend::Kind::Opengl ||
+                          g_rfBackend->kind == backend::Kind::Deko3d) &&
                          !g_rfBackend->reversedDepth);
 }
 
