@@ -117,7 +117,6 @@ static std::vector<rainfall::gpu::TextureDeferredReleaseEntry, rainfall::HostAll
 static std::mutex s_textureDeferredReleaseMutex;
 static void releaseSamplerCallback(void* userdata);
 static void releaseTextureCallback(void* userdata);
-static void releaseTransferBufferCallback(void* userdata);
 
 static std::mutex s_intensityTexturesMutex;
 static std::unordered_map<SDL_GPUTexture*, u8> s_intensityTextures;
@@ -1017,9 +1016,11 @@ SDL_GPUSampler* samplerGetOrCreate(u8 wrapS, u8 wrapT, u8 minFilter, u8 magFilte
 namespace rainfall {
 struct PendingTexMipUpload {
     SDL_GPUTransferBuffer* transfer;
+    u32 offset;
     u16 width;
     u16 height;
     u8 mipLevel;
+    bool dedicated;
 };
 } // namespace rainfall
 
@@ -1039,8 +1040,266 @@ using PendingTexUploadVec = std::vector<rainfall::gpu::PendingTexUpload, rainfal
 } // namespace rainfall
 
 namespace rainfall::gpu {
+static constexpr u32 kTexStagingPoolSize = 8u * 1024u * 1024u;
+static constexpr u32 kTexStagingAlign = 512u;
+
 static rainfall::PendingTexUploadVec s_pendingTexUploads;
-static std::mutex s_pendingTexUploadsMutex;
+static SDL_GPUTransferBuffer* s_texStagingBuffer = nullptr;
+static u8* s_texStagingMapped = nullptr;
+static u32 s_texStagingCursor = 0;
+static bool s_texStagingNeedsCycle = false;
+static std::atomic<bool> s_hasPendingTexUploads{false};
+
+static void textureFlushUploadsLocked();
+
+static inline u32 alignUpStaging(u32 value) {
+    constexpr u32 kMask = kTexStagingAlign - 1u;
+    if (value > UINT32_MAX - kMask)
+        return UINT32_MAX;
+    return (value + kMask) & ~kMask;
+}
+
+static bool textureBatchFitsPool(const TextureMipSource* mips, u32 mipCount,
+                                 u32 startCursor, bool* outFitsFresh) {
+    u32 fresh = 0;
+    bool freshFits = true;
+    u32 cur = startCursor;
+    bool curFits = true;
+
+    for (u32 i = 0; i < mipCount; i++) {
+        if (!mips[i].data || mips[i].size == 0 || mips[i].size > kTexStagingPoolSize)
+            continue;
+        const u32 sz = mips[i].size;
+        if (freshFits) {
+            const u32 aligned = alignUpStaging(fresh);
+            if (aligned <= kTexStagingPoolSize && sz <= kTexStagingPoolSize - aligned)
+                fresh = aligned + sz;
+            else
+                freshFits = false;
+        }
+        if (curFits) {
+            const u32 aligned = alignUpStaging(cur);
+            if (aligned <= kTexStagingPoolSize && sz <= kTexStagingPoolSize - aligned)
+                cur = aligned + sz;
+            else
+                curFits = false;
+        }
+    }
+
+    if (outFitsFresh)
+        *outFitsFresh = freshFits && fresh > 0;
+    return curFits;
+}
+
+static void releaseDedicatedTransfersLocked(rainfall::PendingTexUploadVec& uploads) {
+    if (!s_device)
+        return;
+    for (auto& p : uploads) {
+        for (auto& mip : p.mipUploads) {
+            if (mip.dedicated && mip.transfer) {
+                SDL_ReleaseGPUTransferBuffer(s_device, mip.transfer);
+                mip.transfer = nullptr;
+            }
+        }
+    }
+}
+
+static void textureCancelPendingUploadsLocked(SDL_GPUTexture* tex) {
+    if (!tex || s_pendingTexUploads.empty())
+        return;
+    size_t kept = 0;
+    for (size_t i = 0; i < s_pendingTexUploads.size(); i++) {
+        if (s_pendingTexUploads[i].texture == tex) {
+            if (s_device) {
+                for (auto& mip : s_pendingTexUploads[i].mipUploads) {
+                    if (mip.dedicated && mip.transfer) {
+                        SDL_ReleaseGPUTransferBuffer(s_device, mip.transfer);
+                        mip.transfer = nullptr;
+                    }
+                }
+            }
+            continue;
+        }
+        if (kept != i)
+            s_pendingTexUploads[kept] = std::move(s_pendingTexUploads[i]);
+        kept++;
+    }
+    s_pendingTexUploads.resize(kept);
+    if (s_pendingTexUploads.empty()) {
+        s_hasPendingTexUploads.store(false, std::memory_order_release);
+        s_texStagingCursor = 0;
+    }
+}
+
+static void textureStagingShutdown() {
+    DeviceScopeLock lock;
+    releaseDedicatedTransfersLocked(s_pendingTexUploads);
+    s_pendingTexUploads.clear();
+    s_hasPendingTexUploads.store(false, std::memory_order_release);
+    if (s_texStagingMapped && s_texStagingBuffer && s_device) {
+        SDL_UnmapGPUTransferBuffer(s_device, s_texStagingBuffer);
+    }
+    s_texStagingMapped = nullptr;
+    if (s_texStagingBuffer && s_device) {
+        SDL_ReleaseGPUTransferBuffer(s_device, s_texStagingBuffer);
+    }
+    s_texStagingBuffer = nullptr;
+    s_texStagingCursor = 0;
+    s_texStagingNeedsCycle = false;
+}
+
+static u8* textureStagingEnsureMappedLocked() {
+    if (!s_device)
+        return nullptr;
+    if (s_texStagingMapped)
+        return s_texStagingMapped;
+    if (!s_texStagingBuffer) {
+        SDL_GPUTransferBufferCreateInfo tbci = {};
+        tbci.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
+        tbci.size = kTexStagingPoolSize;
+        s_texStagingBuffer = SDL_CreateGPUTransferBuffer(s_device, &tbci);
+        if (!s_texStagingBuffer) {
+            g_rfOverflowStats.gpuTransferMapFail++;
+            RF_OVERFLOW_WARN("texture staging pool create failed size=%u: %s",
+                             kTexStagingPoolSize, SDL_GetError());
+            return nullptr;
+        }
+    }
+    void* mapped = SDL_MapGPUTransferBuffer(s_device, s_texStagingBuffer, s_texStagingNeedsCycle);
+    if (!mapped) {
+        g_rfOverflowStats.gpuTransferMapFail++;
+        RF_OVERFLOW_WARN("texture staging pool map failed size=%u: %s",
+                         kTexStagingPoolSize, SDL_GetError());
+        return nullptr;
+    }
+    s_texStagingNeedsCycle = false;
+    s_texStagingMapped = static_cast<u8*>(mapped);
+    return s_texStagingMapped;
+}
+
+static bool textureStageMipsLocked(SDL_GPUTexture* tex, const TextureMipSource* mips,
+                                   u32 mipCount, bool generateMips) {
+    if (!s_device || !tex || !mips || mipCount == 0)
+        return false;
+
+    bool fitsFresh = false;
+    if (!textureBatchFitsPool(mips, mipCount, s_texStagingCursor, &fitsFresh) &&
+        fitsFresh && !s_pendingTexUploads.empty()) {
+        textureFlushUploadsLocked();
+    }
+
+    u32 savedCursor = s_texStagingCursor;
+
+    PendingTexUpload pending = {};
+    pending.texture = tex;
+    pending.generateMips = false;
+
+    auto cleanupPendingDedicated = [&]() {
+        for (auto& up : pending.mipUploads) {
+            if (up.dedicated && up.transfer) {
+                SDL_ReleaseGPUTransferBuffer(s_device, up.transfer);
+                up.transfer = nullptr;
+            }
+        }
+        pending.mipUploads.clear();
+        s_texStagingCursor = savedCursor;
+    };
+
+    u32 stagedCount = 0;
+    for (u32 i = 0; i < mipCount; i++) {
+        const TextureMipSource& src = mips[i];
+        if (!src.data || src.size == 0)
+            continue;
+
+        if (src.size > kTexStagingPoolSize) {
+            SDL_GPUTransferBufferCreateInfo tbci = {};
+            tbci.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
+            tbci.size = src.size;
+            SDL_GPUTransferBuffer* dedicated = SDL_CreateGPUTransferBuffer(s_device, &tbci);
+            if (!dedicated) {
+                g_rfOverflowStats.gpuTransferMapFail++;
+                RF_OVERFLOW_WARN("oversized texture transfer create failed size=%u: %s",
+                                 src.size, SDL_GetError());
+                cleanupPendingDedicated();
+                return false;
+            }
+            void* mapped = SDL_MapGPUTransferBuffer(s_device, dedicated, false);
+            if (!mapped) {
+                g_rfOverflowStats.gpuTransferMapFail++;
+                RF_OVERFLOW_WARN("oversized texture transfer map failed size=%u: %s",
+                                 src.size, SDL_GetError());
+                SDL_ReleaseGPUTransferBuffer(s_device, dedicated);
+                cleanupPendingDedicated();
+                return false;
+            }
+            memcpy(mapped, src.data, src.size);
+            SDL_UnmapGPUTransferBuffer(s_device, dedicated);
+
+            rainfall::PendingTexMipUpload mip = {};
+            mip.transfer = dedicated;
+            mip.offset = 0;
+            mip.width = src.width > 0 ? src.width : 1;
+            mip.height = src.height > 0 ? src.height : 1;
+            mip.mipLevel = src.mipLevel;
+            mip.dedicated = true;
+            pending.mipUploads.push_back(mip);
+            stagedCount++;
+            continue;
+        }
+
+        u32 offset = alignUpStaging(s_texStagingCursor);
+        if (offset > kTexStagingPoolSize || src.size > kTexStagingPoolSize - offset) {
+            if (!pending.mipUploads.empty()) {
+                s_pendingTexUploads.push_back(std::move(pending));
+                s_hasPendingTexUploads.store(true, std::memory_order_release);
+                pending = {};
+                pending.texture = tex;
+                pending.generateMips = false;
+            }
+            textureFlushUploadsLocked();
+            savedCursor = 0;
+            offset = 0;
+        }
+
+        u8* base = textureStagingEnsureMappedLocked();
+        if (!base) {
+            cleanupPendingDedicated();
+            return false;
+        }
+        memcpy(base + offset, src.data, src.size);
+        s_texStagingCursor = offset + src.size;
+
+        rainfall::PendingTexMipUpload mip = {};
+        mip.transfer = s_texStagingBuffer;
+        mip.offset = offset;
+        mip.width = src.width > 0 ? src.width : 1;
+        mip.height = src.height > 0 ? src.height : 1;
+        mip.mipLevel = src.mipLevel;
+        mip.dedicated = false;
+        pending.mipUploads.push_back(mip);
+        stagedCount++;
+    }
+
+    if (stagedCount == 0) {
+        cleanupPendingDedicated();
+        return false;
+    }
+
+    pending.generateMips = generateMips;
+    s_pendingTexUploads.push_back(std::move(pending));
+    s_hasPendingTexUploads.store(true, std::memory_order_release);
+
+#if PLATFORM_IOS
+    textureFlushUploadsLocked();
+#endif
+    return true;
+}
+
+bool textureStageMips(SDL_GPUTexture* tex, const TextureMipSource* mips, u32 mipCount,
+                      bool generateMips) {
+    DeviceScopeLock lock;
+    return textureStageMipsLocked(tex, mips, mipCount, generateMips);
+}
 
 #if defined(__APPLE__) && !PLATFORM_IOS
 } // namespace rainfall::gpu
@@ -1117,63 +1376,17 @@ static void textureProcessDeferredMacOSCreates() {
 
         tex = SDL_CreateGPUTexture(s_device, &tci);
         if (tex) {
-            SDL_GPUTransferBufferCreateInfo tbci = {};
-            tbci.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
-            tbci.size = (u32)job.pixels.size();
-            SDL_GPUTransferBuffer* transfer = SDL_CreateGPUTransferBuffer(s_device, &tbci);
-            if (!transfer) {
+            TextureMipSource mip = {};
+            mip.data = job.pixels.data();
+            mip.size = (u32)job.pixels.size();
+            mip.width = job.width;
+            mip.height = job.height;
+            mip.mipLevel = 0;
+            if (!textureStageMipsLocked(tex, &mip, 1, job.generateMips)) {
                 rainfall::deferred::deferRelease(releaseTextureCallback, tex);
                 tex = nullptr;
             } else {
-                void* mapped = SDL_MapGPUTransferBuffer(s_device, transfer, false);
-                if (!mapped) {
-                    rainfall::deferred::deferRelease(releaseTransferBufferCallback, transfer);
-                    rainfall::deferred::deferRelease(releaseTextureCallback, tex);
-                    tex = nullptr;
-                } else {
-                    memcpy(mapped, job.pixels.data(), job.pixels.size());
-                    SDL_UnmapGPUTransferBuffer(s_device, transfer);
-
-                    PendingTexUpload pending = {};
-                    pending.texture = tex;
-                    pending.generateMips = job.generateMips;
-                    PendingTexMipUpload mip = {};
-                    mip.transfer = transfer;
-                    mip.width = job.width;
-                    mip.height = job.height;
-                    mip.mipLevel = 0;
-                    pending.mipUploads.push_back(mip);
-
-                    PendingTexUploadVec uploads;
-                    uploads.push_back(std::move(pending));
-
-                    SDL_GPUCommandBuffer* uploadCmd = SDL_AcquireGPUCommandBuffer(s_device);
-                    if (!uploadCmd) {
-                        rainfall::deferred::deferRelease(releaseTransferBufferCallback, transfer);
-                        rainfall::deferred::deferRelease(releaseTextureCallback, tex);
-                        tex = nullptr;
-                    } else {
-                        SDL_GPUCopyPass* copyPass = SDL_BeginGPUCopyPass(uploadCmd);
-                        for (auto& p : uploads) {
-                            for (auto& up : p.mipUploads) {
-                                SDL_GPUTextureTransferInfo src = {};
-                                src.transfer_buffer = up.transfer;
-                                SDL_GPUTextureRegion dst = {};
-                                dst.texture = p.texture;
-                                dst.mip_level = (Uint32)up.mipLevel;
-                                dst.w = up.width;
-                                dst.h = up.height;
-                                dst.d = 1;
-                                SDL_UploadToGPUTexture(copyPass, &src, &dst, false);
-                            }
-                        }
-                        SDL_EndGPUCopyPass(copyPass);
-                        if (job.generateMips)
-                            SDL_GenerateMipmapsForGPUTexture(uploadCmd, tex);
-                        SDL_SubmitGPUCommandBuffer(uploadCmd);
-                        rainfall::deferred::deferRelease(releaseTransferBufferCallback, transfer);
-                    }
-                }
+                textureFlushUploadsLocked();
             }
         }
     }
@@ -1199,40 +1412,45 @@ namespace rainfall::gpu {
 
 
 namespace rainfall::gpu {
-void textureFlushUploads() {
-#if defined(__APPLE__) && !PLATFORM_IOS
-    rainfall::gpu::textureProcessDeferredMacOSCreates();
-#endif
-    rainfall::PendingTexUploadVec uploads;
-    {
-        std::lock_guard<std::mutex> lock(s_pendingTexUploadsMutex);
-        if (s_pendingTexUploads.empty())
-            return;
-        uploads.swap(s_pendingTexUploads);
+static void textureFlushUploadsLocked() {
+    if (s_texStagingMapped && s_texStagingBuffer && s_device) {
+        SDL_UnmapGPUTransferBuffer(s_device, s_texStagingBuffer);
+        s_texStagingMapped = nullptr;
     }
 
-    if (!s_device) {
-        uploads.clear();
+    if (s_pendingTexUploads.empty()) {
+        s_hasPendingTexUploads.store(false, std::memory_order_release);
+        s_texStagingCursor = 0;
         return;
     }
 
-    rainfall::gpu::DeviceScopeLock lock;
+    rainfall::PendingTexUploadVec uploads;
+    uploads.swap(s_pendingTexUploads);
+    s_hasPendingTexUploads.store(false, std::memory_order_release);
+
+    if (!s_device) {
+        s_texStagingCursor = 0;
+        return;
+    }
+
 #if defined(__APPLE__) && !PLATFORM_IOS
+    bool submittedPool = false;
     for (auto& p : uploads) {
         if (!p.texture)
             continue;
         SDL_GPUCommandBuffer* uploadCmd = SDL_AcquireGPUCommandBuffer(s_device);
-        if (!uploadCmd) {
-            for (auto& mip : p.mipUploads)
-                if (mip.transfer)
-                    SDL_ReleaseGPUTransferBuffer(s_device, mip.transfer);
+        if (!uploadCmd)
+            continue;
+        SDL_GPUCopyPass* copyPass = SDL_BeginGPUCopyPass(uploadCmd);
+        if (!copyPass) {
+            SDL_CancelGPUCommandBuffer(uploadCmd);
             continue;
         }
-        SDL_GPUCopyPass* copyPass = SDL_BeginGPUCopyPass(uploadCmd);
         for (auto& mip : p.mipUploads) {
             if (!mip.transfer) continue;
             SDL_GPUTextureTransferInfo src = {};
             src.transfer_buffer = mip.transfer;
+            src.offset = mip.offset;
             SDL_GPUTextureRegion dst = {};
             dst.texture = p.texture;
             dst.mip_level = (Uint32)mip.mipLevel;
@@ -1240,32 +1458,54 @@ void textureFlushUploads() {
             dst.h = mip.height;
             dst.d = 1;
             SDL_UploadToGPUTexture(copyPass, &src, &dst, false);
+            if (!mip.dedicated)
+                submittedPool = true;
         }
         SDL_EndGPUCopyPass(copyPass);
         if (p.generateMips)
             SDL_GenerateMipmapsForGPUTexture(uploadCmd, p.texture);
         SDL_SubmitGPUCommandBuffer(uploadCmd);
-        for (auto& mip : p.mipUploads)
-            if (mip.transfer)
-                SDL_ReleaseGPUTransferBuffer(s_device, mip.transfer);
     }
+    releaseDedicatedTransfersLocked(uploads);
+    s_texStagingCursor = 0;
+    if (submittedPool)
+        s_texStagingNeedsCycle = true;
 #else
+    bool usedPool = false;
+    for (const auto& p : uploads) {
+        for (const auto& mip : p.mipUploads) {
+            if (mip.transfer && !mip.dedicated) {
+                usedPool = true;
+                break;
+            }
+        }
+        if (usedPool)
+            break;
+    }
+
     SDL_GPUCommandBuffer* uploadCmd = SDL_AcquireGPUCommandBuffer(s_device);
     if (!uploadCmd) {
-        for (auto& p : uploads)
-            for (auto& mip : p.mipUploads)
-                if (mip.transfer)
-                    SDL_ReleaseGPUTransferBuffer(s_device, mip.transfer);
+        releaseDedicatedTransfersLocked(uploads);
+        s_texStagingCursor = 0;
         return;
     }
 
     SDL_GPUCopyPass* copyPass = SDL_BeginGPUCopyPass(uploadCmd);
+    if (!copyPass) {
+        SDL_CancelGPUCommandBuffer(uploadCmd);
+        releaseDedicatedTransfersLocked(uploads);
+        s_texStagingCursor = 0;
+        return;
+    }
+
     for (auto& p : uploads) {
+        if (!p.texture)
+            continue;
         for (auto& mip : p.mipUploads) {
             if (!mip.transfer) continue;
             SDL_GPUTextureTransferInfo src = {};
             src.transfer_buffer = mip.transfer;
-            src.offset = 0;
+            src.offset = mip.offset;
 
             SDL_GPUTextureRegion dst = {};
             dst.texture = p.texture;
@@ -1280,17 +1520,27 @@ void textureFlushUploads() {
     SDL_EndGPUCopyPass(copyPass);
 
     for (auto& p : uploads) {
-        if (p.generateMips)
+        if (p.texture && p.generateMips)
             SDL_GenerateMipmapsForGPUTexture(uploadCmd, p.texture);
     }
 
     SDL_SubmitGPUCommandBuffer(uploadCmd);
-
-    for (auto& p : uploads)
-        for (auto& mip : p.mipUploads)
-            if (mip.transfer)
-                SDL_ReleaseGPUTransferBuffer(s_device, mip.transfer);
+    releaseDedicatedTransfersLocked(uploads);
+    s_texStagingCursor = 0;
+    if (usedPool)
+        s_texStagingNeedsCycle = true;
 #endif
+}
+
+void textureFlushUploads() {
+#if defined(__APPLE__) && !PLATFORM_IOS
+    rainfall::gpu::textureProcessDeferredMacOSCreates();
+#endif
+    if (!s_hasPendingTexUploads.load(std::memory_order_acquire))
+        return;
+
+    rainfall::gpu::DeviceScopeLock lock;
+    textureFlushUploadsLocked();
 }
 
 SDL_GPUTexture* textureCreate(u16 width, u16 height, const u8* rgbaData, int numLevels) {
@@ -1306,6 +1556,8 @@ SDL_GPUTexture* textureCreate(u16 width, u16 height, const u8* rgbaData, int num
 #endif
 
     rainfall::gpu::DeviceScopeLock lock;
+    if (!s_device)
+        return nullptr;
 
     SDL_GPUTextureCreateInfo tci = {};
     tci.type = SDL_GPU_TEXTURETYPE_2D;
@@ -1336,72 +1588,19 @@ SDL_GPUTexture* textureCreate(u16 width, u16 height, const u8* rgbaData, int num
         return nullptr;
     }
 
-    u32 dataSize = (u32)width * height * 4;
+    TextureMipSource mip = {};
+    mip.data = rgbaData;
+    mip.size = (u32)width * height * 4u;
+    mip.width = width;
+    mip.height = height;
+    mip.mipLevel = 0;
 
-    SDL_GPUTransferBufferCreateInfo tbci = {};
-    tbci.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
-    tbci.size = dataSize;
-    SDL_GPUTransferBuffer* transfer = SDL_CreateGPUTransferBuffer(s_device, &tbci);
-    if (!transfer) {
-        g_rfOverflowStats.gpuTransferMapFail++;
-        RF_OVERFLOW_WARN("texture transfer buffer create failed size=%u: %s", dataSize,
-                         SDL_GetError());
+    if (!textureStageMipsLocked(tex, &mip, 1, canGenerateMips)) {
         rainfall::deferred::deferRelease(releaseTextureCallback, tex);
         return nullptr;
     }
 
-    void* mapped = SDL_MapGPUTransferBuffer(s_device, transfer, false);
-    if (!mapped) {
-        g_rfOverflowStats.gpuTransferMapFail++;
-        RF_OVERFLOW_WARN("texture transfer map failed size=%u: %s", dataSize, SDL_GetError());
-        rainfall::deferred::deferRelease(releaseTransferBufferCallback, transfer);
-        rainfall::deferred::deferRelease(releaseTextureCallback, tex);
-        return nullptr;
-    }
-    memcpy(mapped, rgbaData, dataSize);
-    SDL_UnmapGPUTransferBuffer(s_device, transfer);
-
-#if PLATFORM_IOS
-    {
-        SDL_GPUCommandBuffer* uploadCmd = SDL_AcquireGPUCommandBuffer(s_device);
-        if (uploadCmd) {
-            SDL_GPUCopyPass* copyPass = SDL_BeginGPUCopyPass(uploadCmd);
-            if (copyPass) {
-                SDL_GPUTextureTransferInfo src = {};
-                src.transfer_buffer = transfer;
-                SDL_GPUTextureRegion dst = {};
-                dst.texture = tex;
-                dst.w = width;
-                dst.h = height;
-                dst.d = 1;
-                SDL_UploadToGPUTexture(copyPass, &src, &dst, false);
-                SDL_EndGPUCopyPass(copyPass);
-                if (canGenerateMips)
-                    SDL_GenerateMipmapsForGPUTexture(uploadCmd, tex);
-            }
-            SDL_SubmitGPUCommandBuffer(uploadCmd);
-        }
-        rainfall::deferred::deferRelease(releaseTransferBufferCallback, transfer);
-    }
-#else
-    PendingTexUpload pending = {};
-    pending.texture = tex;
-    pending.generateMips = canGenerateMips;
-    {
-        rainfall::PendingTexMipUpload mip = {};
-        mip.transfer = transfer;
-        mip.width = width;
-        mip.height = height;
-        mip.mipLevel = 0;
-        pending.mipUploads.push_back(mip);
-    }
-    {
-        std::lock_guard<std::mutex> lock(s_pendingTexUploadsMutex);
-        s_pendingTexUploads.push_back(std::move(pending));
-    }
-#endif
-
-    if (tex && s_config.callbacks.textureTrackValid)
+    if (s_config.callbacks.textureTrackValid)
         s_config.callbacks.textureTrackValid(tex);
 
     return tex;
@@ -1431,6 +1630,9 @@ SDL_GPUTexture* textureCreateExplicitFmt(u16 width, u16 height, u8 gpuFormat, in
                                          : SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
 
     rainfall::gpu::DeviceScopeLock lock;
+    if (!s_device)
+        return nullptr;
+
     SDL_GPUTextureCreateInfo tci = {};
     tci.type = SDL_GPU_TEXTURETYPE_2D;
     tci.format = sdlFormat;
@@ -1446,92 +1648,43 @@ SDL_GPUTexture* textureCreateExplicitFmt(u16 width, u16 height, u8 gpuFormat, in
     if (isIntensity)
         intensityTextureRemember(tex, gpuFormat);
 
-    PendingTexUpload pending = {};
-    pending.texture = tex;
-    pending.generateMips = false;
+    if (numLevels > 16)
+        numLevels = 16;
 
+    TextureMipSource mips[16];
+    u32 validCount = 0;
     for (int m = 0; m < numLevels; m++) {
         if (!mipData[m]) continue;
         u16 mw = (u16)((width >> m) > 0 ? (width >> m) : 1);
         u16 mh = (u16)((height >> m) > 0 ? (height >> m) : 1);
-        u32 mipSize = (u32)mw * mh * bytesPerPixel;
-
-        SDL_GPUTransferBufferCreateInfo tbci = {};
-        tbci.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
-        tbci.size = mipSize;
-        SDL_GPUTransferBuffer* xfer = SDL_CreateGPUTransferBuffer(s_device, &tbci);
-        if (!xfer) {
-            for (auto& upload : pending.mipUploads)
-                if (upload.transfer)
-                    rainfall::deferred::deferRelease(releaseTransferBufferCallback, upload.transfer);
-            rainfall::deferred::deferRelease(releaseTextureCallback, tex);
-            return nullptr;
-        }
-
-        void* mapped = SDL_MapGPUTransferBuffer(s_device, xfer, false);
-        if (!mapped) {
-            g_rfOverflowStats.gpuTransferMapFail++;
-            RF_OVERFLOW_WARN("mip transfer map failed size=%u: %s", mipSize, SDL_GetError());
-            rainfall::deferred::deferRelease(releaseTransferBufferCallback, xfer);
-            for (auto& upload : pending.mipUploads)
-                if (upload.transfer)
-                    rainfall::deferred::deferRelease(releaseTransferBufferCallback, upload.transfer);
-            rainfall::deferred::deferRelease(releaseTextureCallback, tex);
-            return nullptr;
-        }
-        memcpy(mapped, mipData[m], mipSize);
-        SDL_UnmapGPUTransferBuffer(s_device, xfer);
-
-        rainfall::PendingTexMipUpload mip = {};
-        mip.transfer = xfer;
-        mip.width = mw;
-        mip.height = mh;
-        mip.mipLevel = (u8)m;
-        pending.mipUploads.push_back(mip);
+        mips[validCount].data = mipData[m];
+        mips[validCount].size = (u32)mw * mh * bytesPerPixel;
+        mips[validCount].width = mw;
+        mips[validCount].height = mh;
+        mips[validCount].mipLevel = (u8)m;
+        validCount++;
     }
 
-#if PLATFORM_IOS
-    {
-        SDL_GPUCommandBuffer* uploadCmd = SDL_AcquireGPUCommandBuffer(s_device);
-        if (uploadCmd) {
-            SDL_GPUCopyPass* copyPass = SDL_BeginGPUCopyPass(uploadCmd);
-            if (copyPass) {
-                for (auto& mip : pending.mipUploads) {
-                    SDL_GPUTextureTransferInfo src = {};
-                    src.transfer_buffer = mip.transfer;
-                    SDL_GPUTextureRegion dst = {};
-                    dst.texture = tex;
-                    dst.mip_level = (Uint32)mip.mipLevel;
-                    dst.w = mip.width;
-                    dst.h = mip.height;
-                    dst.d = 1;
-                    SDL_UploadToGPUTexture(copyPass, &src, &dst, false);
-                }
-                SDL_EndGPUCopyPass(copyPass);
-            }
-            SDL_SubmitGPUCommandBuffer(uploadCmd);
-        }
-        for (auto& mip : pending.mipUploads)
-            rainfall::deferred::deferRelease(releaseTransferBufferCallback, mip.transfer);
+    if (validCount == 0 || !textureStageMipsLocked(tex, mips, validCount, false)) {
+        rainfall::deferred::deferRelease(releaseTextureCallback, tex);
+        return nullptr;
     }
-#else
-    {
-        std::lock_guard<std::mutex> lock(s_pendingTexUploadsMutex);
-        s_pendingTexUploads.push_back(std::move(pending));
-    }
-#endif
 
-    if (tex && s_config.callbacks.textureTrackValid)
+    if (s_config.callbacks.textureTrackValid)
         s_config.callbacks.textureTrackValid(tex);
 
     return tex;
 }
 
 void textureDestroy(SDL_GPUTexture* tex) {
-    if (s_device && tex) {
-        intensityTextureForget(tex);
-        SDL_ReleaseGPUTexture(s_device, tex);
-    }
+    if (!tex)
+        return;
+    DeviceScopeLock lock;
+    if (!s_device)
+        return;
+    textureCancelPendingUploadsLocked(tex);
+    intensityTextureForget(tex);
+    SDL_ReleaseGPUTexture(s_device, tex);
 }
 } // namespace rainfall::gpu
 
@@ -2763,6 +2916,7 @@ static void pipelineCacheDestroy(void* pipeline) {
 namespace rainfall::gpu {
 void pipelineInit(SDL_GPUDevice* device, SDL_GPUTextureFormat swapchainFormat,
                        SDL_GPUTextureFormat depthFormat, const PipelineConfig* config) {
+    textureStagingShutdown();
     s_device = device;
 
     PipelineCacheCallbacks pipelineCb = {};
@@ -2941,11 +3095,7 @@ void pipelineShutdown() {
     if (s_bootstrapFS)
         SDL_ReleaseGPUShader(s_device, s_bootstrapFS);
 
-    for (auto& p : s_pendingTexUploads)
-        for (auto& mip : p.mipUploads)
-            if (mip.transfer)
-                SDL_ReleaseGPUTransferBuffer(s_device, mip.transfer);
-    s_pendingTexUploads.clear();
+    textureStagingShutdown();
 
     for (const TextureDeferredReleaseEntry& e : s_textureDeferredRelease) {
         if (e.texture)
@@ -3308,9 +3458,15 @@ void textureFlushDeferredRelease() {
         }
         s_textureDeferredRelease.resize(kept);
     }
-    for (SDL_GPUTexture* tex : toRelease) {
-        intensityTextureForget(tex);
-        SDL_ReleaseGPUTexture(s_device, tex);
+    if (!toRelease.empty()) {
+        DeviceScopeLock lock;
+        if (s_device) {
+            for (SDL_GPUTexture* tex : toRelease) {
+                textureCancelPendingUploadsLocked(tex);
+                intensityTextureForget(tex);
+                SDL_ReleaseGPUTexture(s_device, tex);
+            }
+        }
     }
 }
 } // namespace rainfall::gpu
@@ -3324,15 +3480,13 @@ static void releaseSamplerCallback(void* userdata) {
 }
 
 static void releaseTextureCallback(void* userdata) {
-    if (s_device && userdata) {
+    if (!userdata)
+        return;
+    DeviceScopeLock lock;
+    if (s_device) {
+        textureCancelPendingUploadsLocked((SDL_GPUTexture*)userdata);
         intensityTextureForget((SDL_GPUTexture*)userdata);
         SDL_ReleaseGPUTexture(s_device, (SDL_GPUTexture*)userdata);
-    }
-}
-
-static void releaseTransferBufferCallback(void* userdata) {
-    if (s_device && userdata) {
-        SDL_ReleaseGPUTransferBuffer(s_device, (SDL_GPUTransferBuffer*)userdata);
     }
 }
 
