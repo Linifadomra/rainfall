@@ -1,6 +1,8 @@
 #include "__os.hpp"
 
+#include <chrono>
 #include <mutex>
+#include <time.h>
 #include "rainfall/render/rf_host_alloc.h"
 #include "dolphin/gx/GXEnum.h"
 #include "dolphin/os/OSTime.h"
@@ -397,46 +399,42 @@ void OSRegisterVersion(const char* id) {
 // pc reimplementations
 
 static OSTime g_startTime = 0;
-static OSTime g_legacyMonotonicToEpochOffset = 0;
 
 OSTime wallClockTicks_PC() {
-#ifdef _WIN32
-    FILETIME ft;
-    GetSystemTimeAsFileTime(&ft);
-    ULARGE_INTEGER u;
-    u.LowPart = ft.dwLowDateTime;
-    u.HighPart = ft.dwHighDateTime;
-    const ULONGLONG EPOCH_DELTA_100NS = 116444736000000000ULL;
-    ULONGLONG since_epoch_100ns = u.QuadPart - EPOCH_DELTA_100NS;
-    ULONGLONG sec = since_epoch_100ns / 10000000ULL;
-    ULONGLONG nsec = (since_epoch_100ns % 10000000ULL) * 100ULL;
-    return (OSTime)(sec * 40500000LL + nsec * 40500000LL / 1000000000LL);
-#else
-    struct timespec ts;
-    clock_gettime(CLOCK_REALTIME, &ts);
-    return (OSTime)(ts.tv_sec * 40500000LL + ts.tv_nsec * 40500000LL / 1000000000LL);
-#endif
-}
+    const auto now = std::chrono::system_clock::now();
+    const auto secsSinceEpoch = std::chrono::floor<std::chrono::seconds>(now);
+    const auto remNsec =
+        std::chrono::duration_cast<std::chrono::nanoseconds>(now - secsSinceEpoch).count();
 
-OSTime monotonicTicks_PC() {
+    const time_t tt = std::chrono::system_clock::to_time_t(secsSinceEpoch);
+    struct tm localTm{};
 #ifdef _WIN32
-    LARGE_INTEGER freq, count;
-    QueryPerformanceFrequency(&freq);
-    QueryPerformanceCounter(&count);
-    return (OSTime)((count.QuadPart / freq.QuadPart) * 40500000LL +
-                    (count.QuadPart % freq.QuadPart) * 40500000LL / freq.QuadPart);
+    if (localtime_s(&localTm, &tt) != 0) {
+        return 0;
+    }
 #else
-    struct timespec ts;
-    clock_gettime(CLOCK_MONOTONIC, &ts);
-    return (OSTime)(ts.tv_sec * 40500000LL + ts.tv_nsec * 40500000LL / 1000000000LL);
+    if (localtime_r(&tt, &localTm) == nullptr) {
+        return 0;
+    }
 #endif
-}
 
-OSTime getEpochOffset_PC() {
-    return g_legacyMonotonicToEpochOffset;
+    OSCalendarTime cal{};
+    cal.sec = localTm.tm_sec;
+    cal.min = localTm.tm_min;
+    cal.hour = localTm.tm_hour;
+    cal.mday = localTm.tm_mday;
+    cal.mon = localTm.tm_mon;
+    cal.year = localTm.tm_year + 1900;
+    cal.wday = localTm.tm_wday;
+    cal.yday = localTm.tm_yday;
+    cal.msec = 0;
+    cal.usec = 0;
+
+    const OSTime subSecTicks =
+        (static_cast<OSTime>(remNsec) * static_cast<OSTime>(OS_TIMER_CLOCK)) / 1000000000LL;
+    return OSCalendarTimeToTicks(&cal) + subSecTicks;
 }
 
 void OSInit() {
     g_startTime = wallClockTicks_PC();
-    g_legacyMonotonicToEpochOffset = g_startTime - monotonicTicks_PC();
 }
