@@ -9,8 +9,11 @@
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
+#include <string>
 #include <windows.h>
 #else
+#include <cerrno>
+#include <sys/stat.h>
 #include <unistd.h>
 #endif
 
@@ -69,24 +72,71 @@ bool buildTempPath(char* out, size_t outSize, const char* path) {
     return true;
 }
 
+#ifdef _WIN32
+std::wstring utf8ToWide(const char* text) {
+    if (!text || !text[0])
+        return {};
+    const int srcLen = (int)strlen(text);
+    UINT codePage = CP_UTF8;
+    DWORD flags = MB_ERR_INVALID_CHARS;
+    int length = MultiByteToWideChar(codePage, flags, text, srcLen, nullptr, 0);
+    if (length <= 0) {
+        codePage = CP_ACP;
+        flags = 0;
+        length = MultiByteToWideChar(codePage, flags, text, srcLen, nullptr, 0);
+    }
+    if (length <= 0)
+        return {};
+    std::wstring wide((size_t)length, L'\0');
+    MultiByteToWideChar(codePage, flags, text, srcLen, wide.data(), length);
+    return wide;
+}
+#endif
+
+FILE* openCacheFile(const char* path, const char* mode) {
+#ifdef _WIN32
+    const std::wstring widePath = utf8ToWide(path);
+    if (widePath.empty())
+        return nullptr;
+    const std::wstring wideMode(mode, mode + strlen(mode));
+    return _wfopen(widePath.c_str(), wideMode.c_str());
+#else
+    return fopen(path, mode);
+#endif
+}
+
+void removeCacheFile(const char* path) {
+#ifdef _WIN32
+    const std::wstring widePath = utf8ToWide(path);
+    if (!widePath.empty())
+        _wremove(widePath.c_str());
+#else
+    remove(path);
+#endif
+}
+
 bool replaceFile(const char* tmpPath, const char* path) {
 #ifdef _WIN32
-    if (MoveFileExA(tmpPath, path, MOVEFILE_REPLACE_EXISTING))
+    const std::wstring wideTmp = utf8ToWide(tmpPath);
+    const std::wstring wideDst = utf8ToWide(path);
+    if (!wideTmp.empty() && !wideDst.empty() &&
+        MoveFileExW(wideTmp.c_str(), wideDst.c_str(), MOVEFILE_REPLACE_EXISTING)) {
         return true;
+    }
 #else
     if (rename(tmpPath, path) == 0)
         return true;
 #endif
-    remove(tmpPath);
+    removeCacheFile(tmpPath);
     return false;
 }
 
 bool writeFileAtomic(const char* path, const void* data, size_t size) {
-    char tmpPath[640];
+    char tmpPath[1024];
     if (!buildTempPath(tmpPath, sizeof(tmpPath), path))
         return false;
 
-    FILE* f = fopen(tmpPath, "wb");
+    FILE* f = openCacheFile(tmpPath, "wb");
     if (!f)
         return false;
 
@@ -95,14 +145,14 @@ bool writeFileAtomic(const char* path, const void* data, size_t size) {
         ok = false;
 
     if (!ok) {
-        remove(tmpPath);
+        removeCacheFile(tmpPath);
         return false;
     }
     return replaceFile(tmpPath, path);
 }
 
 u8* readWholeFile(const char* path, size_t* outSize) {
-    FILE* f = fopen(path, "rb");
+    FILE* f = openCacheFile(path, "rb");
     if (!f)
         return nullptr;
     if (fseek(f, 0, SEEK_END) != 0) {
@@ -130,7 +180,7 @@ u8* readWholeFile(const char* path, size_t* outSize) {
 }
 
 long fileSize(const char* path) {
-    FILE* f = fopen(path, "rb");
+    FILE* f = openCacheFile(path, "rb");
     if (!f)
         return -1;
     if (fseek(f, 0, SEEK_END) != 0) {
@@ -146,13 +196,13 @@ void truncateFileTo(const char* path, size_t validBytes) {
     size_t size = 0;
     u8* buf = readWholeFile(path, &size);
     if (!buf) {
-        remove(path);
+        removeCacheFile(path);
         return;
     }
     if (validBytes > size)
         validBytes = size;
     if (!writeFileAtomic(path, buf, validBytes))
-        remove(path);
+        removeCacheFile(path);
     free(buf);
 }
 
@@ -268,7 +318,7 @@ u32 logLoad(const char* path, u32 magic, u32 recordSize,
     const size_t headerSize = sizeof(CacheLogHeader);
     if (size < headerSize) {
         free(buf);
-        remove(path);
+        removeCacheFile(path);
         return 0;
     }
 
@@ -278,7 +328,7 @@ u32 logLoad(const char* path, u32 magic, u32 recordSize,
         header.recordSize != recordSize ||
         header.headerCrc != rainfall::cache::crc32(buf, headerSize - sizeof(u32))) {
         free(buf);
-        remove(path);
+        removeCacheFile(path);
         return 0;
     }
 
@@ -296,7 +346,7 @@ u32 logLoad(const char* path, u32 magic, u32 recordSize,
     }
 
     if (validEnd != size && !writeFileAtomic(path, buf, validEnd))
-        remove(path);
+        removeCacheFile(path);
 
     if (onRecord && count > 0) {
         void* aligned = malloc(recordSize);
@@ -330,7 +380,7 @@ bool logAppendMany(const char* path, u32 magic, u32 recordSize,
         if (remainder != 0)
             truncateFileTo(path, (size_t)existing - remainder);
     } else if (existing >= 0) {
-        remove(path);
+        removeCacheFile(path);
     }
 
     size_t total = (needHeader ? headerSize : 0) + frameSize * count;
@@ -359,7 +409,7 @@ bool logAppendMany(const char* path, u32 magic, u32 recordSize,
         src += recordSize;
     }
 
-    FILE* f = fopen(path, "ab");
+    FILE* f = openCacheFile(path, "ab");
     if (!f) {
         if (frame != stackBuf)
             free(frame);
@@ -486,7 +536,7 @@ bool blobRead(const char* path, void** outData, size_t* outSize) {
     const size_t headerSize = sizeof(CacheBlobHeader);
     if (size < headerSize) {
         free(buf);
-        remove(path);
+        removeCacheFile(path);
         return false;
     }
 
@@ -497,7 +547,7 @@ bool blobRead(const char* path, void** outData, size_t* outSize) {
         (size_t)header.payloadSize != size - headerSize || header.payloadSize == 0 ||
         header.payloadCrc != rainfall::cache::crc32(buf + headerSize, (size_t)header.payloadSize)) {
         free(buf);
-        remove(path);
+        removeCacheFile(path);
         return false;
     }
 
@@ -509,6 +559,97 @@ bool blobRead(const char* path, void** outData, size_t* outSize) {
 
 void blobFree(void* data) {
     free(data);
+}
+
+void blobRemove(const char* path) {
+    if (!path || !path[0])
+        return;
+    removeCacheFile(path);
+}
+
+bool ensureDir(const char* path) {
+    if (!path || !path[0])
+        return false;
+#ifdef _WIN32
+    std::wstring wide = utf8ToWide(path);
+    if (wide.empty())
+        return false;
+    for (wchar_t& ch : wide) {
+        if (ch == L'/') ch = L'\\';
+    }
+    while (wide.size() > 1 && wide.back() == L'\\') {
+        if (wide.size() == 3 && wide[1] == L':')
+            break;
+        wide.pop_back();
+    }
+    size_t start = 0;
+    if (wide.rfind(L"\\\\?\\UNC\\", 0) == 0) {
+        size_t s = wide.find(L'\\', 8);
+        if (s == std::wstring::npos) return false;
+        size_t sh = wide.find(L'\\', s + 1);
+        start = (sh == std::wstring::npos) ? wide.size() : sh + 1;
+    } else if (wide.rfind(L"\\\\?\\", 0) == 0 && wide.size() >= 6 && wide[5] == L':') {
+        start = (wide.size() > 6 && wide[6] == L'\\') ? 7 : 6;
+    } else if (wide.rfind(L"\\\\", 0) == 0) {
+        size_t s = wide.find(L'\\', 2);
+        if (s == std::wstring::npos) return false;
+        size_t sh = wide.find(L'\\', s + 1);
+        start = (sh == std::wstring::npos) ? wide.size() : sh + 1;
+    } else if (wide.size() >= 2 && wide[1] == L':') {
+        start = (wide.size() > 2 && wide[2] == L'\\') ? 3 : 2;
+    }
+    for (size_t i = start; i <= wide.size(); i++) {
+        if (i == wide.size() || wide[i] == L'\\') {
+            if (i > start) {
+                std::wstring sub = wide.substr(0, i);
+                DWORD attrs = GetFileAttributesW(sub.c_str());
+                if (attrs != INVALID_FILE_ATTRIBUTES) {
+                    if ((attrs & FILE_ATTRIBUTE_DIRECTORY) == 0)
+                        return false;
+                    continue;
+                }
+                if (!CreateDirectoryW(sub.c_str(), nullptr)) {
+                    DWORD err = GetLastError();
+                    if (err != ERROR_ALREADY_EXISTS)
+                        return false;
+                    attrs = GetFileAttributesW(sub.c_str());
+                    if (attrs == INVALID_FILE_ATTRIBUTES || (attrs & FILE_ATTRIBUTE_DIRECTORY) == 0)
+                        return false;
+                }
+            }
+        }
+    }
+    DWORD finalAttrs = GetFileAttributesW(wide.c_str());
+    return finalAttrs != INVALID_FILE_ATTRIBUTES && (finalAttrs & FILE_ATTRIBUTE_DIRECTORY) != 0;
+#else
+    char tmp[1024];
+    int n = snprintf(tmp, sizeof(tmp), "%s", path);
+    if (n <= 0 || (size_t)n >= sizeof(tmp))
+        return false;
+    size_t start = 1;
+    const char* colon = strchr(tmp, ':');
+    if (colon && colon[1] == '/')
+        start = (size_t)(colon - tmp) + 2;
+    for (size_t i = start; i <= (size_t)n; i++) {
+        if (tmp[i] == '/' || tmp[i] == '\0') {
+            char saved = tmp[i];
+            tmp[i] = '\0';
+            if (tmp[0] != '\0') {
+                struct stat st = {};
+                if (stat(tmp, &st) == 0) {
+                    if (!S_ISDIR(st.st_mode))
+                        return false;
+                } else if (mkdir(tmp, 0777) != 0) {
+                    if (errno != EEXIST || stat(tmp, &st) != 0 || !S_ISDIR(st.st_mode))
+                        return false;
+                }
+            }
+            tmp[i] = saved;
+        }
+    }
+    struct stat finalSt = {};
+    return stat(tmp, &finalSt) == 0 && S_ISDIR(finalSt.st_mode);
+#endif
 }
 } // namespace rainfall::cache
 

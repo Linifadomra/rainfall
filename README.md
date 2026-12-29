@@ -1,9 +1,5 @@
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/rainfall_logo_dark.png" />
-    <source media="(prefers-color-scheme: light)" srcset="docs/assets/rainfall_logo_light.png" />
-    <img src="docs/assets/rainfall_logo_dark.png" alt="Rainfall" width="580" />
-  </picture>
+  <img src="docs/assets/rainfall_logo_kawaii.svg" alt="Rainfall" width="580" />
 </p>
 
 Rainfall is a cross-platform compatibility layer for GameCube/Wii decompilation projects, supporting modern implementations of original GX, input, audio, and save reading, with minimal changes to game code and while keeping performance in mind.

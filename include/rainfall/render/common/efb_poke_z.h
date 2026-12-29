@@ -20,6 +20,7 @@ void pokeZMode(GXBool compare_enable, GXCompare func, GXBool update_enable);
 void pokeZ(u16 x, u16 y, u32 z);
 bool pokeZTryPeek(u16 x, u16 y, u32* outZ);
 
+bool pokeZGetDirtyRect(PokeZDirtyRect* outRect);
 bool pokeZTakeDirty(PokeZDirtyRect* outRect, u32* outZ24, u32 outCapacity);
 
 inline float gxZ24ToReversedDepth(u32 z24) {

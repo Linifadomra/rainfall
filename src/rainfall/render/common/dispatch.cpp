@@ -1,5 +1,6 @@
 #include "rainfall/render/texture/texture_pack_backend.h"
 #include "rainfall/render/backend.h"
+#include "rainfall/render/common/efb_poke_z.h"
 #include "rainfall/render/rf_host_alloc.h"
 #include "rainfall/render/rf/renderer.h"
 #include "rainfall/render/rf/post_process.h"
@@ -274,6 +275,7 @@ void rainfall::renderer::shutdown() {
         g_rfBackend->shutdown();
         g_rfBackend = nullptr;
     }
+    rainfall::render::efb::pokeZShutdown();
     g_rfRenderState.initialized = false;
     s_frameRecording.store(false, std::memory_order_release);
     rainfall::renderer::resetDepthCache();
@@ -298,6 +300,7 @@ void rainfall::renderer::endFrame() {
     if (!g_rfBackend) return;
     if (rainfall::gpu::FrameData* frameData = rainfall::renderer::getFrameData()) {
         frameData->viBlack = rainfall::vi::isBlack() ? 1 : 0;
+        rainfall::frame::snapshotPokeZ(frameData);
     }
     s_frameRecording.store(false, std::memory_order_release);
     g_rfBackend->endFrame();

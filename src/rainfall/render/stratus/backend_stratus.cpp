@@ -326,7 +326,6 @@ private:
     stratus::TextureHandle m_depth;
     stratus::TextureHandle m_pokeTexture;
     rainfall::render::efb::PokeZDirtyRect m_pokeRect = {};
-    std::vector<u32> m_pokeValues;
     std::vector<float> m_pokeDepths;
     stratus::SamplerHandle m_nearest;
     stratus::TextureHandle m_savedColor;
@@ -509,9 +508,7 @@ bool Backend::init(const rainfall::backend::InitParams* params) {
 #endif
     createTargets();
     namespace efb = rainfall::render::efb;
-    efb::pokeZInit();
-    m_pokeValues.resize(size_t{efb::kPokeZWidth} * efb::kPokeZHeight);
-    m_pokeDepths.resize(m_pokeValues.size());
+    m_pokeDepths.resize(size_t{efb::kPokeZWidth} * efb::kPokeZHeight);
     m_pokeTexture = m_device->createTexture({.format = stratus::TextureFormat::R32F,
                                              .width = efb::kPokeZWidth,
                                              .height = efb::kPokeZHeight});
@@ -776,7 +773,6 @@ void Backend::shutdown() {
     }
     m_submit = nullptr;
     m_depthReadbacks.clear();
-    rainfall::render::efb::pokeZShutdown();
     m_pokeRect = {};
     m_screenshot = {};
     m_screenshotScratch.clear();
@@ -1057,14 +1053,12 @@ void Backend::beginScenePass(stratus::CommandList& commands, bool clear, const f
 
 void Backend::takePokedDepth() {
     m_pokeRect = {};
-    if (!rainfall::render::efb::pokeZTakeDirty(&m_pokeRect, m_pokeValues.data(),
-                                               static_cast<u32>(m_pokeValues.size()))) {
-        rainfall::render::efb::pokeZOnDepthClear();
+    if (!m_submit->pokeZData || !m_submit->pokeZW || !m_submit->pokeZH)
         return;
-    }
+    m_pokeRect = {m_submit->pokeZX, m_submit->pokeZY, m_submit->pokeZW, m_submit->pokeZH};
     const size_t count = size_t{m_pokeRect.w} * m_pokeRect.h;
     for (size_t i = 0; i < count; i++)
-        m_pokeDepths[i] = rainfall::render::efb::gxZ24ToReversedDepth(m_pokeValues[i]);
+        m_pokeDepths[i] = rainfall::render::efb::gxZ24ToReversedDepth(m_submit->pokeZData[i]);
 }
 
 void Backend::uploadPokedDepth(stratus::CommandList& commands) {

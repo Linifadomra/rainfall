@@ -22,6 +22,7 @@ struct Snapshot {
     ByteVec texBindingsPool;
     ByteVec paletteArena;
     ByteVec paletteSnapshots;
+    ByteVec pokeZData;
 };
 
 Snapshot s_snapshot;
@@ -45,6 +46,10 @@ void capture(const gpu::FrameData* frame) {
     copyIn(s.paletteArena, frame->paletteArena, frame->paletteArenaWriteOffset);
     copyIn(s.paletteSnapshots, frame->paletteSnapshots,
            (size_t)frame->paletteSnapshotCount * sizeof(gpu::PaletteSnapshotHeader));
+    const size_t pokeZBytes = frame->pokeZData
+        ? (size_t)frame->pokeZW * (size_t)frame->pokeZH * sizeof(u32)
+        : 0;
+    copyIn(s.pokeZData, frame->pokeZData, pokeZBytes);
     s_hasSnapshot = true;
 }
 
@@ -80,6 +85,8 @@ void restore(gpu::FrameData* dst) {
     dst->texBindingsPoolCapacity = keep.texBindingsPoolCapacity;
     dst->paletteArenaCapacity = keep.paletteArenaCapacity;
     dst->paletteSnapshotCapacity = keep.paletteSnapshotCapacity;
+    dst->pokeZData = keep.pokeZData;
+    dst->pokeZCapacity = keep.pokeZCapacity;
 
     if (!s.cpuBuffer.empty()) memcpy(dst->cpuBuffer, s.cpuBuffer.data(), s.cpuBuffer.size());
     if (!s.cpuIndexBuffer.empty()) memcpy(dst->cpuIndexBuffer, s.cpuIndexBuffer.data(), s.cpuIndexBuffer.size());
@@ -91,6 +98,14 @@ void restore(gpu::FrameData* dst) {
     if (!s.paletteArena.empty()) memcpy(dst->paletteArena, s.paletteArena.data(), s.paletteArena.size());
     if (!s.paletteSnapshots.empty())
         memcpy(dst->paletteSnapshots, s.paletteSnapshots.data(), s.paletteSnapshots.size());
+    const u32 pokeZCount = (u32)dst->pokeZW * (u32)dst->pokeZH;
+    if (pokeZCount > 0 && s.pokeZData.size() == (size_t)pokeZCount * sizeof(u32) &&
+        rainfall::frame::reservePokeZ(dst, pokeZCount)) {
+        memcpy(dst->pokeZData, s.pokeZData.data(), s.pokeZData.size());
+    } else {
+        dst->pokeZW = 0;
+        dst->pokeZH = 0;
+    }
 }
 
 } // namespace
