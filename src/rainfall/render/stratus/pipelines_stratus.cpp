@@ -183,7 +183,6 @@ stratus::ShaderHandle compile(stratus::ShaderStage stage, const std::string& sou
 
 void compileShaders(ShaderEntry& entry) {
     rainfall::shader::Target target = {};
-    target.language = rainfall::shader::Lang::Hlsl;
     target.maxDrawInstances = 1;
     int samplers = 0;
     const std::string vertex = rainfall::shader::vertexShader(entry.config, target);

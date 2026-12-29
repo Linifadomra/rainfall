@@ -224,7 +224,7 @@ static void writeTevRegular(std::ostringstream& fs, const char* d, const char* a
 std::string vertexShader(const Config& config,
                                     const Target& target) {
     std::ostringstream vs;
-    vs << preamble(target.language, target.maxDrawInstances);
+    vs << preamble(target.maxDrawInstances);
 
     bool hasLighting = false;
     for (int i = 0; i < 4; i++) {
@@ -669,60 +669,42 @@ static bool stageSamplesBgCopy(const Config& config, const TevStageConfig& stage
     return (config.efbIndirectDepthMask & bit) && !(config.texIndexedSampling & bit);
 }
 
-static void writeSceneDepthSamplers(std::ostringstream& fs, Lang language, int slot) {
-    if (language == Lang::Msl) {
-        fs << "texture2d<float> rfSceneDepth [[texture(" << slot << ")]];\n";
-        fs << "sampler rfSceneDepthSamp [[sampler(" << slot << ")]];\n";
-        fs << "texture2d<float> rfBgCopy [[texture(" << (slot + 1) << ")]];\n";
-        fs << "sampler rfBgCopySamp [[sampler(" << (slot + 1) << ")]];\n";
-    } else {
+static void writeSceneDepthSamplers(std::ostringstream& fs, int slot) {
 #if HAS_STRATUS_RENDERER
-        fs << "[[vk::binding(" << slot << ", 0)]] ";
+    fs << "[[vk::binding(" << slot << ", 0)]] ";
 #endif
-        fs << "Texture2D<float> rfSceneDepth : register(t" << slot << ", space2);\n";
+    fs << "Texture2D<float> rfSceneDepth : register(t" << slot << ", space2);\n";
 #if HAS_STRATUS_RENDERER
-        fs << "[[vk::binding(" << slot << ", 1)]] ";
+    fs << "[[vk::binding(" << slot << ", 1)]] ";
 #endif
-        fs << "SamplerState rfSceneDepthSamp : register(s" << slot << ", space2);\n";
+    fs << "SamplerState rfSceneDepthSamp : register(s" << slot << ", space2);\n";
 #if HAS_STRATUS_RENDERER
-        fs << "[[vk::binding(" << (slot + 1) << ", 0)]] ";
+    fs << "[[vk::binding(" << (slot + 1) << ", 0)]] ";
 #endif
-        fs << "Texture2D rfBgCopy : register(t" << (slot + 1) << ", space2);\n";
+    fs << "Texture2D rfBgCopy : register(t" << (slot + 1) << ", space2);\n";
 #if HAS_STRATUS_RENDERER
-        fs << "[[vk::binding(" << (slot + 1) << ", 1)]] ";
+    fs << "[[vk::binding(" << (slot + 1) << ", 1)]] ";
 #endif
-        fs << "SamplerState rfBgCopySamp : register(s" << (slot + 1) << ", space2);\n";
-    }
+    fs << "SamplerState rfBgCopySamp : register(s" << (slot + 1) << ", space2);\n";
 }
 
-static void writeSceneDepthMacros(std::ostringstream& fs, const Target& target) {
-    if (target.language == Lang::Msl) {
-        fs << "#define RF_SCENE_DEPTH_PARAM texture2d<float> rfSceneDepth,\n";
-        fs << "#define RF_SCENE_DEPTH_ARG rfSceneDepth,\n";
-        fs << "#define RF_SCENE_DEPTH_MAIN_ARG samplers.rfSceneDepth,\n";
-    } else {
-        fs << "#define RF_SCENE_DEPTH_PARAM\n";
-        fs << "#define RF_SCENE_DEPTH_ARG\n";
-        fs << "#define RF_SCENE_DEPTH_MAIN_ARG\n";
-    }
+static void writeSceneDepthMacros(std::ostringstream& fs) {
+    fs << "#define RF_SCENE_DEPTH_PARAM\n";
+    fs << "#define RF_SCENE_DEPTH_ARG\n";
+    fs << "#define RF_SCENE_DEPTH_MAIN_ARG\n";
     fs << "#define RF_SCENE_DEPTH_FRAG_POS RF_FS_IN(position)\n";
 }
 
-static void writeSceneDepthLoad(std::ostringstream& fs, const Target& target) {
-    if (target.language == Lang::Msl) {
-        fs << "    int2 size = int2(rfSceneDepth.get_width(), rfSceneDepth.get_height());\n";
-        fs << "    return rfSceneDepth.read(uint2(clamp(int2(px), int2(0, 0), size - 1))).r;\n";
-    } else {
-        fs << "    uint w, h;\n";
-        fs << "    rfSceneDepth.GetDimensions(w, h);\n";
-        fs << "    return rfSceneDepth.Load(int3(clamp(int2(px), int2(0, 0), int2(w, h) - 1), 0));\n";
-    }
+static void writeSceneDepthLoad(std::ostringstream& fs) {
+    fs << "    uint w, h;\n";
+    fs << "    rfSceneDepth.GetDimensions(w, h);\n";
+    fs << "    return rfSceneDepth.Load(int3(clamp(int2(px), int2(0, 0), int2(w, h) - 1), 0));\n";
 }
 
 static void writeSceneDepthHelpers(std::ostringstream& fs, const Target& target) {
-    writeSceneDepthMacros(fs, target);
+    writeSceneDepthMacros(fs);
     fs << "float rfSceneDepthAt(RF_SCENE_DEPTH_PARAM float2 px) {\n";
-    writeSceneDepthLoad(fs, target);
+    writeSceneDepthLoad(fs);
     fs << "}\n";
     fs << "bool rfSceneDepthBlocked(RF_SCENE_DEPTH_PARAM float2 center, float2 stepX, float2 stepY, float limit) {\n";
     fs << "    float nearest = rfSceneDepthAt(RF_SCENE_DEPTH_ARG center);\n";
@@ -751,7 +733,7 @@ std::string fragmentShader(const Config& config,
                                       const Target& target,
                                       int* outNumSamplers) {
     std::ostringstream fs;
-    fs << preamble(target.language, target.maxDrawInstances);
+    fs << preamble(target.maxDrawInstances);
 
     fs << "RF_UNIFORM(FSUniforms, b0, space3, " << shadergen::kFsUboBinding << ")\n";
     fs << "    float4 u_tevReg[4];\n";
@@ -787,7 +769,7 @@ std::string fragmentShader(const Config& config,
         fs << "RF_SAMPLER(samp" << i << ", " << binding << ", s" << i << ")\n";
     }
     if (sceneDepthAware)
-        writeSceneDepthSamplers(fs, target.language, numSamplers);
+        writeSceneDepthSamplers(fs, numSamplers);
     fs << "RF_SAMPLERS_END\n\n";
 
     fs << "RF_FS_INPUT_BEGIN\n";

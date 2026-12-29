@@ -33,7 +33,6 @@ std::string stTo3x4Src(std::string src, u8 tgSrc);
 const char* tevArgFmt(const char* fmt, ...);
 
 struct Target {
-    Lang language;
     int maxDrawInstances;    // becomes RF_MAX_DRAW_INSTANCES
     bool velocityMRT;        // HLSL only
 };
