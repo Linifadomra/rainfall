@@ -2,7 +2,6 @@ set(RAINFALL_COMMON_RENDER_SOURCES
     src/rainfall/render/common/shader_config_hash.cpp
     src/rainfall/render/common/shader_gen_common.cpp
     src/rainfall/render/common/shader_gen_dialect.cpp
-    src/rainfall/render/common/shader_gen_glsl.cpp
     src/rainfall/render/common/shader_gen_hlsl.cpp
     src/rainfall/render/common/efb_dest_table.cpp
     src/rainfall/render/common/efb_poke_z.cpp
@@ -55,16 +54,16 @@ set(RAINFALL_STRATUS_RENDER_SOURCES
 )
 
 set(RAINFALL_DEKO3D_RENDER_SOURCES
-    src/rainfall/render/deko3d/backend_deko3d.cpp
-    src/rainfall/render/deko3d/deko3d_context.cpp
-    src/rainfall/render/deko3d/gpu_pipeline_deko3d.cpp
-    src/rainfall/render/deko3d/gpu_shader_deko3d.cpp
-    src/rainfall/render/deko3d/renderer_deko3d.cpp
+    src/rainfall/render/stratus/deko3d/deko_commands.cpp
+    src/rainfall/render/stratus/deko3d/deko_device.cpp
+    src/rainfall/render/stratus/deko3d/deko_memory.cpp
+    src/rainfall/render/stratus/deko3d/deko_shader.cpp
 )
 
 if(RAINFALL_SWITCH_BUILD)
     set(RAINFALL_RENDER_SOURCES
         ${RAINFALL_COMMON_RENDER_SOURCES}
+        ${RAINFALL_STRATUS_RENDER_SOURCES}
         ${RAINFALL_DEKO3D_RENDER_SOURCES}
     )
 else()

@@ -2,7 +2,6 @@
 
 #include "post_process_stratus.h"
 #include <cstring>
-#include <SDL3/SDL_timer.h>
 #include <memory>
 #include <mutex>
 #include <span>
@@ -11,6 +10,7 @@
 #include <utility>
 #include <vector>
 #include "rainfall/log.h"
+#include "rainfall/platform.h"
 #include "rainfall/render/rf/post_process.h"
 
 namespace rainfall::postprocess {
@@ -127,7 +127,7 @@ bool postProcessSnapshot() {
     const std::lock_guard lock(s_mutex);
     s_active.clear();
     bool hasSceneEffects = false;
-    s_time = static_cast<float>(SDL_GetTicksNS() / 1.0e9);
+    s_time = static_cast<float>(rainfall::platform::getTicksNS() / 1.0e9);
     for (u32 i = 0; i < rainfall::postprocess::kMaxEffects; i++) {
         if (!rainfall::postprocess::slotIsActive(i) || !s_effects[i].pipeline)
             continue;

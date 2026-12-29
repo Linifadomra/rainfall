@@ -123,29 +123,6 @@ IRFBackend* backendSelect(Choice          choice,
     backend = nullptr;
 #endif
 
-#if HAS_DEKO3D_BACKEND
-    if (choice == Choice::Deko3d || choice == Choice::Auto) {
-        backend = rainfall::backend::createDeko3d();
-        if (backend) {
-            if (backend->init(params)) {
-                printf("[rainfall] backend = %s\n", backend->name);
-                return backend;
-            }
-            backend->shutdown();
-            backend = nullptr;
-            if (choice == Choice::Deko3d) {
-                fprintf(stderr,
-                        "[rainfall] hardcoded backend 'deko3d' failed to init\n");
-                return nullptr;
-            }
-        } else if (choice == Choice::Deko3d) {
-            fprintf(stderr,
-                    "[rainfall] backend 'deko3d' is not built into this binary\n");
-            return nullptr;
-        }
-    }
-#endif
-
     if (choice == Choice::Auto) {
         rainfall::logging::error("render", "auto-detect failed: no backend could initialize");
     } else {

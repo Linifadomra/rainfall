@@ -1,4 +1,8 @@
+#ifdef __SWITCH__
+#include "deko3d/deko_device.h"
+#else
 #include <SDL3/SDL.h>
+#endif
 #ifdef __APPLE__
 #include <SDL3/SDL_metal.h>
 #endif
@@ -62,7 +66,7 @@ void forwardLog(stratus::LogLevel level, const char* tag, const char* message, v
     }
 }
 
-#ifndef __APPLE__
+#if !defined(__APPLE__) && !defined(__SWITCH__)
 stratus::NativeWindow nativeWindow(SDL_Window* window) {
     const SDL_PropertiesID properties = SDL_GetWindowProperties(window);
     const auto pointer = [properties](const char* name) {
@@ -423,7 +427,7 @@ bool Backend::openWindow(const rainfall::backend::InitParams& params) {
         if (!rainfall::window::initSubsystem() ||
             !m_window->create(params.windowTitle, params.windowWidth, params.windowHeight, flags))
         {
-            rainfall::logging::error("stratus", "window creation failed: %s", SDL_GetError());
+            rainfall::logging::error("stratus", "window creation failed");
             return false;
         }
     }
@@ -453,6 +457,10 @@ bool Backend::init(const rainfall::backend::InitParams* params) {
     if (!openWindow(*params))
         return false;
 
+#ifdef __SWITCH__
+    const stratus::NativeWindow surface{stratus::WindowSystem::None, nullptr,
+                                        m_window->getNativeHandle()};
+#else
     SDL_Window* window = static_cast<SDL_Window*>(m_window->getNativeHandle());
 #ifdef __APPLE__
     m_metalView = SDL_Metal_CreateView(window);
@@ -467,17 +475,22 @@ bool Backend::init(const rainfall::backend::InitParams* params) {
     m_headless = driver && std::strcmp(driver, "offscreen") == 0;
     const stratus::NativeWindow surface = m_headless ? stratus::NativeWindow{} : nativeWindow(window);
 #endif
+#endif
     const std::string cacheDirectory =
         params->shaderCacheDir && params->shaderCacheDir[0] ?
             std::string(params->shaderCacheDir) + "/stratus" :
             std::string();
-    m_device = stratus::createDevice({.backend = m_api,
-                                      .window = surface,
-                                      .width = static_cast<uint32_t>(m_width),
-                                      .height = static_cast<uint32_t>(m_height),
-                                      .cacheDirectory = cacheDirectory.empty() ?
-                                                            nullptr :
-                                                            cacheDirectory.c_str()});
+    stratus::DeviceDesc description;
+    description.window = surface;
+    description.width = static_cast<uint32_t>(m_width);
+    description.height = static_cast<uint32_t>(m_height);
+    description.cacheDirectory = cacheDirectory.empty() ? nullptr : cacheDirectory.c_str();
+#ifdef __SWITCH__
+    m_device = deko::DekoDevice::create(description);
+#else
+    description.backend = m_api;
+    m_device = stratus::createDevice(description);
+#endif
     if (!m_device)
         return false;
 
@@ -496,10 +509,14 @@ bool Backend::init(const rainfall::backend::InitParams* params) {
     g_rfRenderState.windowHeight = m_height;
     g_rfRenderState.hasStencil = true;
     std::snprintf(g_rfRenderState.backendName, sizeof(g_rfRenderState.backendName), "%s",
+#ifdef __SWITCH__
+                  "deko3d");
+#else
                   m_api == stratus::Backend::Metal  ? "metal" :
                   m_api == kOpenGl ? "opengl" :
                   m_api == stratus::Backend::D3D12  ? "d3d12" :
                                                       "vulkan");
+#endif
 
     resourcesInit(*m_device);
     pipelinesInit(*m_device, params->shaderCacheDir);
@@ -525,7 +542,7 @@ bool Backend::init(const rainfall::backend::InitParams* params) {
     startRenderThread();
 #if RAINFALL_DEV_MODE
     if (rainfall::dev::commonInit(!params->disableDevCrashHandler))
-        rainfall::dev::overlayInit(*m_device, window);
+        rainfall::dev::overlayInit(*m_device, static_cast<SDL_Window*>(m_window->getNativeHandle()));
 #endif
     rainfall::logging::info("stratus", "adapter: %s", m_device->adapterName());
     return true;

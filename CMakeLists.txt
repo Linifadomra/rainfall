@@ -89,7 +89,6 @@ target_include_directories(rainfall PUBLIC
 )
 target_include_directories(rainfall PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/rainfall/render/deko3d
     ${CMAKE_CURRENT_SOURCE_DIR}/src/rainfall/input
     ${CMAKE_CURRENT_SOURCE_DIR}/external/stb
     ${CMAKE_CURRENT_SOURCE_DIR}/external/xxhash
@@ -148,6 +147,7 @@ if(RAINFALL_SWITCH_BUILD)
     target_compile_definitions(rainfall PUBLIC
         HAS_SDL3=0
         RAINFALL_SWITCH_BUILD=1
+        HAS_STRATUS_RENDERER=1
     )
 else()
     target_compile_definitions(rainfall PUBLIC
@@ -162,10 +162,6 @@ endif()
 
 if(RAINFALL_HOST_USES_JSYSTEM)
     target_compile_definitions(rainfall PUBLIC HOST_USES_JSYSTEM=1)
-endif()
-
-if(HAS_DEKO3D)
-    target_compile_definitions(rainfall PUBLIC HAS_DEKO3D_BACKEND=1)
 endif()
 
 if(HAS_DEKO3D)
