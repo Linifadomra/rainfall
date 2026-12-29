@@ -243,6 +243,7 @@ rainfall::input::GamepadType rainfall::input::gamepadGetType(int device) {
         case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_LEFT:  return rainfall::input::GamepadType::NintendoSwitchJoyconLeft;
         case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_RIGHT: return rainfall::input::GamepadType::NintendoSwitchJoyconRight;
         case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_PAIR:  return rainfall::input::GamepadType::NintendoSwitchJoyconPair;
+        case SDL_GAMEPAD_TYPE_GAMECUBE:                   return rainfall::input::GamepadType::GameCube;
         default:                                          return rainfall::input::GamepadType::Unknown;
     }
 }

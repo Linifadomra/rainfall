@@ -19,6 +19,7 @@ enum class GamepadType {
     NintendoSwitchJoyconLeft,
     NintendoSwitchJoyconRight,
     NintendoSwitchJoyconPair,
+    GameCube,
 };
 
 bool gamepadIsConnected(int device);
