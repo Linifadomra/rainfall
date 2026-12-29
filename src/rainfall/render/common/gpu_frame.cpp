@@ -81,6 +81,10 @@ void noteRenderThreadActive(bool active) {
     s_rfRenderThreadIdleCv.notify_all();
 }
 
+bool isActive() {
+    return g_rfRenderThreadActive.load(std::memory_order_acquire);
+}
+
 bool waitIdle(unsigned int timeoutMs) {
     const unsigned int target = g_rfRenderThreadFramesSubmitted.load(std::memory_order_acquire);
     auto isIdle = [target]() {

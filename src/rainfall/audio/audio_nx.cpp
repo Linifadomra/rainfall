@@ -69,6 +69,7 @@ static uintptr_t g_dmaStartAddr = 0;
 static u32 g_dmaLength = 0;
 static bool g_dmaEnabled = false;
 static std::atomic<bool> g_inDMACallback{false};
+static std::atomic<bool> g_nxAudioMuted{false};
 
 struct NXDMAFrameQueue {
     s16 samples[NX_AUDIO_DMA_QUEUE_CAPACITY][NX_DMA_FRAME_SAMPLES * NX_AUDIO_CHANNELS];
@@ -84,17 +85,17 @@ static Thread g_audioThread;
 static bool g_audioThreadCreated = false;
 static std::atomic<bool> g_audioThreadRunning{false};
 static Mutex g_audioStateLock = 0;
-static Mutex g_audioMixerLock = 0;
+static RMutex g_audioMixerLock = {};
 static float g_resamplePos = 0.0f;
 } // namespace rainfall::audio
 
 
 void rainfall::audio::mixerLock() {
-    mutexLock(&g_audioMixerLock);
+    rmutexLock(&g_audioMixerLock);
 }
 
 void rainfall::audio::mixerUnlock() {
-    mutexUnlock(&g_audioMixerLock);
+    rmutexUnlock(&g_audioMixerLock);
 }
 
 namespace rainfall::audio {
@@ -194,9 +195,9 @@ static bool runDMACallbackIfNeeded(bool dmaEnabled, AIDCallback callback) {
 
     const bool gated = PC_BeginInterruptCallback() != FALSE;
     g_inDMACallback.store(true, std::memory_order_release);
-    mutexLock(&g_audioMixerLock);
+    rmutexLock(&g_audioMixerLock);
     callback();
-    mutexUnlock(&g_audioMixerLock);
+    rmutexUnlock(&g_audioMixerLock);
     g_inDMACallback.store(false, std::memory_order_release);
     if (gated) {
         PC_EndInterruptCallback();
@@ -547,6 +548,10 @@ static void mixFrameToBuffer(s16* dst, u32 outFrames) {
     }
     g_resamplePos = srcPos - (float)NX_DMA_FRAME_SAMPLES;
     if (g_resamplePos < 0.0f) g_resamplePos = 0.0f;
+
+    if (g_nxAudioMuted.load(std::memory_order_acquire)) {
+        memset(dst, 0, outFrames * NX_AUDIO_CHANNELS * sizeof(s16));
+    }
 }
 
 static Result enqueueFilledBuffer(NXAudoBufferState* state) {
@@ -688,7 +693,7 @@ bool init() {
     }
 
     mutexInit(&rainfall::audio::g_audioStateLock);
-    mutexInit(&rainfall::audio::g_audioMixerLock);
+    rmutexInit(&rainfall::audio::g_audioMixerLock);
     mutexInit(&rainfall::audio::g_astDecodeLock);
 
     if (!rainfall::audio::initNxaudioOut()) return false;
@@ -960,6 +965,14 @@ void rainfall::audio::shutdown() {
         mutexUnlock(&g_audioStateLock);
         PC_StopAST(0);
     }
+}
+
+void rainfall::audio::setMuted(bool muted) {
+    g_nxAudioMuted.store(muted, std::memory_order_release);
+}
+
+bool rainfall::audio::isMuted() {
+    return g_nxAudioMuted.load(std::memory_order_acquire);
 }
 
 

@@ -44,6 +44,7 @@ namespace rainfall::renderthread {
 void noteFrameSubmitted();
 void noteFrameDone();
 void noteRenderThreadActive(bool active);
+bool isActive();
 } // namespace rainfall::renderthread
 
 

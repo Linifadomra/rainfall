@@ -13,6 +13,7 @@
 #include "rainfall/render/rf/renderer.h"
 #include "rainfall/log.h"
 #include <atomic>
+#include <mutex>
 #include "rainfall/input/hooks.h"
 #include "rainfall/input/gamepad.h"
 #include "rainfall/input/input.hpp"
@@ -42,7 +43,7 @@ enum class OverlayBackend { None, Stratus };
 
 namespace rainfall::dev {
 static bool s_visible = false;
-static bool s_initialized = false;
+static std::atomic<bool> s_initialized{false};
 static rainfall::dev::OverlayBackend s_backend = rainfall::dev::OverlayBackend::None;
 static SDL_Window* s_window = nullptr;
 #if HAS_STRATUS_RENDERER && defined(RAINFALL_HAS_IMGUI)
@@ -72,9 +73,17 @@ static std::atomic<float> s_lastRenderWaitMs{0.0f};
 static std::atomic<u32>   s_lastDraws{0};
 static std::atomic<u32>   s_lastPreMerge{0};
 
+static std::mutex s_hostCallbacksMutex;
 static void (*s_hostOverlayCallback)() = nullptr;
 static void (*s_hostFrameCallback)() = nullptr;
 static void (*s_hostMenuCallback)() = nullptr;
+#ifdef RAINFALL_HAS_IMGUI
+static std::mutex s_iniPathMutex;
+static char s_pendingIniPath[1024] = {};
+static char s_activeIniPath[1024] = {};
+static bool s_hasCustomIniPath = false;
+static bool s_iniPathDirty = false;
+#endif
 static bool s_frameVisible = false;
 static bool s_frameStarted = false;
 
@@ -266,19 +275,36 @@ static void overlayLoadFont(ImGuiIO& io) {
         io.FontDefault = font;
 }
 
+static void applyPendingIniPath(bool loadFromDisk) {
+    bool shouldApply = false;
+    {
+        std::lock_guard<std::mutex> lock(s_iniPathMutex);
+        if (s_hasCustomIniPath && (!loadFromDisk || s_iniPathDirty)) {
+            snprintf(s_activeIniPath, sizeof(s_activeIniPath), "%s", s_pendingIniPath);
+            s_iniPathDirty = false;
+            shouldApply = true;
+        }
+    }
+    if (shouldApply && ImGui::GetCurrentContext() != nullptr) {
+        ImGuiIO& io = ImGui::GetIO();
+        io.IniFilename = s_activeIniPath[0] ? s_activeIniPath : nullptr;
+        if (loadFromDisk && io.IniFilename)
+            ImGui::LoadIniSettingsFromDisk(io.IniFilename);
+    }
+}
+
 static void overlayInitCommon() {
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
     ImGuiIO& io = ImGui::GetIO();
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
+    applyPendingIniPath(false);
 
     rainfall::dev::overlayLoadFont(io);
     applyTheme();
 }
 
 static void overlayInitFinish() {
-    s_initialized = true;
-
     ImGuiSettingsHandler h = {};
     h.TypeName   = "RFDevOverlay";
     h.TypeHash   = ImHashStr("RFDevOverlay");
@@ -298,6 +324,7 @@ static void overlayInitFinish() {
     if (ImGui::GetIO().IniFilename)
         ImGui::LoadIniSettingsFromDisk(ImGui::GetIO().IniFilename);
 
+    s_initialized.store(true, std::memory_order_release);
     rainfall::logging::info("dev", "Overlay initialized (F9=panels, `=console)");
 }
 }
@@ -357,9 +384,13 @@ bool rainfall::dev::overlayHasTextureUpdates(void* drawDataPtr) {
 #endif
 
 void rainfall::dev::overlayShutdown() {
-    if (!s_initialized) return;
+    if (!s_initialized.exchange(false, std::memory_order_acq_rel)) return;
+
+    s_frameStarted = false;
+    s_frameVisible = false;
 
 #ifdef RAINFALL_HAS_IMGUI
+    applyPendingIniPath(false);
 #if HAS_STRATUS_RENDERER
     s_stratusRenderer.reset();
 #endif
@@ -368,11 +399,10 @@ void rainfall::dev::overlayShutdown() {
 #endif
 
     s_backend = rainfall::dev::OverlayBackend::None;
-    s_initialized = false;
 }
 
 void rainfall::dev::overlayProcessEvent(SDL_Event* event) {
-    if (!s_initialized) return;
+    if (!s_initialized.load(std::memory_order_acquire)) return;
 
     if (event->type == SDL_EVENT_KEY_DOWN) {
         if (event->key.key == SDLK_F9 && !event->key.repeat) {
@@ -431,12 +461,21 @@ static void overlayNewFrameForBackend() {
 
 
 void rainfall::dev::overlayBeginFrame() {
-    if (!s_initialized) return;
+    if (!s_initialized.load(std::memory_order_acquire)) return;
+
+#ifdef RAINFALL_HAS_IMGUI
+    applyPendingIniPath(true);
+#endif
 
     rainfall::dev::overlayUpdateTiming();
 
-    if (s_hostFrameCallback)
-        s_hostFrameCallback();
+    void (*frameCb)() = nullptr;
+    {
+        std::lock_guard<std::mutex> lock(s_hostCallbacksMutex);
+        frameCb = s_hostFrameCallback;
+    }
+    if (frameCb)
+        frameCb();
 
     rainfall::dev::overlayNewFrameForBackend();
 }
@@ -445,8 +484,14 @@ void* rainfall::dev::overlayEndFrameUI() {
 #ifdef RAINFALL_HAS_IMGUI
     if (!s_frameStarted) return nullptr;
 
-    if (s_visible && s_hostOverlayCallback) {
-        s_hostOverlayCallback();
+    if (s_visible) {
+        void (*overlayCb)() = nullptr;
+        {
+            std::lock_guard<std::mutex> lock(s_hostCallbacksMutex);
+            overlayCb = s_hostOverlayCallback;
+        }
+        if (overlayCb)
+            overlayCb();
     }
 
     if (s_visible) {
@@ -515,8 +560,13 @@ static void drawMenuBar() {
             }
             ImGui::EndMenu();
         }
-        if (s_hostMenuCallback && ImGui::BeginMenu("Game")) {
-            s_hostMenuCallback();
+        void (*menuCb)() = nullptr;
+        {
+            std::lock_guard<std::mutex> lock(s_hostCallbacksMutex);
+            menuCb = s_hostMenuCallback;
+        }
+        if (menuCb && ImGui::BeginMenu("Game")) {
+            menuCb();
             ImGui::EndMenu();
         }
 
@@ -1437,9 +1487,25 @@ static void drawFPSCounter() {
 #endif
 
 void rainfall::dev::overlaySetHostCallbacks(void (*overlayFn)(), void (*frameFn)(), void (*menuFn)()) {
+    std::lock_guard<std::mutex> lock(s_hostCallbacksMutex);
     s_hostOverlayCallback = overlayFn;
     s_hostFrameCallback = frameFn;
     s_hostMenuCallback = menuFn;
+}
+
+void rainfall::dev::overlaySetIniPath(const char* path) {
+#ifdef RAINFALL_HAS_IMGUI
+    std::lock_guard<std::mutex> lock(s_iniPathMutex);
+    s_hasCustomIniPath = true;
+    s_iniPathDirty = true;
+    if (path && path[0]) {
+        snprintf(s_pendingIniPath, sizeof(s_pendingIniPath), "%s", path);
+    } else {
+        s_pendingIniPath[0] = '\0';
+    }
+#else
+    (void)path;
+#endif
 }
 
 bool rainfall::dev::overlayIsVisible() { return s_visible; }
@@ -1463,9 +1529,19 @@ void rainfall::dev::overlaySetRenderStats(float renderMs, float renderWaitMs, u3
 
 bool rainfall::dev::overlayWantsInput() {
 #ifdef RAINFALL_HAS_IMGUI
-    if (!s_initialized) return false;
+    if (!s_initialized.load(std::memory_order_acquire) || ImGui::GetCurrentContext() == nullptr) return false;
     if (!s_visible && !rainfall::dev::consoleIsOpen()) return false;
     return ImGui::GetIO().WantCaptureKeyboard || ImGui::GetIO().WantCaptureMouse;
+#else
+    return false;
+#endif
+}
+
+bool rainfall::dev::overlayWantsTextInput() {
+#ifdef RAINFALL_HAS_IMGUI
+    if (!s_initialized.load(std::memory_order_acquire) || ImGui::GetCurrentContext() == nullptr) return false;
+    if (!s_visible && !rainfall::dev::consoleIsOpen()) return false;
+    return ImGui::GetIO().WantTextInput;
 #else
     return false;
 #endif

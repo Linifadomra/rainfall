@@ -185,6 +185,7 @@ endif()
 
 if(RAINFALL_USE_INICPP)
     target_compile_definitions(rainfall PUBLIC RAINFALL_USE_INICPP=1)
+    target_sources(rainfall PRIVATE src/rainfall/config/ini_io.cpp)
 endif()
 
 if(RAINFALL_POST_PROCESSING)

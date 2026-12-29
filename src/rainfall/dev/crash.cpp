@@ -23,6 +23,7 @@ static bool s_installed = false;
 
 #ifdef _WIN32
 static LPTOP_LEVEL_EXCEPTION_FILTER s_prevHandler = nullptr;
+static PVOID s_vehHandle = nullptr;
 
 static const char* exceptionName(DWORD code) {
     switch (code) {
@@ -259,10 +260,11 @@ namespace rainfall::dev {
 void rainfall::dev::crashHandlerInstall(const char* dumpPath) {
     if (s_installed) return;
     strncpy(s_dumpPath, dumpPath ? dumpPath : ".", sizeof(s_dumpPath) - 1);
+    s_dumpPath[sizeof(s_dumpPath) - 1] = '\0';
 
 #ifdef _WIN32
     s_prevHandler = SetUnhandledExceptionFilter(rainfall::dev::crashHandler);
-    AddVectoredExceptionHandler(1, rainfall::dev::vectoredFaultLogger);
+    s_vehHandle = AddVectoredExceptionHandler(1, rainfall::dev::vectoredFaultLogger);
 #endif
 
     s_installed = true;
@@ -273,6 +275,10 @@ void rainfall::dev::crashHandlerRemove() {
     if (!s_installed) return;
 
 #ifdef _WIN32
+    if (s_vehHandle) {
+        RemoveVectoredExceptionHandler(s_vehHandle);
+        s_vehHandle = nullptr;
+    }
     SetUnhandledExceptionFilter(s_prevHandler);
     s_prevHandler = nullptr;
 #endif

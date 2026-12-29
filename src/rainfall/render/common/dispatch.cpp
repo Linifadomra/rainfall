@@ -6,6 +6,7 @@
 #include "rainfall/render/rf/post_process.h"
 #include "rainfall/render/rf/widescreen.h"
 #include "rainfall/render/gpu/gpu.h"
+#include "rainfall/render/common/gpu_threaded_internal.h"
 #include "rainfall/window.h"
 #include "rainfall/vi.h"
 #include "rainfall/profiling.h"
@@ -80,6 +81,7 @@ static void fillBackendInitParams(const RendererConfig* cfg,
     out->onStratusPresentOverlay = cfg->onStratusPresentOverlay;
     out->onRenderThreadStart = cfg->onRenderThreadStart;
     out->renderThreadUserData = cfg->renderThreadUserData;
+    out->disableDevCrashHandler = cfg->disableDevCrashHandler;
 }
 
 static const char* backendChoiceName(Choice c) {
@@ -331,6 +333,13 @@ void rainfall::renderer::getViewport(int* x, int* y, int* w, int* h) {
 
 bool rainfall::renderer::isInitialized()   { return g_rfRenderState.initialized;       }
 const char* rainfall::renderer::getBackend() { return g_rfRenderState.backendName;      }
+rainfall::backend::Kind rainfall::renderer::getBackendKind() {
+    return g_rfBackend ? g_rfBackend->kind : rainfall::backend::Kind::None;
+}
+bool rainfall::renderer::isThreaded() {
+    return g_rfRenderState.initialized && g_rfBackend != nullptr &&
+           rainfall::renderthread::isActive();
+}
 bool rainfall::renderer::depthIsSampleable() { return g_rfRenderState.depthIsSampleable; }
 bool rainfall::renderer::hasStencil()      { return g_rfRenderState.hasStencil;        }
 

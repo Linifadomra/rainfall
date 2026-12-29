@@ -524,7 +524,7 @@ bool Backend::init(const rainfall::backend::InitParams* params) {
     resetRenderStats();
     startRenderThread();
 #if RAINFALL_DEV_MODE
-    if (rainfall::dev::commonInit())
+    if (rainfall::dev::commonInit(!params->disableDevCrashHandler))
         rainfall::dev::overlayInit(*m_device, window);
 #endif
     rainfall::logging::info("stratus", "adapter: %s", m_device->adapterName());
