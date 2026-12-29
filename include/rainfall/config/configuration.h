@@ -3,10 +3,10 @@
 #ifndef RAINFALL_CONFIGURATION_H
 #define RAINFALL_CONFIGURATION_H
 
-#include <cstdio>
-#include <stdexcept>
 #include <string>
 #include <tuple>
+#include <type_traits>
+#include <utility>
 #include "ini.h"
 
 template <typename V>
@@ -69,20 +69,21 @@ void writeSection(inih::INIReader& r, TConfig& cfg) {
 template <Section... TSections>
 void parseConfiguration(const std::string& path, TSections&... sections) {
     inih::INIReader r{path};
-    (parseSection(r, sections), ...);
+    if constexpr (((std::is_copy_constructible_v<TSections> &&
+                    std::is_nothrow_move_assignable_v<TSections>) && ...)) {
+        std::tuple<TSections...> staged{sections...};
+        std::apply([&](auto&... s) { (parseSection(r, s), ...); }, staged);
+        std::tie(sections...) = std::move(staged);
+    } else {
+        (parseSection(r, sections), ...);
+    }
 }
 
 template <Section... TSections>
 void writeConfiguration(const std::string& path, TSections&... sections) {
-    std::string tempPath = path + ".tmp";
     inih::INIReader r;
     (writeSection(r, sections), ...);
-    inih::INIWriter::write(tempPath, r);
-    std::remove(path.c_str());
-    if (std::rename(tempPath.c_str(), path.c_str()) != 0) {
-        std::remove(tempPath.c_str());
-        throw std::runtime_error("Failed to write config: could not rename temp file to " + path);
-    }
+    inih::INIWriter::write(path, r);
 }
 
 #endif
