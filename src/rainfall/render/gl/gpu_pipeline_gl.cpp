@@ -180,13 +180,26 @@ static void invalidateCachedDrawStateInternal() {
     s_lastBoundDrawVao = 0;
 }
 
-void invalidateCachedDrawState() {
-    rainfall::gl::invalidateCachedDrawStateInternal();
-    s_flushTexCacheValid = false;
-}
-
 void invalidateFlushTextureCache() {
     s_flushTexCacheValid = false;
+    memset(s_flushBoundTextures, 0, sizeof(s_flushBoundTextures));
+    memset(s_flushBoundSamplers, 0, sizeof(s_flushBoundSamplers));
+    s_flushCurrentTextureUnit = -1;
+}
+
+static void forgetBoundTexture(GLuint id) {
+    if (!id) return;
+    for (int t = 0; t < 8; ++t) {
+        if (s_flushBoundTextures[t] == id) {
+            s_flushBoundTextures[t] = 0;
+            s_flushTexCacheValid = false;
+        }
+    }
+}
+
+void invalidateCachedDrawState() {
+    rainfall::gl::invalidateCachedDrawStateInternal();
+    rainfall::gl::invalidateFlushTextureCache();
 }
 
 void invalidateRasterStateAfterPass() {
@@ -882,12 +895,22 @@ static void pipelineCacheDestroy(void* pipeline) {
     delete (rainfall::gl::Pipeline*)pipeline;
 }
 
+static void discardPendingTexUploads();
+static void clearTexNamePool();
+static void efbDiscardWithoutContext();
+
 void pipelineDiscardWithoutContext() {
     rainfall::gl::flushPipelineCacheLog();
     s_savedPipelineKeys.clear();
     s_pendingPipelineCacheEntries.clear();
     g_rfPipelineCache.clear();
     g_rfPipelineCache.shutdown();
+    efbDiscardWithoutContext();
+    g_rfTextureCache.init({}, nullptr);
+    g_rfTextureCache.destroyAll();
+    g_rfTextureCache.flushDeferred(true);
+    discardPendingTexUploads();
+    clearTexNamePool();
 }
 
 static rainfall::gl::Pipeline* getOrCreatePipeline(u64 shaderHash, u8 primType,
@@ -1196,6 +1219,41 @@ static void textureFlushUploadsInternal() {
     glBindTexture(GL_TEXTURE_2D, 0);
 }
 
+static void discardPendingTexUploads() {
+    std::lock_guard<std::mutex> lock(s_pendingTexUploadsMutex);
+    for (auto& p : s_pendingTexUploads) free(p.transfer);
+    s_pendingTexUploads.clear();
+    for (auto& p : s_pendingPackUploads) {
+        for (auto& lvl : p.levels) free(lvl.data);
+    }
+    s_pendingPackUploads.clear();
+}
+
+static void textureCancelPendingUploads(GLuint id) {
+    if (!id) return;
+    std::lock_guard<std::mutex> lock(s_pendingTexUploadsMutex);
+    size_t kept = 0;
+    for (size_t i = 0; i < s_pendingTexUploads.size(); ++i) {
+        if (s_pendingTexUploads[i].texture == id) {
+            free(s_pendingTexUploads[i].transfer);
+        } else {
+            s_pendingTexUploads[kept++] = s_pendingTexUploads[i];
+        }
+    }
+    s_pendingTexUploads.resize(kept);
+
+    size_t keptPack = 0;
+    for (size_t i = 0; i < s_pendingPackUploads.size(); ++i) {
+        if (s_pendingPackUploads[i].texture == id) {
+            for (auto& lvl : s_pendingPackUploads[i].levels) free(lvl.data);
+        } else {
+            if (keptPack != i) s_pendingPackUploads[keptPack] = std::move(s_pendingPackUploads[i]);
+            ++keptPack;
+        }
+    }
+    s_pendingPackUploads.resize(keptPack);
+}
+
 static bool textureHasPendingUploads() {
     std::lock_guard<std::mutex> lock(s_pendingTexUploadsMutex);
     return !s_pendingTexUploads.empty() || !s_pendingPackUploads.empty();
@@ -1282,6 +1340,11 @@ std::vector<GLuint> s_texNamePool;
 
 
 namespace rainfall::gl {
+static void clearTexNamePool() {
+    std::lock_guard<std::mutex> lock(s_texNamePoolMutex);
+    s_texNamePool.clear();
+}
+
 static void refillTextureNamePool() {
     std::lock_guard<std::mutex> lock(s_texNamePoolMutex);
     if (s_texNamePool.size() >= kTexNamePoolTarget) return;
@@ -1400,9 +1463,12 @@ rainfall::gpu::Handle rainfall::backend::GL::textureCreate(u16 width, u16 height
 }
 
 void rainfall::backend::GL::textureDestroy(rainfall::gpu::Handle tex) {
-    if (!rainfall::gl::acquireContext()) return;
     GLuint id = (GLuint)tex;
-    if (id) glDeleteTextures(1, &id);
+    if (!id) return;
+    rainfall::gl::textureCancelPendingUploads(id);
+    if (!rainfall::gl::acquireContext()) return;
+    rainfall::gl::forgetBoundTexture(id);
+    glDeleteTextures(1, &id);
     rainfall::gl::releaseContext();
 }
 namespace rainfall::gl {
@@ -1431,21 +1497,30 @@ static void createWhiteTexture() {
 }
 
 namespace {
+struct EFBDeferredEntry {
+    GLuint texture;
+    u32 deferFrame;
+};
 static rainfall::efb::DestTable s_efbTable;
 static std::recursive_mutex s_efbTableMutex;
-static GLuint s_efbDeferredDestroy[rainfall::gpu::kMaxEfbCopies];
-static int s_efbDeferredDestroyCount = 0;
+static std::vector<EFBDeferredEntry, rainfall::HostAllocator<EFBDeferredEntry> > s_efbDeferredDestroy;
+static u32 s_efbCurrentFrame = 0;
 
 static void efbDeferDestroy(GLuint tex) {
     if (!tex) return;
-    for (int i = 0; i < s_efbDeferredDestroyCount; i++) {
-        if (s_efbDeferredDestroy[i] == tex) return;
+    for (const EFBDeferredEntry& e : s_efbDeferredDestroy) {
+        if (e.texture == tex) return;
     }
-    if (s_efbDeferredDestroyCount < rainfall::gpu::kMaxEfbCopies) {
-        s_efbDeferredDestroy[s_efbDeferredDestroyCount++] = tex;
-    } else {
-        glDeleteTextures(1, &tex);
+    s_efbDeferredDestroy.push_back({tex, s_efbCurrentFrame});
+}
+
+static bool efbIsDeferredDestroyed(GLuint tex) {
+    if (!tex) return false;
+    std::lock_guard<std::recursive_mutex> lock(s_efbTableMutex);
+    for (const EFBDeferredEntry& e : s_efbDeferredDestroy) {
+        if (e.texture == tex) return true;
     }
+    return false;
 }
 
 static rainfall::efb::TexHandle efbTableCreate(u16 w, u16 h, u8 isDepth, void* ctx) {
@@ -1485,19 +1560,62 @@ static void efbTableEnsureInit() {
     s_inited = true;
 }
 }
+
+static void efbDiscardWithoutContext() {
+    std::vector<GLuint> toUntrack;
+    {
+        std::lock_guard<std::recursive_mutex> lock(s_efbTableMutex);
+        efbTableEnsureInit();
+        for (int i = 0; i < s_efbTable.count; ++i) {
+            if (s_efbTable.entries[i].texture)
+                toUntrack.push_back((GLuint)s_efbTable.entries[i].texture);
+        }
+        for (const auto& e : s_efbDeferredDestroy) {
+            if (e.texture)
+                toUntrack.push_back(e.texture);
+        }
+        auto prevDestroy = s_efbTable.ops.destroy;
+        s_efbTable.ops.destroy = nullptr;
+        rainfall::efb::destTableCleanup(&s_efbTable);
+        s_efbTable.ops.destroy = prevDestroy;
+        s_efbDeferredDestroy.clear();
+        s_efbCurrentFrame = 0;
+    }
+    for (GLuint tex : toUntrack)
+        rainfall::texturecache::untrackValid((void*)(uintptr_t)tex);
+}
 } // namespace rainfall::gl
 
 
 void rainfall::backend::GL::efbFlushDeferredDestroy() {
-    std::lock_guard<std::recursive_mutex> deferLock(rainfall::gl::s_efbTableMutex);
-    for (int i = 0; i < rainfall::gl::s_efbDeferredDestroyCount; i++) {
-        if (rainfall::gl::s_efbDeferredDestroy[i])
-            glDeleteTextures(1, &rainfall::gl::s_efbDeferredDestroy[i]);
+#if RAINFALL_DEV_MODE
+    rainfall::dev::GXOverrides* ov = rainfall::dev::tweakerGetOverrides();
+    if (ov && ov->freezeFrame)
+        return;
+#endif
+    std::vector<GLuint> toDelete;
+    {
+        std::lock_guard<std::recursive_mutex> tableLock(rainfall::gl::s_efbTableMutex);
+        rainfall::gl::efbTableEnsureInit();
+        const u32 curFrame = ++rainfall::gl::s_efbCurrentFrame;
+        const u32 delay = static_cast<u32>(rainfall::gpu::kTextureDestroyDelay);
+        size_t kept = 0;
+        for (size_t i = 0; i < rainfall::gl::s_efbDeferredDestroy.size(); ++i) {
+            const auto& e = rainfall::gl::s_efbDeferredDestroy[i];
+            if (e.texture && (curFrame - e.deferFrame) >= delay) {
+                toDelete.push_back(e.texture);
+            } else if (e.texture) {
+                rainfall::gl::s_efbDeferredDestroy[kept++] = e;
+            }
+        }
+        rainfall::gl::s_efbDeferredDestroy.resize(kept);
+        rainfall::efb::destTableAdvanceFrame(&rainfall::gl::s_efbTable);
     }
-    rainfall::gl::s_efbDeferredDestroyCount = 0;
-    std::lock_guard<std::recursive_mutex> tableLock(rainfall::gl::s_efbTableMutex);
-    rainfall::gl::efbTableEnsureInit();
-    rainfall::efb::destTableAdvanceFrame(&rainfall::gl::s_efbTable);
+    for (GLuint tex : toDelete) {
+        rainfall::texturecache::untrackValid((void*)(uintptr_t)tex);
+        rainfall::gl::forgetBoundTexture(tex);
+        glDeleteTextures(1, &tex);
+    }
 }
 
 
@@ -1511,12 +1629,25 @@ void efbComputeCap(u8 isDepth, u16 w, u16 h, u16* uw, u16* uh) {
 
 gpu::Handle efbGetOrCreate(const void* destPtr, u16 w, u16 h, u8 isDepth) {
     const bool haveContext = rainfall::gl::acquireContext();
-    std::lock_guard<std::recursive_mutex> tableLock(s_efbTableMutex);
-    efbTableEnsureInit();
-    u16 uw, uh;
-    rainfall::gl::efbComputeCap(isDepth, w, h, &uw, &uh);
-    gpu::Handle handle = (gpu::Handle)rainfall::efb::destTableGetOrCreate(&s_efbTable, destPtr, w, h, uw, uh, isDepth);
+    gpu::Handle handle = gpu::kHandleNull;
+    std::vector<GLuint> newlyDeferred;
+    {
+        std::lock_guard<std::recursive_mutex> tableLock(s_efbTableMutex);
+        efbTableEnsureInit();
+        const size_t beforeCount = s_efbDeferredDestroy.size();
+        u16 uw, uh;
+        rainfall::gl::efbComputeCap(isDepth, w, h, &uw, &uh);
+        handle = (gpu::Handle)rainfall::efb::destTableGetOrCreate(&s_efbTable, destPtr, w, h, uw, uh, isDepth);
+        for (size_t i = beforeCount; i < s_efbDeferredDestroy.size(); ++i) {
+            if (s_efbDeferredDestroy[i].texture)
+                newlyDeferred.push_back(s_efbDeferredDestroy[i].texture);
+        }
+    }
     if (haveContext) rainfall::gl::releaseContext();
+    for (GLuint tex : newlyDeferred)
+        rainfall::texturecache::untrackValid((void*)(uintptr_t)tex);
+    if (handle != gpu::kHandleNull)
+        rainfall::texturecache::trackValid((void*)(uintptr_t)handle);
     return handle;
 }
 } // namespace rainfall::gl
@@ -1578,17 +1709,54 @@ int rainfall::backend::GL::efbIsColorCopy(const void* destPtr) {
     return rainfall::efb::destTableIsColorCopy(&rainfall::gl::s_efbTable, destPtr);
 }
 
+namespace rainfall::gl {
+static void efbCopyCleanupInternal() {
+    std::vector<GLuint> toDelete;
+    {
+        std::lock_guard<std::recursive_mutex> tableLock(s_efbTableMutex);
+        efbTableEnsureInit();
+        for (int i = 0; i < s_efbTable.count; ++i) {
+            if (s_efbTable.entries[i].texture)
+                toDelete.push_back((GLuint)s_efbTable.entries[i].texture);
+        }
+        auto prevDestroy = s_efbTable.ops.destroy;
+        s_efbTable.ops.destroy = nullptr;
+        rainfall::efb::destTableCleanup(&s_efbTable);
+        s_efbTable.ops.destroy = prevDestroy;
+        for (const auto& e : s_efbDeferredDestroy) {
+            if (e.texture)
+                toDelete.push_back(e.texture);
+        }
+        s_efbDeferredDestroy.clear();
+        s_efbCurrentFrame = 0;
+    }
+    for (GLuint tex : toDelete) {
+        rainfall::texturecache::untrackValid((void*)(uintptr_t)tex);
+        rainfall::gl::forgetBoundTexture(tex);
+        glDeleteTextures(1, &tex);
+    }
+}
+} // namespace rainfall::gl
+
 void rainfall::backend::GL::efbCopyCleanup() {
-    std::lock_guard<std::recursive_mutex> tableLock(rainfall::gl::s_efbTableMutex);
-    rainfall::gl::efbTableEnsureInit();
-    rainfall::efb::destTableCleanup(&rainfall::gl::s_efbTable);
+    rainfall::gl::efbCopyCleanupInternal();
 }
 
 namespace rainfall::gl {
 static void efbInvalidateRange(uintptr_t start, uintptr_t end) {
-    std::lock_guard<std::recursive_mutex> tableLock(s_efbTableMutex);
-    efbTableEnsureInit();
-    rainfall::efb::destTableInvalidateRange(&s_efbTable, start, end);
+    std::vector<GLuint> newlyDeferred;
+    {
+        std::lock_guard<std::recursive_mutex> tableLock(s_efbTableMutex);
+        efbTableEnsureInit();
+        const size_t beforeCount = s_efbDeferredDestroy.size();
+        rainfall::efb::destTableInvalidateRange(&s_efbTable, start, end);
+        for (size_t i = beforeCount; i < s_efbDeferredDestroy.size(); ++i) {
+            if (s_efbDeferredDestroy[i].texture)
+                newlyDeferred.push_back(s_efbDeferredDestroy[i].texture);
+        }
+    }
+    for (GLuint tex : newlyDeferred)
+        rainfall::texturecache::untrackValid((void*)(uintptr_t)tex);
 }
 } // namespace rainfall::gl
 
@@ -1676,9 +1844,12 @@ static SDL_GPUTexture* glTexCacheCreateExplicit(u16 width, u16 height, int numLe
     return (SDL_GPUTexture*)(uintptr_t)tex;
 }
 static void glTexCacheDestroy(SDL_GPUTexture* tex) {
-    if (!rainfall::gl::acquireContext()) return;
     GLuint id = (GLuint)(uintptr_t)tex;
-    if (id) glDeleteTextures(1, &id);
+    if (!id) return;
+    rainfall::gl::textureCancelPendingUploads(id);
+    if (!rainfall::gl::acquireContext()) return;
+    rainfall::gl::forgetBoundTexture(id);
+    glDeleteTextures(1, &id);
     rainfall::gl::releaseContext();
 }
 static SDL_GPUTexture* glTexCacheEFBLookup(const void* destPtr, u16 w, u16 h) {
@@ -1773,6 +1944,9 @@ void backendBootstrapInit() {
 }
 
 void backendBootstrapShutdown() {
+    g_rfTextureCache.destroyAll();
+    g_rfTextureCache.flushDeferred(true);
+    g_rfTextureCache.init({}, nullptr);
     rainfall::gl::invalidateCachedDrawStateInternal();
     rainfall::gl::shutdownUniformStream(&s_drawUniformStream);
     rainfall::gl::shutdownUniformStream(&s_stateUniformStream);
@@ -1803,10 +1977,13 @@ void backendBootstrapShutdown() {
     if (s_bgCopySampler)  { glDeleteSamplers(1, &s_bgCopySampler);  s_bgCopySampler  = 0; }
     if (s_blackTexture)   { glDeleteTextures(1, &s_blackTexture);   s_blackTexture   = 0; }
 
+    discardPendingTexUploads();
     {
-        std::lock_guard<std::mutex> lock(s_pendingTexUploadsMutex);
-        for (auto& p : s_pendingTexUploads) free(p.transfer);
-        s_pendingTexUploads.clear();
+        std::lock_guard<std::mutex> lock(s_texNamePoolMutex);
+        if (!s_texNamePool.empty()) {
+            glDeleteTextures((GLsizei)s_texNamePool.size(), s_texNamePool.data());
+            s_texNamePool.clear();
+        }
     }
 
     if (g_rfBackend) {
@@ -1814,6 +1991,7 @@ void backendBootstrapShutdown() {
         g_rfBackend->efbFlushDeferredDestroy();
         g_rfBackend->shaderShutdown();
     } else {
+        rainfall::gl::efbCopyCleanupInternal();
         rainfall::gl::shaderShutdown();
     }
 }
@@ -1906,15 +2084,17 @@ static void prepareTexBinding(const gpu::FrameData* frame, gpu::TexBinding* bind
     if (!binding) return;
 
     const int isCtf = binding->sourceData && rainfall::gl::efbIsCtfDest(binding->sourceData);
-    const int applySmallEfbLod =
-        !isCtf && !binding->texture && binding->sourceData && binding->width > 0 && g_rfBackend &&
-        g_rfBackend->efbIsKnownDest(binding->sourceData);
     int gw = g_rfRenderState.gameWidth > 0 ? g_rfRenderState.gameWidth : 640;
     ResolvedTextureBinding resolved = {};
+    bool resolvedAsEfb = false;
+    if (binding->texture && efbIsDeferredDestroyed((GLuint)(uintptr_t)binding->texture)) {
+        binding->texture = nullptr;
+    }
     if (!binding->texture && binding->sourceData) {
         resolved = rainfall::gl::resolveTextureBinding(frame, *binding);
         if (resolved.texture)
             binding->texture = (void*)(uintptr_t)resolved.texture;
+        resolvedAsEfb = g_rfBackend && g_rfBackend->efbIsKnownDest(binding->sourceData);
     } else if (binding->texture) {
         GLuint texId = (GLuint)(uintptr_t)binding->texture;
         if (rainfall::gl::textureHasPendingUpload(texId))
@@ -1927,9 +2107,11 @@ static void prepareTexBinding(const gpu::FrameData* frame, gpu::TexBinding* bind
                 resolved.texture = efbTex;
                 resolved.clampToEdge = true;
                 binding->texture = (void*)(uintptr_t)efbTex;
+                resolvedAsEfb = true;
             }
         }
     }
+    const int applySmallEfbLod = !isCtf && resolvedAsEfb && binding->width > 0;
 
     if (!binding->sampler && (binding->texture || binding->sourceData)) {
         const gpu::SamplerParams sp = gpu::computeSamplerParams(*binding, drawLodBias, applySmallEfbLod, gw,

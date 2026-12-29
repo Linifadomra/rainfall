@@ -1,7 +1,7 @@
 #include "rainfall/log.h"
 #include <dolphin/types.h>
 #include <dolphin/gx/GXEnum.h>
-#include <rainfall/render/gx_internal/texture.h>
+#include <rainfall/render/texture/decode.h>
 #include <cstring>
 
 namespace rainfall::texture {

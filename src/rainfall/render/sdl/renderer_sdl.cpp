@@ -2635,7 +2635,7 @@ static void onWindowEvent(void* event, void* userdata) {
     (void)userdata;
     if (static_cast<SDL_Event*>(event)->type == SDL_EVENT_LOW_MEMORY) {
         rainfall::logging::warn("sdl", "low memory");
-        g_rfTextureCache.invalidateAll();
+        g_rfTextureCache.invalidateDecodedAll();
     }
 #if RAINFALL_DEV_MODE
     rainfall::dev::overlayProcessEvent(static_cast<SDL_Event*>(event));

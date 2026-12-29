@@ -1127,7 +1127,9 @@ void rainfall::backend::Deko3d::shutdown() {
     recycleFrameResources();
     dkQueueWaitIdle(deko3dGetQueue());
 
-    rainfall::texturecache::flushDeferred();
+    g_rfTextureCache.destroyAll();
+    g_rfTextureCache.flushDeferred(true);
+    g_rfTextureCache.init({}, nullptr);
     rainfall::deko3d::textureFlushDeferredDestroy();
     rainfall::deko3d::backendBootstrapShutdown();
     shaderShutdown();

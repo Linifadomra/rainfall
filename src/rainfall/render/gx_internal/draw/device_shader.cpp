@@ -1,6 +1,6 @@
 #include "rainfall/render/gx_internal/device.hpp"
 #include "rainfall/render/gx_internal/shader.h"
-#include "rainfall/render/gx_internal/texture.h"
+#include "rainfall/render/texture/decode.h"
 #include "rainfall/render/gpu/gpu.h"
 #include "rainfall/render/rf/renderer.h"
 #include "rainfall/render/rf/render.hpp"
