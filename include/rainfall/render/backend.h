@@ -89,6 +89,8 @@ struct InitParams {
 
     void (*onRenderThreadStart)(void* userData);
     void* renderThreadUserData;
+
+    bool disableDevCrashHandler;
 };
 } // namespace rainfall::backend
 

@@ -2,6 +2,7 @@
 
 #include <SDL3/SDL.h>
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <rainfall/input/backend/gyro/gyro_aim.h>
 
@@ -30,7 +31,7 @@ struct Control {
 static constexpr float kDesignWidth = 1280.0f;
 static constexpr float kDesignHeight = 720.0f;
 
-static SDL_JoystickID s_virtualId = 0;
+static std::atomic<SDL_JoystickID> s_virtualId{0};
 static SDL_Joystick* s_virtualJoy = nullptr;
 
 static Control s_controls[32];
@@ -146,7 +147,7 @@ static void releaseStick(int idx) {
 
 
 void rainfall::touchOverlay::install() {
-    if (s_virtualId != 0) return;
+    if (s_virtualId.load(std::memory_order_acquire) != 0) return;
     if (!SDL_WasInit(SDL_INIT_GAMEPAD) && !SDL_InitSubSystem(SDL_INIT_GAMEPAD)) return;
 
     SDL_VirtualJoystickDesc desc;
@@ -157,9 +158,10 @@ void rainfall::touchOverlay::install() {
     desc.nbuttons = 15;
     desc.name = "Touch Controller";
 
-    s_virtualId = SDL_AttachVirtualJoystick(&desc);
-    if (s_virtualId == 0) return;
-    s_virtualJoy = SDL_OpenJoystick(s_virtualId);
+    const SDL_JoystickID id = SDL_AttachVirtualJoystick(&desc);
+    if (id == 0) return;
+    s_virtualId.store(id, std::memory_order_release);
+    s_virtualJoy = SDL_OpenJoystick(id);
 }
 
 void rainfall::touchOverlay::shutdown() {
@@ -167,9 +169,9 @@ void rainfall::touchOverlay::shutdown() {
         SDL_CloseJoystick(s_virtualJoy);
         s_virtualJoy = nullptr;
     }
-    if (s_virtualId != 0) {
-        SDL_DetachVirtualJoystick(s_virtualId);
-        s_virtualId = 0;
+    const SDL_JoystickID id = s_virtualId.exchange(0, std::memory_order_acq_rel);
+    if (id != 0) {
+        SDL_DetachVirtualJoystick(id);
     }
 }
 
@@ -261,4 +263,8 @@ void rainfall::touchOverlay::getControlRect(int idx, TouchOverlay_ControlRect* o
     out->w = diam;
     out->h = diam;
     out->controlId = c.controlId;
+}
+
+std::uint32_t rainfall::touchOverlay::getVirtualJoystickId() {
+    return static_cast<std::uint32_t>(s_virtualId.load(std::memory_order_acquire));
 }

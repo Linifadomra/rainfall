@@ -29,6 +29,8 @@ bool overlayIsVisible();
 void overlaySetVisible(bool visible);
 void overlaySetFpsCounterVisible(bool visible);
 bool overlayWantsInput();
+bool overlayWantsTextInput();
+void overlaySetIniPath(const char* path);
 void overlaySetHostCallbacks(void (*overlayFn)(), void (*frameFn)(), void (*menuFn)());
 void overlayPushFrameSample(float loopMs);
 void overlaySetRenderStats(float renderMs, float renderWaitMs, u32 draws, u32 preMerge);
@@ -53,6 +55,8 @@ static inline bool overlayIsVisible() { return false; }
 static inline void overlaySetVisible(bool v) { (void)v; }
 static inline void overlaySetFpsCounterVisible(bool v) { (void)v; }
 static inline bool overlayWantsInput() { return false; }
+static inline bool overlayWantsTextInput() { return false; }
+static inline void overlaySetIniPath(const char* p) { (void)p; }
 static inline void overlaySetHostCallbacks(void (*a)(), void (*b)(), void (*c)()) { (void)a; (void)b; (void)c; }
 static inline void overlayPushFrameSample(float loopMs) { (void)loopMs; }
 static inline void overlaySetRenderStats(float renderMs, float renderWaitMs, u32 draws, u32 preMerge) { (void)renderMs; (void)renderWaitMs; (void)draws; (void)preMerge; }

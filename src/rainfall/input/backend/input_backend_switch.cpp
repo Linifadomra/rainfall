@@ -255,6 +255,11 @@ const char* rainfall::input::gamepadGetName(int device) {
     return "Switch Controller";
 }
 
+rainfall::input::GamepadType rainfall::input::gamepadGetType(int device) {
+    if (device != kSwitchDevice || !s_connected) return rainfall::input::GamepadType::Unknown;
+    return rainfall::input::GamepadType::NintendoSwitchPro;
+}
+
 void rainfall::input::gamepadInitAttached() {
     initPad();
 }

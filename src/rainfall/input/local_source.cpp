@@ -70,6 +70,9 @@ void LocalSource::SetGyroMirror(bool mirror) {
 void LocalSource::SetGamepadDevice(int deviceIndex) {
     rainfall::input::hooksSetGamepadDevice(&m_state, deviceIndex);
 }
+int LocalSource::GetGamepadDevice() const {
+    return m_state.gamepadDeviceIndex;
+}
 void LocalSource::SetKeyboardEnabled(bool enabled) {
     rainfall::input::hooksSetKeyboardEnabled(&m_state, enabled);
 }
