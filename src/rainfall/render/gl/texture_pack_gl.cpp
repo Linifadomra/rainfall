@@ -1,18 +1,21 @@
 #include "backend_gl_internal.h"
 #include "rainfall/log.h"
 #include "rainfall/render/texture/texture_pack_backend.h"
+#if RAINFALL_DEV_MODE
+#include "rainfall/dev/tweaker.h"
+#endif
 
 #include <glad/glad.h>
 
+#include <atomic>
 #include <cstring>
-
-namespace rainfall::deferred {
-void deferRelease(void (*callback)(void*), void* userdata);
-} // namespace rainfall::deferred
-
+#include <mutex>
+#include <vector>
 
 namespace rainfall::texturepack {
 IRFTexturePackBackend* createBackendGL();
+void flushDeferredPackDeletesGL();
+void drainDeferredPackDeletesGL(bool hasContext);
 } // namespace rainfall::texturepack
 
 
@@ -99,17 +102,16 @@ bool supportsFormatCached(rainfall::texpack::TexFormat fmt)
     }
 }
 
-void releaseTextureCallback(void* userdata)
-{
-    if (!userdata || !rainfall::gl::acquireContext()) {
-        return;
-    }
-    GLuint id = (GLuint)(uintptr_t)userdata;
-    glDeleteTextures(1, &id);
-    rainfall::gl::releaseContext();
-}
+struct DeferredPackDelete {
+    GLuint texture;
+    u64 deferFrame;
+};
 
- class BackendGL final : public IRFTexturePackBackend {
+std::mutex s_deferredDeleteMutex;
+std::vector<DeferredPackDelete> s_deferredDeletes;
+std::atomic<u64> s_packFrameCounter{0};
+
+class BackendGL final : public IRFTexturePackBackend {
 public:
     bool supportsFormat(rainfall::texpack::TexFormat format) override
     {
@@ -163,11 +165,19 @@ public:
 
     void releaseTexture(void* texture) override
     {
-        if (texture) {
-            rainfall::deferred::deferRelease(releaseTextureCallback, texture);
+        const GLuint id = (GLuint)(uintptr_t)texture;
+        if (!id) {
+            return;
         }
+        std::lock_guard<std::mutex> lock(s_deferredDeleteMutex);
+        for (const DeferredPackDelete& entry : s_deferredDeletes) {
+            if (entry.texture == id) {
+                return;
+            }
+        }
+        s_deferredDeletes.push_back({ id, s_packFrameCounter.load(std::memory_order_relaxed) });
     }
-}; 
+};
 
 BackendGL s_backend;
 
@@ -183,6 +193,51 @@ IRFTexturePackBackend* createBackendGL()
         rainfall::gl::releaseContext();
     }
     return &s_backend;
+}
+
+void flushDeferredPackDeletesGL()
+{
+#if RAINFALL_DEV_MODE
+    dev::GXOverrides* ov = rainfall::dev::tweakerGetOverrides();
+    if (ov && ov->freezeFrame) {
+        return;
+    }
+#endif
+    const u64 curFrame = s_packFrameCounter.fetch_add(1, std::memory_order_acq_rel) + 1;
+    std::vector<GLuint> toDelete;
+    {
+        std::lock_guard<std::mutex> lock(s_deferredDeleteMutex);
+        size_t kept = 0;
+        for (size_t i = 0; i < s_deferredDeletes.size(); i++) {
+            const DeferredPackDelete& entry = s_deferredDeletes[i];
+            if (curFrame >= entry.deferFrame + (u64)rainfall::gpu::kTextureDestroyDelay) {
+                toDelete.push_back(entry.texture);
+            } else {
+                s_deferredDeletes[kept++] = entry;
+            }
+        }
+        s_deferredDeletes.resize(kept);
+    }
+    if (!toDelete.empty()) {
+        glDeleteTextures((GLsizei)toDelete.size(), toDelete.data());
+    }
+}
+
+void drainDeferredPackDeletesGL(bool hasContext)
+{
+    std::vector<GLuint> toDelete;
+    {
+        std::lock_guard<std::mutex> lock(s_deferredDeleteMutex);
+        toDelete.reserve(s_deferredDeletes.size());
+        for (const DeferredPackDelete& entry : s_deferredDeletes) {
+            toDelete.push_back(entry.texture);
+        }
+        s_deferredDeletes.clear();
+    }
+    s_support = {};
+    if (hasContext && !toDelete.empty()) {
+        glDeleteTextures((GLsizei)toDelete.size(), toDelete.data());
+    }
 }
 } // namespace rainfall::texturepack
 

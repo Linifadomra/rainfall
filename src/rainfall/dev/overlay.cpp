@@ -177,7 +177,7 @@ static rainfall::dev::Panel s_panels[] = {
     { "Dev Log",    "Dev Log",            &s_showLog,     ImVec2(10, 450),  ImVec2(650, 250), drawLogPanel },
     { "GX State",   "GX State Inspector", &s_showGXState, ImVec2(670, 30),  ImVec2(400, 600), drawGXStatePanel },
     { "Shaders",    "Shader Cache",       &s_showShaders, ImVec2(670, 300), ImVec2(500, 400), drawShaderPanel },
-    { "Texture Packs", "Texture Packs",   &s_showTexturePacks, ImVec2(340, 540), ImVec2(320, 220), drawTexturePackPanel },
+    { "Texture Packs", "Texture Packs",   &s_showTexturePacks, ImVec2(340, 380), ImVec2(360, 290), drawTexturePackPanel },
     { "Texture Memory", "Texture Memory", &s_showTextureMemory, ImVec2(1080, 30), ImVec2(520, 560), drawTextureMemoryPanel },
     { "Input Viewer", "Input Viewer",     &s_showInputViewer, ImVec2(10, 520),  ImVec2(380, 360), drawInputViewerPanel },
 };
@@ -1016,21 +1016,41 @@ static void drawTexturePackPanel(const rainfall::dev::Panel& panel) {
         if (ImGui::Checkbox("Dump textures", &dump))
             rainfall::texpack::setDumpEnabled(dump);
 
-        if (ImGui::Button("Rescan"))
-            rainfall::texpack::rescan();
+        bool scanning = rainfall::texpack::isScanning();
+        ImGui::BeginDisabled(scanning);
+        if (ImGui::Button("Rescan")) {
+            rainfall::texpack::rescanAsync();
+            scanning = rainfall::texpack::isScanning();
+        }
+        ImGui::EndDisabled();
         ImGui::SameLine();
-        ImGui::Text("%u pack(s), %u texture(s)", rainfall::texpack::getPackCount(), rainfall::texpack::getTextureCount());
+        const std::vector<rainfall::texpack::PackInfo> packs = rainfall::texpack::listPacks();
+        u32 totalTextures = 0;
+        for (const rainfall::texpack::PackInfo& pack : packs)
+            totalTextures += pack.textureCount;
+        if (scanning)
+            ImGui::TextDisabled("Scanning...");
+        else
+            ImGui::Text("%u pack(s), %u texture(s)", (unsigned)packs.size(), (unsigned)totalTextures);
 
         ImGui::Separator();
-        const u32 packCount = rainfall::texpack::getPackCount();
-        for (u32 i = 0; i < packCount; i++) {
-            const char* name = rainfall::texpack::getPackName(i);
-            ImGui::BulletText("%s", name ? name : "?");
+        const ImVec4 disabledColor = ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled);
+        for (const rainfall::texpack::PackInfo& pack : packs) {
+            if (pack.enabled) {
+                ImGui::BulletText("%s", pack.name.c_str());
+            } else {
+                ImGui::PushStyleColor(ImGuiCol_Text, disabledColor);
+                ImGui::BulletText("%s (disabled)", pack.name.c_str());
+                ImGui::PopStyleColor();
+            }
         }
 
-        const char* root = rainfall::texpack::getRootDir();
-        if (root && root[0])
-            ImGui::TextDisabled("%s", root);
+        const std::string root = rainfall::texpack::copyRootDir();
+        if (!root.empty()) {
+            ImGui::PushStyleColor(ImGuiCol_Text, disabledColor);
+            ImGui::TextWrapped("%s", root.c_str());
+            ImGui::PopStyleColor();
+        }
 
         if (ImGui::CollapsingHeader("Mipmaps")) {
             rainfall::texpack::MipPolicy policy = rainfall::texpack::getMipPolicy();

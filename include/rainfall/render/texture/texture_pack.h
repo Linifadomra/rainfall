@@ -6,6 +6,8 @@
 #include "dolphin/types.h"
 
 #include <cstdint>
+#include <string>
+#include <vector>
 
 namespace rainfall::texpack {
 inline constexpr const char* kDirName = "mods";
@@ -15,15 +17,30 @@ inline constexpr const char* kDumpDir = "dump";
 
 namespace rainfall::texpack {
 
+struct PackInfo {
+    std::string name;
+    u32 textureCount;
+    bool enabled;
+};
+
 void init(const char* baseDir);
+void initAsync(const char* baseDir);
 void initCustom(const char* packDir, const char* dumpDir);
+void initCustomAsync(const char* packDir, const char* dumpDir);
 void shutdown();
 void rescan();
+void rescanAsync();
+bool isScanning();
+void waitForScan();
+u64 getScanGeneration();
 
 u32 getPackCount();
 u32 getTextureCount();
 const char* getPackName(u32 index);
 const char* getRootDir();
+std::vector<PackInfo> listPacks();
+std::string copyRootDir();
+std::string copyDumpDir();
 
 void setEnabled(int enabled);
 int isEnabled();
