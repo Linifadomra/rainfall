@@ -374,10 +374,6 @@ void* OSAllocFromMEM1ArenaLo(u32 size, u32 align) {
 // MISC
 // =============================================================================
 
-u32 OSGetResetCode(void) {
-    return 0;
-}
-
 static std::atomic<u32> g_osSoundMode{OS_SOUND_MODE_STEREO};
 
 u32 OSGetSoundMode(void) {
