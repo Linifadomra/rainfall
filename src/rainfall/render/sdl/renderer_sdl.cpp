@@ -1958,16 +1958,6 @@ static void releaseWindow() {
     rainfall::renderer::helpers::releaseOwnedWindow(s_window, s_ownsWindow);
 }
 
-static void releaseRenderer();
-
-template <typename Resource, size_t Count>
-static bool allCreated(Resource* const (&resources)[Count]) {
-    for (Resource* resource : resources) {
-        if (!resource) return false;
-    }
-    return true;
-}
-
 static bool startWithDriver(const backend::InitParams* params, const char* requestedDriver) {
     s_initParams    = *params;
     s_onEvent       = params->onEvent;
@@ -2225,11 +2215,6 @@ static bool startWithDriver(const backend::InitParams* params, const char* reque
     }
     s_transferBuffer = s_transferBufferSlots[0];
 
-    const bool vertexBuffersReady = allCreated(s_vertexBufferSlots) && allCreated(s_transferBufferSlots);
-    if (!vertexBuffersReady) {
-        rainfall::logging::error("sdl", "Failed to create vertex/transfer buffers: %s", SDL_GetError());
-    }
-
     s_indexBufferSize = gpu::kRingBufferSize / 4;
     SDL_GPUBufferCreateInfo ibCI = {};
     ibCI.usage = SDL_GPU_BUFFERUSAGE_INDEX;
@@ -2247,9 +2232,13 @@ static bool startWithDriver(const backend::InitParams* params, const char* reque
     }
     s_indexTransferBuffer = s_indexTransferSlots[0];
 
-    const bool indexBuffersReady = allCreated(s_indexBufferSlots) && allCreated(s_indexTransferSlots);
-    if (!indexBuffersReady) {
-        rainfall::logging::error("sdl", "Failed to create index/transfer buffers: %s", SDL_GetError());
+    bool buffersReady = true;
+    for (u32 slot = 0; slot < gpu::kFrameQueueDepth; slot++) {
+        buffersReady = buffersReady && s_vertexBufferSlots[slot] && s_transferBufferSlots[slot] &&
+                       s_indexBufferSlots[slot] && s_indexTransferSlots[slot];
+    }
+    if (!buffersReady) {
+        rainfall::logging::error("sdl", "Failed to create vertex/index buffers: %s", SDL_GetError());
     }
 
     tripleBufferInit(&s_frameQueue, gpu::kRingBufferSize,
@@ -2267,9 +2256,10 @@ static bool startWithDriver(const backend::InitParams* params, const char* reque
     rainfall::logging::info("sdl", "gpu::pipelineInit begin colorFmt=%d depthFmt=%d", (int)s_colorFormat,
             (int)s_depthFormat);
     const bool pipelinesReady = rainfall::gpu::pipelineInit(s_gpuDevice, s_colorFormat, s_depthFormat, &pipelineConfig);
-    if (!vertexBuffersReady || !indexBuffersReady || !pipelinesReady) {
+    s_initialized = true;
+    if (!buffersReady || !pipelinesReady) {
         rainfall::logging::error("sdl", "driver %s started but cannot draw", g_rfRenderState.backendName);
-        rainfall::sdlgpu::releaseRenderer();
+        rainfall::sdlgpu::rendererShutdown();
         return false;
     }
 
@@ -2282,7 +2272,6 @@ static bool startWithDriver(const backend::InitParams* params, const char* reque
     g_rfRenderState.peekZHeight       = s_peekZHeight;
     rainfall::gpu::setGameBase((float)s_initParams.gameWidth, (float)s_initParams.gameHeight);
 
-    s_initialized = true;
     rainfall::logging::info("sdl", "sdl3gpu renderer init complete driver=%s %dx%d (render %dx%d)",
             g_rfRenderState.backendName, s_windowWidth, s_windowHeight, s_renderWidth,
             s_renderHeight);
@@ -2324,11 +2313,8 @@ bool rendererInit(const backend::InitParams* params) {
     const char* forcedDriver = SDL_getenv("SDL_GPU_DRIVER");
 #if defined(_WIN32)
     if (!forcedDriver) {
-        for (const char* driver : {"vulkan", "direct3d12"}) {
-            if (rainfall::sdlgpu::startWithDriver(params, driver)) return true;
-            rainfall::logging::warn("sdl", "driver %s unavailable, trying the next one", driver);
-        }
-        return false;
+        return rainfall::sdlgpu::startWithDriver(params, "vulkan") ||
+               rainfall::sdlgpu::startWithDriver(params, "direct3d12");
     }
 #endif
     return rainfall::sdlgpu::startWithDriver(params, forcedDriver);
@@ -2357,10 +2343,7 @@ void rendererQuiesce() {
 
 void rendererShutdown() {
     if (!s_initialized) return;
-    rainfall::sdlgpu::releaseRenderer();
-}
 
-static void releaseRenderer() {
     rainfall::sdlgpu::stopRenderThread();
 
     rainfall::sdlgpu::shutdownDepthToIA8Shaders();
