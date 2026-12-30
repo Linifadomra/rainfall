@@ -1,10 +1,18 @@
 #include "dolphin/vi/vifuncs.h"
+#include "rainfall/vi.h"
+
+#include <atomic>
 
 static u32 g_viRetraceCount = 0;
 static VIRetraceCallback g_viPreCallback = NULL;
 static VIRetraceCallback g_viPostCallback = NULL;
+static std::atomic<bool> g_viBlackPending{false};
+static std::atomic<bool> g_viBlackActive{false};
 
-void VIInit() {}
+void VIInit() {
+    g_viBlackPending.store(false, std::memory_order_release);
+    g_viBlackActive.store(false, std::memory_order_release);
+}
 
 u32 VIGetNextField(void) {
     return 0;
@@ -14,7 +22,9 @@ void VIConfigurePan(u16 xOrg, u16 yOrg, u16 width, u16 height) {}
 
 void VIConfigure(const GXRenderModeObj* rm) {}
 
-void VIFlush() {}
+void VIFlush() {
+    g_viBlackActive.store(g_viBlackPending.load(std::memory_order_acquire), std::memory_order_release);
+}
 
 static void* g_viNextFrameBuffer = NULL;
 
@@ -43,7 +53,17 @@ u32 VIGetRetraceCount() {
     return g_viRetraceCount;
 }
 
-void VISetBlack(BOOL black) {}
+void VISetBlack(BOOL black) {
+    g_viBlackPending.store(black != 0, std::memory_order_release);
+}
+
+namespace rainfall::vi {
+
+bool isBlack() {
+    return g_viBlackActive.load(std::memory_order_acquire);
+}
+
+} // namespace rainfall::vi
 
 VIRetraceCallback VISetPreRetraceCallback(VIRetraceCallback callback) {
     VIRetraceCallback old = g_viPreCallback;

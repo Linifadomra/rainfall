@@ -5,7 +5,9 @@
 
 #include "dolphin/types.h"
 #include "rainfall/render/gpu/gpu.h"
+#if HAS_SDL3
 #include <SDL3/SDL.h>
+#endif
 
 namespace rainfall::gpu {
 void setCustomHLSLSource(const char* source);

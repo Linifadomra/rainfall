@@ -2,6 +2,7 @@
 
 #include "rainfall/log.h"
 
+#include <atomic>
 #include <cstdlib>
 #include <cstring>
 
@@ -20,7 +21,7 @@ static u32 g_sdlDeviceSampleRate = 0;
 #endif
 
 namespace rainfall::audio {
-static bool g_sdlDeviceMuted = false;
+static std::atomic<bool> g_sdlDeviceMuted{false};
 
 #if HAS_SDL3
 static SDL_Mutex* getOrCreateLock() {
@@ -75,7 +76,7 @@ bool rainfall::audio::sdlDeviceOpen(u32 sampleRate, int channels) {
         return false;
     }
 
-    if (g_sdlDeviceMuted) {
+    if (g_sdlDeviceMuted.load(std::memory_order_acquire)) {
         if (!SDL_SetAudioStreamGain(stream, 0.0f)) {
             rainfall::logging::error("audio", "SDL_SetAudioStreamGain failed: %s", SDL_GetError());
             SDL_DestroyAudioStream(stream);
@@ -298,10 +299,10 @@ bool rainfall::audio::sdlDeviceResume() {
 }
 
 bool rainfall::audio::sdlDeviceSetMuted(bool muted) {
-    g_sdlDeviceMuted = muted;
 #if HAS_SDL3
-    if (!g_sdlDeviceLock) return true;
-    SDL_LockMutex(g_sdlDeviceLock);
+    SDL_Mutex* lock = getOrCreateLock();
+    SDL_LockMutex(lock);
+    g_sdlDeviceMuted.store(muted, std::memory_order_release);
     bool ok = true;
     if (g_sdlDeviceStream) {
         ok = SDL_SetAudioStreamGain(g_sdlDeviceStream, muted ? 0.0f : 1.0f);
@@ -309,13 +310,14 @@ bool rainfall::audio::sdlDeviceSetMuted(bool muted) {
             rainfall::logging::error("audio", "SDL_SetAudioStreamGain failed: %s", SDL_GetError());
         }
     }
-    SDL_UnlockMutex(g_sdlDeviceLock);
+    SDL_UnlockMutex(lock);
     return ok;
 #else
+    g_sdlDeviceMuted.store(muted, std::memory_order_release);
     return true;
 #endif
 }
 
 bool rainfall::audio::sdlDeviceGetMuted() {
-    return g_sdlDeviceMuted;
+    return g_sdlDeviceMuted.load(std::memory_order_acquire);
 }

@@ -89,7 +89,7 @@ void rainfall::dev::shutdown() {
     s_initialized = false;
 }
 
-bool rainfall::dev::commonInit() {
+bool rainfall::dev::commonInit(bool enableCrashHandler) {
     if (s_commonInitialized) return s_config.enableOverlay;
 
     static char devDumpPath[512];
@@ -110,7 +110,7 @@ bool rainfall::dev::commonInit() {
     devCfg.enableValidation = false;
     devCfg.enableCapture = true;
     devCfg.enableOverlay = true;
-    devCfg.enableCrashHandler = true;
+    devCfg.enableCrashHandler = enableCrashHandler;
     devCfg.enableStats = true;
     devCfg.dumpOnValidationError = false;
 

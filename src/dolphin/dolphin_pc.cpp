@@ -86,38 +86,105 @@ OSTick OSGetTick() {
     return (OSTick)(OSGetTime() & 0xFFFFFFFF);
 }
 
-void OSTicksToCalendarTime(OSTime ticks, OSCalendarTime* cal) {
-    memset(cal, 0, sizeof(OSCalendarTime));
+namespace {
+constexpr int64_t kDays1970To2000 = 10957;
 
-    if (ticks < 0) {
-        ticks = 0;
+// Proleptic Gregorian civil-date conversions (avoids 32-bit time_t limits and static localtime state).
+int64_t daysFromCivil(int64_t y, int m, int d) {
+    y -= (m <= 2) ? 1 : 0;
+    const int64_t era = (y >= 0 ? y : y - 399) / 400;
+    const int64_t yoe = y - era * 400;
+    const int64_t doy = (153 * (static_cast<int64_t>(m) + (m > 2 ? -3 : 9)) + 2) / 5 + static_cast<int64_t>(d) - 1;
+    const int64_t doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    return era * 146097 + doe - 719468;
+}
+
+void civilFromDays(int64_t z, int& y, int& m, int& d) {
+    z += 719468;
+    const int64_t era = (z >= 0 ? z : z - 146096) / 146097;
+    const int64_t doe = z - era * 146097;
+    const int64_t yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    const int64_t yBase = yoe + era * 400;
+    const int64_t doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    const int64_t mp = (5 * doy + 2) / 153;
+    d = static_cast<int>(doy - (153 * mp + 2) / 5 + 1);
+    m = static_cast<int>(mp + (mp < 10 ? 3 : -9));
+    y = static_cast<int>(yBase + (m <= 2 ? 1 : 0));
+}
+} // namespace
+
+void OSTicksToCalendarTime(OSTime ticks, OSCalendarTime* td) {
+    if (!td) {
+        return;
+    }
+    memset(td, 0, sizeof(OSCalendarTime));
+
+    const int64_t tps = static_cast<int64_t>(OS_TIMER_CLOCK);
+    int64_t totalSecs = static_cast<int64_t>(ticks) / tps;
+    int64_t remTicks = static_cast<int64_t>(ticks) % tps;
+    if (remTicks < 0) {
+        remTicks += tps;
+        --totalSecs;
     }
 
-    // Compatibility: old PC saves stored OSGetTime() from a monotonic clock.
-    // Those values look like 1970 dates if interpreted directly as epoch ticks.
-    const OSTime kEpoch2000Ticks = 946684800LL * 40500000LL;  // 2000-01-01
-    OSTime wallTicks = ticks;
-    if (wallTicks > 0 && wallTicks < kEpoch2000Ticks) {
-        wallTicks += getEpochOffset_PC();
-        if (wallTicks < 0) {
-            wallTicks = 0;
-        }
+    int64_t totalDays = totalSecs / static_cast<int64_t>(SECS_IN_DAY);
+    int64_t secOfDay = totalSecs % static_cast<int64_t>(SECS_IN_DAY);
+    if (secOfDay < 0) {
+        secOfDay += static_cast<int64_t>(SECS_IN_DAY);
+        --totalDays;
     }
 
-    time_t when = (time_t)(wallTicks / 40500000LL);
-    struct tm* t = localtime(&when);
-    if (t) {
-        cal->sec = t->tm_sec;
-        cal->min = t->tm_min;
-        cal->hour = t->tm_hour;
-        cal->mday = t->tm_mday;
-        cal->mon = t->tm_mon;
-        cal->year = t->tm_year + 1900;
-        cal->wday = t->tm_wday;
-        cal->yday = t->tm_yday;
-        cal->msec = 0;
-        cal->usec = 0;
+    const int64_t unixDays = totalDays + kDays1970To2000;
+    int y = 2000;
+    int m = 1;
+    int d = 1;
+    civilFromDays(unixDays, y, m, d);
+
+    // 2000-01-01 (totalDays == 0) was Saturday (wday == 6, Sunday == 0).
+    int wday = static_cast<int>((totalDays + 6) % WEEK_DAY_MAX);
+    if (wday < 0) {
+        wday += WEEK_DAY_MAX;
     }
+
+    td->sec = static_cast<int>(secOfDay % SECS_IN_MIN);
+    td->min = static_cast<int>((secOfDay / SECS_IN_MIN) % 60);
+    td->hour = static_cast<int>(secOfDay / SECS_IN_HOUR);
+    td->mday = d;
+    td->mon = m - 1;
+    td->year = y;
+    td->wday = wday;
+    td->yday = static_cast<int>(unixDays - daysFromCivil(y, 1, 1));
+    td->msec = static_cast<int>(OS_TICKS_TO_MSEC(remTicks) % MSEC_MAX);
+    td->usec = static_cast<int>(OS_TICKS_TO_USEC(remTicks) % USEC_MAX);
+}
+
+OSTime OSCalendarTimeToTicks(OSCalendarTime* td) {
+    if (!td) {
+        return 0;
+    }
+
+    int64_t ovMon = static_cast<int64_t>(td->mon) / MONTH_MAX;
+    int64_t mon = static_cast<int64_t>(td->mon) - ovMon * MONTH_MAX;
+    if (mon < 0) {
+        mon += MONTH_MAX;
+        --ovMon;
+    }
+
+    const int64_t year = static_cast<int64_t>(td->year) + ovMon;
+    const int64_t days2000 =
+        daysFromCivil(year, static_cast<int>(mon) + 1, 1) +
+        (static_cast<int64_t>(td->mday) - 1) -
+        kDays1970To2000;
+
+    const int64_t secs =
+        days2000 * static_cast<int64_t>(SECS_IN_DAY) +
+        static_cast<int64_t>(td->hour) * static_cast<int64_t>(SECS_IN_HOUR) +
+        static_cast<int64_t>(td->min) * static_cast<int64_t>(SECS_IN_MIN) +
+        static_cast<int64_t>(td->sec);
+
+    return OS_SEC_TO_TICKS(secs) +
+           OS_MSEC_TO_TICKS(td->msec) +
+           OS_USEC_TO_TICKS(td->usec);
 }
 
 // TODO: move to OSArena.c
@@ -293,6 +360,7 @@ void DCFlushRange(void* addr, u32 nBytes) { rainfall::dl::cacheNoteCpuWrite(addr
 void DCFlushRangeNoSync(void* addr, u32 nBytes) { rainfall::dl::cacheNoteCpuWrite(addr, nBytes); }
 void DCStoreRange(void* addr, u32 nBytes) { rainfall::dl::cacheNoteCpuWrite(addr, nBytes); }
 void DCStoreRangeNoSync(void* addr, u32 nBytes) { rainfall::dl::cacheNoteCpuWrite(addr, nBytes); }
+void DCTouchRange(void* addr, u32 nBytes) { (void)addr; (void)nBytes; }
 void ICInvalidateRange(void* addr, u32 nBytes) {}
 void LCEnable() {}
 void LCDisable() {}

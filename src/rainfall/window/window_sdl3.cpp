@@ -123,6 +123,7 @@ void rainfall::Window::applyWindowMode(rainfall::WindowMode mode, int w, int h) 
             SDL_SyncWindow(window);
             SDL_RestoreWindow(window);
             SDL_SetWindowBordered(window, true);
+            SDL_SetWindowResizable(window, true);
             SDL_SyncWindow(window);
             SDL_SetWindowSize(window, cw, ch);
             SDL_SetWindowPosition(window,
@@ -141,6 +142,9 @@ void rainfall::Window::applyWindowMode(rainfall::WindowMode mode, int w, int h) 
             }
             SDL_SetWindowFullscreen(window, false);
             SDL_SyncWindow(window);
+            SDL_RestoreWindow(window);
+            SDL_SyncWindow(window);
+            SDL_SetWindowResizable(window, false);
             SDL_SetWindowBordered(window, false);
             if (haveBounds) {
                 SDL_SetWindowSize(window, bounds.w, bounds.h);

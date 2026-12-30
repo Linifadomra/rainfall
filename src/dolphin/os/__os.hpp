@@ -15,7 +15,6 @@
 #include <dolphin/os/OSTime.h>
 
 OSTime wallClockTicks_PC();
-OSTime getEpochOffset_PC();
 
 #include "rainfall/render/rf_host_alloc.h"
 
@@ -62,8 +61,5 @@ typedef std::unordered_map<OSCond*, pthread_cond_t*, std::hash<OSCond*>,
 
 rainfall::CondTable& getCondTable_PC();
 pthread_cond_t* getCondPT_PC(OSCond* cond);
-OSTime monotonicTicks_PC();
-OSTime wallClockTicks_PC();
-OSTime getEpochOffset_PC();
 
 #endif /* _WIN32 */

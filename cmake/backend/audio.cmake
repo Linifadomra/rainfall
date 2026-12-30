@@ -23,6 +23,7 @@ if(RAINFALL_INCLUDE_AUDIO)
     endif()
 
     list(APPEND RAINFALL_AUDIO_SOURCES
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/dolphin/ai/AI.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/dolphin/dsp/dsp.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/dolphin/ax/AX.cpp
     )

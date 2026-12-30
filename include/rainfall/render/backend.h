@@ -49,8 +49,6 @@ inline constexpr int kPointlist = 4;
 namespace rainfall::backend {
 enum class Kind {
     None = 0,
-    Opengl = 2,
-    Deko3d = 3,
     Stratus = 4,
 };
 } // namespace rainfall::backend
@@ -87,6 +85,8 @@ struct InitParams {
 
     void (*onRenderThreadStart)(void* userData);
     void* renderThreadUserData;
+
+    bool disableDevCrashHandler;
 };
 } // namespace rainfall::backend
 
@@ -226,7 +226,6 @@ extern std::atomic<float> s_pendingRenderScale;
 
 namespace rainfall::backend {
 RF_EXPORT IRFBackend* createStratus(Choice choice);
-RF_EXPORT IRFBackend* createDeko3d();
 } // namespace rainfall::backend
 
 namespace rainfall::backend {

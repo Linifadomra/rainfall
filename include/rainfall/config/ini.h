@@ -12,23 +12,32 @@
 #define __INI_H__
 
 #include <cctype>
+#include <cstddef>
 #include <cstdio>
 #include <cstring>
-#include <sys/stat.h>
 
 #include <algorithm>
-#include <cctype>
 #include <cstdlib>
-#include <fstream>
 #include <iostream>
 #include <iterator>
 #include <map>
 #include <set>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <type_traits>
 #include <unordered_map>
 #include <vector>
+
+#include "rainfall/rf_export.h"
+
+namespace rainfall::config {
+RF_EXPORT void* openReadUtf8(const char* filename);
+RF_EXPORT char* readLineUtf8(char* str, int num, void* stream);
+RF_EXPORT void closeReadUtf8(void* stream);
+RF_EXPORT bool writeFileAtomicUtf8(const char* filename, const char* data,
+                                   std::size_t size);
+} // namespace rainfall::config
 
 namespace inih {
 
@@ -75,8 +84,11 @@ inline static char* find_chars_or_comment(const char* s, const char* chars) {
 
 /* Version of strncpy that ensures dest (size bytes) is null-terminated. */
 inline static char* strncpy0(char* dest, const char* src, size_t size) {
-    strncpy(dest, src, size - 1);
-    dest[size - 1] = '\0';
+    if (size == 0) return dest;
+    size_t n = strlen(src);
+    if (n >= size) n = size - 1;
+    memcpy(dest, src, n);
+    dest[n] = '\0';
     return dest;
 }
 
@@ -102,6 +114,10 @@ inline int ini_parse_stream(ini_reader reader, void* stream,
     if (!line) {
         return -2;
     }
+    struct LineGuard {
+        char** ptr;
+        ~LineGuard() { free(*ptr); }
+    } lineGuard{&line};
 
 #if INI_HANDLER_LINENO
 #define HANDLER(u, s, n, v) handler(u, s, n, v, lineno)
@@ -117,7 +133,6 @@ inline int ini_parse_stream(ini_reader reader, void* stream,
             if (max_line > INI_MAX_LINE) max_line = INI_MAX_LINE;
             new_line = (char*)realloc(line, max_line);
             if (!new_line) {
-                free(line);
                 return -2;
             }
             line = new_line;
@@ -175,8 +190,6 @@ inline int ini_parse_stream(ini_reader reader, void* stream,
         if (error) break;
     }
 
-    free(line);
-
     return error;
 }
 
@@ -185,14 +198,13 @@ inline int ini_parse_file(FILE* file, ini_handler handler, void* user) {
 }
 
 inline int ini_parse(const char* filename, ini_handler handler, void* user) {
-    FILE* file;
-    int error;
-
-    file = fopen(filename, "r");
-    if (!file) return -1;
-    error = ini_parse_file(file, handler, user);
-    fclose(file);
-    return error;
+    void* stream = rainfall::config::openReadUtf8(filename);
+    if (!stream) return -1;
+    struct StreamGuard {
+        void* s;
+        ~StreamGuard() { rainfall::config::closeReadUtf8(s); }
+    } streamGuard{stream};
+    return ini_parse_stream(rainfall::config::readLineUtf8, stream, handler, user);
 }
 
 #endif /* __INI_H__ */
@@ -261,7 +273,7 @@ class INIReader {
                      const std::vector<T>& vs);
 
    protected:
-    int _error;
+    int _error = 0;
     std::unordered_map<std::string,
                        std::unordered_map<std::string, std::string>>
         _values;
@@ -271,7 +283,7 @@ class INIReader {
     template <typename T>
     T Converter(const std::string& s) const;
 
-    const bool BoolConverter(std::string s) const;
+    bool BoolConverter(std::string s) const;
 
     template <typename T>
     std::string V2String(const T& v) const;
@@ -291,7 +303,11 @@ class INIReader {
  * @throws std::runtime_error if there is an error parsing the INI file
  */
 inline INIReader::INIReader(std::string filename) {
-    _error = ini_parse(filename.c_str(), ValueHandler, this);
+    if (filename.empty() || filename.find('\0') != std::string::npos) {
+        _error = -1;
+    } else {
+        _error = ini_parse(filename.c_str(), ValueHandler, this);
+    }
     ParseError();
 }
 
@@ -568,8 +584,10 @@ inline T INIReader::Converter(const std::string& s) const {
     };
 }
 
-inline const bool INIReader::BoolConverter(std::string s) const {
-    std::transform(s.begin(), s.end(), s.begin(), ::tolower);
+inline bool INIReader::BoolConverter(std::string s) const {
+    std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) {
+        return static_cast<char>(std::tolower(c));
+    });
     static const std::unordered_map<std::string, bool> s2b{
         {"1", true},  {"true", true},   {"yes", true}, {"on", true},
         {"0", false}, {"false", false}, {"no", false}, {"off", false},
@@ -600,29 +618,29 @@ class INIWriter {
    public:
     INIWriter(){};
     /**
-     * @brief Write the contents of an INI file to a new file
+     * @brief Atomically write the contents of an INI file to disk (UTF-8 path)
      * @param filepath The path of the output file
      * @param reader The INIReader object to write to the file
-     * @throws std::runtime_error if the output file already exists or cannot be
-     * opened
+     * @throws std::runtime_error if the output file cannot be written
      */
     inline static void write(const std::string& filepath,
                              const INIReader& reader) {
-        if (struct stat buf; stat(filepath.c_str(), &buf) == 0) {
-            throw std::runtime_error("file: " + filepath + " already exist.");
-        }
-        std::ofstream out;
-        out.open(filepath);
-        if (!out.is_open()) {
+        if (filepath.empty() || filepath.find('\0') != std::string::npos) {
             throw std::runtime_error("cannot open output file: " + filepath);
         }
+        std::ostringstream out;
         for (const auto& section : reader.Sections()) {
             out << "[" << section << "]\n";
             for (const auto& key : reader.Keys(section)) {
                 out << key << "=" << reader.Get(section, key) << "\n";
             }
         }
-        out.close();
+        const std::string content = out.str();
+        if (!rainfall::config::writeFileAtomicUtf8(filepath.c_str(),
+                                                   content.data(),
+                                                   content.size())) {
+            throw std::runtime_error("cannot write output file: " + filepath);
+        }
     }
 };
 }

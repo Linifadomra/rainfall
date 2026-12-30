@@ -207,7 +207,8 @@ inline bool texBindingEqual(const TexBinding& a, const TexBinding& b) {
     return a.texture == b.texture && a.sampler == b.sampler && a.sourceData == b.sourceData &&
            a.width == b.width && a.height == b.height && a.wrapS == b.wrapS && a.wrapT == b.wrapT &&
            a.minFilter == b.minFilter && a.magFilter == b.magFilter && a.format == b.format &&
-           a.maxAniso == b.maxAniso && a.tlutIdx == b.tlutIdx && a.lodBias == b.lodBias &&
+           a.maxAniso == b.maxAniso && a.tlutIdx == b.tlutIdx &&
+           a.paletteSnapshotIdx == b.paletteSnapshotIdx && a.lodBias == b.lodBias &&
            a.indexedMemory == b.indexedMemory;
 }
 } // namespace rainfall::gpu
@@ -418,6 +419,13 @@ struct FrameData {
     s16 peekZRequestY[kPeekzMax];
     void* imguiDrawData;
     u8 mirrorMode;
+    u8 viBlack;
+    u32* pokeZData;
+    u32 pokeZCapacity;
+    u16 pokeZX;
+    u16 pokeZY;
+    u16 pokeZW;
+    u16 pokeZH;
 };
 } // namespace rainfall::gpu
 
@@ -515,6 +523,8 @@ const u8* getPaletteSnapshot(const gpu::FrameData* frame, u16 idx,
 void* decodeTexBinding(const gpu::FrameData* frame, const gpu::TexBinding& binding, bool* outIsEFB);
 
 void finalizeCommands(gpu::FrameData* frame);
+bool reservePokeZ(gpu::FrameData* frame, u32 count);
+void snapshotPokeZ(gpu::FrameData* frame);
 
 gpu::FrameData* getData(gpu::FrameData* frame);
 u32 mergeCommands(gpu::FrameData* frame);

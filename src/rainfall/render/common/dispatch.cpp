@@ -1,11 +1,14 @@
 #include "rainfall/render/texture/texture_pack_backend.h"
 #include "rainfall/render/backend.h"
+#include "rainfall/render/common/efb_poke_z.h"
 #include "rainfall/render/rf_host_alloc.h"
 #include "rainfall/render/rf/renderer.h"
 #include "rainfall/render/rf/post_process.h"
 #include "rainfall/render/rf/widescreen.h"
 #include "rainfall/render/gpu/gpu.h"
+#include "rainfall/render/common/gpu_threaded_internal.h"
 #include "rainfall/window.h"
+#include "rainfall/vi.h"
 #include "rainfall/profiling.h"
 #include "rainfall/log.h"
 #include <atomic>
@@ -78,6 +81,7 @@ static void fillBackendInitParams(const RendererConfig* cfg,
     out->onStratusPresentOverlay = cfg->onStratusPresentOverlay;
     out->onRenderThreadStart = cfg->onRenderThreadStart;
     out->renderThreadUserData = cfg->renderThreadUserData;
+    out->disableDevCrashHandler = cfg->disableDevCrashHandler;
 }
 
 static const char* backendChoiceName(Choice c) {
@@ -111,35 +115,30 @@ IRFBackend* backendSelect(Choice          choice,
 
 #if HAS_STRATUS_RENDERER
     backend = rainfall::backend::createStratus(choice);
-    if (backend->init(params)) {
+    bool ready = backend->init(params);
+#if !defined(__APPLE__) && !defined(__SWITCH__)
+    if (!ready && choice == Choice::Auto) {
+        for (const Choice next : {
+#ifdef _WIN32
+                 Choice::D3d12,
+#endif
+                 Choice::Opengl}) {
+            rainfall::logging::warn("render", "graphics API failed to start, trying %s",
+                                    rainfall::backend::backendChoiceName(next));
+            backend->shutdown();
+            backend = rainfall::backend::createStratus(next);
+            ready = backend->init(params);
+            if (ready)
+                break;
+        }
+    }
+#endif
+    if (ready) {
         rainfall::logging::info("render", "backend = %s", backend->name);
         return backend;
     }
     backend->shutdown();
     backend = nullptr;
-#endif
-
-#if HAS_DEKO3D_BACKEND
-    if (choice == Choice::Deko3d || choice == Choice::Auto) {
-        backend = rainfall::backend::createDeko3d();
-        if (backend) {
-            if (backend->init(params)) {
-                printf("[rainfall] backend = %s\n", backend->name);
-                return backend;
-            }
-            backend->shutdown();
-            backend = nullptr;
-            if (choice == Choice::Deko3d) {
-                fprintf(stderr,
-                        "[rainfall] hardcoded backend 'deko3d' failed to init\n");
-                return nullptr;
-            }
-        } else if (choice == Choice::Deko3d) {
-            fprintf(stderr,
-                    "[rainfall] backend 'deko3d' is not built into this binary\n");
-            return nullptr;
-        }
-    }
 #endif
 
     if (choice == Choice::Auto) {
@@ -273,6 +272,7 @@ void rainfall::renderer::shutdown() {
         g_rfBackend->shutdown();
         g_rfBackend = nullptr;
     }
+    rainfall::render::efb::pokeZShutdown();
     g_rfRenderState.initialized = false;
     s_frameRecording.store(false, std::memory_order_release);
     rainfall::renderer::resetDepthCache();
@@ -295,6 +295,10 @@ bool rainfall::renderer::beginFrame() {
 void rainfall::renderer::endFrame() {
     RF_ZONE_NAMED("renderer::endFrame");
     if (!g_rfBackend) return;
+    if (rainfall::gpu::FrameData* frameData = rainfall::renderer::getFrameData()) {
+        frameData->viBlack = rainfall::vi::isBlack() ? 1 : 0;
+        rainfall::frame::snapshotPokeZ(frameData);
+    }
     s_frameRecording.store(false, std::memory_order_release);
     g_rfBackend->endFrame();
 }
@@ -324,6 +328,13 @@ void rainfall::renderer::getViewport(int* x, int* y, int* w, int* h) {
 
 bool rainfall::renderer::isInitialized()   { return g_rfRenderState.initialized;       }
 const char* rainfall::renderer::getBackend() { return g_rfRenderState.backendName;      }
+rainfall::backend::Kind rainfall::renderer::getBackendKind() {
+    return g_rfBackend ? g_rfBackend->kind : rainfall::backend::Kind::None;
+}
+bool rainfall::renderer::isThreaded() {
+    return g_rfRenderState.initialized && g_rfBackend != nullptr &&
+           rainfall::renderthread::isActive();
+}
 bool rainfall::renderer::depthIsSampleable() { return g_rfRenderState.depthIsSampleable; }
 bool rainfall::renderer::hasStencil()      { return g_rfRenderState.hasStencil;        }
 

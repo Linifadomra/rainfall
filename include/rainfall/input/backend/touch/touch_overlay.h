@@ -1,6 +1,8 @@
 #ifndef RAINFALL_TOUCH_OVERLAY_H
 #define RAINFALL_TOUCH_OVERLAY_H
 
+#include <cstdint>
+
 enum TouchControlId {
     TOUCH_CTRL_LSTICK = 0,
     TOUCH_CTRL_CSTICK,
@@ -40,6 +42,7 @@ void feedGyro(float rx, float ry, float dt);
 
 int  getControlCount();
 void getControlRect(int idx, struct TouchOverlay_ControlRect* out);
+std::uint32_t getVirtualJoystickId();
 
 } // namespace rainfall::touchOverlay
 

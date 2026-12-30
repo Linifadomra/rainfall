@@ -89,7 +89,6 @@ target_include_directories(rainfall PUBLIC
 )
 target_include_directories(rainfall PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/rainfall/render/deko3d
     ${CMAKE_CURRENT_SOURCE_DIR}/src/rainfall/input
     ${CMAKE_CURRENT_SOURCE_DIR}/external/stb
     ${CMAKE_CURRENT_SOURCE_DIR}/external/xxhash
@@ -117,6 +116,9 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/state.cmake)
 
 include(CheckIPOSupported)
 check_ipo_supported(RESULT RAINFALL_USE_IPO)
+if(ANDROID AND ANDROID_PLATFORM_LEVEL LESS 29)
+    set(RAINFALL_USE_IPO OFF)
+endif()
 
 set(RAINFALL_IPO_LINK_OPTIONS "")
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_CXX_COMPILER_ID MATCHES "Clang")
@@ -125,6 +127,9 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_CXX_COMPILER_ID MATCHES "Clang")
 endif()
 
 foreach(target rainfall stratus)
+    if(NOT TARGET ${target})
+        continue()
+    endif()
     if(NOT MSVC)
         target_compile_options(${target} PRIVATE $<$<NOT:$<CONFIG:Debug>>:-O3>)
     endif()
@@ -142,6 +147,7 @@ if(RAINFALL_SWITCH_BUILD)
     target_compile_definitions(rainfall PUBLIC
         HAS_SDL3=0
         RAINFALL_SWITCH_BUILD=1
+        HAS_STRATUS_RENDERER=1
     )
 else()
     target_compile_definitions(rainfall PUBLIC
@@ -156,10 +162,6 @@ endif()
 
 if(RAINFALL_HOST_USES_JSYSTEM)
     target_compile_definitions(rainfall PUBLIC HOST_USES_JSYSTEM=1)
-endif()
-
-if(HAS_DEKO3D)
-    target_compile_definitions(rainfall PUBLIC HAS_DEKO3D_BACKEND=1)
 endif()
 
 if(HAS_DEKO3D)
@@ -182,6 +184,7 @@ endif()
 
 if(RAINFALL_USE_INICPP)
     target_compile_definitions(rainfall PUBLIC RAINFALL_USE_INICPP=1)
+    target_sources(rainfall PRIVATE src/rainfall/config/ini_io.cpp)
 endif()
 
 if(RAINFALL_POST_PROCESSING)

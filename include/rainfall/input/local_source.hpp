@@ -14,7 +14,6 @@ public:
     void Read(Status* out) override;
     void Reset() override;
     void SetMotor(u32 command) override;
-    void Tick() override; 
 
     bool IsActionHeld(int action) const;
 
@@ -29,6 +28,7 @@ public:
     void SetCStickInvert(bool invertX, bool invertY);
 
     void SetGamepadDevice(int deviceIndex); // RF_NO_GAMEPAD_DEVICE to disable
+    int  GetGamepadDevice() const;
     void SetKeyboardEnabled(bool enabled);
 
     void LockMouse();

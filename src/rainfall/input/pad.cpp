@@ -21,17 +21,22 @@ void registerSource(int channel, ISource* source) {
     s_sources[channel] = source;
 }
 
-namespace internal {
 ISource* getSource(int channel) {
+    if (channel < 0 || channel >= PAD_MAX_CONTROLLERS) return nullptr;
     if (s_sources[channel]) return s_sources[channel];
     if (channel == 0) return getLocalSource();
     return nullptr; // unplugged unless a host claims it
+}
+
+namespace internal {
+ISource* getSource(int channel) {
+    return rainfall::pad::getSource(channel);
 }
 } // namespace internal
 
 void tickAll() {
     for (int i = 0; i < GetMaxChannels(); i++) {
-        if (ISource* src = internal::getSource(i)) src->Tick();
+        if (ISource* src = getSource(i)) src->Tick();
     }
 }
 

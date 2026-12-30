@@ -1,4 +1,8 @@
+#ifdef __SWITCH__
+#include "deko3d/deko_device.h"
+#else
 #include <SDL3/SDL.h>
+#endif
 #ifdef __APPLE__
 #include <SDL3/SDL_metal.h>
 #endif
@@ -68,7 +72,7 @@ void forwardLog(stratus::LogLevel level, const char* tag, const char* message, v
     }
 }
 
-#ifndef __APPLE__
+#if !defined(__APPLE__) && !defined(__SWITCH__)
 stratus::NativeWindow nativeWindow(SDL_Window* window) {
     const SDL_PropertiesID properties = SDL_GetWindowProperties(window);
     const auto pointer = [properties](const char* name) {
@@ -359,7 +363,6 @@ private:
     stratus::TextureHandle m_depth;
     stratus::TextureHandle m_pokeTexture;
     rainfall::render::efb::PokeZDirtyRect m_pokeRect = {};
-    std::vector<u32> m_pokeValues;
     std::vector<float> m_pokeDepths;
     stratus::SamplerHandle m_nearest;
     stratus::SamplerHandle m_linear;
@@ -465,7 +468,7 @@ bool Backend::openWindow(const rainfall::backend::InitParams& params) {
         if (!rainfall::window::initSubsystem() ||
             !m_window->create(params.windowTitle, params.windowWidth, params.windowHeight, flags))
         {
-            rainfall::logging::error("stratus", "window creation failed: %s", SDL_GetError());
+            rainfall::logging::error("stratus", "window creation failed");
             return false;
         }
     }
@@ -495,6 +498,10 @@ bool Backend::init(const rainfall::backend::InitParams* params) {
     if (!openWindow(*params))
         return false;
 
+#ifdef __SWITCH__
+    const stratus::NativeWindow surface{stratus::WindowSystem::None, nullptr,
+                                        m_window->getNativeHandle()};
+#else
     SDL_Window* window = static_cast<SDL_Window*>(m_window->getNativeHandle());
     const char* driver = SDL_GetCurrentVideoDriver();
     m_headless = driver && (!std::strcmp(driver, "offscreen") || !std::strcmp(driver, "dummy"));
@@ -511,20 +518,25 @@ bool Backend::init(const rainfall::backend::InitParams* params) {
         surface = nativeWindow(window);
 #endif
     }
+#endif
     const std::string cacheDirectory =
         params->shaderCacheDir && params->shaderCacheDir[0] ?
             std::string(params->shaderCacheDir) + "/stratus" :
             std::string();
-    m_device = stratus::createDevice({.backend = m_api,
-                                      .window = surface,
-                                      .width = static_cast<uint32_t>(m_width),
-                                      .height = static_cast<uint32_t>(m_height),
+    stratus::DeviceDesc description;
+    description.window = surface;
+    description.width = static_cast<uint32_t>(m_width);
+    description.height = static_cast<uint32_t>(m_height);
 #if RAINFALL_DEV_MODE
-                                      .gpuTimings = m_headless && m_api == stratus::Backend::Metal,
+    description.gpuTimings = m_headless && m_api == stratus::Backend::Metal;
 #endif
-                                      .cacheDirectory = cacheDirectory.empty() ?
-                                                            nullptr :
-                                                            cacheDirectory.c_str()});
+    description.cacheDirectory = cacheDirectory.empty() ? nullptr : cacheDirectory.c_str();
+#ifdef __SWITCH__
+    m_device = deko::DekoDevice::create(description);
+#else
+    description.backend = m_api;
+    m_device = stratus::createDevice(description);
+#endif
     if (!m_device)
         return false;
 
@@ -543,10 +555,14 @@ bool Backend::init(const rainfall::backend::InitParams* params) {
     g_rfRenderState.windowHeight = m_height;
     g_rfRenderState.hasStencil = true;
     std::snprintf(g_rfRenderState.backendName, sizeof(g_rfRenderState.backendName), "%s",
+#ifdef __SWITCH__
+                  "deko3d");
+#else
                   m_api == stratus::Backend::Metal  ? "metal" :
                   m_api == kOpenGl ? "opengl" :
                   m_api == stratus::Backend::D3D12  ? "d3d12" :
                                                       "vulkan");
+#endif
 
     resourcesInit(*m_device);
     pipelinesInit(*m_device, params->shaderCacheDir);
@@ -555,9 +571,7 @@ bool Backend::init(const rainfall::backend::InitParams* params) {
 #endif
     createTargets();
     namespace efb = rainfall::render::efb;
-    efb::pokeZInit();
-    m_pokeValues.resize(size_t{efb::kPokeZWidth} * efb::kPokeZHeight);
-    m_pokeDepths.resize(m_pokeValues.size());
+    m_pokeDepths.resize(size_t{efb::kPokeZWidth} * efb::kPokeZHeight);
     m_pokeTexture = m_device->createTexture({.format = stratus::TextureFormat::R32F,
                                              .width = efb::kPokeZWidth,
                                              .height = efb::kPokeZHeight});
@@ -575,8 +589,8 @@ bool Backend::init(const rainfall::backend::InitParams* params) {
     resetRenderStats();
     startRenderThread();
 #if RAINFALL_DEV_MODE
-    if (rainfall::dev::commonInit() && !m_headless)
-        rainfall::dev::overlayInit(*m_device, window);
+    if (rainfall::dev::commonInit(!params->disableDevCrashHandler) && !m_headless)
+        rainfall::dev::overlayInit(*m_device, static_cast<SDL_Window*>(m_window->getNativeHandle()));
 #endif
     rainfall::logging::info("stratus", "adapter: %s", m_device->adapterName());
     return true;
@@ -843,7 +857,6 @@ void Backend::shutdown() {
     }
     m_submit = nullptr;
     m_depthReadbacks.clear();
-    rainfall::render::efb::pokeZShutdown();
     m_pokeRect = {};
     m_screenshot = {};
     m_screenshotScratch.clear();
@@ -1225,14 +1238,12 @@ void Backend::beginScenePass(stratus::CommandList& commands, bool clear, const f
 
 void Backend::takePokedDepth() {
     m_pokeRect = {};
-    if (!rainfall::render::efb::pokeZTakeDirty(&m_pokeRect, m_pokeValues.data(),
-                                               static_cast<u32>(m_pokeValues.size()))) {
-        rainfall::render::efb::pokeZOnDepthClear();
+    if (!m_submit->pokeZData || !m_submit->pokeZW || !m_submit->pokeZH)
         return;
-    }
+    m_pokeRect = {m_submit->pokeZX, m_submit->pokeZY, m_submit->pokeZW, m_submit->pokeZH};
     const size_t count = size_t{m_pokeRect.w} * m_pokeRect.h;
     for (size_t i = 0; i < count; i++)
-        m_pokeDepths[i] = rainfall::render::efb::gxZ24ToReversedDepth(m_pokeValues[i]);
+        m_pokeDepths[i] = rainfall::render::efb::gxZ24ToReversedDepth(m_submit->pokeZData[i]);
 }
 
 void Backend::uploadPokedDepth(stratus::CommandList& commands) {
@@ -1310,10 +1321,13 @@ void Backend::render(stratus::CommandList& commands) {
 
     rainfall::renderer::helpers::ViewportRect window;
     rainfall::renderer::helpers::applyLetterbox(m_width, m_height, m_gameAspect.load(), &window);
-    if (window.x || window.y || window.width != m_width || window.height != m_height) {
+    const bool black = m_submit->viBlack != 0;
+    if (black || window.x || window.y || window.width != m_width || window.height != m_height) {
         commands.beginRenderPass({.clearColor = {0.0f, 0.0f, 0.0f, 1.0f}});
         commands.endRenderPass();
     }
+    if (black)
+        return;
     stratus::TextureHandle presented = m_color;
 #if RF_POST_PROCESSING
     postProcessRun(commands, presented, m_depth, static_cast<uint32_t>(m_renderWidth),
