@@ -205,8 +205,22 @@ DWORD WINAPI ThreadEntryProc(LPVOID param) {
     return 0;
 }
 #else
+#if !defined(__ANDROID__) && !defined(__SWITCH__)
+void finishCancelledThread(void*) {
+    if (t_currentEntry) {
+        finishCurrentOSThread(t_currentEntry->thread, t_currentEntry, nullptr, false);
+    }
+}
+#endif
+
 void* ThreadEntryProc(void* param) {
+#if defined(__ANDROID__) || defined(__SWITCH__)
     runThreadEntry(static_cast<ThreadEntry*>(param));
+#else
+    pthread_cleanup_push(finishCancelledThread, nullptr);
+    runThreadEntry(static_cast<ThreadEntry*>(param));
+    pthread_cleanup_pop(0);
+#endif
     return NULL;
 }
 #endif
@@ -253,9 +267,15 @@ bool forceCancelLocked(std::unique_lock<std::mutex>& lock, ThreadRuntime& rt, Th
     return false;
 #else
     if (ownJoin) {
+        const bool exited = cooperative ||
+            rt.cond.wait_for(lock, std::chrono::seconds(1), [&]() { return entry->exited; });
         lock.unlock();
-        pthread_join((pthread_t)handle, NULL);
-        return true;
+        if (exited) {
+            pthread_join((pthread_t)handle, NULL);
+            return true;
+        }
+        pthread_detach((pthread_t)handle);
+        return false;
     }
     rt.cond.wait(lock, [&]() { return !entry->handle; });
     return true;
@@ -448,11 +468,13 @@ BOOL OSJoinThread(OSThread* thread, void** val) {
         entry->ownership = HandleOwnership::Claimed;
         handle = entry->handle;
     }
+    const BOOL enabled = OSEnableInterrupts();
 #ifdef _WIN32
     WaitForSingleObject((HANDLE)handle, INFINITE);
 #else
     pthread_join((pthread_t)handle, NULL);
 #endif
+    OSRestoreInterrupts(enabled);
     rainfall::os::releaseThreadInterruptSlot(&entry->interruptsDisabled);
     std::lock_guard<std::mutex> lock(rt.mutex);
     if (val) *val = entry->exitVal;
@@ -571,11 +593,13 @@ s32 OSSuspendThread(OSThread* thread) {
 void OSSleepThread(OSThreadQueue* queue) {
     (void)queue;
     checkCancelledCooperative();
+    const BOOL enabled = OSEnableInterrupts();
 #ifdef _WIN32
     Sleep(1);
 #else
     usleep(1000);
 #endif
+    OSRestoreInterrupts(enabled);
     checkCancelledCooperative();
 }
 
@@ -658,7 +682,9 @@ void OSWaitCond(OSCond* cond, OSMutex* mutex) {
     if (!pm || !pc)
         return;
     mutex->count--;
+    const BOOL enabled = OSEnableInterrupts();
     pthread_cond_wait(pc, pm);
+    OSRestoreInterrupts(enabled);
     mutex->count++;
 }
 
@@ -693,6 +719,7 @@ void OSWaitCond(OSCond* cond, OSMutex* mutex) {
     if (!cond || !mutex) return;
     WinCond* wc = getWinCond(cond);
 
+    const BOOL enabled = OSEnableInterrupts();
     EnterCriticalSection(&wc->cs);
     const unsigned long long gen = wc->gen;
     OSUnlockMutex(mutex);                     // release only after capturing gen
@@ -700,6 +727,7 @@ void OSWaitCond(OSCond* cond, OSMutex* mutex) {
         SleepConditionVariableCS(&wc->cv, &wc->cs, INFINITE);
     LeaveCriticalSection(&wc->cs);
     OSLockMutex(mutex);                       // reacquire before returning
+    OSRestoreInterrupts(enabled);
 }
 
 void OSSignalCond(OSCond* cond) {

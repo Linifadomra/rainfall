@@ -337,7 +337,12 @@ void OSSetAbsAlarm(OSAlarm* alarm, OSTime time, OSAlarmHandler handler) {
 }
 
 void OSSetPeriodicAlarm(OSAlarm* alarm, OSTime start, OSTime period, OSAlarmHandler handler) {
-    armAlarm(alarm, start, start, (period > 0) ? period : 0, handler);
+    OSTime fire = start;
+    const OSTime now = OSGetTime();
+    if (period > 0 && start < now) {
+        fire = start + ((now - start) / period + 1) * period;
+    }
+    armAlarm(alarm, fire, start, (period > 0) ? period : 0, handler);
 }
 
 void OSCancelAlarm(OSAlarm* alarm) {
