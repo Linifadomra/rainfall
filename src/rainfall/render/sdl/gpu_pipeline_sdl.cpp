@@ -2863,19 +2863,28 @@ static void prepareDrawCommandRangeInternal(FrameData* frame, u32 startCmd, u32 
 
             const int isCtf =
                 binding.sourceData && rainfall::gpu::efbIsCtfDest(binding.sourceData) ? 1 : 0;
-            const int applySmallEfbLod =
-                !isCtf && !binding.texture && binding.sourceData && binding.width > 0 &&
-                rainfall::gpu::efbIsKnownDest(binding.sourceData);
             int gw = rainfall::renderer::getGameWidth();
             if (gw <= 0)
                 gw = 640;
 
             sdlgpu::ResolvedTextureBinding resolved = {};
+            bool resolvedAsEfb = false;
             if (binding.texture && !rainfall::gpu::textureIsDeferredDestroyed(binding.texture)) {
                 resolved.texture = (SDL_GPUTexture*)binding.texture;
+                if (binding.sourceData) {
+                    SDL_GPUTexture* efbTex =
+                        rainfall::gpu::efbLookupTexture(binding.sourceData, binding.width, binding.height);
+                    if (efbTex) {
+                        resolved.texture = efbTex;
+                        resolved.clampToEdge = true;
+                        resolvedAsEfb = true;
+                    }
+                }
             } else if (binding.sourceData) {
                 resolved = rainfall::gpu::resolveTextureBinding(frame, binding);
+                resolvedAsEfb = rainfall::gpu::efbIsKnownDest(binding.sourceData) != 0;
             }
+            const int applySmallEfbLod = !isCtf && resolvedAsEfb && binding.width > 0;
             binding.texture = resolved.texture;
 
             if (!binding.sampler && (binding.texture || binding.sourceData)) {
@@ -3036,9 +3045,7 @@ void pipelineInit(SDL_GPUDevice* device, SDL_GPUTextureFormat swapchainFormat,
         texCb.paletteIndexSupported = 1;
         texCb.textureCreateFmt = rainfall::gpu::textureCreateFmt;
         texCb.textureCreateExplicitFmt = rainfall::gpu::textureCreateExplicitFmt;
-        texCb.textureDestroy = [](SDL_GPUTexture* tex) {
-            rainfall::gpu::textureDeferRelease(tex);
-        };
+        texCb.textureDestroy = rainfall::gpu::textureDestroy;
         texCb.efbLookup = rainfall::gpu::efbLookupTexture;
         texCb.efbIsKnownDest = rainfall::gpu::efbIsKnownDest;
         texCb.efbInvalidateRange = rainfall::gpu::efbInvalidateRange;
@@ -3050,6 +3057,10 @@ void pipelineInit(SDL_GPUDevice* device, SDL_GPUTextureFormat swapchainFormat,
 void pipelineShutdown() {
     rainfall::gpu::pipelineStopBuildThread();
     rainfall::gpu::shaderFlushCacheLogsSDL();
+    rainfall::gpu::efbCopyCleanup();
+    g_rfTextureCache.destroyAll();
+    g_rfTextureCache.flushDeferred(true);
+    g_rfTextureCache.init({}, nullptr);
     rainfall::deferred::flushDeferredReleases();
     g_rfPipelineCache.clear();
     g_rfPipelineCache.shutdown();
@@ -3097,11 +3108,14 @@ void pipelineShutdown() {
 
     textureStagingShutdown();
 
-    for (const TextureDeferredReleaseEntry& e : s_textureDeferredRelease) {
-        if (e.texture)
-            SDL_ReleaseGPUTexture(s_device, e.texture);
+    {
+        std::lock_guard<std::mutex> lock(s_textureDeferredReleaseMutex);
+        for (const TextureDeferredReleaseEntry& e : s_textureDeferredRelease) {
+            if (e.texture)
+                SDL_ReleaseGPUTexture(s_device, e.texture);
+        }
+        s_textureDeferredRelease.clear();
     }
-    s_textureDeferredRelease.clear();
     {
         std::lock_guard<std::mutex> lock(s_intensityTexturesMutex);
         s_intensityTextures.clear();
@@ -3284,8 +3298,7 @@ namespace {
     u32 deferFrame;
 }; 
 }
-static EFBDeferredEntry s_efbDeferredDestroy[rainfall::gpu::kMaxEfbCopies];
-static int s_efbDeferredDestroyCount = 0;
+static std::vector<EFBDeferredEntry, rainfall::HostAllocator<EFBDeferredEntry> > s_efbDeferredDestroy;
 } // namespace rainfall::gpu
 
 
@@ -3306,22 +3319,10 @@ static void efbNotifyContentLost(const std::vector<const void*>& pendingLost) {
 
 static bool textureIsDeferredDestroyed(void* tex) {
     if (!tex) return false;
-    {
-        std::lock_guard<std::mutex> tableLock(s_efbTableMutex);
-        for (int i = 0; i < s_efbDeferredDestroyCount; i++) {
-            if (s_efbDeferredDestroy[i].texture == tex)
-                return true;
-        }
-    }
-    {
-        std::lock_guard<std::mutex> lock(s_textureDeferredReleaseMutex);
-        for (const auto& entry : s_textureDeferredRelease) {
-            if (entry.texture == tex)
-                return true;
-        }
-    }
-    if (g_rfTextureCache.isPendingDestroy(tex)) {
-        return true;
+    std::lock_guard<std::mutex> tableLock(s_efbTableMutex);
+    for (const EFBDeferredEntry& entry : s_efbDeferredDestroy) {
+        if (entry.texture == tex)
+            return true;
     }
     return false;
 }
@@ -3340,18 +3341,11 @@ void textureDeferRelease(SDL_GPUTexture* tex) {
 static void efbDeferDestroyLocked(SDL_GPUTexture* tex,
                                        std::vector<SDL_GPUTexture*>& pendingUntrack) {
     if (!tex) return;
-    for (int i = 0; i < s_efbDeferredDestroyCount; i++) {
-        if (s_efbDeferredDestroy[i].texture == tex) return;
+    for (const EFBDeferredEntry& entry : s_efbDeferredDestroy) {
+        if (entry.texture == tex) return;
     }
     pendingUntrack.push_back(tex);
-    if (s_efbDeferredDestroyCount < kMaxEfbCopies) {
-        s_efbDeferredDestroy[s_efbDeferredDestroyCount].texture = tex;
-        s_efbDeferredDestroy[s_efbDeferredDestroyCount].deferFrame =
-            s_efbCurrentFrame.load(std::memory_order_relaxed);
-        s_efbDeferredDestroyCount++;
-    } else {
-        rainfall::gpu::textureDeferRelease(tex);
-    }
+    s_efbDeferredDestroy.push_back({tex, s_efbCurrentFrame.load(std::memory_order_relaxed)});
 }
 
 static efb::TexHandle efbTableCreate(u16 w, u16 h, u8 isDepth, void* ctx) {
@@ -3421,16 +3415,17 @@ void efbFlushDeferredDestroy() {
         std::lock_guard<std::mutex> tableLock(s_efbTableMutex);
         rainfall::gpu::efbTableEnsureInit();
         const u32 curFrame = s_efbCurrentFrame.load(std::memory_order_relaxed);
-        int kept = 0;
-        for (int i = 0; i < s_efbDeferredDestroyCount; i++) {
+        size_t kept = 0;
+        const u32 delay = static_cast<u32>(kTextureDestroyDelay);
+        for (size_t i = 0; i < s_efbDeferredDestroy.size(); i++) {
             if (s_efbDeferredDestroy[i].texture &&
-                curFrame >= s_efbDeferredDestroy[i].deferFrame + kTextureDestroyDelay) {
+                (curFrame - s_efbDeferredDestroy[i].deferFrame) >= delay) {
                 toRelease.push_back(s_efbDeferredDestroy[i].texture);
-            } else {
+            } else if (s_efbDeferredDestroy[i].texture) {
                 s_efbDeferredDestroy[kept++] = s_efbDeferredDestroy[i];
             }
         }
-        s_efbDeferredDestroyCount = kept;
+        s_efbDeferredDestroy.resize(kept);
         s_efbCurrentFrame.store(curFrame + 1, std::memory_order_relaxed);
         s_efbTable.currentFrame = curFrame + 1;
     }
@@ -3446,11 +3441,11 @@ void textureFlushDeferredRelease() {
     {
         std::lock_guard<std::mutex> lock(s_textureDeferredReleaseMutex);
         size_t kept = 0;
+        const u32 curFrame = s_efbCurrentFrame.load(std::memory_order_relaxed);
+        const u32 delay = static_cast<u32>(kTextureDestroyDelay);
         for (size_t i = 0; i < s_textureDeferredRelease.size(); i++) {
             const TextureDeferredReleaseEntry& e = s_textureDeferredRelease[i];
-            if (e.texture &&
-                s_efbCurrentFrame.load(std::memory_order_relaxed) >=
-                    e.deferFrame + kTextureDestroyDelay) {
+            if (e.texture && (curFrame - e.deferFrame) >= delay) {
                 toRelease.push_back(e.texture);
             } else {
                 s_textureDeferredRelease[kept++] = e;
@@ -3667,11 +3662,11 @@ void efbCopyCleanup() {
         s_efbTable.ops.ctx = &opCtx;
         rainfall::efb::destTableCleanup(&s_efbTable);
         s_efbTable.ops.ctx = nullptr;
-        for (int i = 0; i < s_efbDeferredDestroyCount; i++) {
-            if (s_efbDeferredDestroy[i].texture)
-                toRelease.push_back(s_efbDeferredDestroy[i].texture);
+        for (const EFBDeferredEntry& entry : s_efbDeferredDestroy) {
+            if (entry.texture)
+                toRelease.push_back(entry.texture);
         }
-        s_efbDeferredDestroyCount = 0;
+        s_efbDeferredDestroy.clear();
         s_efbCurrentFrame.store(0, std::memory_order_relaxed);
     }
     if (s_config.callbacks.textureUntrackValid) {

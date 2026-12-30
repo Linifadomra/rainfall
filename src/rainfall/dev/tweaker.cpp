@@ -4,7 +4,7 @@
 #include "rainfall/render/gpu/gpu.h"
 #include "rainfall/render/backend.h"
 #include "dolphin/gx/GXEnum.h"
-#include "rainfall/render/gx_internal/texture.h"
+#include "rainfall/render/texture/decode.h"
 
 #if RAINFALL_DEV_MODE
 

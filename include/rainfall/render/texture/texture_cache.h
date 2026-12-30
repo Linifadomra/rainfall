@@ -51,6 +51,8 @@ struct Texture {
     u32 dataHash;
     u8 gpuFormat;
     u64 gpuBytes;
+    u32 sourceBytes;
+    bool pageTracked;
 };
 } // namespace rainfall
 
@@ -132,7 +134,10 @@ namespace rainfall::texturecache {
 void trackValid(void* tex);
 void untrackValid(void* tex);
 u32 getSize();
-void flushDeferred();
+void flushDeferred(bool forceAll = false);
+void invalidate(const void* imagePtr);
+void invalidateRange(uintptr_t start, uintptr_t end);
+void noteCpuWrite(const void* addr, u32 size);
 } // namespace rainfall::texturecache
 
 #ifdef __cplusplus
@@ -181,12 +186,15 @@ public:
 
     void* lookupCached(const void* imagePtr) const;
 
+    void noteCpuWrite(const void* addr, u32 size);
+    void trackExternalRange(const void* addr, u32 size);
+    void untrackExternalRange(const void* addr, u32 size);
     void invalidate(const void* imagePtr);
     void invalidateRange(uintptr_t start, uintptr_t end);
     void invalidateDecodedAll();
     void invalidateAll();
     void destroyAll();
-    void flushDeferred();
+    void flushDeferred(bool forceAll = false);
 
     int isPendingDestroy(void* tex) const;
     void trackValid(void* tex);
@@ -204,19 +212,39 @@ public:
     void collectStats(rainfall::texturecache::CacheStats* out) const;
 
 private:
+    static constexpr u32 kPageShift = 12;
+    static constexpr size_t kPageBucketCount = 8192;
+    static constexpr size_t kPageBucketMask = kPageBucketCount - 1;
+
+    struct DeferredDestroyEntry {
+        SDL_GPUTexture* texture;
+        u64 deferEpoch;
+    };
+    using DeferredDestroyVec = std::vector<DeferredDestroyEntry, rainfall::HostAllocator<DeferredDestroyEntry> >;
+
     mutable std::shared_mutex m_mutex;
     rainfall::TextureMap m_cache;
-    rainfall::gpu::TextureVec m_deferredDestroy;
+    DeferredDestroyVec m_deferredDestroy;
     rainfall::VoidPtrSet m_deferredDestroySet;
     rainfall::VoidPtrSet m_validTextures;
     rainfall::UintPtrSet m_pendingErase;
+    u64 m_flushEpoch;
     std::atomic<u32> m_generation;
+    std::atomic<u32> m_pageRefCounts[kPageBucketCount];
+    std::atomic<u32> m_trackedEntryCount;
+    std::atomic<u32> m_pendingDecodeCount;
     struct PendingDecode {
-        uintptr_t address;
+        uintptr_t start;
+        uintptr_t end;
         bool stale;
     };
     std::vector<PendingDecode*> m_pendingDecodes;
     void markPendingStaleLocked(uintptr_t start, uintptr_t end);
+    static size_t pageBucketIndex(uintptr_t page) {
+        return static_cast<size_t>((page ^ (page >> 13)) & kPageBucketMask);
+    }
+    void trackEntryPagesLocked(uintptr_t addr, rainfall::Texture& tex);
+    void untrackEntryPagesLocked(uintptr_t addr, rainfall::Texture& tex);
 
     rainfall::texturecache::Callbacks m_callbacks;
     rainfall::PaletteEntry* m_palettes;

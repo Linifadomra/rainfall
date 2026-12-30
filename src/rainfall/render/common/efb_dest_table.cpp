@@ -1,4 +1,5 @@
 #include "rainfall/render/common/efb_dest_table.h"
+#include "rainfall/render/texture/texture_cache.h"
 
 #include <cstring>
 
@@ -16,6 +17,8 @@ static void efbNotifyLost(rainfall::efb::DestTable* table, const void* destPtr) 
 }
 
 static void efbClearSlotMeta(rainfall::efb::DestSlot* slot) {
+    if (slot->destPtr)
+        g_rfTextureCache.untrackExternalRange(slot->destPtr, 1);
     slot->destPtr = nullptr;
     slot->texture = rainfall::efb::kTexNull;
     slot->prevTexture = rainfall::efb::kTexNull;
@@ -146,6 +149,8 @@ TexHandle destTableGetOrCreate(DestTable* table, const void* destPtr, u16 logica
     TexHandle created = table->ops.create(uw, uh, isDepth, table->ops.ctx);
     DestSlot* slot = &table->entries[idx];
     slot->destPtr = destPtr;
+    if (destPtr)
+        g_rfTextureCache.trackExternalRange(destPtr, 1);
     slot->texture = created;
     slot->prevTexture = kTexNull;
     slot->hasContent = 0;

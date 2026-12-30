@@ -436,11 +436,25 @@ OSErrorHandler OSSetErrorHandler(u16 error, OSErrorHandler handler) {
     return old;
 }
 
-void DCInvalidateRange(void* addr, u32 nBytes) {}
-void DCFlushRange(void* addr, u32 nBytes) { rainfall::dl::cacheNoteCpuWrite(addr, nBytes); }
-void DCFlushRangeNoSync(void* addr, u32 nBytes) { rainfall::dl::cacheNoteCpuWrite(addr, nBytes); }
-void DCStoreRange(void* addr, u32 nBytes) { rainfall::dl::cacheNoteCpuWrite(addr, nBytes); }
-void DCStoreRangeNoSync(void* addr, u32 nBytes) { rainfall::dl::cacheNoteCpuWrite(addr, nBytes); }
+void DCInvalidateRange(void* addr, u32 nBytes) {
+    rainfall::texturecache::noteCpuWrite(addr, nBytes);
+}
+void DCFlushRange(void* addr, u32 nBytes) {
+    rainfall::dl::cacheNoteCpuWrite(addr, nBytes);
+    rainfall::texturecache::noteCpuWrite(addr, nBytes);
+}
+void DCFlushRangeNoSync(void* addr, u32 nBytes) {
+    rainfall::dl::cacheNoteCpuWrite(addr, nBytes);
+    rainfall::texturecache::noteCpuWrite(addr, nBytes);
+}
+void DCStoreRange(void* addr, u32 nBytes) {
+    rainfall::dl::cacheNoteCpuWrite(addr, nBytes);
+    rainfall::texturecache::noteCpuWrite(addr, nBytes);
+}
+void DCStoreRangeNoSync(void* addr, u32 nBytes) {
+    rainfall::dl::cacheNoteCpuWrite(addr, nBytes);
+    rainfall::texturecache::noteCpuWrite(addr, nBytes);
+}
 void DCTouchRange(void* addr, u32 nBytes) { (void)addr; (void)nBytes; }
 void ICInvalidateRange(void* addr, u32 nBytes) {}
 void LCEnable() {}
