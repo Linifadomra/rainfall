@@ -1,6 +1,7 @@
 #include "rainfall/render/gx_internal/internal.h"
 #include "rainfall/render/gx_internal/device.hpp"
 #include "rainfall/render/rf/renderer.h"
+#include "rainfall/heap_diag.h"
 
 extern "C" {
 
@@ -75,22 +76,32 @@ void GXBeginDisplayList(void* list, u32 size) {
 u32 GXEndDisplayList() {
     if (!s_isDLRecording) return 0;
     s_isDLRecording = false;
+    if (!s_dlStart || !s_dlPtr) return 0;
     u32 len = (u32)(s_dlPtr - s_dlStart);
-    while (len % 32 != 0 && (u32)(s_dlPtr - s_dlStart) < s_dlCapacity) {
+    while (len % 32 != 0 && len < s_dlCapacity) {
         *s_dlPtr++ = 0;
         len++;
+    }
+    if (len > 0) {
+        rainfall::dl::cacheInvalidateRange(s_dlStart, s_dlStart + len);
     }
     return len;
 }
 
+static inline bool dlCanWrite(u32 bytes) {
+    if (!s_isDLRecording || !s_dlPtr || !s_dlStart) return false;
+    const u32 used = (u32)(s_dlPtr - s_dlStart);
+    return used <= s_dlCapacity && bytes <= s_dlCapacity - used;
+}
+
 static inline void dlWriteU8(u8 x) {
-    if (s_isDLRecording && s_dlPtr) {
+    if (dlCanWrite(1)) {
         *s_dlPtr++ = x;
     }
 }
 
 static inline void dlWriteU16(u16 x) {
-    if (s_isDLRecording && s_dlPtr) {
+    if (dlCanWrite(2)) {
         s_dlPtr[0] = (u8)(x >> 8);
         s_dlPtr[1] = (u8)(x & 0xFF);
         s_dlPtr += 2;
@@ -98,7 +109,7 @@ static inline void dlWriteU16(u16 x) {
 }
 
 static inline void dlWriteU32(u32 x) {
-    if (s_isDLRecording && s_dlPtr) {
+    if (dlCanWrite(4)) {
         s_dlPtr[0] = (u8)(x >> 24);
         s_dlPtr[1] = (u8)(x >> 16);
         s_dlPtr[2] = (u8)(x >> 8);
