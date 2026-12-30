@@ -115,7 +115,25 @@ IRFBackend* backendSelect(Choice          choice,
 
 #if HAS_STRATUS_RENDERER
     backend = rainfall::backend::createStratus(choice);
-    if (backend->init(params)) {
+    bool ready = backend->init(params);
+#if !defined(__APPLE__) && !defined(__SWITCH__)
+    if (!ready && choice == Choice::Auto) {
+        for (const Choice next : {
+#ifdef _WIN32
+                 Choice::D3d12,
+#endif
+                 Choice::Opengl}) {
+            rainfall::logging::warn("render", "graphics API failed to start, trying %s",
+                                    rainfall::backend::backendChoiceName(next));
+            backend->shutdown();
+            backend = rainfall::backend::createStratus(next);
+            ready = backend->init(params);
+            if (ready)
+                break;
+        }
+    }
+#endif
+    if (ready) {
         rainfall::logging::info("render", "backend = %s", backend->name);
         return backend;
     }
