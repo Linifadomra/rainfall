@@ -10,6 +10,7 @@ set(RAINFALL_DOLPHIN_SOURCES
         ${DOLPHIN_FOLDER}/dvd.cpp
         # os
         ${DOLPHIN_FOLDER}/os/OS.cpp
+        ${DOLPHIN_FOLDER}/os/OSAlarm.cpp
         ${DOLPHIN_FOLDER}/os/OSAlloc.cpp
         ${DOLPHIN_FOLDER}/os/OSContext.cpp
         ${DOLPHIN_FOLDER}/os/OSInterrupt.cpp

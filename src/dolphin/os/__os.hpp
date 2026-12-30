@@ -14,7 +14,18 @@
 #include <dolphin/os/OSThread.h>
 #include <dolphin/os/OSTime.h>
 
+#include <atomic>
+
 OSTime wallClockTicks_PC();
+
+namespace rainfall::os {
+void setDenormalFlush();
+void notifyAlarmInterruptsEnabled();
+bool isInterruptDisabledByCurrentThread();
+void bindThreadInterruptSlot(std::atomic<bool>* slot);
+void releaseThreadInterruptSlot(std::atomic<bool>* slot);
+bool isCurrentOSThreadCancelled();
+} // namespace rainfall::os
 
 #include "rainfall/render/rf_host_alloc.h"
 
