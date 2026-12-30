@@ -198,16 +198,30 @@ static bool   s_sceneDepthSnapshotValid = false;
 static GLuint s_efbSavedColorRbo        = 0;
 static GLuint s_efbSavedColorFbo        = 0;
 
+struct CompletedScreenshot {
+    std::vector<unsigned char> pixels;
+    int width = 0;
+    int height = 0;
+    rainfall::ScreenshotCallback callback = nullptr;
+    void* user = nullptr;
+};
+
 static std::mutex            s_screenshotMutex;
 static rainfall::ScreenshotCallback  s_screenshotCallback = nullptr;
 static void*                 s_screenshotUser     = nullptr;
+static bool                  s_screenshotInFlight = false;
+static CompletedScreenshot   s_completedScreenshot;
 } // namespace rainfall::gl
 
 
 bool rainfall::backend::GL::requestScreenshot(rainfall::ScreenshotCallback callback, void* user) {
     if (!rainfall::gl::s_initialized || !callback) return false;
     std::lock_guard<std::mutex> lock(rainfall::gl::s_screenshotMutex);
-    if (rainfall::gl::s_screenshotCallback) return false;
+    if (rainfall::gl::s_screenshotCallback ||
+        rainfall::gl::s_screenshotInFlight ||
+        rainfall::gl::s_completedScreenshot.callback) {
+        return false;
+    }
     rainfall::gl::s_screenshotCallback = callback;
     rainfall::gl::s_screenshotUser = user;
     return true;
@@ -219,25 +233,83 @@ static void serviceScreenshot() {
     void* user = nullptr;
     {
         std::lock_guard<std::mutex> lock(s_screenshotMutex);
+        if (!s_screenshotCallback) return;
         callback = s_screenshotCallback;
         user = s_screenshotUser;
         s_screenshotCallback = nullptr;
         s_screenshotUser = nullptr;
+        s_screenshotInFlight = true;
     }
-    if (!callback || s_renderWidth <= 0 || s_renderHeight <= 0) return;
+    const int w = s_renderWidth;
+    const int h = s_renderHeight;
+    if (w <= 0 || h <= 0 || !s_resolveFbo ||
+        (size_t)w > (SIZE_MAX / 4u) / (size_t)h) {
+        std::lock_guard<std::mutex> lock(s_screenshotMutex);
+        s_screenshotInFlight = false;
+        return;
+    }
 
-    const size_t rowBytes = (size_t)s_renderWidth * 4;
-    std::vector<unsigned char> raw(rowBytes * s_renderHeight);
-    std::vector<unsigned char> flipped(raw.size());
+    const size_t rowBytes = (size_t)w * 4u;
+    std::vector<unsigned char> pixels;
+    try {
+        pixels.resize(rowBytes * (size_t)h);
+    } catch (const std::bad_alloc&) {
+        std::lock_guard<std::mutex> lock(s_screenshotMutex);
+        s_screenshotInFlight = false;
+        return;
+    }
+
     glBindFramebuffer(GL_READ_FRAMEBUFFER, s_resolveFbo);
     glReadBuffer(GL_COLOR_ATTACHMENT0);
     glPixelStorei(GL_PACK_ALIGNMENT, 1);
-    glReadPixels(0, 0, s_renderWidth, s_renderHeight, GL_RGBA, GL_UNSIGNED_BYTE, raw.data());
+    glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
     glBindFramebuffer(GL_FRAMEBUFFER, s_offscreenFbo);
-    for (int y = 0; y < s_renderHeight; y++) {
-        memcpy(&flipped[(size_t)y * rowBytes], &raw[(size_t)(s_renderHeight - 1 - y) * rowBytes], rowBytes);
+
+    for (int y = 0; y < h / 2; y++) {
+        unsigned char* top = pixels.data() + (size_t)y * rowBytes;
+        unsigned char* bot = pixels.data() + (size_t)(h - 1 - y) * rowBytes;
+        for (size_t i = 0; i < rowBytes; i += 4) {
+            const unsigned char r = top[i + 0];
+            const unsigned char g = top[i + 1];
+            const unsigned char b = top[i + 2];
+            top[i + 0] = bot[i + 0];
+            top[i + 1] = bot[i + 1];
+            top[i + 2] = bot[i + 2];
+            top[i + 3] = 0xFF;
+            bot[i + 0] = r;
+            bot[i + 1] = g;
+            bot[i + 2] = b;
+            bot[i + 3] = 0xFF;
+        }
     }
-    callback(flipped.data(), s_renderWidth, s_renderHeight, user);
+    if ((h & 1) != 0) {
+        unsigned char* mid = pixels.data() + (size_t)(h / 2) * rowBytes;
+        for (size_t i = 3; i < rowBytes; i += 4) {
+            mid[i] = 0xFF;
+        }
+    }
+
+    std::lock_guard<std::mutex> lock(s_screenshotMutex);
+    s_completedScreenshot.pixels = std::move(pixels);
+    s_completedScreenshot.width = w;
+    s_completedScreenshot.height = h;
+    s_completedScreenshot.callback = callback;
+    s_completedScreenshot.user = user;
+    s_screenshotInFlight = false;
+}
+
+static void deliverCompletedScreenshot() {
+    CompletedScreenshot completed;
+    {
+        std::lock_guard<std::mutex> lock(s_screenshotMutex);
+        if (!s_completedScreenshot.callback) return;
+        completed = std::move(s_completedScreenshot);
+        s_completedScreenshot = {};
+    }
+    if (completed.callback && !completed.pixels.empty() &&
+        completed.width > 0 && completed.height > 0) {
+        completed.callback(completed.pixels.data(), completed.width, completed.height, completed.user);
+    }
 }
 } // namespace rainfall::gl
 
@@ -2825,6 +2897,14 @@ void rainfall::backend::GL::shutdown() {
     rainfall::gl::s_threadedState.renderThreadRunning = false;
     rainfall::renderthread::noteRenderThreadActive(false);
 
+    {
+        std::lock_guard<std::mutex> lock(rainfall::gl::s_screenshotMutex);
+        rainfall::gl::s_screenshotCallback = nullptr;
+        rainfall::gl::s_screenshotUser = nullptr;
+        rainfall::gl::s_screenshotInFlight = false;
+        rainfall::gl::s_completedScreenshot = {};
+    }
+
     rainfall::frame::tripleBufferShutdown(&rainfall::gl::s_frameQueue);
 
     const bool hasContext = rainfall::gl::s_glContextLockDepth > 0 || rainfall::gl::acquireContext();
@@ -2901,6 +2981,7 @@ void rainfall::backend::GL::shutdown() {
 
 bool rainfall::backend::GL::beginFrame() {
     if (!rainfall::gl::s_initialized) return false;
+    rainfall::gl::deliverCompletedScreenshot();
 #if RAINFALL_DEV_MODE
     rainfall::dev::statsBeginFrame();
 #endif
