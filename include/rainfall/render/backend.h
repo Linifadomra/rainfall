@@ -49,8 +49,6 @@ inline constexpr int kPointlist = 4;
 namespace rainfall::backend {
 enum class Kind {
     None = 0,
-    Opengl = 2,
-    Deko3d = 3,
     Stratus = 4,
 };
 } // namespace rainfall::backend
