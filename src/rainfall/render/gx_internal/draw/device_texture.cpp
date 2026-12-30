@@ -50,6 +50,19 @@ void Device::GetTexBinding(gpu::TexBinding* dst, const TexObjState* src) {
     dst->biasClamp = src->biasClamp;
     dst->doEdgeLod = src->doEdgeLod;
     dst->indexedMemory = src->indexedMemory;
+    if (!dst->texture && dst->sourceData && dst->width > 0 && dst->height > 0 &&
+        dst->width <= 4096 && dst->height <= 4096 &&
+        Rainfall::isTexFormatPaletted(dst->format)) {
+        bool isEFB = false;
+        void* gpuTex = rainfall::frame::decodeTexBinding(m_gpuFrameData, *dst, &isEFB);
+        if (gpuTex) {
+            dst->texture = gpuTex;
+            if (isEFB) {
+                dst->wrapS = (u8)GX_CLAMP;
+                dst->wrapT = (u8)GX_CLAMP;
+            }
+        }
+    }
 }
 
 } // namespace rainfall::gx

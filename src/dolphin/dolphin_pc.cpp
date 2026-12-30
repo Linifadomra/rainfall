@@ -4,6 +4,7 @@
 #include <time.h>
 #include <stdarg.h>
 #include <atomic>
+#include <mutex>
 #include <stdint.h>
 #include <array>
 
@@ -41,36 +42,58 @@
 #include <rainfall/input/gamepad.h>
 #include <rainfall/platform/macros.h>
 #include <rainfall/input/hooks.h>
+#include <rainfall/os/reset.h>
 
 #include "os/__os.hpp"
 
-static std::atomic<BOOL> g_interruptsEnabled{TRUE};
+static std::atomic<u32> g_interruptDisableCount{0};
 static std::atomic<u32> g_interruptCallbackDepth{0};
-static std::atomic<uintptr_t> g_interruptCallbackOwner{0};
+static thread_local u32 t_interruptCallbackDepth = 0;
 
-static uintptr_t PC_GetCurrentInterruptThreadToken() {
-#ifdef _WIN32
-    return (uintptr_t)GetCurrentThreadId();
-#elif defined(__SWITCH__)
-    return (uintptr_t)armGetTls();
-#else
-    return (uintptr_t)pthread_self();
-#endif
+static void decrementInterruptDisableCount() {
+    u32 cur = g_interruptDisableCount.load(std::memory_order_acquire);
+    while (cur > 0) {
+        if (g_interruptDisableCount.compare_exchange_weak(
+                cur, cur - 1, std::memory_order_seq_cst, std::memory_order_acquire)) {
+            if (cur == 1) {
+                rainfall::os::notifyAlarmInterruptsEnabled();
+            }
+            return;
+        }
+    }
 }
 
+struct ThreadInterruptState {
+    std::atomic<bool> localDisabled{false};
+    std::atomic<bool>* slot = &localDisabled;
+
+    ~ThreadInterruptState() {
+        if (slot->exchange(false, std::memory_order_acq_rel)) {
+            decrementInterruptDisableCount();
+        }
+    }
+};
+
+static thread_local ThreadInterruptState t_interruptState;
+
 static bool PC_IsCurrentInterruptCallbackThread() {
-    const uintptr_t owner = g_interruptCallbackOwner.load(std::memory_order_acquire);
-    return owner != 0 && owner == PC_GetCurrentInterruptThreadToken();
+    return t_interruptCallbackDepth != 0;
 }
 
 static void PC_WaitForInterruptCallbackIdle() {
     while (!PC_IsCurrentInterruptCallbackThread() &&
-           g_interruptCallbackDepth.load(std::memory_order_acquire) != 0) {
+           g_interruptCallbackDepth.load(std::memory_order_seq_cst) != 0) {
+        if (rainfall::os::isCurrentOSThreadCancelled()) {
+            OSExitThread(nullptr);
+        }
 #ifdef __SWITCH__
         svcSleepThread(1000);
 #elif defined(_WIN32)
         Sleep(0);
 #else
+#if !defined(__ANDROID__)
+        pthread_testcancel();
+#endif
         sched_yield();
 #endif
     }
@@ -265,68 +288,126 @@ void OSSetMEM2ArenaHi(void* addr) { rainfall::os::arenas().mem2Hi = addr; }
 // TODO: move to OSInterrupt.c
 
 BOOL OSDisableInterrupts() {
-    BOOL old = g_interruptsEnabled.exchange(FALSE, std::memory_order_acq_rel);
+    const bool wasDisabled = t_interruptState.slot->load(std::memory_order_acquire);
+    if (!wasDisabled) {
+        // Increment global count before marking slot true so forced termination
+        // can never cause an underflow when draining the slot.
+        g_interruptDisableCount.fetch_add(1, std::memory_order_seq_cst);
+        t_interruptState.slot->store(true, std::memory_order_release);
+    }
     PC_WaitForInterruptCallbackIdle();
-    return old;
+    return wasDisabled ? FALSE : TRUE;
 }
 
 BOOL OSEnableInterrupts() {
-    return g_interruptsEnabled.exchange(TRUE, std::memory_order_acq_rel);
+    const bool wasDisabled = t_interruptState.slot->exchange(false, std::memory_order_acq_rel);
+    if (wasDisabled) {
+        decrementInterruptDisableCount();
+    }
+    return wasDisabled ? FALSE : TRUE;
 }
 
 BOOL OSRestoreInterrupts(BOOL enable) {
-    BOOL old = g_interruptsEnabled.exchange(enable, std::memory_order_acq_rel);
-    if (!enable) {
-        PC_WaitForInterruptCallbackIdle();
+    if (enable) {
+        return OSEnableInterrupts();
     }
-    return old;
+    return OSDisableInterrupts();
 }
 
 extern "C" BOOL PC_BeginInterruptCallback() {
-    if (!g_interruptsEnabled.load(std::memory_order_acquire)) {
+    if (g_interruptDisableCount.load(std::memory_order_seq_cst) != 0) {
         return FALSE;
     }
 
-    const uintptr_t threadToken = PC_GetCurrentInterruptThreadToken();
-    g_interruptCallbackDepth.fetch_add(1, std::memory_order_acq_rel);
-    if (!g_interruptsEnabled.load(std::memory_order_acquire)) {
-        g_interruptCallbackDepth.fetch_sub(1, std::memory_order_acq_rel);
+    g_interruptCallbackDepth.fetch_add(1, std::memory_order_seq_cst);
+    if (g_interruptDisableCount.load(std::memory_order_seq_cst) != 0) {
+        g_interruptCallbackDepth.fetch_sub(1, std::memory_order_seq_cst);
         return FALSE;
     }
 
-    g_interruptCallbackOwner.store(threadToken, std::memory_order_release);
+    ++t_interruptCallbackDepth;
     return TRUE;
 }
 
 extern "C" void PC_EndInterruptCallback() {
-    const u32 oldDepth = g_interruptCallbackDepth.fetch_sub(1, std::memory_order_acq_rel);
-    if (oldDepth <= 1) {
-        g_interruptCallbackOwner.store(0, std::memory_order_release);
+    if (t_interruptCallbackDepth > 0) {
+        --t_interruptCallbackDepth;
+        g_interruptCallbackDepth.fetch_sub(1, std::memory_order_seq_cst);
     }
 }
 
 extern "C" BOOL PC_AreInterruptsEnabled() {
-    return g_interruptsEnabled.load(std::memory_order_acquire);
+    return g_interruptDisableCount.load(std::memory_order_acquire) == 0 ? TRUE : FALSE;
+}
+
+static std::atomic<rainfall::os::ResetSystemCallbackFn> g_resetSystemCallback{nullptr};
+static std::atomic<rainfall::os::ResetButtonQueryFn> g_resetButtonQuery{nullptr};
+static std::atomic<u32> g_resetCode{0};
+static std::mutex g_saveRegionMutex;
+static void* g_saveRegionStart = nullptr;
+static void* g_saveRegionEnd = nullptr;
+
+namespace rainfall::os {
+
+bool isInterruptDisabledByCurrentThread() {
+    return t_interruptState.slot->load(std::memory_order_acquire);
+}
+
+void bindThreadInterruptSlot(std::atomic<bool>* slot) {
+    t_interruptState.slot = slot ? slot : &t_interruptState.localDisabled;
+}
+
+void releaseThreadInterruptSlot(std::atomic<bool>* slot) {
+    if (slot && slot->exchange(false, std::memory_order_acq_rel)) {
+        decrementInterruptDisableCount();
+    }
+}
+
+void setResetSystemCallback(ResetSystemCallbackFn fn) {
+    g_resetSystemCallback.store(fn, std::memory_order_release);
+}
+
+void setResetButtonQuery(ResetButtonQueryFn fn) {
+    g_resetButtonQuery.store(fn, std::memory_order_release);
+}
+
+void setResetCode(u32 resetCode) {
+    g_resetCode.store(resetCode, std::memory_order_release);
+}
+
+} // namespace rainfall::os
+
+u32 OSGetResetCode(void) {
+    return g_resetCode.load(std::memory_order_acquire);
 }
 
 BOOL OSGetResetButtonState(void) {
-    return FALSE;
+    rainfall::os::ResetButtonQueryFn fn = g_resetButtonQuery.load(std::memory_order_acquire);
+    return (fn && fn()) ? TRUE : FALSE;
 }
 
-int OSGetResetSwitchState(void) {
+BOOL OSGetResetSwitchState(void) {
     return OSGetResetButtonState();
 }
 
 void OSResetSystem(int reset, u32 resetCode, BOOL forceMenu) {
-    (void)reset; (void)resetCode; (void)forceMenu;
+    g_resetCode.store(resetCode, std::memory_order_release);
+    rainfall::os::ResetSystemCallbackFn fn = g_resetSystemCallback.load(std::memory_order_acquire);
+    if (fn) {
+        fn(reset, resetCode, forceMenu);
+    }
 }
 
 void OSSetSaveRegion(void* start, void* end) {
+    std::lock_guard<std::mutex> lock(g_saveRegionMutex);
+    g_saveRegionStart = start;
+    g_saveRegionEnd = end;
 }
 
 void OSGetSaveRegion(void** start, void** end) {
-    if (start) *start = NULL;
-    if (end) *end = NULL;
+    std::lock_guard<std::mutex> lock(g_saveRegionMutex);
+    if (start) *start = g_saveRegionStart;
+    if (end) *end = g_saveRegionEnd;
 }
 
 void OSAttention(const char* msg) {
@@ -355,11 +436,25 @@ OSErrorHandler OSSetErrorHandler(u16 error, OSErrorHandler handler) {
     return old;
 }
 
-void DCInvalidateRange(void* addr, u32 nBytes) {}
-void DCFlushRange(void* addr, u32 nBytes) { rainfall::dl::cacheNoteCpuWrite(addr, nBytes); }
-void DCFlushRangeNoSync(void* addr, u32 nBytes) { rainfall::dl::cacheNoteCpuWrite(addr, nBytes); }
-void DCStoreRange(void* addr, u32 nBytes) { rainfall::dl::cacheNoteCpuWrite(addr, nBytes); }
-void DCStoreRangeNoSync(void* addr, u32 nBytes) { rainfall::dl::cacheNoteCpuWrite(addr, nBytes); }
+void DCInvalidateRange(void* addr, u32 nBytes) {
+    rainfall::texturecache::noteCpuWrite(addr, nBytes);
+}
+void DCFlushRange(void* addr, u32 nBytes) {
+    rainfall::dl::cacheNoteCpuWrite(addr, nBytes);
+    rainfall::texturecache::noteCpuWrite(addr, nBytes);
+}
+void DCFlushRangeNoSync(void* addr, u32 nBytes) {
+    rainfall::dl::cacheNoteCpuWrite(addr, nBytes);
+    rainfall::texturecache::noteCpuWrite(addr, nBytes);
+}
+void DCStoreRange(void* addr, u32 nBytes) {
+    rainfall::dl::cacheNoteCpuWrite(addr, nBytes);
+    rainfall::texturecache::noteCpuWrite(addr, nBytes);
+}
+void DCStoreRangeNoSync(void* addr, u32 nBytes) {
+    rainfall::dl::cacheNoteCpuWrite(addr, nBytes);
+    rainfall::texturecache::noteCpuWrite(addr, nBytes);
+}
 void DCTouchRange(void* addr, u32 nBytes) { (void)addr; (void)nBytes; }
 void ICInvalidateRange(void* addr, u32 nBytes) {}
 void LCEnable() {}
@@ -596,62 +691,6 @@ void GDSetVtxAttrFmtv(GXVtxFmt vtxfmt, const GXVtxAttrFmtList* list) {
 u32 SIProbe(s32 chan) { return 0; }
 u32 SIGetType(s32 chan) { return 0; }
 void SIRefreshSamplingRate() {}
-
-BOOL OSCheckAlarmQueue() { return FALSE; }
-void OSInitAlarm() {}
-void OSCreateAlarm(OSAlarm* alarm) {
-    if (alarm) {
-        memset(alarm, 0, sizeof(OSAlarm));
-    }
-}
-
-void OSSetAlarm(OSAlarm* alarm, OSTime tick, OSAlarmHandler handler) {
-    if (alarm) {
-        alarm->handler = handler;
-        alarm->fire = OSGetTime() + tick;
-    }
-}
-
-void OSSetAbsAlarm(OSAlarm* alarm, OSTime time, OSAlarmHandler handler) {
-    if (alarm) {
-        alarm->handler = handler;
-        alarm->fire = time;
-    }
-}
-
-void OSSetPeriodicAlarm(OSAlarm* alarm, OSTime start, OSTime period, OSAlarmHandler handler) {
-    if (alarm) {
-        alarm->handler = handler;
-        alarm->start = start;
-        alarm->period = period;
-        alarm->fire = start;
-    }
-}
-
-void OSCancelAlarm(OSAlarm* alarm) {
-    if (alarm) {
-        alarm->handler = NULL;
-    }
-}
-
-void OSSetAlarmTag(OSAlarm* alarm, u32 tag) {
-    if (alarm) {
-        alarm->tag = tag;
-    }
-}
-
-void OSCancelAlarms(u32 tag) {
-}
-
-void OSSetAlarmUserData(OSAlarm* alarm, void* userData) {
-    if (alarm) {
-        alarm->userData = userData;
-    }
-}
-
-void* OSGetAlarmUserData(const OSAlarm* alarm) {
-    return alarm ? alarm->userData : nullptr;
-}
 
 void OSInitStopwatch(OSStopwatch* sw, const char* name) {
     if (sw) {

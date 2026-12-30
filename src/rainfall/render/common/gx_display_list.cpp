@@ -100,6 +100,37 @@ static void resolveDisplayListTexture(State* state, u32 texIdx,
             ? GX_TRUE
             : GX_FALSE;
 }
+
+static void* resolveDisplayListPointer(u32 bpData) {
+    if (bpData & rainfall::dl::kDlTextureTag) {
+        const u32 idx = bpData & ~rainfall::dl::kDlTextureTag;
+        if (idx < rainfall::dl::s_dlTextureTable.size()) {
+            return const_cast<void*>(rainfall::dl::s_dlTextureTable[idx]);
+        }
+        return nullptr;
+    }
+    if (rainfall::dl::s_dlTextureResolver) {
+        DisplayListTextureBinding binding = {};
+        if (rainfall::dl::s_dlTextureResolver(bpData << 5, rainfall::dl::s_dlTextureResolverUserData,
+                                              &binding) != 0) {
+            return const_cast<void*>(binding.data);
+        }
+    }
+    return nullptr;
+}
+
+static bool decodeCopyTexIsCtf(u8 peTexFmt, u8 intensity, bool isDepth) {
+    if (isDepth) {
+        return peTexFmt == 0x0 || peTexFmt == 0x9 || peTexFmt == 0xA || peTexFmt == 0xC;
+    }
+    if (peTexFmt >= 7) {
+        return true;
+    }
+    if ((peTexFmt == 0 || peTexFmt == 2 || peTexFmt == 3) && (intensity & 1u) == 0) {
+        return true;
+    }
+    return peTexFmt == 6 && (intensity & 1u) != 0;
+}
 } // namespace rainfall::gx
 
 
@@ -1198,7 +1229,7 @@ namespace rainfall::gx {
 #ifdef __GNUC__
 __attribute__((hot))
 #endif
-static void parseDisplayListInternal(const void* list, u32 nbytes, bool emitDraws, rainfall::dl::CachedList* replayList = nullptr, u64 replayBaseHandle = 0, u32 replayBaseOffset = 0, bool usePersistent = false) {
+static void parseDisplayListInternal(const void* list, u32 nbytes, bool emitDraws, rainfall::dl::CachedList* replayList = nullptr, u64 replayBaseHandle = 0, u32 replayBaseOffset = 0, bool usePersistent = false, bool executeCopyOps = true) {
     if (!list || nbytes == 0)
         return;
 
@@ -2361,6 +2392,12 @@ static void parseDisplayListInternal(const void* list, u32 nbytes, bool emitDraw
             static bool s_bpRegFileInit = false;
             if (!s_bpRegFileInit) {
                 s_bpRegFile[0x41] = 0x18;
+                s_bpRegFile[0x01] = 0x666666u;
+                s_bpRegFile[0x02] = 0x666666u;
+                s_bpRegFile[0x03] = 0x666666u;
+                s_bpRegFile[0x04] = 0x666666u;
+                s_bpRegFile[0x53] = 0x595000u;
+                s_bpRegFile[0x54] = 0x000015u;
                 s_bpRegFileInit = true;
             }
             u32 mergeBase = s_bpRegFile[bpReg];
@@ -2368,6 +2405,17 @@ static void parseDisplayListInternal(const void* list, u32 nbytes, bool emitDraw
                 mergeBase &= ~0x18u;
                 if (state->colorUpdate) mergeBase |= 0x8u;
                 if (state->alphaUpdate) mergeBase |= 0x10u;
+            } else if (bpReg == 0x43) {
+                mergeBase = (mergeBase & ~0x7Fu) |
+                            ((u32)(state->pixel.fmt & 0x7u)) |
+                            (((u32)(state->pixel.zFmt & 0x7u)) << 3) |
+                            ((state->zCompLoc ? 1u : 0u) << 6);
+            } else if (bpReg == 0x4F) {
+                mergeBase = ((u32)state->clearColor.a << 8) | (u32)state->clearColor.r;
+            } else if (bpReg == 0x50) {
+                mergeBase = ((u32)state->clearColor.g << 8) | (u32)state->clearColor.b;
+            } else if (bpReg == 0x51) {
+                mergeBase = state->clearZ & 0x00FFFFFFu;
             }
             bpData = (mergeBase & ~activeMask) | (bpData & activeMask);
             s_bpRegFile[bpReg] = bpData;
@@ -2430,8 +2478,57 @@ static void parseDisplayListInternal(const void* list, u32 nbytes, bool emitDraw
                 state->zMode.updateEnable = writeEnable ? GX_TRUE : GX_FALSE;
                 rainfall::dl::setDirty(state, rainfall::gx::dirty::Zmode);
             } else if (bpReg == 0x43) {
-                state->zCompLoc = ((bpData >> 6) & 0x1) ? GX_TRUE : GX_FALSE;
-                rainfall::dl::setDirty(state, rainfall::gx::dirty::Ztex);
+                state->pixel.fmt = (u8)(bpData & 0x7u);
+                state->pixel.zFmt = (u8)((bpData >> 3) & 0x7u);
+                state->zCompLoc = ((bpData >> 6) & 0x1u) ? GX_TRUE : GX_FALSE;
+                rainfall::dl::setDirty(state, rainfall::gx::dirty::Ztex | rainfall::gx::dirty::Pixelfmt);
+            } else if ((bpReg >= 0x01 && bpReg <= 0x04) || bpReg == 0x53 || bpReg == 0x54) {
+                if (executeCopyOps && state == rainfall::gx::getDevice().SubmitState() && !GXIsDLRecording()) {
+                    const bool aaOn = s_bpRegFile[0x01] != 0x666666u || s_bpRegFile[0x02] != 0x666666u ||
+                                      s_bpRegFile[0x03] != 0x666666u || s_bpRegFile[0x04] != 0x666666u;
+                    const bool vfOn = s_bpRegFile[0x53] != 0x595000u || s_bpRegFile[0x54] != 0x000015u;
+                    rainfall::gx::getDevice().GXSetCopyFilter(aaOn ? GX_TRUE : GX_FALSE, nullptr,
+                                                              vfOn ? GX_TRUE : GX_FALSE, nullptr);
+                }
+            } else if (bpReg == 0x4F) {
+                state->clearColor.r = (u8)(bpData & 0xFFu);
+                state->clearColor.a = (u8)((bpData >> 8) & 0xFFu);
+                if (executeCopyOps && state == rainfall::gx::getDevice().SubmitState() && !GXIsDLRecording()) {
+                    rainfall::gx::getDevice().GXSetCopyClear(state->clearColor, state->clearZ);
+                }
+            } else if (bpReg == 0x50) {
+                state->clearColor.b = (u8)(bpData & 0xFFu);
+                state->clearColor.g = (u8)((bpData >> 8) & 0xFFu);
+                if (executeCopyOps && state == rainfall::gx::getDevice().SubmitState() && !GXIsDLRecording()) {
+                    rainfall::gx::getDevice().GXSetCopyClear(state->clearColor, state->clearZ);
+                }
+            } else if (bpReg == 0x51) {
+                state->clearZ = bpData & 0x00FFFFFFu;
+                if (executeCopyOps && state == rainfall::gx::getDevice().SubmitState() && !GXIsDLRecording()) {
+                    rainfall::gx::getDevice().GXSetCopyClear(state->clearColor, state->clearZ);
+                }
+            } else if (bpReg == 0x52) {
+                if (executeCopyOps && ((bpData >> 14) & 1u) == 0 &&
+                    state == rainfall::gx::getDevice().SubmitState() && !GXIsDLRecording()) {
+                    void* dest = rainfall::gx::resolveDisplayListPointer(s_bpRegFile[0x4B]);
+                    if (dest) {
+                        const u16 srcX = (u16)(s_bpRegFile[0x49] & 0x3FFu);
+                        const u16 srcY = (u16)((s_bpRegFile[0x49] >> 10) & 0x3FFu);
+                        const u16 srcW = (u16)((s_bpRegFile[0x4A] & 0x3FFu) + 1u);
+                        const u16 srcH = (u16)(((s_bpRegFile[0x4A] >> 10) & 0x3FFu) + 1u);
+                        const u8 halfScale = (u8)((bpData >> 9) & 1u);
+                        const u16 dstW = halfScale ? (u16)((srcW + 1u) >> 1) : srcW;
+                        const u16 dstH = halfScale ? (u16)((srcH + 1u) >> 1) : srcH;
+                        const GXBool clear = ((bpData >> 11) & 1u) ? GX_TRUE : GX_FALSE;
+                        const u8 peTexFmt = (u8)(((bpData >> 4) & 7u) | (((bpData >> 3) & 1u) << 3));
+                        const u8 intensity = (u8)((bpData >> 15) & 3u);
+                        const bool isDepth = (state->pixel.fmt & 7u) == 3u;
+                        const bool isCtf = rainfall::gx::decodeCopyTexIsCtf(peTexFmt, intensity, isDepth);
+                        rainfall::gx::getDevice().ExecuteDisplayListEfbCopy(
+                            dest, srcX, srcY, srcW, srcH, dstW, dstH,
+                            isDepth ? 1 : 0, isCtf ? 1 : 0, clear);
+                    }
+                }
             } else if (bpReg == 0xF4) {
                 state->zTexture.bias = bpData & 0xFFFFFF;
                 rainfall::dl::setDirty(state, rainfall::gx::dirty::Ztex);
@@ -2849,7 +2946,7 @@ done:
 }
 
 void replayDisplayListStateOnly(const void* list, u32 nbytes) {
-    rainfall::gx::parseDisplayListInternal(list, nbytes, false);
+    rainfall::gx::parseDisplayListInternal(list, nbytes, false, nullptr, 0, 0, false, false);
 }
 
 void replayDisplayListStateOnlyEx(rainfall::gx::State* state, GXBool nativeEndian, const void* list,
@@ -2861,7 +2958,7 @@ void replayDisplayListStateOnlyEx(rainfall::gx::State* state, GXBool nativeEndia
     rainfall::dl::s_dlReplayStateOverride = state;
     rainfall::dl::s_dlReplayNativeEndianOverrideValid = GX_TRUE;
     rainfall::dl::s_dlReplayNativeEndianOverride = nativeEndian;
-    rainfall::gx::parseDisplayListInternal(list, nbytes, false);
+    rainfall::gx::parseDisplayListInternal(list, nbytes, false, nullptr, 0, 0, false, false);
     rainfall::dl::s_dlReplayStateOverride = prevState;
     rainfall::dl::s_dlReplayNativeEndianOverrideValid = prevNativeEndianValid;
     rainfall::dl::s_dlReplayNativeEndianOverride = prevNativeEndian;
@@ -3100,7 +3197,7 @@ void GXCallDisplayListFast(const void* list, u32 nbytes, void** cachePtr, u32* c
             auto res = rainfall::dl::s_dlCache.entries.emplace(key, entry);
             if (cachePtr) *cachePtr = &res.first->second;
             if (cacheGen) *cacheGen = rainfall::dl::g_rfDLCacheGeneration;
-            cachedList = &res.first->second;
+            return;
         }
     }
 

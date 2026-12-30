@@ -10,7 +10,7 @@
 #include <rainfall/render/gx_internal/internal.h>
 #include <rainfall/render/gx_internal/shader.h>
 #include <rainfall/render/gx_internal/draw.h>
-#include <rainfall/render/gx_internal/texture.h>
+#include <rainfall/render/texture/decode.h>
 #include <rainfall/render/gpu/gpu.h>
 #include <rainfall/render/texture/texture_cache.h>
 #include <rainfall/render/rf/renderer.h>

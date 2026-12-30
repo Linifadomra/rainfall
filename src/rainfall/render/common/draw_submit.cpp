@@ -5,7 +5,8 @@
 #include "rainfall/dev/dev.h"
 #include "rainfall/render/backend.h"
 #include "rainfall/render/gx_internal/shader.h"
-#include "rainfall/render/gx_internal/texture.h"
+#include "rainfall/render/texture/decode.h"
+#include "rainfall/render/texture/texture_cache.h"
 #include "rainfall/profiling.h"
 #include <chrono>
 #include <cmath>
@@ -136,6 +137,7 @@ namespace rainfall::draw {
 static rainfall::gpu::TexBinding s_texBindings[8];
 static u8 s_numTexBindings;
 static bool s_forceTexBindingRebuild = true;
+static u32 s_lastTexCacheGen = 0;
 static rainfall::gpu::Viewport s_viewport;
 static rainfall::gpu::Scissor s_scissor;
 } // namespace rainfall::draw
@@ -169,7 +171,9 @@ static void invalidatePipelineKeys() {
     rainfall::draw::s_zCompKeysValid = false;
 }
 
-static void buildTexBinding(TexBinding* dst, const TexObjState* src) {
+static void buildTexBinding(TexBinding* dst, TexObjState* src) {
+    if (src && src->gpuTexture && !g_rfTextureCache.isValid(src->gpuTexture))
+        src->gpuTexture = nullptr;
     rainfall::gx::getDevice().GetTexBinding(dst, src);
 }
 } // namespace rainfall::gpu
@@ -348,6 +352,11 @@ void submitDrawWithVertexBuffer(u64 vertexBufferHandle, u32 ringOffset,
     shaderChanged = shaderChanged || tweakShaderKey != s_lastTweakShaderKey;
     s_lastTweakShaderKey = tweakShaderKey;
 #endif
+    const u32 texCacheGen = g_rfTextureCache.getGeneration();
+    if (texCacheGen != s_lastTexCacheGen) {
+        s_lastTexCacheGen = texCacheGen;
+        s_forceTexBindingRebuild = true;
+    }
     if (shaderChanged) {
         rainfall::gx::getDevice().GetShaderConfig(&s_shaderConfig, s_uniformMtx);
         u64 prevHash = s_shaderHash;

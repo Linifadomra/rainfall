@@ -15,6 +15,7 @@
 #include "rainfall/platform/pc.h"
 #include "rainfall/audio/audio.h"
 #include "audio_engine_pc.h"
+#include "ast_file.hpp"
 
 namespace rainfall::audio {
 static const s16 ADPCM_COEF[16][2] = {
@@ -233,7 +234,7 @@ struct ASTHeader {
     u32 padding[4];
 };
 
-static FILE* g_astFile = nullptr;
+static AstFile g_astFile;
 static ASTHeader g_astHeader;
 static bool g_astPlaying = false;
 static volatile float g_astStreamVolume = 1.0f;
@@ -312,13 +313,13 @@ static bool decodeNextASTBlock() {
     if (!g_astFile || !g_astPlaying) return false;
 
     u8 blockHeader[32];
-    if (fread(blockHeader, 1, 32, g_astFile) != 32) {
+    if (!g_astFile.read(blockHeader, 32)) {
         if (g_astLooping) {
-            fseek(g_astFile, 0x40, SEEK_SET);
+            g_astFile.seek(0x40);
             g_astCurrentBlock = 0;
             g_astAdpcmL = {0, 0, 0};
             g_astAdpcmR = {0, 0, 0};
-            if (fread(blockHeader, 1, 32, g_astFile) != 32) {
+            if (!g_astFile.read(blockHeader, 32)) {
                 return false;
             }
         } else {
@@ -342,7 +343,7 @@ static bool decodeNextASTBlock() {
     }
 
     static u8 blockData[65536];
-    if (fread(blockData, 1, totalAudioBytes, g_astFile) != totalAudioBytes) {
+    if (!g_astFile.read(blockData, totalAudioBytes)) {
         g_astPlaying = false;
         return false;
     }
@@ -389,7 +390,7 @@ static bool astSeekToSample(u64 sample) {
 
     const u32 block = (u32)(sample / blockSamples);
     const long offset = (long)(0x40 + (long)block * (long)(g_astHeader.blockSize * g_astHeader.channels + 32));
-    if (fseek(g_astFile, offset, SEEK_SET) != 0) {
+    if (!g_astFile.seek(offset)) {
         g_astPlaying = false;
         return false;
     }
@@ -848,15 +849,15 @@ void PC_GetAudioStatus(bool* initialized, bool* running, int* activeVoices) {
 }
 
 u32 PC_PlayAST(const char* filename, bool loop) {
-    FILE* newFile = fopen(filename, "rb");
-    if (!newFile) {
-        rainfall::logging::error("audio", "PC_PlayAST: fopen failed for '%s'", filename);
+    rainfall::audio::AstFile newFile;
+    if (!newFile.open(filename)) {
+        rainfall::logging::error("audio", "PC_PlayAST: could not open '%s'", filename);
         return 0;
     }
 
     u8 headerData[0x40];
-    if (fread(headerData, 1, 0x40, newFile) != 0x40) {
-        fclose(newFile);
+    if (!newFile.read(headerData, 0x40)) {
+        newFile.close();
         return 0;
     }
 
@@ -870,15 +871,13 @@ u32 PC_PlayAST(const char* filename, bool loop) {
     newHeader.blockSize    = ((u32)headerData[0x20] << 24) | ((u32)headerData[0x21] << 16) | ((u32)headerData[0x22] << 8) | headerData[0x23];
 
     if (newHeader.magic != 0x5354524D) {
-        fclose(newFile);
+        newFile.close();
         return 0;
     }
 
     mutexLock(&rainfall::audio::g_astDecodeLock);
 
-    if (rainfall::audio::g_astFile) {
-        fclose(rainfall::audio::g_astFile);
-    }
+    rainfall::audio::g_astFile.close();
     rainfall::audio::g_astFile         = newFile;
     rainfall::audio::g_astHeader       = newHeader;
     snprintf(rainfall::audio::g_astPath, sizeof(rainfall::audio::g_astPath), "%s", filename);
@@ -903,10 +902,7 @@ void PC_StopAST(u32 token) {
     if (token != 0 && token != rainfall::audio::g_astOwner) return;
     mutexLock(&rainfall::audio::g_astDecodeLock);
     rainfall::audio::g_astPlaying = false;
-    if (rainfall::audio::g_astFile) {
-        fclose(rainfall::audio::g_astFile);
-        rainfall::audio::g_astFile = nullptr;
-    }
+    rainfall::audio::g_astFile.close();
     rainfall::audio::g_astDecodePos    = 0;
     rainfall::audio::g_astDecodeLen    = 0;
     rainfall::audio::g_astResamplePos  = 0.0f;

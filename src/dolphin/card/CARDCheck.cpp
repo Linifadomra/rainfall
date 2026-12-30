@@ -1,13 +1,19 @@
-#include "rainfall/mem/card.hpp"
-#include <dolphin/card.h>
+#include "__card.hpp"
 
-namespace card = rainfall::card;
+namespace internal = rainfall::card::internal;
+
+s32 CARDCheckEx(s32 chan, s32* xferBytes) {
+    return internal::checkEx(chan, xferBytes);
+}
+
+s32 CARDCheckExAsync(s32 chan, s32* xferBytes, CARDCallback callback) {
+    return internal::invokeAsync(chan, CARDCheckEx(chan, xferBytes), callback);
+}
 
 s32 CARDCheck(s32 chan) {
-    card::CardInfo info;
+    return CARDCheckEx(chan, nullptr);
+}
 
-    const card::Result result =
-        card::GetBackend().probe(chan, info);
-
-    return card::translateResult(result);
+s32 CARDCheckAsync(s32 chan, CARDCallback callback) {
+    return CARDCheckExAsync(chan, nullptr, callback);
 }

@@ -48,6 +48,12 @@ struct CardInfo {
     uint64_t serialNumber = 0;
 };
 
+struct CardProfile {
+    u16 sizeMbits = 16;
+    u16 encoding = CARD_ENCODE_ANSI;
+    u64 serialNo = 0x5450504353415645ULL;
+};
+
 /**
  * @brief Opaque handle for an opened memory-card file.
  *
@@ -72,8 +78,12 @@ struct File {
     u32 iconAddr = 0xFFFFFFFF;
     u16 iconFormat = 0;
     u16 iconSpeed = 0;
+    u8 permission = CARD_ATTR_PUBLIC;
+    u8 copyTimes = 0;
+    u16 startBlock = 0;
     u32 commentAddr = 0xFFFFFFFF;
     u32 time = 0;
+    u32 offsetData = 0;
 
     bool IsOpen() const { return !gciPath.empty(); }
 };
@@ -99,27 +109,72 @@ public:
 protected:
     Result flush(File& file);
 
-    virtual std::string resolveGciPath(int channel, std::string_view name) = 0;
-    virtual bool isRecognizedHeader(const u8 header[kGciHeaderSize]) = 0;
-    virtual void swapToNative(u8* data, size_t size) = 0;
-    virtual void swapToDisk(u8* data, size_t size) = 0;
-    virtual void writeHeader(u8 header[kGciHeaderSize], const File& file) = 0;
+    // Virtual hooks invoked by the CARD runtime. All hooks except onFlushed run while
+    // the internal CARD mutex is held and must not re-enter CARD* APIs.
+    virtual std::string resolveGciPath(int channel, std::string_view name);
+    virtual bool isRecognizedHeader(const u8 header[kGciHeaderSize]);
+    virtual void swapToNative(u8* data, size_t size);
+    virtual void swapToDisk(u8* data, size_t size);
+    virtual void writeHeader(u8 header[kGciHeaderSize], const File& file);
     virtual void prepareNewFile(File& file) { (void)file; }
     virtual size_t headerSize() const { return kGciHeaderSize; }
     virtual void ensureStorage(int channel) { (void)channel; }
+    // Invoked outside the CARD mutex after flush completes; file.data byte order is unspecified.
     virtual void onFlushed(const File& file) { (void)file; }
+
+    // Non-empty resolveSlotDir opts a channel into 127-slot GameCube directory mode.
+    virtual std::string resolveSlotDir(int channel) {
+        (void)channel;
+        return {};
+    }
+    virtual bool isCardInserted(int channel, bool isMounted) {
+        (void)isMounted;
+        return channel >= 0 && channel < CARD_NUM_CHANS;
+    }
+    virtual bool flushOnWrite() const { return true; }
+    virtual void swapFileToNative(const File& file, u8* data, size_t size) {
+        (void)file;
+        swapToNative(data, size);
+    }
+    virtual void swapFileToDisk(const File& file, u8* data, size_t size) {
+        (void)file;
+        swapToDisk(data, size);
+    }
+    // Optional hook invoked on a closed file's raw disk-endian payload before atomic write-back
+    // when CARDSetStatus / __CARDSetStatusEx updates directory metadata.
+    // Default is a no-op (matching GameCube hardware, where status updates only touch the directory entry).
+    virtual void onClosedStatusUpdate(const File& file, u32 previousOffsetData, u8* rawData, size_t size) {
+        (void)file;
+        (void)previousOffsetData;
+        (void)rawData;
+        (void)size;
+    }
+    // Validates raw disk-endian payload bytes during interrupted .gci.tmp recovery.
+    virtual bool validateGciPayload(std::string_view cardName, const u8* payload, size_t size) {
+        (void)cardName;
+        (void)payload;
+        (void)size;
+        return true;
+    }
+    virtual u32 currentTimeSeconds() const;
+    virtual CardProfile cardProfile(int channel) const {
+        (void)channel;
+        return {};
+    }
 
     static u32 CalcChecksum16(const u8* data, size_t size);
     static u64 CalcChecksumGameData(const u8* data, size_t size);
+
+    friend struct BackendHooks;
 };
 
 class NullMemcardBackend final : public MemcardBackend {
 protected:
-    std::string resolveGciPath(int, std::string_view) override { return {}; }
     bool isRecognizedHeader(const u8[kGciHeaderSize]) override { return false; }
-    void swapToNative(u8*, size_t) override {}
-    void swapToDisk(u8*, size_t) override {}
-    void writeHeader(u8 header[kGciHeaderSize], const File& file) override {}
+    void writeHeader(u8 header[kGciHeaderSize], const File& file) override {
+        (void)header;
+        (void)file;
+    }
 };
 
 inline int translateResult(Result result) {
@@ -179,6 +234,7 @@ inline int translateResult(Result result) {
     return CARD_RESULT_FATAL_ERROR;
 }
 
+// Stop concurrent CARD calls before destroying a previously installed backend.
 void SetBackend(MemcardBackend* backend);
 MemcardBackend& GetBackend();
 
@@ -192,7 +248,7 @@ extern OpenFile s_openFiles[MAX_OPEN_FILES];
 
 inline int AllocateFileSlot()
 {
-    for (int i = 0; i < MAX_OPEN_FILES; ++i) {
+    for (int i = 0; i < static_cast<int>(MAX_OPEN_FILES); ++i) {
         if (!s_openFiles[i].used) {
             s_openFiles[i].used = true;
             return i;
@@ -204,7 +260,7 @@ inline int AllocateFileSlot()
 
 inline File* GetFile(int fileNo)
 {
-    if (fileNo < 0 || fileNo >= card::MAX_OPEN_FILES)
+    if (fileNo < 0 || fileNo >= static_cast<int>(MAX_OPEN_FILES))
         return nullptr;
 
     if (!card::s_openFiles[fileNo].used)
@@ -215,7 +271,7 @@ inline File* GetFile(int fileNo)
 
 inline void FreeFileSlot(int fileNo)
 {
-    if (fileNo < 0 || fileNo >= card::MAX_OPEN_FILES)
+    if (fileNo < 0 || fileNo >= static_cast<int>(MAX_OPEN_FILES))
         return;
 
     card::s_openFiles[fileNo].used = false;

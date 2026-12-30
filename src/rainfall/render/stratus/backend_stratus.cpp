@@ -919,7 +919,12 @@ void Backend::endFrame() {
     rainfall::dev::overlayFreeDrawData(m_overlayDrawData);
     m_overlayDrawData = nullptr;
 #endif
-    efbCollectRetired();
+    bool frozen = false;
+#if RAINFALL_DEV_MODE
+    frozen = rainfall::dev::tweakerGetOverrides()->freezeFrame;
+#endif
+    if (!frozen)
+        efbCollectRetired();
     collectVertexPages();
     rainfall::texturecache::flushDeferred();
     rainfall::deferred::flushDeferredReleases();
@@ -954,10 +959,6 @@ void Backend::endFrame() {
         waitForRender();
 
     m_writeIndex = (m_writeIndex + 1) % kFrameCount;
-    bool frozen = false;
-#if RAINFALL_DEV_MODE
-    frozen = rainfall::dev::tweakerGetOverrides()->freezeFrame;
-#endif
     if (!frozen)
         rainfall::frame::reset(&m_frames[m_writeIndex]);
     recordFrame(m_frames[m_writeIndex]);
@@ -1036,9 +1037,9 @@ void Backend::prepare() {
         for (uint32_t t = 0; t < std::min<uint32_t>(command.numTexBindings, kMaxBindings); t++) {
             bool clampToEdge = false;
             const void* source = bindings[t].sourceData;
-            const bool smallEfbLod = !bindings[t].texture && source && bindings[t].width > 0 &&
-                                     efbIsColorCopyDest(source);
             bindings[t].texture = resolveTexture(*m_submit, bindings[t], &clampToEdge);
+            const bool smallEfbLod = clampToEdge && source && bindings[t].width > 0 &&
+                                     efbIsColorCopyDest(source);
             if (!bindings[t].sampler && bindings[t].texture)
                 bindings[t].sampler = reinterpret_cast<void*>(static_cast<uintptr_t>(
                     samplerFor(bindings[t], rainfall::gpu::drawLodBiasFor(command, resolutionBias),

@@ -1,6 +1,6 @@
 #include "rainfall/render/gx_internal/device.hpp"
 #include "rainfall/log.h"
-#include "rainfall/render/gx_internal/texture.h"
+#include "rainfall/render/texture/decode.h"
 #include "rainfall/heap_diag.h"
 #include "dolphin/gx.h"
 

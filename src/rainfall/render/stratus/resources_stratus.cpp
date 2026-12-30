@@ -3,6 +3,7 @@
 #include <bit>
 #include <cstdint>
 #include <cstring>
+#include <mutex>
 #include <unordered_map>
 #include <vector>
 #include "rainfall/render/gpu/sampler_params.h"
@@ -38,9 +39,12 @@ std::unordered_map<uint64_t, stratus::SamplerHandle> s_samplers;
 stratus::TextureHandle s_black;
 std::vector<stratus::TextureHandle> s_retired;
 std::vector<stratus::TextureHandle> s_expired;
+std::mutex s_efbMutex;
+std::mutex s_retiredMutex;
 
 void retire(stratus::TextureHandle texture) {
-    if (texture && texture.id != s_black.id)
+    const std::lock_guard lock(s_retiredMutex);
+    if (s_device && texture && texture.id != s_black.id)
         s_retired.push_back(texture);
 }
 
@@ -139,20 +143,24 @@ void* createMipmappedTexture(u16 width, u16 height, const u8* data, int levels) 
 }
 
 void* efbLookup(const void* destPtr, u16, u16) {
+    const std::lock_guard lock(s_efbMutex);
     const auto found = s_efbTargets.find(reinterpret_cast<uintptr_t>(destPtr));
     return found == s_efbTargets.end() ? nullptr : toPointer(found->second.texture);
 }
 
 int efbIsKnownDest(const void* destPtr) {
+    const std::lock_guard lock(s_efbMutex);
     return s_efbTargets.contains(reinterpret_cast<uintptr_t>(destPtr)) ? 1 : 0;
 }
 
 void efbInvalidateRange(uintptr_t start, uintptr_t end) {
+    const std::lock_guard lock(s_efbMutex);
     std::erase_if(s_efbTargets, [&](const auto& entry) {
         if (entry.first < start || entry.first >= end)
             return false;
         for (const auto& [size, texture] : entry.second.sizes)
             retire(texture);
+        g_rfTextureCache.untrackExternalRange(reinterpret_cast<const void*>(entry.first), 1);
         return true;
     });
 }
@@ -260,7 +268,16 @@ void resourcesInit(stratus::Device& device) {
 }
 
 void resourcesShutdown() {
-    s_efbTargets.clear();
+    g_rfTextureCache.destroyAll();
+    g_rfTextureCache.flushDeferred(true);
+    g_rfTextureCache.init({}, nullptr);
+    {
+        const std::lock_guard lock(s_efbMutex);
+        for (const auto& [destPtr, target] : s_efbTargets)
+            g_rfTextureCache.untrackExternalRange(reinterpret_cast<const void*>(destPtr), 1);
+        s_efbTargets.clear();
+    }
+    const std::lock_guard lock(s_retiredMutex);
     s_retired.clear();
     s_expired.clear();
     s_samplers.clear();
@@ -309,15 +326,17 @@ stratus::SamplerHandle samplerFor(const rainfall::gpu::TexBinding& binding, floa
 void* resolveTexture(const rainfall::gpu::FrameData& frame,
                      const rainfall::gpu::TexBinding& binding, bool* clampToEdge) {
     *clampToEdge = false;
+    if (binding.sourceData) {
+        if (void* copied = efbLookup(binding.sourceData, binding.width, binding.height)) {
+            *clampToEdge = true;
+            return copied;
+        }
+    }
     if (binding.texture)
         return binding.texture;
     if (!binding.sourceData || binding.width == 0 || binding.height == 0 ||
         binding.width > kMaxTextureSize || binding.height > kMaxTextureSize)
         return nullptr;
-    if (void* copied = efbLookup(binding.sourceData, binding.width, binding.height)) {
-        *clampToEdge = true;
-        return copied;
-    }
     bool isEfb = false;
     void* decoded = rainfall::frame::decodeTexBinding(&frame, binding, &isEfb);
     *clampToEdge = isEfb;
@@ -325,7 +344,11 @@ void* resolveTexture(const rainfall::gpu::FrameData& frame,
 }
 
 stratus::TextureHandle efbTarget(const void* destPtr, uint32_t width, uint32_t height) {
-    EfbTarget& target = s_efbTargets[reinterpret_cast<uintptr_t>(destPtr)];
+    const std::lock_guard lock(s_efbMutex);
+    const auto [entry, added] = s_efbTargets.try_emplace(reinterpret_cast<uintptr_t>(destPtr));
+    if (added)
+        g_rfTextureCache.trackExternalRange(destPtr, 1);
+    EfbTarget& target = entry->second;
     stratus::TextureHandle& sized = target.sizes[static_cast<uint64_t>(height) << 32 | width];
     if (!sized)
         sized = s_device->createTexture({.width = width, .height = height, .renderTarget = true});
@@ -336,28 +359,33 @@ stratus::TextureHandle efbTarget(const void* destPtr, uint32_t width, uint32_t h
 }
 
 void efbNoteDepthCopy(const void* destPtr, bool depthCopy) {
+    const std::lock_guard lock(s_efbMutex);
     const auto found = s_efbTargets.find(reinterpret_cast<uintptr_t>(destPtr));
     if (found != s_efbTargets.end())
         found->second.depthCopy = depthCopy;
 }
 
 void efbNoteCtfCopy(const void* destPtr, bool ctfCopy) {
+    const std::lock_guard lock(s_efbMutex);
     const auto found = s_efbTargets.find(reinterpret_cast<uintptr_t>(destPtr));
     if (found != s_efbTargets.end())
         found->second.ctfCopy = ctfCopy;
 }
 
 bool efbIsColorCopyDest(const void* destPtr) {
+    const std::lock_guard lock(s_efbMutex);
     const auto found = s_efbTargets.find(reinterpret_cast<uintptr_t>(destPtr));
     return found != s_efbTargets.end() && !found->second.depthCopy && !found->second.ctfCopy;
 }
 
 stratus::TextureHandle efbTexture(const void* destPtr) {
+    const std::lock_guard lock(s_efbMutex);
     const auto found = s_efbTargets.find(reinterpret_cast<uintptr_t>(destPtr));
     return found == s_efbTargets.end() ? stratus::TextureHandle{} : found->second.texture;
 }
 
 void efbTrimSizes() {
+    const std::lock_guard lock(s_efbMutex);
     for (auto& [destPtr, target] : s_efbTargets) {
         std::erase_if(target.sizes, [&target](const auto& sized) {
             if (sized.second.id == target.texture.id)
@@ -369,6 +397,7 @@ void efbTrimSizes() {
 }
 
 void efbCollectRetired() {
+    const std::lock_guard lock(s_retiredMutex);
     for (const stratus::TextureHandle texture : s_expired)
         s_device->destroy(texture);
     s_expired.clear();

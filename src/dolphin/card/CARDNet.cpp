@@ -1,20 +1,5 @@
-#include "rainfall/mem/card.hpp"
-#include <dolphin/card.h>
-
-namespace card = rainfall::card;
+#include "__card.hpp"
 
 s32 CARDGetSerialNo(s32 chan, u64* serialNo) {
-    if (!serialNo)
-        return CARD_RESULT_FATAL_ERROR;
-
-    card::CardInfo info;
-
-    const card::Result result =
-        card::GetBackend().probe(chan, info);
-
-    if (result != card::Result::Ok)
-        return card::translateResult(result);
-
-    *serialNo = info.serialNumber;
-    return CARD_RESULT_READY;
+    return rainfall::card::internal::getSerialNo(chan, serialNo);
 }

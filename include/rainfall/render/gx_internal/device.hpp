@@ -76,6 +76,8 @@ public:
     void GXSetDispCopyGamma(GXGamma gamma);
     void GXCopyDisp(void* dest, GXBool clear);
     void GXCopyTex(void* dest, GXBool clear);
+    void ExecuteDisplayListEfbCopy(void* dest, u16 srcX, u16 srcY, u16 srcW, u16 srcH,
+                                   u16 dstW, u16 dstH, u8 isDepth, u8 isCtf, GXBool clear);
     void EfbColorSnapshot(u8 kind);
     void EndScene();
     void SetForceNoDepthWrite(bool enable);
@@ -336,6 +338,7 @@ private:
         u16 srcLeft, srcTop, srcWd, srcHt;
         u16 dstWd, dstHt;
         GXTexFmt dstFmt;
+        u8 mipmap;
     } m_efbCopyParams = {};
 
     struct {

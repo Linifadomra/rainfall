@@ -8,6 +8,40 @@
 
 namespace rainfall::gx {
 
+static inline void emitBpReg(u8 reg, u32 data) {
+    GXCmd1u8(GX_LOAD_BP_REG);
+    GXCmd1u32(((u32)reg << 24) | (data & 0x00FFFFFFu));
+}
+
+static u32 calcTexCopyStride(GXTexFmt fmt, u16 wd) {
+    u32 rowShift = 2;
+    switch (fmt) {
+    case GX_TF_I4:
+    case GX_TF_CMPR:
+    case GX_CTF_R4:
+    case GX_CTF_Z4:
+    case GX_TF_I8:
+    case GX_TF_IA4:
+    case GX_TF_Z8:
+    case GX_CTF_RA4:
+    case GX_CTF_A8:
+    case GX_CTF_R8:
+    case GX_CTF_G8:
+    case GX_CTF_B8:
+    case GX_CTF_Z8M:
+    case GX_CTF_Z8L:
+        rowShift = 3;
+        break;
+    default:
+        rowShift = 2;
+        break;
+    }
+    const u32 w = wd ? (u32)wd : 1u;
+    const u32 rowTiles = (w + (1u << rowShift) - 1u) >> rowShift;
+    const u32 cmpTiles = (fmt == GX_TF_RGBA8 || fmt == GX_TF_Z24X8 || fmt == GX_CTF_YUVA8) ? 2u : 1u;
+    return (rowTiles * cmpTiles) & 0x3FFu;
+}
+
 void Device::GXSetZMode(GXBool compare_enable, GXCompare func, GXBool update_enable) {
     rainfall::gx::cmdWriteOpcode(gpu::RenderCommandOpcode::GxSetZmode);
     rainfall::gx::cmdWriteU8((u8)compare_enable);
@@ -87,7 +121,40 @@ GXCullMode Device::GXGetCullMode() {
 }
 
 void Device::GXSetCopyFilter(GXBool aa, const u8 sample_pattern[12][2], GXBool vf, const u8 vfilter[7]) {
-    (void)sample_pattern; (void)vfilter;
+    if (GXIsDLRecording()) {
+        if (aa && sample_pattern) {
+            for (u8 reg = 0; reg < 4; ++reg) {
+                const u32 base = (u32)reg * 3u;
+                const u32 data = ((u32)(sample_pattern[base + 0][0] & 0xFu) << 0) |
+                                 ((u32)(sample_pattern[base + 0][1] & 0xFu) << 4) |
+                                 ((u32)(sample_pattern[base + 1][0] & 0xFu) << 8) |
+                                 ((u32)(sample_pattern[base + 1][1] & 0xFu) << 12) |
+                                 ((u32)(sample_pattern[base + 2][0] & 0xFu) << 16) |
+                                 ((u32)(sample_pattern[base + 2][1] & 0xFu) << 20);
+                emitBpReg((u8)(1u + reg), data);
+            }
+        } else {
+            emitBpReg(0x01, 0x666666u);
+            emitBpReg(0x02, 0x666666u);
+            emitBpReg(0x03, 0x666666u);
+            emitBpReg(0x04, 0x666666u);
+        }
+        if (vf && vfilter) {
+            const u32 coeff0 = ((u32)(vfilter[0] & 0x3Fu) << 0) |
+                               ((u32)(vfilter[1] & 0x3Fu) << 6) |
+                               ((u32)(vfilter[2] & 0x3Fu) << 12) |
+                               ((u32)(vfilter[3] & 0x3Fu) << 18);
+            const u32 coeff1 = ((u32)(vfilter[4] & 0x3Fu) << 0) |
+                               ((u32)(vfilter[5] & 0x3Fu) << 6) |
+                               ((u32)(vfilter[6] & 0x3Fu) << 12);
+            emitBpReg(0x53, coeff0);
+            emitBpReg(0x54, coeff1);
+        } else {
+            emitBpReg(0x53, 0x595000u);
+            emitBpReg(0x54, 0x000015u);
+        }
+        return;
+    }
     m_copyFilterDisabled = (!aa && !vf) ? 1 : 0;
 }
 
@@ -96,6 +163,7 @@ void Device::GXSetTexCopySrc(u16 left, u16 top, u16 wd, u16 ht) {
     m_efbCopyParams.srcTop = top;
     m_efbCopyParams.srcWd = wd;
     m_efbCopyParams.srcHt = ht;
+    if (GXIsDLRecording()) return;
     rainfall::gx::cmdWriteOpcode(gpu::RenderCommandOpcode::GxSetTexCopySrc);
     rainfall::gx::cmdWriteU16(left);
     rainfall::gx::cmdWriteU16(top);
@@ -104,10 +172,11 @@ void Device::GXSetTexCopySrc(u16 left, u16 top, u16 wd, u16 ht) {
 }
 
 void Device::GXSetTexCopyDst(u16 wd, u16 ht, GXTexFmt fmt, GXBool mipmap) {
-    (void)mipmap;
     m_efbCopyParams.dstWd = wd;
     m_efbCopyParams.dstHt = ht;
     m_efbCopyParams.dstFmt = fmt;
+    m_efbCopyParams.mipmap = mipmap ? 1 : 0;
+    if (GXIsDLRecording()) return;
     rainfall::gx::cmdWriteOpcode(gpu::RenderCommandOpcode::GxSetTexCopyDst);
     rainfall::gx::cmdWriteU16(wd);
     rainfall::gx::cmdWriteU16(ht);
@@ -124,6 +193,12 @@ void Device::GXSetCopyClamp(GXClamp clamp) { rainfall::logging::stub(); (void)cl
 void Device::GXSetDispCopyYScale(f32 vscale) { rainfall::logging::stub(); (void)vscale; }
 
 void Device::GXSetCopyClear(GXColor clear_clr, u32 clear_z) {
+    if (GXIsDLRecording()) {
+        emitBpReg(0x4F, ((u32)clear_clr.a << 8) | (u32)clear_clr.r);
+        emitBpReg(0x50, ((u32)clear_clr.g << 8) | (u32)clear_clr.b);
+        emitBpReg(0x51, clear_z & 0x00FFFFFFu);
+        return;
+    }
     m_copyClearParams.color = clear_clr;
     m_copyClearParams.z = clear_z;
     rainfall::gx::cmdWriteOpcode(gpu::RenderCommandOpcode::GxSetCopyClear);
@@ -140,12 +215,65 @@ void Device::GXCopyDisp(void* dest, GXBool clear) { rainfall::logging::stub(); (
 #define _GX_TF_ZTF 0x10
 #endif
 void Device::GXCopyTex(void* dest, GXBool clear) {
+    if (GXIsDLRecording()) {
+        if (!dest || m_efbCopyParams.srcWd == 0 || m_efbCopyParams.srcHt == 0 ||
+            m_efbCopyParams.dstWd == 0 || m_efbCopyParams.dstHt == 0) {
+            return;
+        }
+        const GXTexFmt fmt = m_efbCopyParams.dstFmt;
+        const bool isDepth = (fmt & _GX_TF_ZTF) == _GX_TF_ZTF;
+        u32 peTexFmt = (u32)fmt & 0xFu;
+        if (fmt == GX_TF_Z16) {
+            peTexFmt = 0xBu;
+        }
+        u32 intensity = 2u;
+        switch (fmt) {
+        case GX_TF_I4:
+        case GX_TF_I8:
+        case GX_TF_IA4:
+        case GX_TF_IA8:
+        case GX_CTF_YUVA8:
+            intensity = 3u;
+            break;
+        default:
+            intensity = 2u;
+            break;
+        }
+        const u32 origPeCtrl = ((u32)(m_submitState.pixel.fmt & 7u)) |
+                               (((u32)(m_submitState.pixel.zFmt & 7u)) << 3) |
+                               ((m_submitState.zCompLoc ? 1u : 0u) << 6);
+        const bool changePeCtrl = isDepth && ((origPeCtrl & 7u) != 3u);
+        if (changePeCtrl) {
+            emitBpReg(0x43, (origPeCtrl & ~7u) | 3u);
+        }
+        emitBpReg(0x49, ((u32)(m_efbCopyParams.srcLeft & 0x3FFu)) |
+                        (((u32)(m_efbCopyParams.srcTop & 0x3FFu)) << 10));
+        emitBpReg(0x4A, ((u32)((m_efbCopyParams.srcWd - 1u) & 0x3FFu)) |
+                        (((u32)((m_efbCopyParams.srcHt - 1u) & 0x3FFu)) << 10));
+        emitBpReg(0x4D, calcTexCopyStride(fmt, m_efbCopyParams.dstWd));
+        emitBpReg(0x4B, rainfall::gx::registerDisplayListTexture(dest));
+        const u32 cpTex = (((peTexFmt >> 3) & 1u) << 3) |
+                          ((peTexFmt & 7u) << 4) |
+                          ((m_efbCopyParams.mipmap ? 1u : 0u) << 9) |
+                          ((clear ? 1u : 0u) << 11) |
+                          (intensity << 15);
+        emitBpReg(0x52, cpTex);
+        if (changePeCtrl) {
+            emitBpReg(0x43, origPeCtrl);
+        }
+        return;
+    }
+    ExecuteDisplayListEfbCopy(dest, m_efbCopyParams.srcLeft, m_efbCopyParams.srcTop,
+                              m_efbCopyParams.srcWd, m_efbCopyParams.srcHt,
+                              m_efbCopyParams.dstWd, m_efbCopyParams.dstHt,
+                              (m_efbCopyParams.dstFmt & _GX_TF_ZTF) ? 1 : 0,
+                              (m_efbCopyParams.dstFmt & 0x20) ? 1 : 0, clear);
+}
+
+void Device::ExecuteDisplayListEfbCopy(void* dest, u16 srcX, u16 srcY, u16 srcW, u16 srcH,
+                                       u16 dstW, u16 dstH, u8 isDepth, u8 isCtf, GXBool clear) {
     if (!dest || !m_gpuFrameData) return;
-    u16 dstWd = m_efbCopyParams.dstWd;
-    u16 dstHt = m_efbCopyParams.dstHt;
-    if (dstWd == 0 || dstHt == 0) return;
-    u8 isDepth = (m_efbCopyParams.dstFmt & _GX_TF_ZTF) ? 1 : 0;
-    u8 isCtf = (m_efbCopyParams.dstFmt & 0x20) ? 1 : 0;
+    if (dstW == 0 || dstH == 0) return;
     if (m_gpuFrameData->efbCopyCount >= gpu::kMaxEfbCopies) {
         g_rfOverflowStats.efbCopyArrayFull++;
         RF_OVERFLOW_WARN("EFB copy array full: cap=%d (copy dropped, dest texture stale)",
@@ -153,16 +281,16 @@ void Device::GXCopyTex(void* dest, GXBool clear) {
         return;
     }
     if (g_rfBackend) {
-        g_rfBackend->efbGetOrCreate(dest, dstWd, dstHt, isDepth);
+        g_rfBackend->efbGetOrCreate(dest, dstW, dstH, isDepth);
     }
     gpu::EFBCopyCmd& cmd = m_gpuFrameData->efbCopies[m_gpuFrameData->efbCopyCount++];
     cmd.afterCommandIndex = m_gpuFrameData->commandCount;
-    cmd.srcX = m_efbCopyParams.srcLeft;
-    cmd.srcY = m_efbCopyParams.srcTop;
-    cmd.srcW = m_efbCopyParams.srcWd;
-    cmd.srcH = m_efbCopyParams.srcHt;
-    cmd.dstW = dstWd;
-    cmd.dstH = dstHt;
+    cmd.srcX = srcX;
+    cmd.srcY = srcY;
+    cmd.srcW = srcW;
+    cmd.srcH = srcH;
+    cmd.dstW = dstW;
+    cmd.dstH = dstH;
     cmd.destPtr = dest;
     cmd.clear = clear ? 1 : 0;
     cmd.isDepth = isDepth;

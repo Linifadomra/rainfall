@@ -76,12 +76,18 @@ void OSLockMutex(OSMutex* mutex) {
         return;
 #ifdef _WIN32
     CRITICAL_SECTION* cs = getMutexCS_PC(mutex);
-    if (cs)
+    if (cs && !TryEnterCriticalSection(cs)) {
+        const BOOL enabled = OSEnableInterrupts();
         EnterCriticalSection(cs);
+        OSRestoreInterrupts(enabled);
+    }
 #else
     pthread_mutex_t* pm = getMutexPT_PC(mutex);
-    if (pm)
+    if (pm && pthread_mutex_trylock(pm) != 0) {
+        const BOOL enabled = OSEnableInterrupts();
         pthread_mutex_lock(pm);
+        OSRestoreInterrupts(enabled);
+    }
 #endif
     mutex->count++;
 }
@@ -152,6 +158,7 @@ BOOL OSSendMessage(OSMessageQueue* queue, OSMessage msg, s32 flags) {
     if (!queue || !queue->messages)
         return FALSE;
 
+    BOOL enabled = TRUE;
 #ifdef _WIN32
     EnterCriticalSection((CRITICAL_SECTION*)queue->cs);
     if (queue->count >= queue->capacity) {
@@ -159,6 +166,7 @@ BOOL OSSendMessage(OSMessageQueue* queue, OSMessage msg, s32 flags) {
             LeaveCriticalSection((CRITICAL_SECTION*)queue->cs);
             return FALSE;
         }
+        enabled = OSEnableInterrupts();
         ULONGLONG waitStart = GetTickCount64();
         while (queue->count >= queue->capacity) {
             SleepConditionVariableCS((CONDITION_VARIABLE*)queue->cv, (CRITICAL_SECTION*)queue->cs,
@@ -190,6 +198,7 @@ BOOL OSSendMessage(OSMessageQueue* queue, OSMessage msg, s32 flags) {
                 pthread_mutex_unlock(m);
                 return FALSE;
             }
+            enabled = OSEnableInterrupts();
             while (queue->count >= queue->capacity)
                 pthread_cond_wait(c, m);
         }
@@ -200,6 +209,9 @@ BOOL OSSendMessage(OSMessageQueue* queue, OSMessage msg, s32 flags) {
         pthread_mutex_unlock(m);
     }
 #endif
+    if (!enabled) {
+        OSDisableInterrupts();
+    }
     return TRUE;
 }
 
@@ -207,8 +219,12 @@ BOOL OSReceiveMessage(OSMessageQueue* queue, OSMessage* msg, s32 flags) {
     if (!queue || !queue->messages)
         return FALSE;
 
+    BOOL enabled = TRUE;
 #ifdef _WIN32
     EnterCriticalSection((CRITICAL_SECTION*)queue->cs);
+    if (queue->count == 0 && flags != OS_MESSAGE_NOBLOCK) {
+        enabled = OSEnableInterrupts();
+    }
     while (queue->count == 0) {
         if (flags == OS_MESSAGE_NOBLOCK) {
             LeaveCriticalSection((CRITICAL_SECTION*)queue->cs);
@@ -228,6 +244,9 @@ BOOL OSReceiveMessage(OSMessageQueue* queue, OSMessage* msg, s32 flags) {
         pthread_mutex_t* m = (pthread_mutex_t*)queue->mutex[0];
         pthread_cond_t* c = (pthread_cond_t*)queue->cond[0];
         pthread_mutex_lock(m);
+        if (queue->count == 0 && flags != OS_MESSAGE_NOBLOCK) {
+            enabled = OSEnableInterrupts();
+        }
         while (queue->count == 0) {
             if (flags == OS_MESSAGE_NOBLOCK) {
                 pthread_mutex_unlock(m);
@@ -243,6 +262,9 @@ BOOL OSReceiveMessage(OSMessageQueue* queue, OSMessage* msg, s32 flags) {
         pthread_mutex_unlock(m);
     }
 #endif
+    if (!enabled) {
+        OSDisableInterrupts();
+    }
     return TRUE;
 }
 
@@ -373,10 +395,6 @@ void* OSAllocFromMEM1ArenaLo(u32 size, u32 align) {
 // =============================================================================
 // MISC
 // =============================================================================
-
-u32 OSGetResetCode(void) {
-    return 0;
-}
 
 static std::atomic<u32> g_osSoundMode{OS_SOUND_MODE_STEREO};
 

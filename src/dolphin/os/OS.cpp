@@ -436,5 +436,7 @@ OSTime wallClockTicks_PC() {
 }
 
 void OSInit() {
+    rainfall::os::setDenormalFlush();
+    (void)OSGetCurrentThread();
     g_startTime = wallClockTicks_PC();
 }

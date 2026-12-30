@@ -215,6 +215,8 @@ void Device::GXInitTexObj(GXTexObj* obj, const void* data, u16 width, u16 height
     pcData->mipmap = mipmap ? 1 : 0;
     pcData->minFilter = mipmap ? GX_LIN_MIP_LIN : GX_LINEAR;
     pcData->magFilter = GX_LINEAR;
+    pcData->minLOD = 0.0f;
+    pcData->maxLOD = mipmap ? 10.0f : 0.0f;
     pcData->tlutIdx = 0;
     texObjInvalidateCache(pcData);
 }
@@ -593,7 +595,7 @@ void Device::GXInitTexPreLoadRegion(GXTexRegion* region, u32 tmem_even, u32 size
 
 void Device::GXInitTlutRegion(GXTlutRegion* region, u32 tmem_addr, GXTlutSize tlut_size) { rainfall::logging::stub(); (void)region; (void)tmem_addr; (void)tlut_size; }
 void Device::GXInvalidateTexRegion(GXTexRegion* region) { rainfall::logging::stub(); (void)region; }
-void Device::GXInvalidateTexAll() { g_rfTextureCache.invalidateAll(); }
+void Device::GXInvalidateTexAll() { g_rfTextureCache.incrementGeneration(); }
 GXTexRegionCallback Device::GXSetTexRegionCallback(GXTexRegionCallback f) { rainfall::logging::stub(); (void)f; return nullptr; }
 GXTlutRegionCallback Device::GXSetTlutRegionCallback(GXTlutRegionCallback f) { rainfall::logging::stub(); (void)f; return nullptr; }
 void Device::GXPreLoadEntireTexture(GXTexObj* tex_obj, GXTexRegion* region) { rainfall::logging::stub(); (void)tex_obj; (void)region; }

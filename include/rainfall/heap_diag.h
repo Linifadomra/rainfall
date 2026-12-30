@@ -16,6 +16,7 @@ namespace rainfall::texturecache {
 size_t size();
 void invalidate(const void* imagePtr);
 void invalidateRange(uintptr_t start, uintptr_t end);
+void noteCpuWrite(const void* addr, uint32_t size);
 } // namespace rainfall::texturecache
 
 
