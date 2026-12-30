@@ -2923,7 +2923,7 @@ static void pipelineCacheDestroy(void* pipeline) {
 
 
 namespace rainfall::gpu {
-void pipelineInit(SDL_GPUDevice* device, SDL_GPUTextureFormat swapchainFormat,
+bool pipelineInit(SDL_GPUDevice* device, SDL_GPUTextureFormat swapchainFormat,
                        SDL_GPUTextureFormat depthFormat, const PipelineConfig* config) {
     textureStagingShutdown();
     s_device = device;
@@ -2985,13 +2985,6 @@ void pipelineInit(SDL_GPUDevice* device, SDL_GPUTextureFormat swapchainFormat,
     }
 
 #endif
-    createWhiteTexture();
-
-    rainfall::gpu::shaderInit(device);
-    rainfall::gpu::pipelineStartBuildThread();
-    rainfall::gpu::precompileArm();
-    rainfall::gpu::pipelinePrewarmFromDisk();
-
     rainfall::shader::BootstrapTarget target;
 #ifdef __APPLE__
     target.language = shader::Lang::Msl;
@@ -3019,7 +3012,7 @@ void pipelineInit(SDL_GPUDevice* device, SDL_GPUTextureFormat swapchainFormat,
         rainfall::logging::error("sdl", "bootstrap shader compile failed vs=%p fs=%p shadercrossReady=%d targetFormat=%d",
                  (void*)s_bootstrapVS, (void*)s_bootstrapFS, (int)s_shadercrossReady,
                  (int)s_targetFormat);
-        return;
+        return false;
     }
     rainfall::logging::info("sdl", "bootstrap shaders ok");
 
@@ -3036,6 +3029,17 @@ void pipelineInit(SDL_GPUDevice* device, SDL_GPUTextureFormat swapchainFormat,
     rainfall::logging::info("sdl", "bootstrap pipelines triList=%p triStrip=%p lineList=%p",
             (void*)s_bootstrapPipelineTriList, (void*)s_bootstrapPipelineTriStrip,
             (void*)s_bootstrapPipelineLineList);
+    if (!s_bootstrapPipelineTriList || !s_bootstrapPipelineTriStrip) {
+        rainfall::logging::error("sdl", "bootstrap pipeline creation failed: %s", SDL_GetError());
+        return false;
+    }
+
+    createWhiteTexture();
+
+    rainfall::gpu::shaderInit(device);
+    rainfall::gpu::pipelineStartBuildThread();
+    rainfall::gpu::precompileArm();
+    rainfall::gpu::pipelinePrewarmFromDisk();
 
     {
         texturecache::Callbacks texCb = {};
@@ -3052,6 +3056,7 @@ void pipelineInit(SDL_GPUDevice* device, SDL_GPUTextureFormat swapchainFormat,
         g_rfTextureCache.init(texCb, (PaletteEntry*)g_palettes);
     }
     rainfall::logging::info("sdl", "gpu::pipelineInit complete");
+    return true;
 }
 
 void pipelineShutdown() {

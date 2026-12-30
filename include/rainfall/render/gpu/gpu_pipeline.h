@@ -28,7 +28,7 @@ struct PipelineConfig {
 
 
 namespace rainfall::gpu {
-void pipelineInit(SDL_GPUDevice* device,
+bool pipelineInit(SDL_GPUDevice* device,
                         SDL_GPUTextureFormat swapchainFormat,
                         SDL_GPUTextureFormat depthFormat,
                         const PipelineConfig* config);

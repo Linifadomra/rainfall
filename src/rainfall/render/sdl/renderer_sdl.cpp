@@ -1958,9 +1958,7 @@ static void releaseWindow() {
     rainfall::renderer::helpers::releaseOwnedWindow(s_window, s_ownsWindow);
 }
 
-bool rendererInit(const backend::InitParams* params) {
-    if (s_initialized) return true;
-    if (!params) return false;
+static bool startWithDriver(const backend::InitParams* params, const char* requestedDriver) {
     s_initParams    = *params;
     s_onEvent       = params->onEvent;
     s_getClearColor = params->getClearColor;
@@ -2108,31 +2106,18 @@ bool rendererInit(const backend::InitParams* params) {
 
     const SDL_GPUShaderFormat rfShaderFormats = SDL_GPU_SHADERFORMAT_SPIRV | SDL_GPU_SHADERFORMAT_DXIL |
                                                 SDL_GPU_SHADERFORMAT_MSL | SDL_GPU_SHADERFORMAT_METALLIB;
-    const char* rfForcedDriver = SDL_getenv("SDL_GPU_DRIVER");
     {
         const int nDrivers = SDL_GetNumGPUDrivers();
-        rainfall::logging::info("sdl", "SDL_GetNumGPUDrivers=%d formats=0x%x forcedDriver=%s debug=%d", nDrivers,
-                (unsigned)rfShaderFormats, rfForcedDriver ? rfForcedDriver : "(auto)",
+        rainfall::logging::info("sdl", "SDL_GetNumGPUDrivers=%d formats=0x%x requestedDriver=%s debug=%d", nDrivers,
+                (unsigned)rfShaderFormats, requestedDriver ? requestedDriver : "(auto)",
                 (int)gpuDebugMode);
         for (int i = 0; i < nDrivers; i++) {
             const char* name = SDL_GetGPUDriver(i);
             rainfall::logging::info("sdl", "  gpu driver[%d]=%s", i, name ? name : "(null)");
         }
     }
-    s_gpuDevice = nullptr;
-#if defined(_WIN32)
-    if (rfForcedDriver == nullptr) {
-        rainfall::logging::info("sdl", "trying SDL_CreateGPUDevice(driver=vulkan)");
-        s_gpuDevice = SDL_CreateGPUDevice(rfShaderFormats, gpuDebugMode, "vulkan");
-        if (!s_gpuDevice) {
-            rainfall::logging::warn("sdl", "vulkan backend unavailable, falling back: %s", SDL_GetError());
-        }
-    }
-#endif
-    if (!s_gpuDevice) {
-        rainfall::logging::info("sdl", "trying SDL_CreateGPUDevice(driver=%s)", rfForcedDriver ? rfForcedDriver : "(auto)");
-        s_gpuDevice = SDL_CreateGPUDevice(rfShaderFormats, gpuDebugMode, rfForcedDriver);
-    }
+    rainfall::logging::info("sdl", "trying SDL_CreateGPUDevice(driver=%s)", requestedDriver ? requestedDriver : "(auto)");
+    s_gpuDevice = SDL_CreateGPUDevice(rfShaderFormats, gpuDebugMode, requestedDriver);
     if (!s_gpuDevice) {
         rainfall::logging::error("sdl", "SDL_CreateGPUDevice failed: %s", SDL_GetError());
         rainfall::sdlgpu::releaseWindow();
@@ -2230,10 +2215,6 @@ bool rendererInit(const backend::InitParams* params) {
     }
     s_transferBuffer = s_transferBufferSlots[0];
 
-    if (!s_vertexBuffer || !s_transferBuffer) {
-        rainfall::logging::error("sdl", "Failed to create vertex/transfer buffers: %s", SDL_GetError());
-    }
-
     s_indexBufferSize = gpu::kRingBufferSize / 4;
     SDL_GPUBufferCreateInfo ibCI = {};
     ibCI.usage = SDL_GPU_BUFFERUSAGE_INDEX;
@@ -2251,8 +2232,13 @@ bool rendererInit(const backend::InitParams* params) {
     }
     s_indexTransferBuffer = s_indexTransferSlots[0];
 
-    if (!s_indexBuffer || !s_indexTransferBuffer) {
-        rainfall::logging::error("sdl", "Failed to create index/transfer buffers: %s", SDL_GetError());
+    bool buffersReady = true;
+    for (u32 slot = 0; slot < gpu::kFrameQueueDepth; slot++) {
+        buffersReady = buffersReady && s_vertexBufferSlots[slot] && s_transferBufferSlots[slot] &&
+                       s_indexBufferSlots[slot] && s_indexTransferSlots[slot];
+    }
+    if (!buffersReady) {
+        rainfall::logging::error("sdl", "Failed to create vertex/index buffers: %s", SDL_GetError());
     }
 
     tripleBufferInit(&s_frameQueue, gpu::kRingBufferSize,
@@ -2269,8 +2255,13 @@ bool rendererInit(const backend::InitParams* params) {
     pipelineConfig.callbacks.getSceneDepthSnapshot = getSceneDepthSnapshotCallback;
     rainfall::logging::info("sdl", "gpu::pipelineInit begin colorFmt=%d depthFmt=%d", (int)s_colorFormat,
             (int)s_depthFormat);
-    rainfall::gpu::pipelineInit(s_gpuDevice, s_colorFormat, s_depthFormat, &pipelineConfig);
-    rainfall::logging::info("sdl", "gpu::pipelineInit returned");
+    const bool pipelinesReady = rainfall::gpu::pipelineInit(s_gpuDevice, s_colorFormat, s_depthFormat, &pipelineConfig);
+    s_initialized = true;
+    if (!buffersReady || !pipelinesReady) {
+        rainfall::logging::error("sdl", "driver %s started but cannot draw", g_rfRenderState.backendName);
+        rainfall::sdlgpu::rendererShutdown();
+        return false;
+    }
 
     recalculateViewport(s_windowWidth, s_windowHeight);
 
@@ -2281,7 +2272,6 @@ bool rendererInit(const backend::InitParams* params) {
     g_rfRenderState.peekZHeight       = s_peekZHeight;
     rainfall::gpu::setGameBase((float)s_initParams.gameWidth, (float)s_initParams.gameHeight);
 
-    s_initialized = true;
     rainfall::logging::info("sdl", "sdl3gpu renderer init complete driver=%s %dx%d (render %dx%d)",
             g_rfRenderState.backendName, s_windowWidth, s_windowHeight, s_renderWidth,
             s_renderHeight);
@@ -2314,6 +2304,20 @@ bool rendererInit(const backend::InitParams* params) {
     rainfall::renderthread::noteRenderThreadActive(true);
 
     return true;
+}
+
+bool rendererInit(const backend::InitParams* params) {
+    if (s_initialized) return true;
+    if (!params) return false;
+
+    const char* forcedDriver = SDL_getenv("SDL_GPU_DRIVER");
+#if defined(_WIN32)
+    if (!forcedDriver) {
+        return rainfall::sdlgpu::startWithDriver(params, "vulkan") ||
+               rainfall::sdlgpu::startWithDriver(params, "direct3d12");
+    }
+#endif
+    return rainfall::sdlgpu::startWithDriver(params, forcedDriver);
 }
 
 static void stopRenderThread() {
