@@ -24,6 +24,7 @@
 #include <SDL3/SDL.h>
 #include <cstdio>
 #include <memory>
+#include <string>
 
 #include "rainfall/render/gx_internal/device.hpp"
 
@@ -717,6 +718,26 @@ static void drawTweakerPanel(const rainfall::dev::Panel& panel) {
         }
 
         if (ImGui::CollapsingHeader("Draw Stepper")) {
+            if (ImGui::Button("Benchmark next frame"))
+                rainfall::dev::frameReplayRequest();
+            ImGui::SameLine();
+            if (ImGui::Button("Export frame")) {
+                char* dir = SDL_GetPrefPath("Linifadomra", "Rainfall");
+                if (dir) {
+                    const std::string path = std::string(dir) + "frame-" +
+                                             std::to_string(SDL_GetTicksNS()) + ".rff";
+                    SDL_free(dir);
+                    rainfall::dev::frameReplayRequest(path.c_str());
+                }
+            }
+            if (const char* path = rainfall::dev::frameExportPath()) {
+                if (rainfall::dev::frameReplayResult().exported) {
+                    ImGui::TextWrapped("Saved %s", path);
+                    if (ImGui::Button("Copy path")) ImGui::SetClipboardText(path);
+                } else {
+                    ImGui::TextDisabled("If the file does not appear, check the log.");
+                }
+            }
             if (!rainfall::dev::frameSnapshotActive()) {
                 if (rainfall::dev::frameSnapshotPending()) {
                     ImGui::TextDisabled("Capturing the next frame...");

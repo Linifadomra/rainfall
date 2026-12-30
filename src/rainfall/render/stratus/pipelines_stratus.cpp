@@ -35,7 +35,7 @@ constexpr uint32_t kNoConfig = 0xFFFFFFFFu;
 constexpr unsigned kMaxBuildThreads = 4;
 constexpr uint32_t kRecipeMagic = 0x31525453u;
 
-constexpr const char* kClearVertexSource = R"(
+constexpr const char* kFullscreenVertexSource = R"(
 float4 main(uint vertex : SV_VertexID) : SV_Position {
     float2 corner = float2((vertex << 1) & 2, vertex & 2);
     return float4(corner * 2.0 - 1.0, 0.0, 1.0);
@@ -78,41 +78,78 @@ constexpr const char* kBlurFragmentSource = R"(
 struct Blur {
     int2 axis;
     int radius;
+    int _pad;
+    int2 origin;
+    int2 size;
 };
 [[vk::binding(0, 0)]] Texture2D<float4> source;
+[[vk::binding(0, 1)]] SamplerState linearSampler;
 [[vk::push_constant]] Blur blur;
 
 float4 main(float4 position : SV_Position) : SV_Target0 {
     uint width, height;
     source.GetDimensions(width, height);
-    const int2 pixel = int2(position.xy);
+    const float2 invSize = 1.0 / float2(width, height);
+    const int2 local = int2(position.xy);
     const int2 axis = blur.axis;
     const int radius = blur.radius;
-    const int center = dot(pixel, axis);
+    const int center = dot(local, axis);
     const int first = max(-radius, -center);
-    const int last = min(radius, dot(int2(width, height), axis) - center - 1);
+    const int last = min(radius, dot(blur.size, axis) - center - 1);
+    const float2 baseUv = (float2(local + blur.origin) + 0.5) * invSize;
+    const float2 stepUv = float2(axis) * invSize;
     float4 sum = 0.0;
-    for (int offset = first; offset <= last; offset++)
-        sum += source.Load(int3(pixel + axis * offset, 0));
+    int offset = first;
+    for (; offset + 1 <= last; offset += 2)
+        sum += source.SampleLevel(linearSampler, baseUv + stepUv * (float(offset) + 0.5), 0.0);
+    sum *= 2.0;
+    if (offset <= last)
+        sum += source.SampleLevel(linearSampler, baseUv + stepUv * float(offset), 0.0);
     return sum / float(last - first + 1);
 }
 )";
 
-constexpr const char* kDepthCopyFragmentSource = R"(
+constexpr const char* kDepthCopySource = R"(
 struct DepthCopy {
     float4 area;
     float2 targetSize;
 };
-[[vk::binding(0, 0)]] Texture2D<float> source;
+[[vk::binding(0, 0)]] Texture2D<float> depthSrc;
 [[vk::binding(0, 1)]] SamplerState nearest;
 [[vk::binding(0, 3)]] ConstantBuffer<DepthCopy> copy;
 
-float4 main(float4 position : SV_Position) : SV_Target0 {
-    const float2 at = copy.area.xy + position.xy / copy.targetSize * copy.area.zw;
-    const float z16 = (1.0 - source.SampleLevel(nearest, at, 0.0)) * 65535.0;
+float2 copyUV(float4 position) {
+    return copy.area.xy + position.xy / copy.targetSize * copy.area.zw;
+}
+
+float4 copyDepth(float2 at) {
+    const float z16 = (1.0 - depthSrc.SampleLevel(nearest, at, 0.0)) * 65535.0;
     const float high = floor(z16 / 256.0) / 255.0;
     const float low = fmod(z16, 256.0) / 255.0;
     return float4(high, high, high, low);
+}
+)";
+
+constexpr const char* kDepthCopyFragmentSource = R"(
+float4 main(float4 position : SV_Position) : SV_Target0 {
+    return copyDepth(copyUV(position));
+}
+)";
+
+constexpr const char* kDepthColorCopyFragmentSource = R"(
+struct Output {
+    float4 depth : SV_Target0;
+    float4 color : SV_Target1;
+};
+[[vk::binding(1, 0)]] Texture2D<float4> colorSrc;
+[[vk::binding(1, 1)]] SamplerState colorSamp;
+
+Output main(float4 position : SV_Position) {
+    const float2 at = copyUV(position);
+    Output o;
+    o.depth = copyDepth(at);
+    o.color = colorSrc.SampleLevel(colorSamp, at, 0.0);
+    return o;
 }
 )";
 
@@ -145,6 +182,7 @@ struct BuildRequest {
     rainfall::gpu::RenderState state;
     std::shared_ptr<ShaderEntry> shaders;
     bool wireframe;
+    bool depthStencil = true;
 };
 
 struct BuildResult {
@@ -173,6 +211,7 @@ stratus::PipelineHandle s_clearPipeline;
 stratus::PipelineHandle s_blurPipeline;
 stratus::PipelineHandle s_pokeDepthPipeline;
 stratus::PipelineHandle s_depthCopyPipeline;
+stratus::PipelineHandle s_depthColorCopyPipeline;
 
 stratus::ShaderHandle compile(stratus::ShaderStage stage, const std::string& source) {
     const std::vector<std::byte> code = s_compiler->compile({stage, source, "main"});
@@ -311,7 +350,8 @@ stratus::PrimitiveTopology topology(u8 primitive) {
 }
 
 stratus::PipelineHandle build(const ShaderPair& shaders, u8 primitive,
-                              const rainfall::gpu::RenderState& state, bool wireframe) {
+                              const rainfall::gpu::RenderState& state, bool wireframe,
+                              bool depthStencil) {
     static constexpr stratus::VertexBufferLayout kLayouts[] = {{rainfall::gpu::kFixedVertexStride}};
     static constexpr stratus::VertexAttribute kAttributes[] = {
         {0, 0, stratus::VertexFormat::Float3, 0},
@@ -330,9 +370,9 @@ stratus::PipelineHandle build(const ShaderPair& shaders, u8 primitive,
     desc.colorFormat = stratus::TextureFormat::RGBA8;
     desc.vertexBuffers = kLayouts;
     desc.attributes = kAttributes;
-    desc.depthStencil = true;
+    desc.depthStencil = depthStencil;
     desc.blend = blendState(state);
-    if (state.depthTest)
+    if (depthStencil && state.depthTest)
         desc.depth = {true, state.depthWrite != 0, compareOp(state.depthFunc)};
     const rainfall::gx::CullState cull = rainfall::gx::resolveCull(state.cullMode);
     if (cull.enabled)
@@ -347,49 +387,30 @@ stratus::PipelineHandle build(const ShaderPair& shaders, u8 primitive,
     return s_device->createPipeline(desc);
 }
 
-stratus::PipelineHandle buildClear() {
-    stratus::PipelineDesc desc;
-    desc.vertex = compile(stratus::ShaderStage::Vertex, kClearVertexSource);
-    desc.fragment = compile(stratus::ShaderStage::Fragment, kClearFragmentSource);
-    if (!desc.vertex || !desc.fragment)
-        return {};
-    desc.colorFormat = stratus::TextureFormat::RGBA8;
-    desc.depthStencil = true;
-    desc.depth = {true, true, stratus::CompareOp::Always};
-    return s_device->createPipeline(desc);
-}
+void buildFullscreenPipelines() {
+    const auto vertex = compile(stratus::ShaderStage::Vertex, kFullscreenVertexSource);
+    const auto buildPipeline = [&](const std::string& source, stratus::PipelineDesc desc = {}) {
+        desc.vertex = vertex;
+        desc.fragment = compile(stratus::ShaderStage::Fragment, source);
+        desc.colorFormat = stratus::TextureFormat::RGBA8;
+        if (!desc.vertex || !desc.fragment)
+            return stratus::PipelineHandle{};
+        return s_device->createPipeline(desc);
+    };
 
-stratus::PipelineHandle buildPokeDepth() {
-    stratus::PipelineDesc desc;
-    desc.vertex = compile(stratus::ShaderStage::Vertex, kClearVertexSource);
-    desc.fragment = compile(stratus::ShaderStage::Fragment, kPokeDepthFragmentSource);
-    if (!desc.vertex || !desc.fragment)
-        return {};
-    desc.colorFormat = stratus::TextureFormat::RGBA8;
-    desc.colorWriteMask = 0;
-    desc.depthStencil = true;
-    desc.depth = {true, true, stratus::CompareOp::Always};
-    return s_device->createPipeline(desc);
-}
+    stratus::PipelineDesc depth;
+    depth.depthStencil = true;
+    depth.depth = {true, true, stratus::CompareOp::Always};
+    s_clearPipeline = buildPipeline(kClearFragmentSource, depth);
+    depth.colorWriteMask = 0;
+    s_pokeDepthPipeline = buildPipeline(kPokeDepthFragmentSource, depth);
 
-stratus::PipelineHandle buildBlur() {
-    stratus::PipelineDesc desc;
-    desc.vertex = compile(stratus::ShaderStage::Vertex, kClearVertexSource);
-    desc.fragment = compile(stratus::ShaderStage::Fragment, kBlurFragmentSource);
-    if (!desc.vertex || !desc.fragment)
-        return {};
-    desc.colorFormat = stratus::TextureFormat::RGBA8;
-    return s_device->createPipeline(desc);
-}
-
-stratus::PipelineHandle buildDepthCopy() {
-    stratus::PipelineDesc desc;
-    desc.vertex = compile(stratus::ShaderStage::Vertex, kClearVertexSource);
-    desc.fragment = compile(stratus::ShaderStage::Fragment, kDepthCopyFragmentSource);
-    if (!desc.vertex || !desc.fragment)
-        return {};
-    desc.colorFormat = stratus::TextureFormat::RGBA8;
-    return s_device->createPipeline(desc);
+    s_blurPipeline = buildPipeline(kBlurFragmentSource);
+    const std::string depthCopy = kDepthCopySource;
+    s_depthCopyPipeline = buildPipeline(depthCopy + kDepthCopyFragmentSource);
+    const stratus::ColorTarget color = {stratus::TextureFormat::RGBA8};
+    s_depthColorCopyPipeline = buildPipeline(depthCopy + kDepthColorCopyFragmentSource,
+                                             {.extraTargets = std::span(&color, 1)});
 }
 
 void buildLoop() {
@@ -406,7 +427,8 @@ void buildLoop() {
         std::call_once(entry.once, [&] { compileShaders(entry); });
         stratus::PipelineHandle pipeline;
         if (entry.pair.vertex && entry.pair.fragment)
-            pipeline = build(entry.pair, request.primitive, request.state, request.wireframe);
+            pipeline = build(entry.pair, request.primitive, request.state, request.wireframe,
+                             request.depthStencil);
 
         lock.lock();
         s_buildResults.push_back({request.pipelineHash, pipeline});
@@ -447,18 +469,21 @@ bool wireframeForced() {
 }
 
 uint64_t pipelineHashWithWireframe(uint64_t shader, u8 primitive,
-                                   const rainfall::gpu::RenderState& state, bool wireframe) {
+                                   const rainfall::gpu::RenderState& state, bool wireframe,
+                                   bool depthStencil = true) {
     struct Key {
         uint64_t shader;
         rainfall::gpu::RenderState state;
         u8 primitive;
         bool wireframe;
+        bool depthStencil;
     } key;
     std::memset(&key, 0, sizeof(key));
     key.shader = shader;
     key.state = state;
     key.primitive = primitive;
     key.wireframe = wireframe;
+    key.depthStencil = depthStencil;
     return rainfall::gpu::hashBytes64(&key, sizeof(key), 0);
 }
 
@@ -530,10 +555,7 @@ void pipelinesInit(stratus::Device& device, const char* cacheDirectory) {
                            std::string();
     s_compiler = stratus::createShaderCompiler(
         {.cacheDirectory = s_cacheDirectory.empty() ? nullptr : s_cacheDirectory.c_str()});
-    s_clearPipeline = buildClear();
-    s_pokeDepthPipeline = buildPokeDepth();
-    s_blurPipeline = buildBlur();
-    s_depthCopyPipeline = buildDepthCopy();
+    buildFullscreenPipelines();
     startBuildThreads();
     if (s_cacheDirectory.empty())
         return;
@@ -553,6 +575,7 @@ void pipelinesShutdown() {
     s_pokeDepthPipeline = {};
     s_blurPipeline = {};
     s_depthCopyPipeline = {};
+    s_depthColorCopyPipeline = {};
     s_compiler.reset();
     s_device = nullptr;
 }
@@ -573,11 +596,16 @@ stratus::PipelineHandle depthCopyPipeline() {
     return s_depthCopyPipeline;
 }
 
+stratus::PipelineHandle depthColorCopyPipeline() {
+    return s_depthColorCopyPipeline;
+}
+
 bool pipelinesWait() {
     std::unique_lock lock(s_buildMutex);
+    const bool requested = !s_waiting.empty();
     collectLocked();
     if (s_waiting.empty())
-        return false;
+        return requested;
     s_doneSignal.wait(lock, [] {
         collectLocked();
         return s_waiting.empty();
@@ -600,12 +628,12 @@ uint64_t pipelineHash(uint64_t shader, u8 primitive, const rainfall::gpu::Render
 }
 
 stratus::PipelineHandle pipelineFor(const rainfall::gpu::FrameData& frame,
-                                    const rainfall::gpu::DrawCommand& command) {
+                                    const rainfall::gpu::DrawCommand& command, bool depthStencil) {
     if (command.shaderHash == 0)
         return {};
     const bool wireframe = wireframeForced();
     const uint64_t hash = pipelineHashWithWireframe(command.shaderHash, command.primitiveType,
-                                                    command.renderState, wireframe);
+                                                    command.renderState, wireframe, depthStencil);
 
     const auto found = s_pipelines.find(hash);
     if (found != s_pipelines.end()) {
@@ -630,8 +658,9 @@ stratus::PipelineHandle pipelineFor(const rainfall::gpu::FrameData& frame,
 
     s_cacheMisses++;
     const BuildRequest request = {hash, command.primitiveType, command.renderState, shaders->second,
-                                  wireframe};
-    saveRecipe(request, command.shaderHash);
+                                  wireframe, depthStencil};
+    if (depthStencil)
+        saveRecipe(request, command.shaderHash);
     enqueue(request);
     s_waiting.insert(hash);
     hurry(hash);

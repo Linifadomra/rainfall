@@ -1,6 +1,7 @@
 #include <gxt/run.h>
 
 #include "rainfall/log.h"
+#include "rainfall/dev/snapshot.h"
 #include "rainfall/render/rf/renderer.h"
 
 #define STB_IMAGE_STATIC
@@ -28,6 +29,9 @@
 
 constexpr int kTolerance = 2;
 
+static const char* s_exportDir = std::getenv("GXT_EXPORT");
+static bool s_replay = s_exportDir || std::getenv("GXT_REPLAY");
+
 struct Shot {
     std::atomic<bool> done{false};
     std::vector<unsigned char> rgba;
@@ -49,6 +53,9 @@ struct Result {
     std::string problem;
     Diff diff;
     std::string diffImage;
+#if RAINFALL_DEV_MODE
+    rainfall::dev::FrameReplayResult replay;
+#endif
 };
 
 struct SceneResult {
@@ -122,7 +129,7 @@ static bool capture(const GxtTest* test, const unsigned char* list, unsigned siz
     for (int frame = 0; frame < 600; frame++) {
         if (shot.done.load(std::memory_order_acquire)) {
             const uint64_t h = hashRgba(shot.rgba);
-            if (!settle || (havePrev && h == prevHash)) {
+            if (s_replay || !settle || (havePrev && h == prevHash)) {
                 return true;
             }
             prevHash = h;
@@ -143,6 +150,17 @@ static bool capture(const GxtTest* test, const unsigned char* list, unsigned siz
         }
         if (frame >= warmupFrames() && !requested) {
             requested = rainfall::renderer::requestScreenshot(onShot, &shot);
+#if RAINFALL_DEV_MODE
+            if (requested && s_replay) {
+                std::string path;
+                if (s_exportDir) {
+                    std::string name = test->name;
+                    std::replace(name.begin(), name.end(), '/', '_');
+                    path = std::string(s_exportDir) + "/" + name + (list ? "_dl.rff" : ".rff");
+                }
+                rainfall::dev::frameReplayRequest(path.c_str());
+            }
+#endif
         }
         rainfall::renderer::endFrame();
     }
@@ -332,8 +350,12 @@ struct Backend {
 };
 
 constexpr Backend kBackends[] = {
+#if defined(__APPLE__)
+    {"metal", rainfall::backend::Choice::Auto},
+#else
     {"vulkan", rainfall::backend::Choice::Vulkan},
     {"opengl", rainfall::backend::Choice::Opengl},
+#endif
 };
 
 static const char* selfExePath(char* buf, uint32_t buflen) {
@@ -468,6 +490,32 @@ static int runAllBackends(int argc, char** argv) {
     return status;
 }
 
+#if RAINFALL_DEV_MODE
+static void writeReplayJson(std::FILE* f, const rainfall::dev::FrameReplayResult& replay) {
+    std::fprintf(f, ", \"replay_ok\": %s", replay.samples ? "true" : "false");
+    if (!replay.samples)
+        return;
+
+    std::fprintf(f, ", \"hash\": \"%016llx\", \"draws\": %u, \"copies\": %u, \"uniform_bytes\": %u"
+                    ", \"samples\": %u, \"p10_us\": %.3f, \"median_us\": %.3f, \"p90_us\": %.3f",
+                 static_cast<unsigned long long>(replay.pixelHash), replay.draws, replay.copies,
+                 replay.uniformBytes, replay.samples, replay.p10Us, replay.medianUs, replay.p90Us);
+    if (replay.gpuSamples)
+        std::fprintf(f, ", \"gpu_samples\": %u, \"gpu_p10_us\": %.3f, \"gpu_median_us\": %.3f, "
+                        "\"gpu_p90_us\": %.3f", replay.gpuSamples, replay.gpuP10Us,
+                     replay.gpuMedianUs, replay.gpuP90Us);
+    if (replay.sustainedUs > 0)
+        std::fprintf(f, ", \"sustained_us\": %.3f", replay.sustainedUs);
+    std::fprintf(f, ", \"commands\": {");
+    const char* separator = "";
+    for (const auto& [name, count] : replay.commands) {
+        std::fprintf(f, "%s\"%.*s\": %u", separator, int(name.size()), name.data(), count);
+        separator = ", ";
+    }
+    std::fputc('}', f);
+}
+#endif
+
 static void writeJson(const char* path, const std::vector<SceneResult>& scenes) {
     std::FILE* f = std::fopen(path, "w");
     if (!f) {
@@ -481,8 +529,13 @@ static void writeJson(const char* path, const std::vector<SceneResult>& scenes) 
             if (!r->ran) {
                 continue;
             }
-            std::fprintf(f, "%s  \"%s%s\": {\"ok\": %s, \"bad\": %d}", first ? "" : ",\n", s.name.c_str(), suffix,
+            std::fprintf(f, "%s  \"%s%s\": {\"ok\": %s, \"bad\": %d", first ? "" : ",\n", s.name.c_str(), suffix,
                          r->ok ? "true" : "false", r->ok ? 0 : r->diff.bad);
+#if RAINFALL_DEV_MODE
+            if (s_replay)
+                writeReplayJson(f, r->replay);
+#endif
+            std::fputc('}', f);
             first = false;
         }
     }
@@ -491,18 +544,30 @@ static void writeJson(const char* path, const std::vector<SceneResult>& scenes) 
 }
 
 int main(int argc, char** argv) {
+    const bool fromFile = argc > 1 && std::strcmp(argv[1], "--replay") == 0;
+    const bool sustained = fromFile && argc == 4 && std::strcmp(argv[3], "--sustained") == 0;
+    if (fromFile && ((!sustained && argc != 3) || s_exportDir || std::getenv("GXT_WINDOWED"))) {
+        std::fprintf(stderr, "Usage: pluviometer --replay frame.rff [--sustained] (headless only)\n");
+        return 2;
+    }
+    s_replay |= fromFile;
     const char* backendName = std::getenv("GXT_BACKEND");
+    if (fromFile && !backendName) backendName = kBackends[0].name;
     const Backend* backend = backendName ? findBackend(backendName) : nullptr;
     if (!backend) {
         if (backendName && std::strcmp(backendName, "all") != 0) {
-            std::fprintf(stderr, "unknown GXT_BACKEND '%s' (use vulkan, opengl or all)\n", backendName);
+            std::fprintf(stderr, "unknown GXT_BACKEND '%s'\n", backendName);
             return 2;
         }
         return runAllBackends(argc, argv);
     }
 
     if (!std::getenv("GXT_WINDOWED")) {
+#if defined(__APPLE__)
+        setenv("SDL_VIDEO_DRIVER", "dummy", 0);
+#else
         setenv("SDL_VIDEO_DRIVER", "offscreen", 0);
+#endif
     }
     char exeBuf[4096];
     struct stat exeStat = {};
@@ -511,8 +576,14 @@ int main(int argc, char** argv) {
     static char cacheDirBuf[96];
     snprintf(cacheDirBuf, sizeof(cacheDirBuf), "/tmp/pluviometer_shader_cache_%llx_%llx",
              (unsigned long long)exeStat.st_mtime, (unsigned long long)exeStat.st_size);
-    const char* cacheDir = cacheDirBuf;
-    mkdir(cacheDir, 0755);
+    mkdir(cacheDirBuf, 0755);
+    std::string cachePath = cacheDirBuf;
+    struct stat frameStat = {};
+    if (fromFile && stat(argv[2], &frameStat) == 0) {
+        cachePath += "/frame_" + std::to_string(frameStat.st_ino) + "_" + std::to_string(frameStat.st_mtime);
+        mkdir(cachePath.c_str(), 0755);
+    }
+    const char* cacheDir = cachePath.c_str();
 
     auto envOr = [](const char* key) -> const char* {
         const char* v = std::getenv(key);
@@ -544,7 +615,13 @@ int main(int argc, char** argv) {
         *a = 1.0f;
     };
 
-    if (!std::getenv("GXT_VERBOSE")) {
+#if !RAINFALL_DEV_MODE
+    if (s_replay) {
+        std::fprintf(stderr, "GXT_REPLAY requires RAINFALL_DEV_MODE=ON\n");
+        return 2;
+    }
+#endif
+    if (!std::getenv("GXT_VERBOSE") && !s_replay) {
         rainfall::logging::setMinLevel(rainfall::LogLevel::Error);
     }
     rainfall::renderer::setClipDepthRemapEnabled(1);
@@ -555,6 +632,25 @@ int main(int argc, char** argv) {
     }
     std::fprintf(stderr, "pluviometer: renderer init ok for backend %s\n", backend->name);
 
+#if RAINFALL_DEV_MODE
+    if (fromFile) {
+        const bool ok = rainfall::dev::replayFrameFile(argv[2], sustained);
+        if (ok) {
+            for (const auto& [name, count] : rainfall::dev::frameReplayResult().commands)
+                std::fprintf(stderr, "  %.*s %u\n", int(name.size()), name.data(), count);
+        }
+        if (const char* path = std::getenv("GXT_JSON")) {
+            SceneResult scene;
+            scene.name = "frame";
+            scene.immediate.ran = true;
+            scene.immediate.ok = ok;
+            scene.immediate.replay = rainfall::dev::frameReplayResult();
+            writeJson(path, {scene});
+        }
+        rainfall::renderer::shutdown();
+        return ok ? 0 : 1;
+    }
+#endif
     static unsigned char fifo[64 * 1024];
     GXInit(fifo, sizeof(fifo));
 
@@ -598,6 +694,15 @@ int main(int argc, char** argv) {
                 continue;
             }
             result = check(label, test->name, shot);
+#if RAINFALL_DEV_MODE
+            if (s_replay) {
+                result.replay = rainfall::dev::frameReplayResult();
+                if (!result.replay.samples || (s_exportDir && !result.replay.exported)) {
+                    result.ok = false;
+                    result.problem = "frame replay failed";
+                }
+            }
+#endif
         }
         scenes.push_back(std::move(scene));
     }
