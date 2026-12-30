@@ -29,6 +29,7 @@ extern "C" unsigned int __stdcall timeEndPeriod(unsigned int uPeriod);
 #include "rainfall/platform/pc.h"
 #include "rainfall/audio/audio.h"
 #include "audio_engine_pc.h"
+#include "ast_file.hpp"
 #include "rainfall/audio/audio_sdl_device.h"
 
 void PC_MixAST(s16* output, int numSamples);
@@ -430,7 +431,7 @@ struct ASTBlockHeader {
     u8 padding[48];
 };
 
-static FILE* g_astFile = nullptr;
+static AstFile g_astFile;
 static ASTHeader g_astHeader;
 static bool g_astPlaying = false;
 static u32 g_astTokenCounter = 0;
@@ -540,7 +541,7 @@ static void decodeAFCADPCM(const u8* src, s16* dst, int numSamples, ADPCMState* 
 static bool astSeekToBlock(u32 block) {
     if (g_astBlockSamples == 0) return false;
     long offset = (long)(0x40 + (long)block * (long)(g_astHeader.blockSize * g_astHeader.channels + 32));
-    if (fseek(g_astFile, offset, SEEK_SET) != 0) return false;
+    if (!g_astFile.seek(offset)) return false;
     g_astCurrentBlock = block;
     g_astBlockStartSample = block * g_astBlockSamples;
     return true;
@@ -555,10 +556,10 @@ static bool astReadBlockStartHistory(u32 block, s16* yn1L, s16* yn2L, s16* yn1R,
     if (block == 0) return true;
 
     long offset = (long)(0x40 + (long)(block - 1) * (long)(g_astHeader.blockSize * g_astHeader.channels + 32));
-    if (fseek(g_astFile, offset, SEEK_SET) != 0) return false;
+    if (!g_astFile.seek(offset)) return false;
 
     u8 hdr[32];
-    if (fread(hdr, 1, 32, g_astFile) != 32) return false;
+    if (!g_astFile.read(hdr, 32)) return false;
     if (hdr[0] != 'B' || hdr[1] != 'L' || hdr[2] != 'C' || hdr[3] != 'K') return false;
 
     *yn1L = (s16)((hdr[8]  << 8) | hdr[9]);
@@ -593,12 +594,12 @@ static bool decodeNextASTBlock() {
     }
 
     u8 blockHeader[32];
-    if (fread(blockHeader, 1, 32, g_astFile) != 32) {
+    if (!g_astFile.read(blockHeader, 32)) {
         if (g_astLooping) {
             u32 restartBlock = (g_astBlockSamples != 0) ? (g_astLoopStart / g_astBlockSamples) : 0;
             if (!astReadBlockStartHistory(restartBlock, &loopYn1L, &loopYn2L, &loopYn1R, &loopYn2R)
                 || !astSeekToBlock(restartBlock)) {
-                fseek(g_astFile, 0x40, SEEK_SET);
+                g_astFile.seek(0x40);
                 g_astCurrentBlock = 0;
                 g_astBlockStartSample = 0;
                 g_astAdpcmL = {0, 0, 0};
@@ -606,7 +607,7 @@ static bool decodeNextASTBlock() {
             } else {
                 loopSeek = true;
             }
-            if (fread(blockHeader, 1, 32, g_astFile) != 32) {
+            if (!g_astFile.read(blockHeader, 32)) {
                 return false;
             }
         } else {
@@ -641,7 +642,7 @@ static bool decodeNextASTBlock() {
     }
 
     static u8 blockData[65536];
-    if (fread(blockData, 1, totalAudioBytes, g_astFile) != totalAudioBytes) {
+    if (!g_astFile.read(blockData, totalAudioBytes)) {
         g_astPlaying = false;
         return false;
     }
@@ -856,16 +857,14 @@ namespace rainfall::audio {
 u32 PC_PlayAST(const char* filename, bool loop) {
     PC_StopAST(0);
 
-    rainfall::audio::g_astFile = fopen(filename, "rb");
-    if (!rainfall::audio::g_astFile) {
-        rainfall::logging::error("audio", "PC_PlayAST: fopen failed for '%s'", filename);
+    if (!rainfall::audio::g_astFile.open(filename)) {
+        rainfall::logging::error("audio", "PC_PlayAST: could not open '%s'", filename);
         return 0;
     }
 
     u8 headerData[0x40];
-    if (fread(headerData, 1, 0x40, rainfall::audio::g_astFile) != 0x40) {
-        fclose(rainfall::audio::g_astFile);
-        rainfall::audio::g_astFile = nullptr;
+    if (!rainfall::audio::g_astFile.read(headerData, 0x40)) {
+        rainfall::audio::g_astFile.close();
         return 0;
     }
 
@@ -880,8 +879,7 @@ u32 PC_PlayAST(const char* filename, bool loop) {
     rainfall::audio::g_astHeader.blockSize    = ((u32)headerData[0x20] << 24) | ((u32)headerData[0x21] << 16) | ((u32)headerData[0x22] << 8) | headerData[0x23];
 
     if (rainfall::audio::g_astHeader.magic != 0x5354524D) {
-        fclose(rainfall::audio::g_astFile);
-        rainfall::audio::g_astFile = nullptr;
+        rainfall::audio::g_astFile.close();
         return 0;
     }
 
@@ -1234,10 +1232,7 @@ void PC_StopAST(u32 token) {
         SDL_WaitThread(rainfall::audio::g_astThread, nullptr);
         rainfall::audio::g_astThread = nullptr;
     }
-    if (rainfall::audio::g_astFile) {
-        fclose(rainfall::audio::g_astFile);
-        rainfall::audio::g_astFile = nullptr;
-    }
+    rainfall::audio::g_astFile.close();
     SDL_LockMutex(rainfall::audio::g_astDecodeLock);
     rainfall::audio::g_astDecodePos = 0;
     rainfall::audio::g_astDecodeLen = 0;
