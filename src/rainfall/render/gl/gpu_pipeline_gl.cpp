@@ -180,13 +180,16 @@ static void invalidateCachedDrawStateInternal() {
     s_lastBoundDrawVao = 0;
 }
 
-void invalidateCachedDrawState() {
-    rainfall::gl::invalidateCachedDrawStateInternal();
-    s_flushTexCacheValid = false;
-}
-
 void invalidateFlushTextureCache() {
     s_flushTexCacheValid = false;
+    s_flushCurrentTextureUnit = -1;
+    memset(s_flushBoundTextures, 0xFF, sizeof(s_flushBoundTextures));
+    memset(s_flushBoundSamplers, 0xFF, sizeof(s_flushBoundSamplers));
+}
+
+void invalidateCachedDrawState() {
+    rainfall::gl::invalidateCachedDrawStateInternal();
+    rainfall::gl::invalidateFlushTextureCache();
 }
 
 void invalidateRasterStateAfterPass() {
