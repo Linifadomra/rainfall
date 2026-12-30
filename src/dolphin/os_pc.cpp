@@ -209,7 +209,9 @@ BOOL OSSendMessage(OSMessageQueue* queue, OSMessage msg, s32 flags) {
         pthread_mutex_unlock(m);
     }
 #endif
-    OSRestoreInterrupts(enabled);
+    if (!enabled) {
+        OSDisableInterrupts();
+    }
     return TRUE;
 }
 
@@ -260,7 +262,9 @@ BOOL OSReceiveMessage(OSMessageQueue* queue, OSMessage* msg, s32 flags) {
         pthread_mutex_unlock(m);
     }
 #endif
-    OSRestoreInterrupts(enabled);
+    if (!enabled) {
+        OSDisableInterrupts();
+    }
     return TRUE;
 }
 
