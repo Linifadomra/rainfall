@@ -21,6 +21,11 @@ namespace rainfall::deferred {
 void flushDeferredReleases();
 } // namespace rainfall::deferred
 
+namespace rainfall::texturepack {
+void flushDeferredPackDeletesGL();
+void drainDeferredPackDeletesGL(bool hasContext);
+} // namespace rainfall::texturepack
+
 #include "rainfall/heap_diag.h"
 #include "rainfall/log.h"
 #include "rainfall/dev/dev.h"
@@ -2441,6 +2446,7 @@ static void processFrame(gpu::FrameData* frameData) {
 
     rainfall::texturecache::flushDeferred();
     g_rfBackend->efbFlushDeferredDestroy();
+    rainfall::texturepack::flushDeferredPackDeletesGL();
     rainfall::deferred::flushDeferredReleases();
 }
 
@@ -2838,6 +2844,7 @@ void rainfall::backend::GL::shutdown() {
         rainfall::gl::destroyPersistentVertexPages();
 
         rainfall::texturecache::flushDeferred();
+        rainfall::texturepack::drainDeferredPackDeletesGL(true);
         rainfall::deferred::flushDeferredReleases();
         rainfall::gl::backendBootstrapShutdown();
         rainfall::gl::deleteOffscreenTargets();
@@ -2866,6 +2873,7 @@ void rainfall::backend::GL::shutdown() {
         rainfall::gl::discardPersistentVertexPages();
         rainfall::gl::pipelineDiscardWithoutContext();
         rainfall::gl::shaderDiscardWithoutContext();
+        rainfall::texturepack::drainDeferredPackDeletesGL(false);
     }
     if (rainfall::gl::s_cpuDepthBuffer) { free(rainfall::gl::s_cpuDepthBuffer); rainfall::gl::s_cpuDepthBuffer = nullptr; }
 

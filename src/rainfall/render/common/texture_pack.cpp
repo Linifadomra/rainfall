@@ -48,8 +48,15 @@ u64 rainfall::texpack::hashImage(const void* imagePtr, u16 width, u16 height, u8
 
 #if HAS_SDL3
 #include <SDL3/SDL.h>
-#else
+#elif !defined(_WIN32)
 #include <strings.h>
+#endif
+
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include "rainfall/utility/pc_windows.h"
 #endif
 
 #define STB_IMAGE_STATIC
@@ -62,11 +69,13 @@ u64 rainfall::texpack::hashImage(const void* imagePtr, u16 width, u16 height, u8
 
 #include <algorithm>
 #include <atomic>
-#include <mutex>
+#include <condition_variable>
 #include <filesystem>
+#include <limits>
 #include <map>
 #include <mutex>
 #include <string>
+#include <thread>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -79,6 +88,104 @@ using PackString = std::basic_string<char, std::char_traits<char>, rainfall::Hos
 
 namespace rainfall::texpack {
 namespace {
+
+#ifdef _WIN32
+bool utf8ToWide(const char* text, std::wstring& out)
+{
+    out.clear();
+    if (!text || text[0] == '\0') {
+        return false;
+    }
+    const size_t len = strlen(text);
+    if (len > (size_t)std::numeric_limits<int>::max()) {
+        return false;
+    }
+    const int wideLen = MultiByteToWideChar(
+        CP_UTF8, MB_ERR_INVALID_CHARS, text, (int)len, nullptr, 0);
+    if (wideLen <= 0) {
+        return false;
+    }
+    out.resize((size_t)wideLen);
+    const int written = MultiByteToWideChar(
+        CP_UTF8, MB_ERR_INVALID_CHARS, text, (int)len, out.data(), wideLen);
+    if (written != wideLen) {
+        out.clear();
+        return false;
+    }
+    return true;
+}
+
+std::string wideToUtf8(const std::wstring& wide)
+{
+    if (wide.empty() || wide.size() > (size_t)std::numeric_limits<int>::max()) {
+        return {};
+    }
+    const int utf8Len = WideCharToMultiByte(
+        CP_UTF8, WC_ERR_INVALID_CHARS, wide.data(), (int)wide.size(), nullptr, 0, nullptr, nullptr);
+    if (utf8Len <= 0) {
+        return {};
+    }
+    std::string out((size_t)utf8Len, '\0');
+    const int written = WideCharToMultiByte(
+        CP_UTF8, WC_ERR_INVALID_CHARS, wide.data(), (int)wide.size(), out.data(), utf8Len, nullptr, nullptr);
+    if (written != utf8Len) {
+        return {};
+    }
+    return out;
+}
+
+fs::path utf8ToPath(const char* utf8)
+{
+    if (!utf8 || utf8[0] == '\0') {
+        return {};
+    }
+    std::wstring wide;
+    if (!utf8ToWide(utf8, wide)) {
+        return {};
+    }
+    return fs::path(std::move(wide));
+}
+
+std::string pathToUtf8(const fs::path& p)
+{
+    return wideToUtf8(p.native());
+}
+
+struct PngWriteCtx {
+    HANDLE handle = INVALID_HANDLE_VALUE;
+    bool ok = true;
+};
+
+void writePngCallback(void* context, void* data, int size)
+{
+    PngWriteCtx* ctx = (PngWriteCtx*)context;
+    if (!ctx || ctx->handle == INVALID_HANDLE_VALUE || !ctx->ok || size <= 0) {
+        return;
+    }
+    const u8* ptr = (const u8*)data;
+    size_t remaining = (size_t)size;
+    while (remaining > 0) {
+        DWORD written = 0;
+        const DWORD chunk = remaining > 0x7fffffffu ? 0x7fffffffu : (DWORD)remaining;
+        if (!WriteFile(ctx->handle, ptr, chunk, &written, nullptr) || written == 0) {
+            ctx->ok = false;
+            return;
+        }
+        ptr += written;
+        remaining -= written;
+    }
+}
+#else
+fs::path utf8ToPath(const char* utf8)
+{
+    return (utf8 && utf8[0] != '\0') ? fs::path(utf8) : fs::path();
+}
+
+std::string pathToUtf8(const fs::path& p)
+{
+    return p.string();
+}
+#endif
 
 #if HAS_SDL3
 void* readFile(const char* path, size_t* outSize)
@@ -98,6 +205,48 @@ bool equalsIgnoreCase(const char* left, const char* right, size_t length)
 #else
 void* readFile(const char* path, size_t* outSize)
 {
+#ifdef _WIN32
+    std::wstring wpath;
+    if (!utf8ToWide(path, wpath)) {
+        return nullptr;
+    }
+    HANDLE hFile = CreateFileW(
+        wpath.c_str(), GENERIC_READ,
+        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+        nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (hFile == INVALID_HANDLE_VALUE) {
+        return nullptr;
+    }
+    LARGE_INTEGER fileSizeLi = {};
+    if (!GetFileSizeEx(hFile, &fileSizeLi) || fileSizeLi.QuadPart <= 0 ||
+        (unsigned long long)fileSizeLi.QuadPart > (unsigned long long)std::numeric_limits<size_t>::max()) {
+        CloseHandle(hFile);
+        return nullptr;
+    }
+    const size_t fileSize = (size_t)fileSizeLi.QuadPart;
+    u8* fileData = (u8*)malloc(fileSize);
+    if (!fileData) {
+        CloseHandle(hFile);
+        return nullptr;
+    }
+    size_t totalRead = 0;
+    while (totalRead < fileSize) {
+        const size_t remaining = fileSize - totalRead;
+        const DWORD chunk = remaining > 0x7fffffffu ? 0x7fffffffu : (DWORD)remaining;
+        DWORD bytesRead = 0;
+        if (!ReadFile(hFile, fileData + totalRead, chunk, &bytesRead, nullptr) || bytesRead == 0) {
+            free(fileData);
+            CloseHandle(hFile);
+            return nullptr;
+        }
+        totalRead += bytesRead;
+    }
+    CloseHandle(hFile);
+    if (outSize) {
+        *outSize = fileSize;
+    }
+    return fileData;
+#else
     FILE* file = fopen(path, "rb");
     if (!file) {
         return nullptr;
@@ -114,10 +263,11 @@ void* readFile(const char* path, size_t* outSize)
     }
     fclose(file);
 
-    if (fileData) {
+    if (fileData && outSize) {
         *outSize = (size_t)fileSize;
     }
     return fileData;
+#endif
 }
 
 void freeFile(void* fileData)
@@ -127,7 +277,11 @@ void freeFile(void* fileData)
 
 bool equalsIgnoreCase(const char* left, const char* right, size_t length)
 {
+#ifdef _WIN32
+    return _strnicmp(left, right, length) == 0;
+#else
     return strncasecmp(left, right, length) == 0;
+#endif
 }
 #endif
 
@@ -225,13 +379,65 @@ std::vector<CustomPackDirEntry, rainfall::HostAllocator<CustomPackDirEntry> > s_
 rainfall::PackString s_rootDir;
 rainfall::PackString s_dumpDir;
 
-bool s_initialized  = false;
-u64  s_scanEpoch    = 0;
+std::atomic<bool> s_initialized{false};
+std::atomic<u64>  s_scanEpoch{0};
+std::atomic<u64>  s_scanGeneration{0};
+std::atomic<u32>  s_packCount{0};
+std::atomic<u32>  s_textureCount{0};
 std::atomic<bool> s_enabled{true};
 std::atomic<bool> s_dumpEnabled{false};
 std::atomic<bool> s_hasPacks{false};
+std::atomic<bool> s_scanning{false};
+std::atomic<bool> s_scanCancel{false};
 u32  s_overrideHits = 0;
 u32  s_unsupportedWarned = 0;
+
+std::mutex s_scanCtrlMutex;
+std::condition_variable s_scanCv;
+std::thread s_scanThread;
+bool s_scanActive = false;
+bool s_rescanPending = false;
+bool s_allowScans = false;
+
+void stopScanWorker()
+{
+    std::thread workerToJoin;
+    {
+        std::unique_lock<std::mutex> lock(s_scanCtrlMutex);
+        s_allowScans = false;
+        s_rescanPending = false;
+        s_scanCancel.store(true, std::memory_order_release);
+        s_scanEpoch.fetch_add(1, std::memory_order_acq_rel);
+        s_scanCv.wait(lock, []() { return !s_scanActive; });
+        if (s_scanThread.joinable() && s_scanThread.get_id() != std::this_thread::get_id()) {
+            workerToJoin = std::move(s_scanThread);
+        }
+    }
+    if (workerToJoin.joinable()) {
+        workerToJoin.join();
+    }
+}
+
+struct DeferredReleaseBatch {
+    IRFTexturePackBackend* backend = nullptr;
+    u64 generation = 0;
+    std::vector<void*, rainfall::HostAllocator<void*> > textures;
+};
+
+// Lock order: s_mutex -> s_pendingQueueMutex (leaf), s_backendReleaseMutex -> s_pendingQueueMutex (leaf).
+// s_mutex and s_backendReleaseMutex never nest; invalidateDecodedAll() and releaseTexture() run outside s_mutex.
+std::mutex s_pendingQueueMutex;
+std::vector<DeferredReleaseBatch, rainfall::HostAllocator<DeferredReleaseBatch> > s_pendingReleases;
+std::mutex s_backendReleaseMutex;
+IRFTexturePackBackend* s_activeReleaseBackend = nullptr;
+u64 s_activeReleaseGen = 0;
+u64 s_backendGen = 0;
+
+bool scanAborted(u64 scanEpoch)
+{
+    return s_scanCancel.load(std::memory_order_acquire) ||
+           s_scanEpoch.load(std::memory_order_acquire) != scanEpoch;
+}
 
 struct PaletteRecord {
     std::shared_ptr<const std::vector<u8> > raw;
@@ -722,8 +928,12 @@ bool hasSupportedExt(const std::string& fname, size_t dot)
     return len == 5 && equalsIgnoreCase(ext, ".jpeg", 5);
 }
 
-void scanPackDir(TexturePack& pack, const fs::path& dirPath, u32* mipsLinked)
+void scanPackDir(TexturePack& pack, const fs::path& dirPath, u32* mipsLinked, u64 scanEpoch)
 {
+    if (scanAborted(scanEpoch)) {
+        return;
+    }
+
     struct ParsedFile {
         std::string name;
         u64 hash;
@@ -743,10 +953,11 @@ void scanPackDir(TexturePack& pack, const fs::path& dirPath, u32* mipsLinked)
     bool hasMips = false;
 
     std::error_code ec;
-    for (const auto& entry : fs::directory_iterator(dirPath, ec)) {
-        if (ec) {
-            break;
+    for (fs::directory_iterator it(dirPath, ec), end; !ec && it != end; it.increment(ec)) {
+        if (scanAborted(scanEpoch)) {
+            return;
         }
+        const auto& entry = *it;
         std::error_code stEc;
         const bool isLink = entry.is_symlink(stEc);
         if (stEc) {
@@ -754,7 +965,10 @@ void scanPackDir(TexturePack& pack, const fs::path& dirPath, u32* mipsLinked)
         }
         if (entry.is_directory(stEc)) {
             if (!isLink) {
-                subdirs.push_back({ entry.path().filename().string(), entry.path() });
+                std::string subName = pathToUtf8(entry.path().filename());
+                if (!subName.empty()) {
+                    subdirs.push_back({ std::move(subName), entry.path() });
+                }
             }
             continue;
         }
@@ -762,8 +976,8 @@ void scanPackDir(TexturePack& pack, const fs::path& dirPath, u32* mipsLinked)
             continue;
         }
 
-        const std::string fname = entry.path().filename().string();
-        if (fname.find(".mat.") != std::string::npos) {
+        const std::string fname = pathToUtf8(entry.path().filename());
+        if (fname.empty() || fname.find(".mat.") != std::string::npos) {
             continue;
         }
         const size_t dot = fname.rfind('.');
@@ -785,15 +999,22 @@ void scanPackDir(TexturePack& pack, const fs::path& dirPath, u32* mipsLinked)
         files.push_back({ fname, hash, tlutHash, width, height, format, mipIdx });
     }
 
+    if (scanAborted(scanEpoch)) {
+        return;
+    }
+
     if (!files.empty()) {
+        std::string dirPrefix = pathToUtf8(dirPath);
+        if (dirPrefix.empty()) {
+            return;
+        }
+        if (dirPrefix.back() != '/' && dirPrefix.back() != '\\') {
+            dirPrefix.push_back('/');
+        }
+
         std::sort(files.begin(), files.end(), [](const ParsedFile& a, const ParsedFile& b) {
             return naturalLess(a.name, b.name);
         });
-
-        std::string dirPrefix = dirPath.string();
-        if (!dirPrefix.empty() && dirPrefix.back() != '/' && dirPrefix.back() != '\\') {
-            dirPrefix.push_back('/');
-        }
 
         std::unordered_map<PackKey, PackEntry*, PackKeyHash> dirBases;
         for (const ParsedFile& f : files) {
@@ -827,18 +1048,29 @@ void scanPackDir(TexturePack& pack, const fs::path& dirPath, u32* mipsLinked)
         return naturalLess(a.name, b.name);
     });
     for (const SubDir& sub : subdirs) {
-        scanPackDir(pack, sub.path, mipsLinked);
+        if (scanAborted(scanEpoch)) {
+            return;
+        }
+        scanPackDir(pack, sub.path, mipsLinked, scanEpoch);
     }
 }
 
-bool loadPackFromDir(TexturePack& pack, const fs::path& dirPath)
+bool loadPackFromDir(TexturePack& pack, const fs::path& dirPath, u64 scanEpoch)
 {
+    if (dirPath.empty() || scanAborted(scanEpoch)) {
+        return false;
+    }
+
     pack.index.clear();
-    pack.rootPath = dirPath.string().c_str();
-    pack.name     = dirPath.filename().string().c_str();
+    pack.rootPath = pathToUtf8(dirPath).c_str();
+    pack.name     = pathToUtf8(dirPath.filename()).c_str();
 
     u32 mipsLinked = 0;
-    scanPackDir(pack, dirPath, &mipsLinked);
+    scanPackDir(pack, dirPath, &mipsLinked, scanEpoch);
+    if (scanAborted(scanEpoch)) {
+        pack.index.clear();
+        return false;
+    }
 
     pack.paletteVariantTexHashes.clear();
     for (const auto& kv : pack.index) {
@@ -854,16 +1086,63 @@ bool loadPackFromDir(TexturePack& pack, const fs::path& dirPath)
     return !pack.index.empty();
 }
 
-void releaseGpuCacheLocked()
+void takeGpuCacheLocked()
 {
-    for (auto& kv : s_gpuCache) {
-        if (kv.second.texture && s_backend) {
-            s_backend->releaseTexture(kv.second.texture);
+    DeferredReleaseBatch batch;
+    batch.backend = s_backend;
+    batch.generation = s_backendGen;
+    batch.textures.reserve(s_gpuCache.size());
+    for (const auto& kv : s_gpuCache) {
+        if (kv.second.texture) {
+            batch.textures.push_back(kv.second.texture);
         }
     }
     s_gpuCache.clear();
-    std::lock_guard<std::mutex> infoLock(s_infoMutex);
-    s_packTexInfo.clear();
+    {
+        std::lock_guard<std::mutex> infoLock(s_infoMutex);
+        s_packTexInfo.clear();
+    }
+    if (batch.backend && !batch.textures.empty()) {
+        std::lock_guard<std::mutex> qLock(s_pendingQueueMutex);
+        s_pendingReleases.push_back(std::move(batch));
+    }
+}
+
+void flushGpuReleasesLocked()
+{
+    std::vector<DeferredReleaseBatch, rainfall::HostAllocator<DeferredReleaseBatch> > ready;
+    {
+        std::lock_guard<std::mutex> qLock(s_pendingQueueMutex);
+        if (s_pendingReleases.empty()) {
+            return;
+        }
+        size_t kept = 0;
+        for (size_t i = 0; i < s_pendingReleases.size(); i++) {
+            DeferredReleaseBatch& batch = s_pendingReleases[i];
+            if (batch.generation == s_activeReleaseGen && batch.backend == s_activeReleaseBackend) {
+                ready.push_back(std::move(batch));
+            } else if (batch.generation > s_activeReleaseGen) {
+                if (kept != i) {
+                    s_pendingReleases[kept] = std::move(batch);
+                }
+                kept++;
+            }
+        }
+        s_pendingReleases.resize(kept);
+    }
+    for (DeferredReleaseBatch& batch : ready) {
+        if (batch.backend) {
+            for (void* tex : batch.textures) {
+                batch.backend->releaseTexture(tex);
+            }
+        }
+    }
+}
+
+void flushGpuRelease()
+{
+    std::lock_guard<std::mutex> lock(s_backendReleaseMutex);
+    flushGpuReleasesLocked();
 }
 
 int packOrder(const rainfall::PackString& name)
@@ -894,12 +1173,6 @@ void sortPacksLocked()
         }
         return naturalLess(a.name.c_str(), b.name.c_str());
     });
-}
-
-void refreshOverridesLocked()
-{
-    g_rfTextureCache.invalidateRange(0, UINTPTR_MAX);
-    releaseGpuCacheLocked();
 }
 
 void* loadImageFile(const char* path, u32* outMipLevels, u16* outW, u16* outH)
@@ -1175,7 +1448,7 @@ void* overrideCallback(const void* imagePtr, u16 width, u16 height, u8 format,
 
     std::lock_guard<std::recursive_mutex> lock(s_mutex);
 
-    if (!s_initialized || !s_enabled.load(std::memory_order_relaxed) || !imagePtr || s_packs.empty() || !s_backend) {
+    if (!s_initialized.load(std::memory_order_acquire) || !s_enabled.load(std::memory_order_relaxed) || !imagePtr || s_packs.empty() || !s_backend) {
         return nullptr;
     }
 
@@ -1280,6 +1553,228 @@ void* overrideCallback(const void* imagePtr, u16 width, u16 height, u8 format,
     return nullptr;
 }
 
+void runScanOnce()
+{
+    rainfall::PackString rootDir;
+    std::vector<CustomPackDirEntry, rainfall::HostAllocator<CustomPackDirEntry> > customDirs;
+    u64 scanEpoch = 0;
+    {
+        std::lock_guard<std::recursive_mutex> lock(s_mutex);
+        if (!s_initialized.load(std::memory_order_acquire) || s_scanCancel.load(std::memory_order_acquire)) {
+            return;
+        }
+        rootDir = s_rootDir;
+        customDirs = s_customPackDirs;
+        scanEpoch = s_scanEpoch.fetch_add(1, std::memory_order_acq_rel) + 1;
+    }
+
+    std::vector<TexturePack, rainfall::HostAllocator<TexturePack> > found;
+    std::error_code ec;
+    const fs::path root = utf8ToPath(rootDir.c_str());
+    const bool hasRoot = !root.empty() && fs::exists(root, ec) && fs::is_directory(root, ec);
+    if (!hasRoot && customDirs.empty()) {
+        rainfall::logging::warn("texpack", "no texture pack directory at %s", rootDir.c_str());
+    } else {
+        for (const CustomPackDirEntry& dir : customDirs) {
+            if (scanAborted(scanEpoch)) {
+                return;
+            }
+            TexturePack pack;
+            pack.priority = 1;
+            pack.enabled  = true;
+            if (loadPackFromDir(pack, utf8ToPath(dir.path.c_str()), scanEpoch)) {
+                pack.name = dir.name;
+                found.push_back(std::move(pack));
+            }
+        }
+        if (hasRoot && !scanAborted(scanEpoch)) {
+            for (fs::directory_iterator it(root, ec), end; !ec && it != end; it.increment(ec)) {
+                if (scanAborted(scanEpoch)) {
+                    return;
+                }
+                std::error_code stEc;
+                if (!it->is_directory(stEc)) {
+                    continue;
+                }
+                TexturePack pack;
+                pack.priority = 0;
+                pack.enabled  = true;
+                if (loadPackFromDir(pack, it->path(), scanEpoch)) {
+                    found.push_back(std::move(pack));
+                }
+            }
+        }
+    }
+
+    if (scanAborted(scanEpoch)) {
+        return;
+    }
+
+    u32 total = 0;
+    u32 packCount = 0;
+    bool hasPacks = false;
+    std::vector<TexturePack, rainfall::HostAllocator<TexturePack> > oldPacks;
+    {
+        std::lock_guard<std::recursive_mutex> lock(s_mutex);
+        if (!s_initialized.load(std::memory_order_acquire) ||
+            scanAborted(scanEpoch) ||
+            s_rootDir != rootDir) {
+            return;
+        }
+
+        s_scanEpoch.fetch_add(1, std::memory_order_acq_rel);
+        oldPacks.swap(s_packs);
+        s_packs = std::move(found);
+        sortPacksLocked();
+
+        for (const TexturePack& p : s_packs) {
+            total += (u32)p.index.size();
+        }
+        packCount = (u32)s_packs.size();
+        hasPacks = !s_packs.empty();
+        s_packCount.store(packCount, std::memory_order_release);
+        s_textureCount.store(total, std::memory_order_release);
+        s_hasPacks.store(hasPacks, std::memory_order_release);
+
+        takeGpuCacheLocked();
+    }
+    oldPacks.clear();
+    g_rfTextureCache.invalidateDecodedAll();
+    flushGpuRelease();
+    s_scanGeneration.fetch_add(1, std::memory_order_release);
+
+    if (hasRoot || !customDirs.empty()) {
+        rainfall::logging::info("texpack", "%u pack(s), %u texture(s) indexed from %s%s", (unsigned)packCount,
+                (unsigned)total, rootDir.c_str(),
+                hasPacks ? "" : " (override path disabled, no hashing performed)");
+    }
+}
+
+void scanWorkerMain()
+{
+    for (;;) {
+        if (!s_scanCancel.load(std::memory_order_acquire)) {
+            runScanOnce();
+        }
+        std::lock_guard<std::mutex> lock(s_scanCtrlMutex);
+        if (s_rescanPending && s_allowScans && !s_scanCancel.load(std::memory_order_acquire)) {
+            s_rescanPending = false;
+            continue;
+        }
+        s_scanActive = false;
+        s_rescanPending = false;
+        s_scanning.store(false, std::memory_order_release);
+        s_scanCv.notify_all();
+        return;
+    }
+}
+
+void finishInit(bool async)
+{
+    bool started = false;
+    {
+        std::lock_guard<std::mutex> lock(s_scanCtrlMutex);
+        if (s_initialized.load(std::memory_order_acquire)) {
+            s_allowScans = true;
+            s_scanCancel.store(false, std::memory_order_release);
+            started = true;
+        }
+    }
+    if (!started) {
+        return;
+    }
+
+    g_rfTextureCache.setOverride(overrideCallback);
+    rainfall::texpack::rescanAsync();
+    if (!async) {
+        rainfall::texpack::waitForScan();
+    }
+}
+
+void initDefaultCommon(const char* baseDir, bool async)
+{
+    {
+        std::lock_guard<std::recursive_mutex> lock(s_mutex);
+
+        rainfall::PackString base;
+        if (baseDir && baseDir[0]) {
+            base = baseDir;
+        } else if (const char* platformBase = rainfall::platform::getBasePath()) {
+            base = platformBase;
+            rainfall::platform::freePath(platformBase);
+        } else {
+            base = ".";
+        }
+        if (!base.empty() && base[base.size() - 1] != '/' && base[base.size() - 1] != '\\') {
+            base += "/";
+        }
+
+        s_rootDir = base;
+        s_rootDir += rainfall::texpack::kDirName;
+        s_rootDir += "/";
+        s_rootDir += rainfall::texpack::kSubdir;
+
+        s_dumpDir = base;
+        s_dumpDir += rainfall::texpack::kDumpDir;
+        s_dumpDir += "/textures";
+
+        std::error_code ec;
+        const fs::path rootPath = utf8ToPath(s_rootDir.c_str());
+        if (!rootPath.empty()) {
+            fs::create_directories(rootPath, ec);
+        }
+
+        s_dumpEnabled.store(false, std::memory_order_relaxed);
+        s_enabled.store(true, std::memory_order_relaxed);
+        s_initialized.store(true, std::memory_order_release);
+        s_scanEpoch.fetch_add(1, std::memory_order_acq_rel);
+    }
+
+    finishInit(async);
+}
+
+void initCustomCommon(const char* packDir, const char* dumpDir, bool async)
+{
+    {
+        std::lock_guard<std::recursive_mutex> lock(s_mutex);
+        if (s_initialized.load(std::memory_order_acquire)) {
+            rainfall::logging::warn("texpack", "already initialized");
+            return;
+        }
+
+        s_rootDir = packDir ? packDir : "";
+        s_dumpDir = dumpDir ? dumpDir : "";
+        if (!s_dumpDir.empty()) {
+            s_dumpDir += "/textures";
+        }
+
+        std::error_code ec;
+        if (!s_rootDir.empty()) {
+            const fs::path rootPath = utf8ToPath(s_rootDir.c_str());
+            if (!rootPath.empty()) {
+                fs::create_directories(rootPath, ec);
+            }
+        }
+
+        s_dumpEnabled.store(false, std::memory_order_relaxed);
+        s_enabled.store(true, std::memory_order_relaxed);
+        s_initialized.store(true, std::memory_order_release);
+        s_scanEpoch.fetch_add(1, std::memory_order_acq_rel);
+    }
+
+    finishInit(async);
+}
+
+// Must be declared last so it is destroyed first (stopping s_scanThread before any static mutex/container).
+struct ScanWorkerGuard {
+    ~ScanWorkerGuard()
+    {
+        stopScanWorker();
+    }
+};
+
+ScanWorkerGuard s_scanWorkerGuard;
+
 }
 } // namespace rainfall::texpack
 
@@ -1287,15 +1782,33 @@ void* overrideCallback(const void* imagePtr, u16 width, u16 height, u8 format,
 namespace rainfall::texturepack {
 void texPackSetBackend(IRFTexturePackBackend* backend)
 {
-    std::lock_guard<std::recursive_mutex> lock(rainfall::texpack::s_mutex);
-    if (rainfall::texpack::s_backend == backend) {
-        return;
+    bool invalidate = false;
+    {
+        std::lock_guard<std::recursive_mutex> lock(rainfall::texpack::s_mutex);
+        if (rainfall::texpack::s_backend == backend) {
+            return;
+        }
+        if (rainfall::texpack::s_backend) {
+            invalidate = true;
+            rainfall::texpack::takeGpuCacheLocked();
+            rainfall::texpack::s_backend = nullptr;
+        }
     }
-    if (rainfall::texpack::s_backend) {
-        g_rfTextureCache.invalidateRange(0, UINTPTR_MAX);
-        rainfall::texpack::releaseGpuCacheLocked();
+    if (invalidate) {
+        g_rfTextureCache.invalidateDecodedAll();
     }
-    rainfall::texpack::s_backend = backend;
+    u64 newGen = 0;
+    {
+        std::lock_guard<std::mutex> relLock(rainfall::texpack::s_backendReleaseMutex);
+        rainfall::texpack::flushGpuReleasesLocked();
+        newGen = ++rainfall::texpack::s_activeReleaseGen;
+        rainfall::texpack::s_activeReleaseBackend = backend;
+    }
+    if (backend) {
+        std::lock_guard<std::recursive_mutex> lock(rainfall::texpack::s_mutex);
+        rainfall::texpack::s_backend = backend;
+        rainfall::texpack::s_backendGen = newGen;
+    }
 }
 } // namespace rainfall::texturepack
 
@@ -1303,7 +1816,8 @@ void texPackSetBackend(IRFTexturePackBackend* backend)
 void rainfall::texpack::noteTlutData(u32 tlutIdx, const void* data, u32 byteSize,
                                      const u8* rgba, u16 entries)
 {
-    if (!s_hasPacks.load(std::memory_order_acquire) &&
+    if (!s_scanning.load(std::memory_order_acquire) &&
+        !s_hasPacks.load(std::memory_order_acquire) &&
         !s_dumpEnabled.load(std::memory_order_relaxed)) {
         return;
     }
@@ -1368,216 +1882,197 @@ void rainfall::texpack::noteTlutIndex(u32 tlutIdx, u8 format)
     t_currentFormat  = format;
 }
 
+void rainfall::texpack::rescanAsync()
+{
+    if (!s_initialized.load(std::memory_order_acquire)) {
+        return;
+    }
+
+    std::thread finishedThread;
+    {
+        std::lock_guard<std::mutex> lock(s_scanCtrlMutex);
+        if (!s_allowScans) {
+            return;
+        }
+        s_scanCancel.store(false, std::memory_order_release);
+        if (s_scanActive) {
+            s_rescanPending = true;
+            s_scanEpoch.fetch_add(1, std::memory_order_acq_rel);
+            return;
+        }
+        if (s_scanThread.joinable() && s_scanThread.get_id() != std::this_thread::get_id()) {
+            finishedThread = std::move(s_scanThread);
+        }
+        s_scanActive = true;
+        s_rescanPending = false;
+        s_scanning.store(true, std::memory_order_release);
+        try {
+            s_scanThread = std::thread(scanWorkerMain);
+        } catch (...) {
+            s_scanActive = false;
+            s_scanning.store(false, std::memory_order_release);
+            s_scanCv.notify_all();
+            rainfall::logging::error("texpack", "failed to start texture pack scan thread");
+        }
+    }
+    if (finishedThread.joinable()) {
+        finishedThread.join();
+    }
+}
+
 void rainfall::texpack::rescan()
 {
-    rainfall::PackString rootDir;
-    std::vector<CustomPackDirEntry, rainfall::HostAllocator<CustomPackDirEntry> > customDirs;
-    u64 scanEpoch = 0;
+    if (!s_initialized.load(std::memory_order_acquire)) {
+        return;
+    }
+    rescanAsync();
+    waitForScan();
+}
+
+bool rainfall::texpack::isScanning()
+{
+    return s_scanning.load(std::memory_order_acquire);
+}
+
+void rainfall::texpack::waitForScan()
+{
+    std::thread finishedThread;
     {
-        std::lock_guard<std::recursive_mutex> lock(s_mutex);
-        if (!s_initialized) {
-            return;
-        }
-        rootDir = s_rootDir;
-        customDirs = s_customPackDirs;
-        scanEpoch = ++s_scanEpoch;
-    }
-
-    std::vector<TexturePack, rainfall::HostAllocator<TexturePack> > found;
-    std::error_code ec;
-    const fs::path root(rootDir.c_str());
-    const bool hasRoot = fs::exists(root, ec) && fs::is_directory(root, ec);
-    if (!hasRoot && customDirs.empty()) {
-        rainfall::logging::warn("texpack", "no texture pack directory at %s", rootDir.c_str());
-    } else {
-        for (const CustomPackDirEntry& dir : customDirs) {
-            TexturePack pack;
-            pack.priority = 1;
-            pack.enabled  = true;
-            if (loadPackFromDir(pack, fs::path(dir.path.c_str()))) {
-                pack.name = dir.name;
-                found.push_back(std::move(pack));
-            }
-        }
-        if (hasRoot) {
-            for (fs::directory_iterator it(root, ec), end; !ec && it != end; it.increment(ec)) {
-                const auto& entry = *it;
-                if (!entry.is_directory(ec)) {
-                    continue;
-                }
-                TexturePack pack;
-                pack.priority = 0;
-                pack.enabled  = true;
-                if (loadPackFromDir(pack, entry.path())) {
-                    found.push_back(std::move(pack));
-                }
-            }
+        std::unique_lock<std::mutex> lock(s_scanCtrlMutex);
+        s_scanCv.wait(lock, []() { return !s_scanActive; });
+        if (s_scanThread.joinable() && s_scanThread.get_id() != std::this_thread::get_id()) {
+            finishedThread = std::move(s_scanThread);
         }
     }
-
-    u32 total = 0;
-    u32 packCount = 0;
-    bool hasPacks = false;
-    std::vector<TexturePack, rainfall::HostAllocator<TexturePack> > oldPacks;
-    {
-        std::lock_guard<std::recursive_mutex> lock(s_mutex);
-        if (!s_initialized || s_scanEpoch != scanEpoch || s_rootDir != rootDir) {
-            return;
-        }
-
-        s_scanEpoch++;
-        oldPacks.swap(s_packs);
-        s_packs = std::move(found);
-        sortPacksLocked();
-
-        for (const TexturePack& p : s_packs) {
-            total += (u32)p.index.size();
-        }
-        packCount = (u32)s_packs.size();
-        hasPacks = !s_packs.empty();
-        s_hasPacks.store(hasPacks, std::memory_order_release);
-
-        g_rfTextureCache.invalidateRange(0, UINTPTR_MAX);
-        releaseGpuCacheLocked();
+    if (finishedThread.joinable()) {
+        finishedThread.join();
     }
-    oldPacks.clear();
+}
 
-    if (hasRoot || !customDirs.empty()) {
-        rainfall::logging::info("texpack", "%u pack(s), %u texture(s) indexed from %s%s", (unsigned)packCount,
-                (unsigned)total, rootDir.c_str(),
-                hasPacks ? "" : " (override path disabled, no hashing performed)");
-    }
+u64 rainfall::texpack::getScanGeneration()
+{
+    return s_scanGeneration.load(std::memory_order_acquire);
 }
 
 void rainfall::texpack::init(const char* baseDir)
 {
-    {
-        std::lock_guard<std::recursive_mutex> lock(s_mutex);
+    initDefaultCommon(baseDir, false);
+}
 
-        rainfall::PackString base;
-        if (baseDir && baseDir[0]) {
-            base = baseDir;
-        } else if (const char* platformBase = rainfall::platform::getBasePath()) {
-            base = platformBase;
-            rainfall::platform::freePath(platformBase);
-        } else {
-            base = ".";
-        }
-        if (!base.empty() && base[base.size() - 1] != '/' && base[base.size() - 1] != '\\') {
-            base += "/";
-        }
-
-        s_rootDir = base;
-        s_rootDir += rainfall::texpack::kDirName;
-        s_rootDir += "/";
-        s_rootDir += rainfall::texpack::kSubdir;
-
-        s_dumpDir = base;
-        s_dumpDir += rainfall::texpack::kDumpDir;
-        s_dumpDir += "/textures";
-
-        std::error_code ec;
-        fs::create_directories(fs::path(s_rootDir.c_str()), ec);
-
-        s_dumpEnabled.store(false, std::memory_order_relaxed);
-        s_initialized = true;
-        s_scanEpoch++;
-        s_enabled.store(true, std::memory_order_relaxed);
-        g_rfTextureCache.setOverride(overrideCallback);
-    }
-
-    rainfall::texpack::rescan();
+void rainfall::texpack::initAsync(const char* baseDir)
+{
+    initDefaultCommon(baseDir, true);
 }
 
 void rainfall::texpack::initCustom(const char* packDir, const char* dumpDir)
 {
-    {
-        std::lock_guard<std::recursive_mutex> lock(s_mutex);
-        if (s_initialized) {
-            rainfall::logging::warn("texpack", "already initialized");
-            return;
-        }
+    initCustomCommon(packDir, dumpDir, false);
+}
 
-        s_rootDir = packDir ? packDir : "";
-        s_dumpDir = dumpDir ? dumpDir : "";
-        if (!s_dumpDir.empty()) {
-            s_dumpDir += "/textures";
-        }
-
-        std::error_code ec;
-        if (!s_rootDir.empty()) {
-            fs::create_directories(fs::path(s_rootDir.c_str()), ec);
-        }
-
-        s_dumpEnabled.store(false, std::memory_order_relaxed);
-        s_initialized = true;
-        s_scanEpoch++;
-        s_enabled.store(true, std::memory_order_relaxed);
-        g_rfTextureCache.setOverride(overrideCallback);
-    }
-
-    rainfall::texpack::rescan();
+void rainfall::texpack::initCustomAsync(const char* packDir, const char* dumpDir)
+{
+    initCustomCommon(packDir, dumpDir, true);
 }
 
 void rainfall::texpack::shutdown()
 {
-    std::lock_guard<std::recursive_mutex> lock(s_mutex);
-    s_scanEpoch++;
-    g_rfTextureCache.setOverride(nullptr);
-    g_rfTextureCache.invalidateRange(0, UINTPTR_MAX);
-    releaseGpuCacheLocked();
-    s_packs.clear();
-    s_hasPacks.store(false, std::memory_order_release);
-    s_dumpEnabled.store(false, std::memory_order_relaxed);
-    s_dumped.clear();
+    stopScanWorker();
+
+    std::vector<TexturePack, rainfall::HostAllocator<TexturePack> > oldPacks;
+    {
+        std::lock_guard<std::recursive_mutex> lock(s_mutex);
+        s_initialized.store(false, std::memory_order_release);
+        s_scanEpoch.fetch_add(1, std::memory_order_acq_rel);
+        takeGpuCacheLocked();
+        oldPacks.swap(s_packs);
+        s_packCount.store(0, std::memory_order_release);
+        s_textureCount.store(0, std::memory_order_release);
+        s_hasPacks.store(false, std::memory_order_release);
+        s_dumpEnabled.store(false, std::memory_order_relaxed);
+        s_dumped.clear();
+    }
     {
         std::lock_guard<std::mutex> tlutLock(s_tlutMutex);
         for (int i = 0; i < rainfall::texturecache::kMaxPalettes; i++) {
             s_tlutRecord[i] = PaletteRecord{};
         }
     }
-    s_initialized = false;
+    oldPacks.clear();
+    g_rfTextureCache.setOverride(nullptr);
+    g_rfTextureCache.invalidateDecodedAll();
+    flushGpuRelease();
 }
 
 u32 rainfall::texpack::getPackCount()
 {
-    std::lock_guard<std::recursive_mutex> lock(s_mutex);
-    return (u32)s_packs.size();
+    return s_packCount.load(std::memory_order_acquire);
 }
 
 u32 rainfall::texpack::getTextureCount()
 {
-    std::lock_guard<std::recursive_mutex> lock(s_mutex);
-    u32 total = 0;
-    for (const TexturePack& p : s_packs) {
-        total += (u32)p.index.size();
-    }
-    return total;
+    return s_textureCount.load(std::memory_order_acquire);
 }
 
 const char* rainfall::texpack::getPackName(u32 index)
 {
+    thread_local std::string t_packName;
     std::lock_guard<std::recursive_mutex> lock(s_mutex);
     if (index >= s_packs.size()) {
         return nullptr;
     }
-    return s_packs[index].name.c_str();
+    t_packName.assign(s_packs[index].name.data(), s_packs[index].name.size());
+    return t_packName.c_str();
 }
 
 const char* rainfall::texpack::getRootDir()
 {
-    return s_rootDir.c_str();
+    thread_local std::string t_rootDir;
+    std::lock_guard<std::recursive_mutex> lock(s_mutex);
+    t_rootDir.assign(s_rootDir.data(), s_rootDir.size());
+    return t_rootDir.c_str();
+}
+
+std::vector<rainfall::texpack::PackInfo> rainfall::texpack::listPacks()
+{
+    std::lock_guard<std::recursive_mutex> lock(s_mutex);
+    std::vector<PackInfo> result;
+    result.reserve(s_packs.size());
+    for (const TexturePack& p : s_packs) {
+        result.push_back({
+            std::string(p.name.data(), p.name.size()),
+            (u32)p.index.size(),
+            p.enabled,
+        });
+    }
+    return result;
+}
+
+std::string rainfall::texpack::copyRootDir()
+{
+    std::lock_guard<std::recursive_mutex> lock(s_mutex);
+    return std::string(s_rootDir.data(), s_rootDir.size());
+}
+
+std::string rainfall::texpack::copyDumpDir()
+{
+    std::lock_guard<std::recursive_mutex> lock(s_mutex);
+    return std::string(s_dumpDir.data(), s_dumpDir.size());
 }
 
 void rainfall::texpack::setEnabled(int enabled)
 {
-    std::lock_guard<std::recursive_mutex> lock(s_mutex);
-    const bool want = (enabled != 0);
-    if (s_enabled.load(std::memory_order_relaxed) == want) {
-        return;
+    bool changed = false;
+    {
+        std::lock_guard<std::recursive_mutex> lock(s_mutex);
+        const bool want = (enabled != 0);
+        if (s_enabled.load(std::memory_order_relaxed) != want) {
+            s_enabled.store(want, std::memory_order_relaxed);
+            changed = true;
+        }
     }
-    s_enabled.store(want, std::memory_order_relaxed);
-    g_rfTextureCache.invalidateRange(0, UINTPTR_MAX);
+    if (changed) {
+        g_rfTextureCache.invalidateDecodedAll();
+    }
 }
 
 int rainfall::texpack::isEnabled()
@@ -1589,25 +2084,35 @@ namespace rainfall::texpack {
 
 void setPackEnabled(const char* name, bool enabled)
 {
-    std::lock_guard<std::recursive_mutex> lock(s_mutex);
-    if (!name) {
-        return;
-    }
+    bool refresh = false;
+    {
+        std::lock_guard<std::recursive_mutex> lock(s_mutex);
+        if (!name) {
+            return;
+        }
 
-    const PackString key(name);
-    const auto found = std::find(s_disabledPacks.begin(), s_disabledPacks.end(), key);
-    const bool disabled = found != s_disabledPacks.end();
-    if (disabled != enabled) {
-        return;
-    }
+        const PackString key(name);
+        const auto found = std::find(s_disabledPacks.begin(), s_disabledPacks.end(), key);
+        const bool disabled = found != s_disabledPacks.end();
+        if (disabled != enabled) {
+            return;
+        }
 
-    if (enabled) {
-        s_disabledPacks.erase(found);
-    } else {
-        s_disabledPacks.push_back(key);
+        if (enabled) {
+            s_disabledPacks.erase(found);
+        } else {
+            s_disabledPacks.push_back(key);
+        }
+        sortPacksLocked();
+        refresh = s_initialized.load(std::memory_order_acquire);
+        if (refresh) {
+            takeGpuCacheLocked();
+        }
     }
-    sortPacksLocked();
-    refreshOverridesLocked();
+    if (refresh) {
+        g_rfTextureCache.invalidateDecodedAll();
+        flushGpuRelease();
+    }
 }
 
 bool isPackEnabled(u32 index)
@@ -1618,16 +2123,18 @@ bool isPackEnabled(u32 index)
 
 void setCustomPackDirs(const CustomPackDir* packs, u32 count)
 {
-    std::unique_lock<std::recursive_mutex> lock(s_mutex);
-    s_customPackDirs.clear();
-    for (u32 index = 0; packs && index < count; ++index) {
-        if (packs[index].name && packs[index].path) {
-            s_customPackDirs.push_back({packs[index].name, packs[index].path});
+    bool shouldRescan = false;
+    {
+        std::lock_guard<std::recursive_mutex> lock(s_mutex);
+        s_customPackDirs.clear();
+        for (u32 index = 0; packs && index < count; ++index) {
+            if (packs[index].name && packs[index].path) {
+                s_customPackDirs.push_back({packs[index].name, packs[index].path});
+            }
         }
+        s_scanEpoch.fetch_add(1, std::memory_order_acq_rel);
+        shouldRescan = s_initialized.load(std::memory_order_acquire);
     }
-    ++s_scanEpoch;
-    const bool shouldRescan = s_initialized;
-    lock.unlock();
     if (shouldRescan) {
         rainfall::texpack::rescan();
     }
@@ -1635,15 +2142,25 @@ void setCustomPackDirs(const CustomPackDir* packs, u32 count)
 
 void setPackOrder(const char* const* names, u32 count)
 {
-    std::lock_guard<std::recursive_mutex> lock(s_mutex);
-    s_packOrder.clear();
-    for (u32 index = 0; index < count; ++index) {
-        if (names && names[index]) {
-            s_packOrder.emplace_back(names[index]);
+    bool refresh = false;
+    {
+        std::lock_guard<std::recursive_mutex> lock(s_mutex);
+        s_packOrder.clear();
+        for (u32 index = 0; index < count; ++index) {
+            if (names && names[index]) {
+                s_packOrder.emplace_back(names[index]);
+            }
+        }
+        sortPacksLocked();
+        refresh = s_initialized.load(std::memory_order_acquire);
+        if (refresh) {
+            takeGpuCacheLocked();
         }
     }
-    sortPacksLocked();
-    refreshOverridesLocked();
+    if (refresh) {
+        g_rfTextureCache.invalidateDecodedAll();
+        flushGpuRelease();
+    }
 }
 
 }
@@ -1657,7 +2174,10 @@ void rainfall::texpack::setDumpEnabled(int enabled)
     }
     if (enabled) {
         std::error_code ec;
-        fs::create_directories(fs::path(s_dumpDir.c_str()), ec);
+        const fs::path dumpPath = utf8ToPath(s_dumpDir.c_str());
+        if (!dumpPath.empty()) {
+            fs::create_directories(dumpPath, ec);
+        }
         rainfall::logging::info("texpack", "texture dumping enabled, writing to %s", s_dumpDir.c_str());
     }
     s_dumpEnabled.store(enabled != 0, std::memory_order_relaxed);
@@ -1670,7 +2190,10 @@ int rainfall::texpack::isDumpEnabled()
 
 const char* rainfall::texpack::getDumpDir()
 {
-    return s_dumpDir.c_str();
+    thread_local std::string t_dumpDir;
+    std::lock_guard<std::recursive_mutex> lock(s_mutex);
+    t_dumpDir.assign(s_dumpDir.data(), s_dumpDir.size());
+    return t_dumpDir.c_str();
 }
 
 void rainfall::texpack::dumpTexture(const void* imagePtr, u16 width, u16 height, u8 format,
@@ -1695,14 +2218,19 @@ void rainfall::texpack::dumpTexture(const void* imagePtr, u16 width, u16 height,
         tlutHash = dolphinTlutHash(palette, imagePtr, imageByteSize(imagePtr, width, height, format), format);
     }
 
+    std::string dumpDir;
     {
         std::lock_guard<std::recursive_mutex> lock(s_mutex);
+        if (s_dumpDir.empty()) {
+            return;
+        }
         const u64 meta = ((u64)width << 24) | ((u64)height << 8) | (u64)format;
         const u64 dumpKey = texHash ^ (tlutHash * 0x9e3779b97f4a7c15ULL) ^ (meta * 0xbf58476d1ce4e5b9ULL);
         if (s_dumped.find(dumpKey) != s_dumped.end()) {
             return;
         }
         s_dumped.insert(dumpKey);
+        dumpDir.assign(s_dumpDir.data(), s_dumpDir.size());
     }
 
     const u32 rgbaSize = (u32)width * (u32)height * 4u;
@@ -1717,18 +2245,41 @@ void rainfall::texpack::dumpTexture(const void* imagePtr, u16 width, u16 height,
         return;
     }
 
-    char path[1024];
+    char filename[128];
     if (tlutHash != 0) {
-        snprintf(path, sizeof(path), "%s/tex1_%ux%u%s_%016llx_%016llx_%u.png",
-                 s_dumpDir.c_str(), (unsigned)width, (unsigned)height, hasMips ? "_m" : "",
+        snprintf(filename, sizeof(filename), "tex1_%ux%u%s_%016llx_%016llx_%u.png",
+                 (unsigned)width, (unsigned)height, hasMips ? "_m" : "",
                  (unsigned long long)texHash, (unsigned long long)tlutHash, (unsigned)format);
     } else {
-        snprintf(path, sizeof(path), "%s/tex1_%ux%u%s_%016llx_%u.png", s_dumpDir.c_str(),
+        snprintf(filename, sizeof(filename), "tex1_%ux%u%s_%016llx_%u.png",
                  (unsigned)width, (unsigned)height, hasMips ? "_m" : "",
                  (unsigned long long)texHash, (unsigned)format);
     }
 
-    stbi_write_png(path, (int)width, (int)height, 4, rgba, (int)width * 4);
+    std::string fullPath = std::move(dumpDir);
+    if (!fullPath.empty() && fullPath.back() != '/' && fullPath.back() != '\\') {
+        fullPath.push_back('/');
+    }
+    fullPath += filename;
+
+#ifdef _WIN32
+    std::wstring wpath;
+    if (utf8ToWide(fullPath.c_str(), wpath)) {
+        HANDLE hFile = CreateFileW(
+            wpath.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
+            FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (hFile != INVALID_HANDLE_VALUE) {
+            PngWriteCtx ctx{ hFile, true };
+            const int ok = stbi_write_png_to_func(writePngCallback, &ctx, (int)width, (int)height, 4, rgba, (int)width * 4);
+            CloseHandle(hFile);
+            if (!ok || !ctx.ok) {
+                DeleteFileW(wpath.c_str());
+            }
+        }
+    }
+#else
+    stbi_write_png(fullPath.c_str(), (int)width, (int)height, 4, rgba, (int)width * 4);
+#endif
     free(rgba);
 }
 
