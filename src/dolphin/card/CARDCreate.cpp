@@ -1,40 +1,11 @@
-#include "rainfall/mem/card.hpp"
-#include <dolphin/card.h>
+#include "__card.hpp"
 
-namespace card = rainfall::card;
+namespace internal = rainfall::card::internal;
 
-s32 CARDCreate(
-    s32 chan,
-    const char* fileName,
-    u32 size,
-    CARDFileInfo* fileInfo
-) {
-    if (!fileName || !fileInfo)
-        return CARD_RESULT_FATAL_ERROR;
+s32 CARDCreate(s32 chan, const char* fileName, u32 size, CARDFileInfo* fileInfo) {
+    return internal::create(chan, fileName, size, fileInfo);
+}
 
-    const int fileNo = card::AllocateFileSlot();
-    if (fileNo < 0)
-        return CARD_RESULT_FATAL_ERROR;
-
-    card::File* file = card::GetFile(fileNo);
-
-    const card::Result result =
-        card::GetBackend().create(
-            chan,
-            fileName,
-            static_cast<size_t>(size),
-            *file
-        );
-
-    if (result != card::Result::Ok) {
-        card::FreeFileSlot(fileNo);
-        return card::translateResult(result);
-    }
-
-    fileInfo->chan = chan;
-    fileInfo->fileNo = fileNo;
-    fileInfo->offset = 0;
-    fileInfo->length = static_cast<s32>(file->size);
-
-    return CARD_RESULT_READY;
+s32 CARDCreateAsync(s32 chan, const char* fileName, u32 size, CARDFileInfo* fileInfo, CARDCallback callback) {
+    return internal::invokeAsync(chan, CARDCreate(chan, fileName, size, fileInfo), callback);
 }

@@ -20,6 +20,7 @@ extern "C" {
 #define CARD_ICON_HEIGHT 32
 #define CARD_BANNER_WIDTH 96
 #define CARD_BANNER_HEIGHT 32
+#define CARD_NUM_CHANS 2
 
 /* Icon animation */
 #define CARD_MODE_NORMAL 0
@@ -118,6 +119,24 @@ typedef struct CARDStat {
   u32 offsetData;
 } CARDStat;
 
+typedef struct CARDDir {
+  u8 gameName[4];
+  u8 company[2];
+  u8 _padding0;
+  u8 bannerFormat;
+  u8 fileName[CARD_FILENAME_MAX];
+  u32 time;
+  u32 iconAddr;
+  u16 iconFormat;
+  u16 iconSpeed;
+  u8 permission;
+  u8 copyTimes;
+  u16 startBlock;
+  u16 length;
+  u8 _padding1[2];
+  u32 commentAddr;
+} CARDDir;
+
 typedef void (*CARDCallback)(s32 chan, s32 result);
 
 void CARDInit(void);
@@ -169,6 +188,8 @@ s32 CARDReadAsync(CARDFileInfo* fileInfo, void* addr, s32 length, s32 offset,
 s32 CARDWrite(CARDFileInfo* fileInfo, const void* addr, s32 length, s32 offset);
 s32 CARDWriteAsync(CARDFileInfo* fileInfo, const void* addr, s32 length, s32 offset,
                    CARDCallback callback);
+s32 __CARDGetStatusEx(s32 chan, s32 fileNo, CARDDir* dir);
+s32 __CARDSetStatusEx(s32 chan, s32 fileNo, CARDDir* dir);
 
 #ifdef __cplusplus
 }

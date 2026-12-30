@@ -1,45 +1,24 @@
-#include "rainfall/mem/card.hpp"
-#include <dolphin/card.h>
+#include "__card.hpp"
 
-namespace card = rainfall::card;
+namespace internal = rainfall::card::internal;
 
-s32 CARDMount(s32 chan, void* workArea, CARDCallback detachCallback) {
-    (void)workArea;
-    (void)detachCallback;
-
-    const card::Result result =
-        card::GetBackend().mount(chan);
-
-    return card::translateResult(result);
-}
-
-s32 CARDUnmount(s32 chan) {
-    const card::Result result =
-        card::GetBackend().unmount(chan);
-
-    return card::translateResult(result);
+BOOL CARDProbe(s32 chan) {
+    return CARDProbeEx(chan, nullptr, nullptr) == CARD_RESULT_READY ? TRUE : FALSE;
 }
 
 s32 CARDProbeEx(s32 chan, s32* memSize, s32* sectorSize) {
-    card::CardInfo info;
-
-    const card::Result result =
-        card::GetBackend().probe(chan, info);
-
-    if (result != card::Result::Ok)
-        return card::translateResult(result);
-
-    if (memSize) *memSize = static_cast<s32>(info.capacityBytes);
-    if (sectorSize) *sectorSize = static_cast<s32>(info.sectorSizeBytes);
-
-    return CARD_RESULT_READY;
+    return internal::probeEx(chan, memSize, sectorSize);
 }
 
-int CARDProbe(s32 chan) {
-    card::CardInfo info;
+s32 CARDMount(s32 chan, void* workArea, CARDCallback detachCallback) {
+    (void)workArea;
+    return internal::mount(chan, detachCallback);
+}
 
-    const card::Result result =
-        card::GetBackend().probe(chan, info);
+s32 CARDMountAsync(s32 chan, void* workArea, CARDCallback detachCallback, CARDCallback attachCallback) {
+    return internal::invokeAsync(chan, CARDMount(chan, workArea, detachCallback), attachCallback);
+}
 
-    return result == card::Result::Ok ? 1 : 0;
+s32 CARDUnmount(s32 chan) {
+    return internal::unmount(chan);
 }

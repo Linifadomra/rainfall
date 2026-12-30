@@ -1,41 +1,51 @@
-#include "rainfall/mem/card.hpp"
-#include <dolphin/card.h>
+#include "__card.hpp"
 
-namespace card = rainfall::card;
-
-s32 CARDFreeBlocks(s32 chan, s32* byteNotUsed, s32* filesNotUsed) {
-    card::CardInfo info;
-
-    const card::Result result =
-        card::GetBackend().probe(chan, info);
-
-    if (result != card::Result::Ok)
-        return card::translateResult(result);
-
-    if (byteNotUsed) *byteNotUsed = static_cast<s32>(info.freeBytes);
-    if (filesNotUsed) *filesNotUsed = static_cast<s32>(info.freeFiles);
-
-    return CARD_RESULT_READY;
-}
+namespace internal = rainfall::card::internal;
 
 s32 CARDGetResultCode(s32 chan) {
-    (void)chan;
-    // All backend operations are synchronous on PC
-    return CARD_RESULT_READY;
+    return internal::getResultCode(chan);
+}
+
+s32 CARDFreeBlocks(s32 chan, s32* byteNotUsed, s32* filesNotUsed) {
+    return internal::freeBlocks(chan, byteNotUsed, filesNotUsed);
+}
+
+s32 CARDGetEncoding(s32 chan, u16* encode) {
+    return internal::getEncoding(chan, encode);
+}
+
+s32 CARDGetMemSize(s32 chan, u16* size) {
+    return internal::getMemSize(chan, size);
 }
 
 s32 CARDGetSectorSize(s32 chan, u32* size) {
-    if (!size)
-        return CARD_RESULT_FATAL_ERROR;
+    return internal::getSectorSize(chan, size);
+}
 
-    card::CardInfo info;
+s32 CARDGetXferredBytes(s32 chan) {
+    return internal::getXferredBytes(chan);
+}
 
-    const card::Result result =
-        card::GetBackend().probe(chan, info);
+s32 CARDCancel(CARDFileInfo* fileInfo) {
+    return internal::cancel(fileInfo);
+}
 
-    if (result != card::Result::Ok)
-        return card::translateResult(result);
+BOOL CARDGetFastMode(void) {
+    return internal::getFastMode();
+}
 
-    *size = static_cast<u32>(info.sectorSizeBytes);
-    return CARD_RESULT_READY;
+BOOL CARDSetFastMode(BOOL enable) {
+    return internal::setFastMode(enable);
+}
+
+s32 CARDGetCurrentMode(s32 chan, u32* mode) {
+    return internal::getCurrentMode(chan, mode);
+}
+
+s32 CARDFormat(s32 chan) {
+    return internal::format(chan);
+}
+
+s32 CARDFormatAsync(s32 chan, CARDCallback callback) {
+    return internal::invokeAsync(chan, CARDFormat(chan), callback);
 }

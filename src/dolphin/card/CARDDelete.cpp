@@ -1,21 +1,19 @@
-#include "rainfall/mem/card.hpp"
-#include <dolphin/card.h>
+#include "__card.hpp"
 
-namespace card = rainfall::card;
+namespace internal = rainfall::card::internal;
 
 s32 CARDDelete(s32 chan, const char* fileName) {
-    if (!fileName)
-        return CARD_RESULT_FATAL_ERROR;
-
-    const card::Result result =
-        card::GetBackend().remove(chan, fileName);
-
-    return card::translateResult(result);
+    return internal::remove(chan, fileName);
 }
 
-s32 CARDFormat(s32 chan) {
-    const card::Result result =
-        card::GetBackend().format(chan);
+s32 CARDDeleteAsync(s32 chan, const char* fileName, CARDCallback callback) {
+    return internal::invokeAsync(chan, CARDDelete(chan, fileName), callback);
+}
 
-    return card::translateResult(result);
+s32 CARDFastDelete(s32 chan, s32 fileNo) {
+    return internal::fastDelete(chan, fileNo);
+}
+
+s32 CARDFastDeleteAsync(s32 chan, s32 fileNo, CARDCallback callback) {
+    return internal::invokeAsync(chan, CARDFastDelete(chan, fileNo), callback);
 }
