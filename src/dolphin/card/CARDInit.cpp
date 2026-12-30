@@ -1,6 +1,5 @@
-#include <dolphin/card.h>
+#include "__card.hpp"
 
 void CARDInit(void) {
-    // Backend construction/selection now happens in port code via
-    // rainfall::card::SetBackend(). Nothing to do here.
+    rainfall::card::internal::init();
 }

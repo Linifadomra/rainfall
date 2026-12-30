@@ -1,23 +1,20 @@
-#include "rainfall/mem/card.hpp"
-#include <dolphin/card.h>
+#include "__card.hpp"
 
-namespace card = rainfall::card;
+namespace internal = rainfall::card::internal;
 
-s32 CARDWrite(CARDFileInfo* fileInfo, const void* addr, s32 length, s32 offset) {
-    if (!fileInfo || !addr || length < 0 || offset < 0)
-        return CARD_RESULT_FATAL_ERROR;
+s32 CARDWrite(CARDFileInfo* fileInfo, const void* buf, s32 length, s32 offset) {
+    return internal::write(fileInfo, buf, length, offset);
+}
 
-    card::File* file = card::GetFile(fileInfo->fileNo);
-    if (!file)
-        return CARD_RESULT_FATAL_ERROR;
+s32 CARDWriteAsync(CARDFileInfo* fileInfo, const void* buf, s32 length, s32 offset, CARDCallback callback) {
+    const s32 chan = fileInfo ? fileInfo->chan : -1;
+    return internal::invokeAsync(chan, CARDWrite(fileInfo, buf, length, offset), callback);
+}
 
-    const card::Result result =
-        card::GetBackend().write(
-            *file,
-            addr,
-            static_cast<size_t>(length),
-            static_cast<size_t>(offset)
-        );
+s32 CARDRename(s32 chan, const char* oldName, const char* newName) {
+    return internal::rename(chan, oldName, newName);
+}
 
-    return card::translateResult(result);
+s32 CARDRenameAsync(s32 chan, const char* oldName, const char* newName, CARDCallback callback) {
+    return internal::invokeAsync(chan, CARDRename(chan, oldName, newName), callback);
 }
