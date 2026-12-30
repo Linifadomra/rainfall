@@ -1,5 +1,9 @@
-#include <dolphin/arq.h>
+#include <cstring>
+#include <mutex>
+#include <new>
+
 #include <dolphin/ar.h>
+#include <dolphin/arq.h>
 
 #include "__ar.h"
 #include "dolphin/gx/GXPriv.h"
@@ -11,261 +15,338 @@ const char* __ARQVersion = "<< Dolphin SDK - ARQ\tdebug build: Apr  5 2004 03:56
 const char* __ARQVersion = "<< Dolphin SDK - ARQ\trelease build: Apr  5 2004 04:15:04 (0x2301) >>";
 #endif
 
-static ARQRequest* __ARQRequestQueueHi;
-static ARQRequest* __ARQRequestTailHi;
-static ARQRequest* __ARQRequestQueueLo;
-static ARQRequest* __ARQRequestTailLo;
-static ARQRequest* __ARQRequestQueueTemp;
-static ARQRequest* __ARQRequestTailTemp;
-static ARQRequest* __ARQRequestPendingHi;
-static ARQRequest* __ARQRequestPendingLo;
-static ARQCallback __ARQCallbackHi;
-static ARQCallback __ARQCallbackLo;
-static u32 __ARQChunkSize;
-static BOOL __ARQ_init_flag;
+namespace {
+
+struct ArqRuntime {
+    std::mutex mutex;
+    ARQRequest* queueHi = nullptr;
+    ARQRequest* tailHi = nullptr;
+    ARQRequest* queueLo = nullptr;
+    ARQRequest* tailLo = nullptr;
+    ARQRequest* queueTemp = nullptr;
+    ARQRequest* tailTemp = nullptr;
+    ARQRequest* pendingLo = nullptr;
+    u32 chunkSize = 0x1000;
+    BOOL initFlag = FALSE;
+};
+
+// Placement-new immortal runtime avoids static destruction races at process exit
+// and does not invoke global operator new overrides.
+ArqRuntime& getArqRuntime() {
+    alignas(ArqRuntime) static unsigned char storage[sizeof(ArqRuntime)];
+    static ArqRuntime* runtime = new (storage) ArqRuntime();
+    return *runtime;
+}
+
+void copyAramTransfer(u32 type, uintptr_t source, uintptr_t dest, u32 length) {
+    if (length == 0) {
+        return;
+    }
+    u8* aram = static_cast<u8*>(ARGetBasePointer());
+    if (!aram) {
+        return;
+    }
+    if (type == ARQ_TYPE_MRAM_TO_ARAM) {
+        std::memcpy(aram + dest, reinterpret_cast<const void*>(source), length);
+    } else {
+        std::memcpy(reinterpret_cast<void*>(dest), aram + source, length);
+    }
+}
+
+bool stepNextRequestLocked(ArqRuntime& rt, ARQRequest*& outReq, ARQCallback& outCb) {
+    outReq = nullptr;
+    outCb = nullptr;
+
+    if (rt.queueHi) {
+        ARQRequest* req = rt.queueHi;
+        rt.queueHi = req->next;
+        if (!rt.queueHi) {
+            rt.tailHi = nullptr;
+        }
+        req->next = nullptr;
+
+        copyAramTransfer(req->type, req->source, req->dest, req->length);
+
+        outReq = req;
+        outCb = req->callback;
+        return true;
+    }
+
+    if (!rt.pendingLo && rt.queueLo) {
+        rt.pendingLo = rt.queueLo;
+        rt.queueLo = rt.queueLo->next;
+        if (!rt.queueLo) {
+            rt.tailLo = nullptr;
+        }
+        rt.pendingLo->next = nullptr;
+    }
+
+    if (rt.pendingLo) {
+        ARQRequest* req = rt.pendingLo;
+        const u32 chunkSize = rt.chunkSize ? rt.chunkSize : ARQ_DMA_ALIGNMENT;
+
+        while (req->length > chunkSize) {
+            copyAramTransfer(req->type, req->source, req->dest, chunkSize);
+            req->length -= chunkSize;
+            req->source += chunkSize;
+            req->dest += chunkSize;
+        }
+
+        const u32 finalLen = req->length;
+        req->length = 0;
+        copyAramTransfer(req->type, req->source, req->dest, finalLen);
+
+        rt.pendingLo = nullptr;
+        outReq = req;
+        outCb = req->callback;
+        return true;
+    }
+
+    return false;
+}
+
+void drainArqQueueLocked(ArqRuntime& rt, std::unique_lock<std::mutex>& lock) {
+    for (;;) {
+        ARQRequest* completedReq = nullptr;
+        ARQCallback completedCb = nullptr;
+        if (!stepNextRequestLocked(rt, completedReq, completedCb)) {
+            break;
+        }
+        // Release the ARQ lock before invoking user callbacks so callbacks can
+        // block on other queues or re-enter ARQPostRequest without deadlocking.
+        lock.unlock();
+        if (completedCb) {
+            completedCb(reinterpret_cast<uintptr_t>(completedReq));
+        }
+        lock.lock();
+    }
+}
+
+template <typename Pred>
+void removeMatchingLocked(ARQRequest*& head, ARQRequest*& tail, Pred&& shouldRemove) {
+    ARQRequest* prev = nullptr;
+    ARQRequest* cur = head;
+    while (cur) {
+        ARQRequest* next = cur->next;
+        if (shouldRemove(cur)) {
+            if (prev) {
+                prev->next = next;
+            } else {
+                head = next;
+            }
+            cur->next = nullptr;
+        } else {
+            prev = cur;
+        }
+        cur = next;
+    }
+    tail = prev;
+}
+
+} // namespace
 
 void __ARQPopTaskQueueHi(void) {
-    if (__ARQRequestQueueHi) {
-        ARQRequest* req = __ARQRequestQueueHi;
-        __ARQCallbackHi = req->callback;
-        __ARQRequestPendingHi = req;
-        __ARQRequestQueueHi = req->next;
+    ArqRuntime& rt = getArqRuntime();
+    std::unique_lock<std::mutex> lock(rt.mutex);
+    if (!rt.queueHi) {
+        return;
+    }
+    ARQRequest* req = rt.queueHi;
+    rt.queueHi = req->next;
+    if (!rt.queueHi) {
+        rt.tailHi = nullptr;
+    }
+    req->next = nullptr;
 
-        if (req->type == 0) {
-            ARStartDMA(req->type, req->source, req->dest, req->length);
-        } else {
-            ARStartDMA(req->type, req->dest, req->source, req->length);
-        }
+    copyAramTransfer(req->type, req->source, req->dest, req->length);
+    ARQCallback cb = req->callback;
+    lock.unlock();
+    if (cb) {
+        cb(reinterpret_cast<uintptr_t>(req));
     }
 }
 
 void __ARQServiceQueueLo(void) {
-    if (__ARQRequestPendingLo == 0 && __ARQRequestQueueLo) {
-        __ARQRequestPendingLo = __ARQRequestQueueLo;
-        __ARQRequestQueueLo = __ARQRequestQueueLo->next;
+    ArqRuntime& rt = getArqRuntime();
+    std::unique_lock<std::mutex> lock(rt.mutex);
+    if (!rt.pendingLo && rt.queueLo) {
+        rt.pendingLo = rt.queueLo;
+        rt.queueLo = rt.queueLo->next;
+        if (!rt.queueLo) {
+            rt.tailLo = nullptr;
+        }
+        rt.pendingLo->next = nullptr;
     }
 
-    if (__ARQRequestPendingLo) {
-        u32 type = __ARQRequestPendingLo->type;
-        uintptr_t source = __ARQRequestPendingLo->source;
-        uintptr_t dest = __ARQRequestPendingLo->dest;
+    if (!rt.pendingLo) {
+        return;
+    }
 
-        if (__ARQRequestPendingLo->length <= __ARQChunkSize) {
-            u32 length = __ARQRequestPendingLo->length;
-            __ARQCallbackLo = __ARQRequestPendingLo->callback;
-            __ARQRequestPendingLo->length = 0;
-
-            if (type == 0) {
-                ARStartDMA(type, source, dest, length);
-            } else {
-                ARStartDMA(type, dest, source, length);
-            }
-        } else {
-            __ARQRequestPendingLo->length -= __ARQChunkSize;
-            __ARQRequestPendingLo->source += __ARQChunkSize;
-            __ARQRequestPendingLo->dest += __ARQChunkSize;
-
-            if (type == 0) {
-                ARStartDMA(type, source, dest, __ARQChunkSize);
-            } else {
-                ARStartDMA(type, dest, source, __ARQChunkSize);
-            }
+    ARQRequest* req = rt.pendingLo;
+    const u32 chunkSize = rt.chunkSize ? rt.chunkSize : ARQ_DMA_ALIGNMENT;
+    if (req->length <= chunkSize) {
+        const u32 len = req->length;
+        req->length = 0;
+        copyAramTransfer(req->type, req->source, req->dest, len);
+        rt.pendingLo = nullptr;
+        ARQCallback cb = req->callback;
+        lock.unlock();
+        if (cb) {
+            cb(reinterpret_cast<uintptr_t>(req));
         }
+    } else {
+        copyAramTransfer(req->type, req->source, req->dest, chunkSize);
+        req->length -= chunkSize;
+        req->source += chunkSize;
+        req->dest += chunkSize;
     }
 }
 
 void __ARQCallbackHack(uintptr_t unused) { (void)unused; }
 
-void __ARQInterruptServiceRoutine() {
-    if (__ARQCallbackHi) {
-        __ARQCallbackHi((uintptr_t)__ARQRequestPendingHi);
-        __ARQRequestPendingHi = NULL;
-        __ARQCallbackHi = NULL;
-    } else if (__ARQCallbackLo) {
-        __ARQCallbackLo((uintptr_t)__ARQRequestPendingLo);
-        __ARQRequestPendingLo = NULL;
-        __ARQCallbackLo = NULL;
-    }
-
-    __ARQPopTaskQueueHi();
-
-    if (__ARQRequestPendingHi == 0) {
-        __ARQServiceQueueLo();
-    }
+void __ARQInterruptServiceRoutine(void) {
+    ArqRuntime& rt = getArqRuntime();
+    std::unique_lock<std::mutex> lock(rt.mutex);
+    drainArqQueueLocked(rt, lock);
 }
 
 void __ARQInitTempQueue(void) {
-    __ARQRequestQueueTemp = NULL;
-    __ARQRequestTailTemp = NULL;
+    ArqRuntime& rt = getArqRuntime();
+    std::lock_guard<std::mutex> lock(rt.mutex);
+    rt.queueTemp = nullptr;
+    rt.tailTemp = nullptr;
 }
 
 void __ARQPushTempQueue(ARQRequest* task) {
-    if (!__ARQRequestQueueTemp) {
-        __ARQRequestQueueTemp = task;
-        __ARQRequestTailTemp = task;
+    if (!task) {
+        return;
+    }
+    ArqRuntime& rt = getArqRuntime();
+    std::lock_guard<std::mutex> lock(rt.mutex);
+    task->next = nullptr;
+    if (!rt.queueTemp) {
+        rt.queueTemp = task;
+        rt.tailTemp = task;
     } else {
-        __ARQRequestTailTemp->next = task;
-        __ARQRequestTailTemp = task;
+        rt.tailTemp->next = task;
+        rt.tailTemp = task;
     }
 }
 
 void ARQInit(void) {
-    if (__ARQ_init_flag != TRUE) {
+    ArqRuntime& rt = getArqRuntime();
+    std::lock_guard<std::mutex> lock(rt.mutex);
+    if (rt.initFlag != TRUE) {
         OSRegisterVersion(__ARQVersion);
 
-        __ARQRequestQueueHi = __ARQRequestQueueLo = NULL;
-        __ARQChunkSize = 0x1000;
+        rt.queueHi = nullptr;
+        rt.tailHi = nullptr;
+        rt.queueLo = nullptr;
+        rt.tailLo = nullptr;
+        rt.pendingLo = nullptr;
+        rt.chunkSize = 0x1000;
+        // ARRegisterDMACallback is a lock-free atomic exchange, so register it
+        // before publishing initFlag to avoid concurrent init/callback races.
         ARRegisterDMACallback(__ARQInterruptServiceRoutine);
-        __ARQRequestPendingHi = NULL;
-        __ARQRequestPendingLo = NULL;
-        __ARQCallbackHi = NULL;
-        __ARQCallbackLo = NULL;
-        __ARQ_init_flag = TRUE;
+        rt.initFlag = TRUE;
     }
 }
 
 void ARQReset(void) {
-    __ARQ_init_flag = FALSE;
+    ArqRuntime& rt = getArqRuntime();
+    std::lock_guard<std::mutex> lock(rt.mutex);
+    rt.initFlag = FALSE;
 }
 
-void ARQPostRequest(ARQRequest* request, u32 owner, u32 type, u32 priority, uintptr_t source, uintptr_t dest, u32 length, ARQCallback callback) {
-    BOOL level;
-
+void ARQPostRequest(ARQRequest* request, u32 owner, u32 type, u32 priority, uintptr_t source, uintptr_t dest,
+                    u32 length, ARQCallback callback) {
     ASSERTLINE(437, request);
     ASSERTLINE(438, (type == ARQ_TYPE_MRAM_TO_ARAM) || (type == ARQ_TYPE_ARAM_TO_MRAM));
     ASSERTLINE(439, (priority == ARQ_PRIORITY_LOW) || (priority == ARQ_PRIORITY_HIGH));
     ASSERTLINE(442, (length % ARQ_DMA_ALIGNMENT) == 0);
+    if (!request) {
+        return;
+    }
 
-    request->next = NULL;
+    request->next = nullptr;
     request->owner = owner;
     request->type = type;
     request->priority = priority;
     request->source = source;
     request->dest = dest;
     request->length = length;
-    if (callback) {
-        request->callback = callback;
-    } else {
-        request->callback = __ARQCallbackHack;
-    }
+    request->callback = callback ? callback : __ARQCallbackHack;
 
-    level = OSDisableInterrupts();
-    switch(priority) {
+    ArqRuntime& rt = getArqRuntime();
+    std::unique_lock<std::mutex> lock(rt.mutex);
+    switch (priority) {
     case ARQ_PRIORITY_LOW:
-        if (__ARQRequestQueueLo) {
-            __ARQRequestTailLo->next = request;
+        if (rt.queueLo) {
+            rt.tailLo->next = request;
         } else {
-            __ARQRequestQueueLo = request;
+            rt.queueLo = request;
         }
-        __ARQRequestTailLo = request;
+        rt.tailLo = request;
         break;
     case ARQ_PRIORITY_HIGH:
-        if (__ARQRequestQueueHi) {
-            __ARQRequestTailHi->next = request;
+        if (rt.queueHi) {
+            rt.tailHi->next = request;
         } else {
-            __ARQRequestQueueHi = request;
+            rt.queueHi = request;
         }
-        __ARQRequestTailHi = request;
+        rt.tailHi = request;
         break;
     }
 
-    if ((__ARQRequestPendingHi == 0) && ( __ARQRequestPendingLo == 0)) {
-        __ARQPopTaskQueueHi();
-        if ( __ARQRequestPendingHi == 0) {
-            __ARQServiceQueueLo();
-        }
-    }
-
-    while (__ARQRequestPendingHi || __ARQRequestPendingLo) {
-        __ARQInterruptServiceRoutine();
-    }
-
-    OSRestoreInterrupts(level);
+    drainArqQueueLocked(rt, lock);
 }
 
 void ARQRemoveRequest(ARQRequest* request) {
-    ARQRequest* thisRequest;
-    BOOL level;
-
-    level = OSDisableInterrupts();
-    __ARQInitTempQueue();
-
-    for (thisRequest = __ARQRequestQueueHi; thisRequest; thisRequest = thisRequest->next) {
-        if (thisRequest != request) {
-            __ARQPushTempQueue(thisRequest);
-        }
-    }
-
-    __ARQRequestQueueHi = __ARQRequestQueueTemp;
-    __ARQRequestTailHi = __ARQRequestTailTemp;
-    __ARQInitTempQueue();
-
-    for (thisRequest = __ARQRequestQueueLo; thisRequest; thisRequest = thisRequest->next) {
-        if (thisRequest != request) {
-            __ARQPushTempQueue(thisRequest);
-        }
-    }
-
-    __ARQRequestQueueLo = __ARQRequestQueueTemp;
-    __ARQRequestTailLo = __ARQRequestTailTemp;
-    OSRestoreInterrupts(level);
+    ArqRuntime& rt = getArqRuntime();
+    std::lock_guard<std::mutex> lock(rt.mutex);
+    removeMatchingLocked(rt.queueHi, rt.tailHi, [request](ARQRequest* cur) { return cur == request; });
+    removeMatchingLocked(rt.queueLo, rt.tailLo, [request](ARQRequest* cur) { return cur == request; });
 }
 
 void ARQRemoveOwnerRequest(u32 owner) {
-    ARQRequest* thisRequest;
-    BOOL level;
-
-    level = OSDisableInterrupts();
-    __ARQInitTempQueue();
-
-    for (thisRequest = __ARQRequestQueueHi; thisRequest; thisRequest = thisRequest->next) {
-        if (thisRequest->owner != owner) {
-            __ARQPushTempQueue(thisRequest);
-        }
-    }
-
-    __ARQRequestQueueHi = __ARQRequestQueueTemp;
-    __ARQRequestTailHi = __ARQRequestTailTemp;
-    __ARQInitTempQueue();
-
-    for (thisRequest = __ARQRequestQueueLo; thisRequest; thisRequest = thisRequest->next) {
-        if (thisRequest->owner != owner) {
-            __ARQPushTempQueue(thisRequest);
-        }
-    }
-
-    __ARQRequestQueueLo = __ARQRequestQueueTemp;
-    __ARQRequestTailLo = __ARQRequestTailTemp;
-    OSRestoreInterrupts(level);
+    ArqRuntime& rt = getArqRuntime();
+    std::lock_guard<std::mutex> lock(rt.mutex);
+    removeMatchingLocked(rt.queueHi, rt.tailHi, [owner](ARQRequest* cur) { return cur->owner == owner; });
+    removeMatchingLocked(rt.queueLo, rt.tailLo, [owner](ARQRequest* cur) { return cur->owner == owner; });
 }
 
 void ARQFlushQueue(void) {
-    BOOL level;
-
-    level = OSDisableInterrupts();
-    __ARQRequestQueueHi = NULL;
-    __ARQRequestTailHi = NULL;
-    __ARQRequestQueueLo = NULL;
-    __ARQRequestTailLo = NULL;
-
-    OSRestoreInterrupts(level);
+    ArqRuntime& rt = getArqRuntime();
+    std::lock_guard<std::mutex> lock(rt.mutex);
+    rt.queueHi = nullptr;
+    rt.tailHi = nullptr;
+    rt.queueLo = nullptr;
+    rt.tailLo = nullptr;
 }
 
 void ARQSetChunkSize(u32 size) {
-    u32 i;
-
-    i = size & 0x1F;
-    if (i) {
-        __ARQChunkSize = size + (0x20 - i);
-        return;
+    u32 aligned;
+    if (size == 0) {
+        aligned = ARQ_DMA_ALIGNMENT;
+    } else if (size > (0xFFFFFFFFu - (ARQ_DMA_ALIGNMENT - 1u))) {
+        aligned = 0xFFFFFFFFu & ~(ARQ_DMA_ALIGNMENT - 1u);
+    } else {
+        const u32 rem = size & (ARQ_DMA_ALIGNMENT - 1u);
+        aligned = rem ? (size + (ARQ_DMA_ALIGNMENT - rem)) : size;
     }
-    __ARQChunkSize = size;
+    ArqRuntime& rt = getArqRuntime();
+    std::lock_guard<std::mutex> lock(rt.mutex);
+    rt.chunkSize = aligned;
 }
 
 u32 ARQGetChunkSize(void) {
-    return __ARQChunkSize;
+    ArqRuntime& rt = getArqRuntime();
+    std::lock_guard<std::mutex> lock(rt.mutex);
+    return rt.chunkSize;
 }
 
 BOOL ARQCheckInit(void) {
-    return __ARQ_init_flag;
+    ArqRuntime& rt = getArqRuntime();
+    std::lock_guard<std::mutex> lock(rt.mutex);
+    return rt.initFlag;
 }
