@@ -224,8 +224,7 @@ static void writeTevRegular(std::ostringstream& fs, const char* d, const char* a
 std::string vertexShader(const Config& config,
                                     const Target& target) {
     std::ostringstream vs;
-    vs << preamble(target.language, target.explicitBindings,
-                              target.maxDrawInstances, target.reversedDepth);
+    vs << preamble(target.maxDrawInstances);
 
     bool hasLighting = false;
     for (int i = 0; i < 4; i++) {
@@ -275,15 +274,8 @@ std::string vertexShader(const Config& config,
     vs << "    float4 u_matColor[2];\n";
     vs << "    float4 u_ambColor[2];\n";
     vs << "    uint4 u_lightMask;\n";
-    // in OGL, VS and FS are compiled together resulting in a duplicate for u_timeVec
-    if (target.language == Lang::Glsl) {
-        vs << "    float4 u_vsTimeVec;\n";
-        vs << "RF_UNIFORM_END\n";
-        vs << "#define u_timeVec u_vsTimeVec\n\n";
-    } else {
-        vs << "    float4 u_timeVec;\n";
-        vs << "RF_UNIFORM_END\n\n";
-    }
+    vs << "    float4 u_timeVec;\n";
+    vs << "RF_UNIFORM_END\n\n";
 
     vs << "RF_VS_INPUT_BEGIN\n";
     vs << "RF_ATTR(0, float3, position)\n";
@@ -338,11 +330,7 @@ std::string vertexShader(const Config& config,
 
     if (config.preTransformedPos) {
         vs << "    float4 viewPos = float4(position, 1.0);\n";
-        if (target.reversedDepth) {
-            vs << "    RF_OUT_POSITION = float4(position.xy, 1.0 - position.z, 1.0);\n\n";
-        } else {
-            vs << "    RF_OUT_POSITION = float4(position, 1.0);\n\n";
-        }
+        vs << "    RF_OUT_POSITION = float4(position.xy, 1.0 - position.z, 1.0);\n\n";
     } else {
         vs << "    float4 viewPos;\n";
 #if RF_GPU_MOTION_VECTORS
@@ -668,13 +656,7 @@ std::string vertexShader(const Config& config,
 
     vs << "RF_VS_MAIN_END\n";
 
-    return target.language == Lang::Glsl ? expandGlslNames(vs.str()) : vs.str();
-}
-
-static bool targetSupportsSceneDepth(const Target& target) {
-    if (target.language == Lang::Glsl)
-        return !target.explicitBindings;
-    return true;
+    return vs.str();
 }
 
 static bool stageSamplesBgCopy(const Config& config, const TevStageConfig& stage,
@@ -687,60 +669,42 @@ static bool stageSamplesBgCopy(const Config& config, const TevStageConfig& stage
     return (config.efbIndirectDepthMask & bit) && !(config.texIndexedSampling & bit);
 }
 
-static void writeSceneDepthSamplers(std::ostringstream& fs, Lang language, int slot) {
-    if (language == Lang::Msl) {
-        fs << "texture2d<float> rfSceneDepth [[texture(" << slot << ")]];\n";
-        fs << "sampler rfSceneDepthSamp [[sampler(" << slot << ")]];\n";
-        fs << "texture2d<float> rfBgCopy [[texture(" << (slot + 1) << ")]];\n";
-        fs << "sampler rfBgCopySamp [[sampler(" << (slot + 1) << ")]];\n";
-    } else if (language == Lang::Glsl) {
-        fs << "uniform sampler2D rfSceneDepth;\n";
-        fs << "uniform sampler2D rfBgCopy;\n";
-    } else {
-        fs << "Texture2D<float> rfSceneDepth : register(t" << slot << ", space2);\n";
-        fs << "SamplerState rfSceneDepthSamp : register(s" << slot << ", space2);\n";
-        fs << "Texture2D rfBgCopy : register(t" << (slot + 1) << ", space2);\n";
-        fs << "SamplerState rfBgCopySamp : register(s" << (slot + 1) << ", space2);\n";
-    }
+static void writeSceneDepthSamplers(std::ostringstream& fs, int slot) {
+#if HAS_STRATUS_RENDERER
+    fs << "[[vk::binding(" << slot << ", 0)]] ";
+#endif
+    fs << "Texture2D<float> rfSceneDepth : register(t" << slot << ", space2);\n";
+#if HAS_STRATUS_RENDERER
+    fs << "[[vk::binding(" << slot << ", 1)]] ";
+#endif
+    fs << "SamplerState rfSceneDepthSamp : register(s" << slot << ", space2);\n";
+#if HAS_STRATUS_RENDERER
+    fs << "[[vk::binding(" << (slot + 1) << ", 0)]] ";
+#endif
+    fs << "Texture2D rfBgCopy : register(t" << (slot + 1) << ", space2);\n";
+#if HAS_STRATUS_RENDERER
+    fs << "[[vk::binding(" << (slot + 1) << ", 1)]] ";
+#endif
+    fs << "SamplerState rfBgCopySamp : register(s" << (slot + 1) << ", space2);\n";
 }
 
-static void writeSceneDepthMacros(std::ostringstream& fs, const Target& target) {
-    if (target.language == Lang::Msl) {
-        fs << "#define RF_SCENE_DEPTH_PARAM texture2d<float> rfSceneDepth,\n";
-        fs << "#define RF_SCENE_DEPTH_ARG rfSceneDepth,\n";
-        fs << "#define RF_SCENE_DEPTH_MAIN_ARG samplers.rfSceneDepth,\n";
-    } else {
-        fs << "#define RF_SCENE_DEPTH_PARAM\n";
-        fs << "#define RF_SCENE_DEPTH_ARG\n";
-        fs << "#define RF_SCENE_DEPTH_MAIN_ARG\n";
-    }
-    if (target.language == Lang::Glsl && target.reversedDepth)
-        fs << "#define RF_SCENE_DEPTH_FRAG_POS float4(gl_FragCoord.xy, gl_FragCoord.z, 1.0)\n";
-    else if (target.language == Lang::Glsl)
-        fs << "#define RF_SCENE_DEPTH_FRAG_POS float4(gl_FragCoord.xy, 1.0 - gl_FragCoord.z, 1.0)\n";
-    else
-        fs << "#define RF_SCENE_DEPTH_FRAG_POS RF_FS_IN(position)\n";
+static void writeSceneDepthMacros(std::ostringstream& fs) {
+    fs << "#define RF_SCENE_DEPTH_PARAM\n";
+    fs << "#define RF_SCENE_DEPTH_ARG\n";
+    fs << "#define RF_SCENE_DEPTH_MAIN_ARG\n";
+    fs << "#define RF_SCENE_DEPTH_FRAG_POS RF_FS_IN(position)\n";
 }
 
-static void writeSceneDepthLoad(std::ostringstream& fs, const Target& target) {
-    if (target.language == Lang::Msl) {
-        fs << "    int2 size = int2(rfSceneDepth.get_width(), rfSceneDepth.get_height());\n";
-        fs << "    return rfSceneDepth.read(uint2(clamp(int2(px), int2(0, 0), size - 1))).r;\n";
-    } else if (target.language == Lang::Glsl) {
-        fs << "    int2 size = textureSize(rfSceneDepth, 0);\n";
-        fs << "    float depth = texelFetch(rfSceneDepth, clamp(int2(px), int2(0, 0), size - 1), 0).r;\n";
-        fs << (target.reversedDepth ? "    return depth;\n" : "    return 1.0 - depth;\n");
-    } else {
-        fs << "    uint w, h;\n";
-        fs << "    rfSceneDepth.GetDimensions(w, h);\n";
-        fs << "    return rfSceneDepth.Load(int3(clamp(int2(px), int2(0, 0), int2(w, h) - 1), 0));\n";
-    }
+static void writeSceneDepthLoad(std::ostringstream& fs) {
+    fs << "    uint w, h;\n";
+    fs << "    rfSceneDepth.GetDimensions(w, h);\n";
+    fs << "    return rfSceneDepth.Load(int3(clamp(int2(px), int2(0, 0), int2(w, h) - 1), 0));\n";
 }
 
 static void writeSceneDepthHelpers(std::ostringstream& fs, const Target& target) {
-    writeSceneDepthMacros(fs, target);
+    writeSceneDepthMacros(fs);
     fs << "float rfSceneDepthAt(RF_SCENE_DEPTH_PARAM float2 px) {\n";
-    writeSceneDepthLoad(fs, target);
+    writeSceneDepthLoad(fs);
     fs << "}\n";
     fs << "bool rfSceneDepthBlocked(RF_SCENE_DEPTH_PARAM float2 center, float2 stepX, float2 stepY, float limit) {\n";
     fs << "    float nearest = rfSceneDepthAt(RF_SCENE_DEPTH_ARG center);\n";
@@ -769,11 +733,9 @@ std::string fragmentShader(const Config& config,
                                       const Target& target,
                                       int* outNumSamplers) {
     std::ostringstream fs;
-    fs << preamble(target.language, target.explicitBindings,
-                              target.maxDrawInstances, target.reversedDepth);
+    fs << preamble(target.maxDrawInstances);
 
-    const int fsUboBinding = target.explicitBindings ? shadergen::kDeko3dFsUboBinding : 3;
-    fs << "RF_UNIFORM(FSUniforms, b0, space3, " << fsUboBinding << ")\n";
+    fs << "RF_UNIFORM(FSUniforms, b0, space3, " << shadergen::kFsUboBinding << ")\n";
     fs << "    float4 u_tevReg[4];\n";
     fs << "    float4 u_kColor[4];\n";
     fs << "    float4 u_fsMatColor[2];\n";
@@ -790,7 +752,7 @@ std::string fragmentShader(const Config& config,
     fs << "RF_UNIFORM_END\n\n";
 
     if (config.texIndexedSampling != 0) {
-        fs << "RF_UNIFORM(FSPaletteUniforms, b1, space3, " << shadergen::kDeko3dFsPaletteBinding << ")\n";
+        fs << "RF_UNIFORM(FSPaletteUniforms, b1, space3, " << shadergen::kFsPaletteBinding << ")\n";
         fs << "    float4 u_palette[256];\n";
         fs << "RF_UNIFORM_END\n\n";
     } else {
@@ -798,16 +760,16 @@ std::string fragmentShader(const Config& config,
     }
 
     int numSamplers = countTexSamplers(&config);
-    const bool sceneDepthAware = config.efbIndirectDepthMask != 0 && targetSupportsSceneDepth(target);
+    const bool sceneDepthAware = config.efbIndirectDepthMask != 0;
     if (outNumSamplers) *outNumSamplers = numSamplers + (sceneDepthAware ? 2 : 0);
     fs << "RF_SAMPLERS_BEGIN\n";
     for (int i = 0; i < numSamplers; i++) {
-        int binding = shadergen::kDeko3dFsSamplerBindingBase + i;
+        int binding = shadergen::kFsSamplerBindingBase + i;
         fs << "RF_TEXTURE2D(tex" << i << ", " << binding << ", t" << i << ")\n";
         fs << "RF_SAMPLER(samp" << i << ", " << binding << ", s" << i << ")\n";
     }
     if (sceneDepthAware)
-        writeSceneDepthSamplers(fs, target.language, numSamplers);
+        writeSceneDepthSamplers(fs, numSamplers);
     fs << "RF_SAMPLERS_END\n\n";
 
     fs << "RF_FS_INPUT_BEGIN\n";
@@ -1394,10 +1356,7 @@ std::string fragmentShader(const Config& config,
     }
 
     if (config.outDebugMode == 1) {
-        const char* depthExpr = target.language != Lang::Glsl ? "RF_FS_IN(position).z"
-                                : target.reversedDepth        ? "gl_FragCoord.z"
-                                                              : "(1.0 - gl_FragCoord.z)";
-        fs << "    { float dbgDepth = " << depthExpr << "; prev = float4(dbgDepth, dbgDepth, dbgDepth, 1.0); }\n";
+        fs << "    { float dbgDepth = RF_FS_IN(position).z; prev = float4(dbgDepth, dbgDepth, dbgDepth, 1.0); }\n";
     } else if (config.outDebugMode == 2) {
         fs << "    prev = float4(0.1, 0.1, 0.1, 1.0);\n";
     }
@@ -1416,142 +1375,6 @@ std::string fragmentShader(const Config& config,
         fs << "    RF_FS_MAIN_END_PLAIN\n";
     }
 
-    return target.language == Lang::Glsl ? expandGlslNames(fs.str()) : fs.str();
-}
-
-void injectCustomFragment(std::string& fsSource, const std::string& customFS,
-                                     Lang language) {
-    if (customFS.empty()) return;
-
-    const std::string targetTag = rainfall::shadercache::getTargetHookTag(customFS, "INJECT_BEFORE_RETURN");
-    const std::string tagToFind = "// " + targetTag;
-
-    std::string injection;
-    const char* anchor;
-    if (language == Lang::Glsl) {
-        injection = "\n"
-                    "#define float3 vec3\n#define float4 vec4\n#define float2 vec2\n#define float1 float\n"
-                    "#define saturate(x) clamp(x, 0.0, 1.0)\n"
-                    "    {\n"
-                    "        struct PSInput { vec4 position; };\n"
-                    "        PSInput input;\n"
-                    "        input.position = gl_FragCoord;\n"
-                    "        " + customFS + "\n"
-                    "    }\n";
-        anchor = "fragColor = prev;";
-    } else {
-        injection = "\n    {\n        " + customFS + "\n    }\n";
-        anchor = "return prev;";
-    }
-
-    size_t pos = fsSource.find(tagToFind);
-    if (pos != std::string::npos) {
-        fsSource.insert(pos + tagToFind.length(), injection);
-        return;
-    }
-
-    size_t fallbackPos = fsSource.rfind(anchor);
-    if (fallbackPos != std::string::npos) {
-        fsSource.insert(fallbackPos, injection);
-    }
-}
-
-std::string depthToIA8Vertex(const DepthToIA8Target& target) {
-    std::ostringstream vs;
-    vs << depthToIA8Preamble(target.language, target.explicitBindings, target.flipDepth);
-    vs << "RF_IA8_VS_PREAMBLE\n";
-    vs << "RF_IA8_VS_SIGNATURE\n";
-    vs << "    float2 uv = float2((RF_IA8_VERTEX_ID << 1) & 2, RF_IA8_VERTEX_ID & 2);\n";
-    vs << "    RF_IA8_VS_POSITION = float4(uv * 2.0 - 1.0, 0.0, 1.0);\n";
-    vs << "    RF_IA8_VS_TEXCOORD\n";
-    vs << "RF_IA8_VS_END\n";
-    return vs.str();
-}
-
-std::string depthToIA8Fragment(const DepthToIA8Target& target) {
-    std::ostringstream fs;
-    fs << depthToIA8Preamble(target.language, target.explicitBindings, target.flipDepth);
-    fs << "RF_IA8_FS_SIGNATURE\n";
-    fs << "    RF_IA8_SRC_UV\n";
-    fs << "    float depth = RF_IA8_DEPTH;\n";
-    fs << "    float z16 = depth * 65535.0;\n";
-    fs << "    float intensity = floor(z16 / 256.0) / 255.0;\n";
-    fs << "    float alpha = fmod(z16, 256.0) / 255.0;\n";
-    fs << "    RF_IA8_WRITE(float4(intensity, intensity, intensity, alpha))\n";
-    fs << "RF_IA8_END\n";
-    return fs.str();
-}
-
-std::string bootstrapVertex(const BootstrapTarget& target) {
-    std::ostringstream vs;
-    vs << bootstrapPreamble(target.language, false, target.maxDrawInstances,
-                                       target.explicitBindings, target.boneWithPrev, target.drawArray);
-    vs << "RF_BOOT_VS_MAIN\n";
-    vs << "    float4 worldPos;\n";
-    vs << "    if (u_hasBones != 0u) {\n";
-    vs << "        worldPos = RF_BOOT_MUL(u_boneMtx[RF_BOOT_INPUT(boneIdx) & 0xFFu], float4(RF_BOOT_INPUT(position), 1.0));\n";
-    vs << "    } else {\n";
-    vs << "        worldPos = RF_BOOT_MUL(RF_BOOT_MODELVIEW, float4(RF_BOOT_INPUT(position), 1.0));\n";
-    vs << "    }\n";
-    vs << "    RF_BOOT_VS_POSITION = RF_BOOT_MUL(u_projection, worldPos);\n";
-    vs << "    RF_BOOT_VS_COLOR_OUT = RF_BOOT_INPUT(color0);\n";
-    vs << "RF_BOOT_VS_END\n";
-    return target.language == Lang::Glsl ? expandGlslNames(vs.str()) : vs.str();
-}
-
-std::string bootstrapFragment(const BootstrapTarget& target) {
-    std::ostringstream fs;
-    fs << bootstrapPreamble(target.language, true, target.maxDrawInstances,
-                                       target.explicitBindings, target.boneWithPrev, target.drawArray);
-    fs << "RF_BOOT_FS_MAIN\n";
-    fs << "    RF_BOOT_FS_WRITE(RF_BOOT_FS_COLOR)\n";
-    fs << "RF_BOOT_FS_END\n";
-    return fs.str();
-}
-
-std::string postProcessVertex(bool flipV) {
-    std::string out;
-    out += "struct VSOut {\n";
-    out += "    float4 pos : SV_Position;\n";
-    out += "    float2 uv  : TEXCOORD0;\n";
-    out += "};\n";
-    out += "VSOut VSMain(uint id : SV_VertexID) {\n";
-    out += "    VSOut o;\n";
-    out += "    float2 uv = float2((id << 1) & 2, id & 2);\n";
-    out += "    o.pos = float4(uv * 2.0 - 1.0, 0.0, 1.0);\n";
-    out += flipV ? "    o.uv  = float2(uv.x, 1.0 - uv.y);\n" : "    o.uv  = uv;\n";
-    out += "    return o;\n";
-    out += "}\n";
-    return out;
-}
-
-std::string bloomBlurVertex(Lang language) {
-    std::ostringstream vs;
-    vs << bloomBlurPreamble(language, false);
-    vs << "RF_BLUR_VS_MAIN\n";
-    return vs.str();
-}
-
-std::string bloomBlurFragment(Lang language) {
-    std::ostringstream fs;
-    fs << bloomBlurPreamble(language, true);
-    fs << "RF_BLUR_FS_MAIN\n"
-          "    uint w, h;\n"
-          "    RF_BLUR_TEX_DIMS(w, h);\n"
-          "    int2 c = RF_BLUR_POS;\n"
-          "    int2 axis = RF_BLUR_AXIS;\n"
-          "    float4 sum = float4(0.0, 0.0, 0.0, 0.0);\n"
-          "    float count = 0.0;\n"
-          "    int radius = RF_BLUR_RADIUS;\n"
-          "    for (int o = -radius; o <= radius; o++) {\n"
-          "        int2 p = c + axis * o;\n"
-          "        if (p.x >= 0 && p.y >= 0 && p.x < int(w) && p.y < int(h)) {\n"
-          "            sum += RF_BLUR_LOAD(p);\n"
-          "            count += 1.0;\n"
-          "        }\n"
-          "    }\n"
-          "    RF_BLUR_FS_WRITE(sum / max(count, 1.0));\n"
-          "RF_BLUR_FS_END\n";
     return fs.str();
 }
 

@@ -12,15 +12,11 @@ inline constexpr int kMaxEffects = 16;
 } // namespace rainfall::postprocess
 
 namespace rainfall::postprocess {
-inline constexpr u32 kFlagNeedsDepth = (1u << 0);
-} // namespace rainfall::postprocess
-
-namespace rainfall::postprocess {
 struct EffectDesc {
-    const char* hlslSource;
+    const char* source;
     u32         uniformDataSize;
-    u32         flags;
     const char* debugName;
+    bool        includeHud = false;
 };
 } // namespace rainfall::postprocess
 
@@ -41,7 +37,7 @@ RF_EXPORT void setEnabled(EffectID id, bool enabled);
 RF_EXPORT bool isEnabled(EffectID id);
 RF_EXPORT void* effectGetUniforms(EffectID id);
 RF_EXPORT bool isActive();
-RF_EXPORT bool needsDepth();
+RF_EXPORT void endScene();
 RF_EXPORT void clearAll();
 
 } // namespace rainfall::postprocess

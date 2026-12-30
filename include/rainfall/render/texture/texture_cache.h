@@ -16,7 +16,6 @@
 #include <unordered_set>
 #include <vector>
 
-struct SDL_GPUTexture;
 
 #include "rainfall/render/rf_host_alloc.h"
 
@@ -109,18 +108,19 @@ void setPaletteIndexSupported(bool supported);
 constexpr u64 kIndexModeHash = 0x1D1D1D1D2E2E2E2Eull;
 
 struct Callbacks {
-    SDL_GPUTexture* (*efbLookup)(const void* destPtr, u16 w, u16 h);
+    void* (*efbLookup)(const void* destPtr, u16 w, u16 h);
     int (*efbIsKnownDest)(const void* destPtr);
     void (*efbInvalidateRange)(uintptr_t start, uintptr_t end);
-    SDL_GPUTexture* (*textureCreate)(u16 width, u16 height, const u8* rgbaData, int numLevels);
-    SDL_GPUTexture* (*textureCreateExplicit)(u16 width, u16 height, int numLevels,
+    void* (*textureCreate)(u16 width, u16 height, const u8* rgbaData, int numLevels);
+    void* (*textureCreateExplicit)(u16 width, u16 height, int numLevels,
                                              const u8* const* mipData);
+    int intensitySupported;
     int intensityNeedsShaderSwizzle;
     int paletteIndexSupported;
-    SDL_GPUTexture* (*textureCreateFmt)(u16 width, u16 height, u8 gpuFormat, const u8* data, int numLevels);
-    SDL_GPUTexture* (*textureCreateExplicitFmt)(u16 width, u16 height, u8 gpuFormat, int numLevels,
+    void* (*textureCreateFmt)(u16 width, u16 height, u8 gpuFormat, const u8* data, int numLevels);
+    void* (*textureCreateExplicitFmt)(u16 width, u16 height, u8 gpuFormat, int numLevels,
                                                 const u8* const* mipData);
-    void (*textureDestroy)(SDL_GPUTexture* tex);
+    void (*textureDestroy)(void* tex);
     void* (*textureOverride)(const void* imagePtr, u16 w, u16 h,
                              u8 format, u16* outW, u16* outH, u32* outMipLevels);
     int (*textureCreateDeferralExpected)();
@@ -144,7 +144,7 @@ using VoidPtrSet      = std::unordered_set<void*, std::hash<void*>, std::equal_t
 using UintPtrSet      = std::unordered_set<uintptr_t, std::hash<uintptr_t>, std::equal_to<uintptr_t>, rainfall::HostAllocator<uintptr_t> >;
 } // namespace rainfall
 namespace rainfall::gpu {
-using TextureVec   = std::vector<SDL_GPUTexture*, rainfall::HostAllocator<SDL_GPUTexture*> >;
+using TextureVec   = std::vector<void*, rainfall::HostAllocator<void*> >;
 } // namespace rainfall::gpu
 
 namespace rainfall {
@@ -236,7 +236,7 @@ private:
                                       u8 maxLOD,
                                       const rainfall::texturecache::Callbacks& callbacks) const;
 
-    void deferDestroyImpl(SDL_GPUTexture* tex);
+    void deferDestroyImpl(void* tex);
     void invalidateEntryLocked(rainfall::TextureMap::iterator it);
 
     static u32 gcnEncodedBytesPerBlock(u8 format);

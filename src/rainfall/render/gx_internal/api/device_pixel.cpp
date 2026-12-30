@@ -187,6 +187,18 @@ void Device::EfbColorSnapshot(u8 kind) {
     cmd.kind = kind;
 }
 
+void Device::EndScene() {
+    if (!m_gpuFrameData) return;
+    if (m_gpuFrameData->efbCopyCount >= gpu::kMaxEfbCopies) {
+        g_rfOverflowStats.efbCopyArrayFull++;
+        return;
+    }
+    gpu::EFBCopyCmd& cmd = m_gpuFrameData->efbCopies[m_gpuFrameData->efbCopyCount++];
+    cmd = gpu::EFBCopyCmd{};
+    cmd.afterCommandIndex = m_gpuFrameData->commandCount;
+    cmd.kind = efb::kCopyKindSceneEnd;
+}
+
 void Device::SetForceNoDepthWrite(bool enable) {
     const u8 value = enable ? 1 : 0;
     if (m_forceNoDepthWrite == value) return;

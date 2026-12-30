@@ -73,14 +73,12 @@ static void fillBackendInitParams(const RendererConfig* cfg,
     out->windowMode    = cfg->windowMode;
     out->windowTitle   = cfg->windowTitle   ? cfg->windowTitle   : "Rainfall";
     out->shaderCacheDir = cfg->shaderCacheDir ? cfg->shaderCacheDir : "";
-    out->gpuDriver     = cfg->gpuDriver;
     out->window        = cfg->hostWindow;
     out->getClearColor = cfg->getClearColor;
     out->onEvent       = (void (*)(void*))cfg->onEvent;
-    out->onSwapchainOverlay = (void*)cfg->onSwapchainOverlay;
-    out->onDepthEFBCopy = (void*)cfg->onDepthEFBCopy;
     out->onGLPresentOverlay = cfg->onGLPresentOverlay;
     out->onDeko3dPresentOverlay = cfg->onDeko3dPresentOverlay;
+    out->onStratusPresentOverlay = cfg->onStratusPresentOverlay;
     out->onRenderThreadStart = cfg->onRenderThreadStart;
     out->renderThreadUserData = cfg->renderThreadUserData;
     out->disableDevCrashHandler = cfg->disableDevCrashHandler;
@@ -89,9 +87,10 @@ static void fillBackendInitParams(const RendererConfig* cfg,
 static const char* backendChoiceName(Choice c) {
     switch (c) {
         case Choice::Auto:    return "auto";
-        case Choice::Sdl3gpu: return "sdl3gpu";
+        case Choice::Vulkan:  return "vulkan";
         case Choice::Opengl:  return "opengl";
         case Choice::Deko3d:  return "deko3d";
+        case Choice::D3d12:   return "d3d12";
     }
     return "?";
 }
@@ -100,69 +99,46 @@ IRFBackend* backendSelect(Choice          choice,
                             const InitParams* params) {
     IRFBackend* backend = nullptr;
 
-#if HAS_SDL3_GPU
-    if (choice == Choice::Sdl3gpu || choice == Choice::Auto) {
-        backend = rainfall::backend::createSDL3();
-        if (backend) {
-            if (backend->init(params)) {
-                rainfall::logging::info("render", "backend = %s", backend->name);
-                return backend;
-            }
-            backend->shutdown();
-            backend = nullptr;
-            if (choice == Choice::Sdl3gpu) {
-                rainfall::logging::error("render", "hardcoded backend 'sdl3gpu' failed to init");
-                return nullptr;
-            }
-        } else if (choice == Choice::Sdl3gpu) {
-            rainfall::logging::error("render", "backend 'sdl3gpu' is not built into this binary");
-            return nullptr;
-        }
+#if !HAS_STRATUS_RENDERER
+    if (choice == Choice::Opengl) {
+        rainfall::logging::warn("render", "no OpenGL backend, selecting automatically");
+        choice = Choice::Auto;
     }
 #endif
 
-#if HAS_OPENGL_BACKEND
-    if (choice == Choice::Opengl || choice == Choice::Auto) {
-        backend = rainfall::backend::createGL();
-        if (backend) {
-            if (backend->init(params)) {
-                rainfall::logging::info("render", "backend = %s", backend->name);
-                return backend;
-            }
-            backend->shutdown();
-            backend = nullptr;
-            if (choice == Choice::Opengl) {
-                rainfall::logging::error("render", "hardcoded backend 'opengl' failed to init");
-                return nullptr;
-            }
-        } else if (choice == Choice::Opengl) {
-            rainfall::logging::error("render", "backend 'opengl' is not built into this binary");
-            return nullptr;
-        }
+#ifndef _WIN32
+    if (choice == Choice::D3d12) {
+        rainfall::logging::warn("render", "Direct3D 12 needs Windows, selecting automatically");
+        choice = Choice::Auto;
     }
 #endif
 
-#if HAS_DEKO3D_BACKEND
-    if (choice == Choice::Deko3d || choice == Choice::Auto) {
-        backend = rainfall::backend::createDeko3d();
-        if (backend) {
-            if (backend->init(params)) {
-                printf("[rainfall] backend = %s\n", backend->name);
-                return backend;
-            }
+#if HAS_STRATUS_RENDERER
+    backend = rainfall::backend::createStratus(choice);
+    bool ready = backend->init(params);
+#if !defined(__APPLE__) && !defined(__SWITCH__)
+    if (!ready && choice == Choice::Auto) {
+        for (const Choice next : {
+#ifdef _WIN32
+                 Choice::D3d12,
+#endif
+                 Choice::Opengl}) {
+            rainfall::logging::warn("render", "graphics API failed to start, trying %s",
+                                    rainfall::backend::backendChoiceName(next));
             backend->shutdown();
-            backend = nullptr;
-            if (choice == Choice::Deko3d) {
-                fprintf(stderr,
-                        "[rainfall] hardcoded backend 'deko3d' failed to init\n");
-                return nullptr;
-            }
-        } else if (choice == Choice::Deko3d) {
-            fprintf(stderr,
-                    "[rainfall] backend 'deko3d' is not built into this binary\n");
-            return nullptr;
+            backend = rainfall::backend::createStratus(next);
+            ready = backend->init(params);
+            if (ready)
+                break;
         }
     }
+#endif
+    if (ready) {
+        rainfall::logging::info("render", "backend = %s", backend->name);
+        return backend;
+    }
+    backend->shutdown();
+    backend = nullptr;
 #endif
 
     if (choice == Choice::Auto) {

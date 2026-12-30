@@ -43,18 +43,8 @@ void Device::GetBoneVtxUniforms(gpu::BoneVtxUniforms* bu) {
 void Device::GetStateVtxUniformsProjection(gpu::StateVtxUniforms* su) {
     memcpy(su->projection, m_submitState.projection, 64);
     if (rainfall::renderer::clipDepthRemapEnabled()) {
-        const bool glClipDepth = (g_rfBackend != nullptr &&
-                                  (g_rfBackend->kind == backend::Kind::Opengl ||
-                                   g_rfBackend->kind == backend::Kind::Deko3d) &&
-                                  !g_rfBackend->reversedDepth);
-        if (glClipDepth) {
-            for (int i = 0; i < 4; i++) {
-                su->projection[8 + i] = 2.0f * su->projection[8 + i] + su->projection[12 + i];
-            }
-        } else {
-            for (int i = 0; i < 4; i++) {
-                su->projection[8 + i] += su->projection[12 + i];
-            }
+        for (int i = 0; i < 4; i++) {
+            su->projection[8 + i] += su->projection[12 + i];
         }
     }
     if (rainfall::renderer::reversedDepthActive()) {

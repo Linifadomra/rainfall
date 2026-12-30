@@ -17,7 +17,7 @@ ninja -C build pluviometer
 build/pluviometer
 ```
 
-By default every scene runs on both the SDL3 GPU and OpenGL backends, Set `GXT_BACKEND=sdl3gpu` or `GXT_BACKEND=opengl` to run only one.
+By default every scene runs on both the Vulkan and OpenGL backends, Set `GXT_BACKEND=vulkan` or `GXT_BACKEND=opengl` to run only one.
 
 To run less, pass a scene or an area: `build/pluviometer pixel/zmode` or `build/pluviometer tev`. `ctest --test-dir build -R pluviometer` also works.
 

@@ -23,6 +23,7 @@
 
 #include <SDL3/SDL.h>
 #include <cstdio>
+#include <memory>
 
 #include "rainfall/render/gx_internal/device.hpp"
 
@@ -31,24 +32,23 @@
 #include "imgui_internal.h"
 #include "rainfall/dev/fonts/roboto_medium_font.h"
 #include "imgui_impl_sdl3.h"
-#include "imgui_impl_sdlgpu3.h"
-#if HAS_OPENGL_BACKEND
-#include "imgui_impl_opengl3.h"
-#include "../render/gl/backend_gl_internal.h"
+#if HAS_STRATUS_RENDERER
+#include <stratus/imgui.h>
 #endif
 #endif
 
 namespace rainfall::dev {
-enum class OverlayBackend { None, SDLGPU, GL };
+enum class OverlayBackend { None, Stratus };
 } // namespace rainfall::dev
 
 namespace rainfall::dev {
 static bool s_visible = false;
 static std::atomic<bool> s_initialized{false};
 static rainfall::dev::OverlayBackend s_backend = rainfall::dev::OverlayBackend::None;
-static SDL_GPUDevice* s_device = nullptr;
 static SDL_Window* s_window = nullptr;
-static SDL_GPUTextureFormat s_swapchainFormat = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+#if HAS_STRATUS_RENDERER && defined(RAINFALL_HAS_IMGUI)
+static std::unique_ptr<stratus::imgui::Renderer> s_stratusRenderer;
+#endif
 
 static bool s_showStats = false;
 static bool s_showTweaker = false;
@@ -95,40 +95,6 @@ static float getFPS() {
 }
 
 #ifdef RAINFALL_HAS_IMGUI
-} // namespace rainfall::dev
-
-namespace rainfall::dev {
-static void overlayUploadPendingTextures(ImDrawData* drawData) {
-    if (!drawData || drawData->Textures == nullptr) return;
-
-    bool needsUpload = false;
-    for (ImTextureData* tex : *drawData->Textures) {
-        if (tex->Status != ImTextureStatus_OK) {
-            needsUpload = true;
-            break;
-        }
-    }
-    if (!needsUpload) return;
-
-    if (s_backend == rainfall::dev::OverlayBackend::GL) {
-#if HAS_OPENGL_BACKEND
-        if (!rainfall::gl::acquireContext()) return;
-        ImGui_ImplOpenGL3_NewFrame();
-        for (ImTextureData* tex : *drawData->Textures) {
-            if (tex->Status != ImTextureStatus_OK)
-                ImGui_ImplOpenGL3_UpdateTexture(tex);
-        }
-        rainfall::gl::releaseContext();
-#endif
-        return;
-    }
-
-    rainfall::gpu::DeviceScopeLock lock;
-    for (ImTextureData* tex : *drawData->Textures) {
-        if (tex->Status != ImTextureStatus_OK)
-            ImGui_ImplSDLGPU3_UpdateTexture(tex);
-    }
-}
 } // namespace rainfall::dev
 
 
@@ -369,43 +335,53 @@ namespace rainfall::dev {
 } // namespace rainfall::dev
 
 
-void rainfall::dev::overlayInit(SDL_GPUDevice* device, SDL_Window* window) {
-    s_device = device;
+#if HAS_STRATUS_RENDERER
+void rainfall::dev::overlayInit(stratus::Device& device, SDL_Window* window) {
     s_window = window;
-    s_swapchainFormat = SDL_GetGPUSwapchainTextureFormat(device, window);
 
 #ifdef RAINFALL_HAS_IMGUI
     rainfall::dev::overlayInitCommon();
 
-    ImGui_ImplSDL3_InitForSDLGPU(window);
-    ImGui_ImplSDLGPU3_InitInfo gpuInfo = {};
-    gpuInfo.Device = device;
-    gpuInfo.ColorTargetFormat = s_swapchainFormat;
-    gpuInfo.MSAASamples = SDL_GPU_SAMPLECOUNT_1;
-    ImGui_ImplSDLGPU3_Init(&gpuInfo);
+    ImGui_ImplSDL3_InitForVulkan(window);
+    s_stratusRenderer = stratus::imgui::Renderer::create(device);
+    if (!s_stratusRenderer) {
+        ImGui_ImplSDL3_Shutdown();
+        ImGui::DestroyContext();
+        return;
+    }
 
-    s_backend = rainfall::dev::OverlayBackend::SDLGPU;
+    s_backend = rainfall::dev::OverlayBackend::Stratus;
     rainfall::dev::overlayInitFinish();
+#else
+    (void)device;
 #endif
 }
 
-void rainfall::dev::overlayInitGL(SDL_Window* window) {
-    s_window = window;
-
-#if defined(RAINFALL_HAS_IMGUI) && HAS_OPENGL_BACKEND
-    rainfall::dev::overlayInitCommon();
-
-    ImGui_ImplSDL3_InitForOpenGL(window, nullptr);
-    #if RAINFALL_USE_GLES3
-    ImGui_ImplOpenGL3_Init("#version 300 es");
-    #else
-    ImGui_ImplOpenGL3_Init("#version 330 core");
-    #endif
-
-    s_backend = rainfall::dev::OverlayBackend::GL;
-    rainfall::dev::overlayInitFinish();
+void rainfall::dev::overlayRender(stratus::CommandList& commands, void* drawDataPtr) {
+#ifdef RAINFALL_HAS_IMGUI
+    ImDrawData* drawData = static_cast<ImDrawData*>(drawDataPtr);
+    if (!s_initialized || !s_stratusRenderer || !drawData)
+        return;
+    s_stratusRenderer->updateTextures(commands, *drawData);
+    commands.beginRenderPass({.clear = false});
+    s_stratusRenderer->draw(commands, *drawData);
+    commands.endRenderPass();
+#else
+    (void)commands;
+    (void)drawDataPtr;
 #endif
 }
+
+bool rainfall::dev::overlayHasTextureUpdates(void* drawDataPtr) {
+#ifdef RAINFALL_HAS_IMGUI
+    const ImDrawData* drawData = static_cast<const ImDrawData*>(drawDataPtr);
+    return drawData && drawData->Textures;
+#else
+    (void)drawDataPtr;
+    return false;
+#endif
+}
+#endif
 
 void rainfall::dev::overlayShutdown() {
     if (!s_initialized.exchange(false, std::memory_order_acq_rel)) return;
@@ -415,13 +391,9 @@ void rainfall::dev::overlayShutdown() {
 
 #ifdef RAINFALL_HAS_IMGUI
     applyPendingIniPath(false);
-    if (s_backend == rainfall::dev::OverlayBackend::GL) {
-#if HAS_OPENGL_BACKEND
-        ImGui_ImplOpenGL3_Shutdown();
+#if HAS_STRATUS_RENDERER
+    s_stratusRenderer.reset();
 #endif
-    } else {
-        ImGui_ImplSDLGPU3_Shutdown();
-    }
     ImGui_ImplSDL3_Shutdown();
     ImGui::DestroyContext();
 #endif
@@ -480,8 +452,6 @@ static void overlayNewFrameForBackend() {
     }
 
 #ifdef RAINFALL_HAS_IMGUI
-    if (s_backend != OverlayBackend::GL)
-        ImGui_ImplSDLGPU3_NewFrame();
     ImGui_ImplSDL3_NewFrame();
     ImGui::NewFrame();
     s_frameStarted = true;
@@ -542,13 +512,17 @@ void* rainfall::dev::overlayEndFrameUI() {
     ImDrawData* drawData = ImGui::GetDrawData();
     if (!drawData) return nullptr;
 
-    rainfall::dev::overlayUploadPendingTextures(drawData);
 
     if (drawData->TotalVtxCount == 0) return nullptr;
 
     ImDrawData* clone = IM_NEW(ImDrawData)();
     *clone = *drawData;
-    clone->Textures = nullptr;
+    bool texturesPending = false;
+    if (s_backend == rainfall::dev::OverlayBackend::Stratus && drawData->Textures)
+        for (const ImTextureData* texture : *drawData->Textures)
+            texturesPending = texturesPending || texture->Status != ImTextureStatus_OK;
+    if (!texturesPending)
+        clone->Textures = nullptr;
     clone->CmdLists.Data = nullptr;
     clone->CmdLists.Size = clone->CmdLists.Capacity = 0;
     for (int i = 0; i < drawData->CmdLists.Size; i++)
@@ -1511,47 +1485,6 @@ static void drawFPSCounter() {
 
 
 #endif
-
-void rainfall::dev::overlayRender(SDL_GPUCommandBuffer* cmd, SDL_GPUTexture* target, void* drawDataPtr) {
-    if (!s_initialized.load(std::memory_order_acquire) || !cmd || !target) return;
-    if (!drawDataPtr) return;
-
-#ifdef RAINFALL_HAS_IMGUI
-    ImDrawData* drawData = (ImDrawData*)drawDataPtr;
-    if (drawData && drawData->TotalVtxCount > 0) {
-        ImGui_ImplSDLGPU3_PrepareDrawData(drawData, cmd);
-
-        SDL_GPUColorTargetInfo ct = {};
-        ct.texture = target;
-        ct.load_op = SDL_GPU_LOADOP_LOAD;
-        ct.store_op = SDL_GPU_STOREOP_STORE;
-
-        SDL_GPURenderPass* rp = SDL_BeginGPURenderPass(cmd, &ct, 1, nullptr);
-        if (rp) {
-            ImGui_ImplSDLGPU3_RenderDrawData(drawData, cmd, rp, nullptr);
-            SDL_EndGPURenderPass(rp);
-        }
-    }
-#else
-    (void)cmd;
-    (void)target;
-    (void)drawDataPtr;
-#endif
-}
-
-void rainfall::dev::overlayRenderGL(void* drawDataPtr) {
-    if (!s_initialized.load(std::memory_order_acquire) || !drawDataPtr) return;
-
-#if defined(RAINFALL_HAS_IMGUI) && HAS_OPENGL_BACKEND
-    ImDrawData* drawData = (ImDrawData*)drawDataPtr;
-    if (drawData && drawData->TotalVtxCount > 0) {
-        ImGui_ImplOpenGL3_NewFrame();
-        ImGui_ImplOpenGL3_RenderDrawData(drawData);
-    }
-#else
-    (void)drawDataPtr;
-#endif
-}
 
 void rainfall::dev::overlaySetHostCallbacks(void (*overlayFn)(), void (*frameFn)(), void (*menuFn)()) {
     std::lock_guard<std::mutex> lock(s_hostCallbacksMutex);

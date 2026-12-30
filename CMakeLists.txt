@@ -26,8 +26,6 @@ option(RAINFALL_POST_PROCESSING "Enable post-processing for Rainfall" OFF)
 option(RAINFALL_USE_INICPP "Use vendored INI-cpp from Rainfall" OFF)
 option(RAINFALL_USE_TRACY "Enable Tracy profiler instrumentation (host must provide Tracy::TracyClient)" OFF)
 option(RAINFALL_FETCH_SDL3 "Download SDL3 when it is not found" ON)
-option(RAINFALL_USE_SDL3_GPU "Enable the SDL3GPU renderer pipeline / subsystem. Requires SDL Shadercross" ON)
-option(RAINFALL_USE_GLES3 "Utilize OpenGL ES 3.2 instead of OpenGL 3.3 Core" OFF)
 option(RAINFALL_HOST_USES_SSYSTEM "Host uses the SSystem library" OFF)
 option(RAINFALL_HOST_USES_JSYSTEM "Host uses the JSystem library" OFF)
 option(RAINFALL_SWITCH_BUILD "Build for Nintendo Switch (deko3d, no SDL3)" OFF)
@@ -91,9 +89,6 @@ target_include_directories(rainfall PUBLIC
 )
 target_include_directories(rainfall PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/rainfall/render/sdl
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/rainfall/render/gl
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/rainfall/render/deko3d
     ${CMAKE_CURRENT_SOURCE_DIR}/src/rainfall/input
     ${CMAKE_CURRENT_SOURCE_DIR}/external/stb
     ${CMAKE_CURRENT_SOURCE_DIR}/external/xxhash
@@ -115,6 +110,8 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/backend/movie.cmake)
 
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/backend/extras.cmake)
 
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/backend/stratus.cmake)
+
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/state.cmake)
 
 include(CheckIPOSupported)
@@ -129,7 +126,10 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_CXX_COMPILER_ID MATCHES "Clang")
     set(RAINFALL_IPO_LINK_OPTIONS -fuse-ld=lld)
 endif()
 
-foreach(target rainfall)
+foreach(target rainfall stratus)
+    if(NOT TARGET ${target})
+        continue()
+    endif()
     if(NOT MSVC)
         target_compile_options(${target} PRIVATE $<$<NOT:$<CONFIG:Debug>>:-O3>)
     endif()
@@ -146,28 +146,13 @@ endforeach()
 if(RAINFALL_SWITCH_BUILD)
     target_compile_definitions(rainfall PUBLIC
         HAS_SDL3=0
-        HAS_SDL3_GPU=0
         RAINFALL_SWITCH_BUILD=1
-    )
-elseif(NOT RAINFALL_USE_SDL3_GPU)
-    target_compile_definitions(rainfall PUBLIC
-        HAS_SDL3=1
-        HAS_SDL3_GPU=0
+        HAS_STRATUS_RENDERER=1
     )
 else()
     target_compile_definitions(rainfall PUBLIC
         HAS_SDL3=1
-        HAS_SDL3_GPU=1
-    )
-endif()
-
-if(RAINFALL_USE_GLES3)
-    target_compile_definitions(rainfall PUBLIC
-        RAINFALL_USE_GLES3=1
-    )
-else()
-    target_compile_definitions(rainfall PUBLIC
-        RAINFALL_USE_GLES3=0
+        HAS_STRATUS_RENDERER=1
     )
 endif()
 
@@ -177,46 +162,6 @@ endif()
 
 if(RAINFALL_HOST_USES_JSYSTEM)
     target_compile_definitions(rainfall PUBLIC HOST_USES_JSYSTEM=1)
-endif()
-
-if(HAS_OPENGL)
-    target_compile_definitions(rainfall PUBLIC HAS_OPENGL_BACKEND=1)
-endif()
-
-if(HAS_DEKO3D)
-    target_compile_definitions(rainfall PUBLIC HAS_DEKO3D_BACKEND=1)
-endif()
-
-if(APPLE AND NOT RAINFALL_SWITCH_BUILD)
-    target_link_libraries(rainfall PUBLIC
-        "-framework Metal"
-        "-framework Foundation"
-        "-framework QuartzCore"
-        "-weak_framework MetalFX"
-    )
-    set_source_files_properties(src/rainfall/render/sdl/metalfx.mm PROPERTIES
-        COMPILE_FLAGS "-fobjc-arc"
-    )
-endif()
-
-if(HAS_SHADERCROSS)
-    target_include_directories(rainfall PRIVATE
-        "${SHADERCROSS_PATH}/include"
-    )
-    if(SHADERCROSS_VENDORED_BUILD)
-        target_include_directories(rainfall PRIVATE
-            "${SHADERCROSS_PATH}/external/SPIRV-Cross"
-        )
-    endif()
-    if(TARGET SDL3_shadercross::SDL3_shadercross-static)
-        target_link_libraries(rainfall PUBLIC SDL3_shadercross::SDL3_shadercross-static)
-    elseif(TARGET SDL3_shadercross::SDL3_shadercross)
-        target_link_libraries(rainfall PUBLIC SDL3_shadercross::SDL3_shadercross)
-    endif()
-    if(TARGET spirv-cross-glsl)
-        target_link_libraries(rainfall PUBLIC spirv-cross-glsl spirv-cross-core)
-    endif()
-    target_compile_definitions(rainfall PUBLIC HAS_SHADERCROSS=1)
 endif()
 
 if(HAS_DEKO3D)
@@ -230,12 +175,6 @@ endif()
 
 if(NOT RAINFALL_SWITCH_BUILD)
     target_link_libraries(rainfall PUBLIC SDL3::SDL3)
-endif()
-
-if(HAS_OPENGL AND RAINFALL_USE_GLES3)
-    target_link_libraries(rainfall PRIVATE glad)
-elseif(HAS_OPENGL)
-    target_link_libraries(rainfall PRIVATE OpenGL::GL glad)
 endif()
 
 if(RAINFALL_BUILD_PLUVIOMETER)
@@ -260,50 +199,6 @@ if(RAINFALL_USE_TRACY)
     target_compile_definitions(rainfall PUBLIC RAINFALL_USE_TRACY=1)
 endif()
 
-if(HAS_SHADERCROSS AND RAINFALL_USE_SDL3_GPU)
-    function(RAINFALL_COPY_TOOLS TARGET_EXE)
-
-        if(TARGET dxcompiler)
-            add_custom_command(TARGET ${TARGET_EXE} POST_BUILD
-                COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                    "$<TARGET_FILE:dxcompiler>" "$<TARGET_FILE_DIR:${TARGET_EXE}>"
-            )
-        endif()
-        if(TARGET dxildll)
-            add_custom_command(TARGET ${TARGET_EXE} POST_BUILD
-                COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                    "$<TARGET_FILE:dxildll>" "$<TARGET_FILE_DIR:${TARGET_EXE}>"
-            )
-        endif()
-
-        if(NOT TARGET dxcompiler AND TARGET DirectXShaderCompiler::dxcompiler)
-            add_custom_command(TARGET ${TARGET_EXE} POST_BUILD
-                COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                    "$<TARGET_FILE:DirectXShaderCompiler::dxcompiler>" "$<TARGET_FILE_DIR:${TARGET_EXE}>"
-            )
-        endif()
-        if(NOT TARGET dxildll AND TARGET DirectXShaderCompiler::dxil)
-            add_custom_command(TARGET ${TARGET_EXE} POST_BUILD
-                COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                    "$<TARGET_FILE:DirectXShaderCompiler::dxil>" "$<TARGET_FILE_DIR:${TARGET_EXE}>"
-            )
-        endif()
-
-        if(NOT TARGET dxcompiler AND NOT TARGET DirectXShaderCompiler::dxcompiler AND TARGET SDL3_shadercross::vendored::dxcompiler)
-            add_custom_command(TARGET ${TARGET_EXE} POST_BUILD
-                COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                    "$<TARGET_FILE:SDL3_shadercross::vendored::dxcompiler>" "$<TARGET_FILE_DIR:${TARGET_EXE}>"
-            )
-        endif()
-        if(NOT TARGET dxildll AND NOT TARGET DirectXShaderCompiler::dxil AND TARGET SDL3_shadercross::vendored::dxildll)
-            add_custom_command(TARGET ${TARGET_EXE} POST_BUILD
-                COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                    "$<TARGET_FILE:SDL3_shadercross::vendored::dxildll>" "$<TARGET_FILE_DIR:${TARGET_EXE}>"
-            )
-        endif()
-    endfunction()
-endif()
-
 if(NOT TARGET rainfall::rainfall)
     add_library(rainfall::rainfall ALIAS rainfall)
 endif()
@@ -317,9 +212,6 @@ if(RAINFALL_INSTALL)
     include(CMakePackageConfigHelpers)
 
     set(RAINFALL_EXPORT_TARGETS rainfall)
-    if(TARGET glad)
-        list(APPEND RAINFALL_EXPORT_TARGETS glad)
-    endif()
 
     install(TARGETS ${RAINFALL_EXPORT_TARGETS}
         EXPORT rainfallTargets
@@ -335,13 +227,6 @@ if(RAINFALL_INSTALL)
             PATTERN "*.h"
             PATTERN "*.hpp"
     )
-
-    if(TARGET glad)
-        install(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/external/glad/include/
-            DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
-            FILES_MATCHING PATTERN "*.h"
-        )
-    endif()
 
     install(EXPORT rainfallTargets
         FILE rainfallTargets.cmake

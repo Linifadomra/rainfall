@@ -1,6 +1,7 @@
-[submodule "external/SDL_shadercross"]
-	path = external/SDL_shadercross
-	url = https://github.com/Linifadomra/SDL_shadercross.git
 [submodule "external/imgui"]
 	path = external/imgui
 	url = https://github.com/ocornut/imgui
+[submodule "external/stratus"]
+	path = external/stratus
+	url = https://github.com/Pucas01/Stratus.git
+	branch = main
