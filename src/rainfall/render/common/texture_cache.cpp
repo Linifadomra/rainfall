@@ -111,16 +111,43 @@ bool memoryIsReadable(const void* ptr, size_t len) {
         if (registeredRangeContains(begin, end)) return true;
     }
 #if defined(__APPLE__)
-    vm_address_t addr = (vm_address_t)ptr;
-    vm_size_t region = (vm_size_t)len;
-    vm_region_basic_info_data_64_t info;
-    mach_msg_type_number_t count = VM_REGION_BASIC_INFO_COUNT_64;
-    memory_object_name_t obj;
-    kern_return_t kr = vm_region_64(mach_task_self(), &addr, &region,
-                                     VM_REGION_BASIC_INFO_64,
-                                     (vm_region_info_t)&info, &count, &obj);
-    if (kr != KERN_SUCCESS) return false;
-    return (addr <= (vm_address_t)ptr) && (info.protection & VM_PROT_READ);
+    struct CachedRegion {
+        vm_address_t base;
+        vm_address_t end;
+    };
+    constexpr size_t kRegionCacheSize = 16;
+    static thread_local CachedRegion s_regions[kRegionCacheSize] = {};
+    static thread_local size_t s_nextSlot = 0;
+
+    const vm_address_t start = (vm_address_t)ptr;
+    const vm_address_t end = start + (vm_address_t)len;
+    if (end < start) return false;
+
+    for (size_t i = 0; i < kRegionCacheSize; ++i) {
+        if (start >= s_regions[i].base && end <= s_regions[i].end) {
+            return true;
+        }
+    }
+
+    vm_address_t cur = start;
+    while (cur < end) {
+        vm_address_t addr = cur;
+        vm_size_t region = 0;
+        vm_region_basic_info_data_64_t info;
+        mach_msg_type_number_t count = VM_REGION_BASIC_INFO_COUNT_64;
+        memory_object_name_t obj;
+        kern_return_t kr = vm_region_64(mach_task_self(), &addr, &region,
+                                         VM_REGION_BASIC_INFO_64,
+                                         (vm_region_info_t)&info, &count, &obj);
+        if (kr != KERN_SUCCESS) return false;
+        if (addr > cur || region == 0 || !(info.protection & VM_PROT_READ)) return false;
+        const vm_address_t regionEnd = addr + region;
+        if (regionEnd <= cur) return false;
+        s_regions[s_nextSlot] = { addr, regionEnd };
+        s_nextSlot = (s_nextSlot + 1) & (kRegionCacheSize - 1);
+        cur = regionEnd;
+    }
+    return true;
 #elif defined(_WIN32)
     static thread_local ReadableSpanCache s_spanCache = {};
 
