@@ -67,6 +67,22 @@ u64 rainfall::texpack::hashImage(const void* imagePtr, u16 width, u16 height, u8
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #include "stb_image_write.h"
 
+#if defined(_MSC_VER)
+#pragma warning(push)
+#pragma warning(disable : 4505 4244)
+#elif defined(__GNUC__) || defined(__clang__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-function"
+#endif
+#define BCDECDEF static inline
+#define BCDEC_IMPLEMENTATION
+#include "bcdec.h"
+#if defined(_MSC_VER)
+#pragma warning(pop)
+#elif defined(__GNUC__) || defined(__clang__)
+#pragma GCC diagnostic pop
+#endif
+
 #include <algorithm>
 #include <atomic>
 #include <condition_variable>
@@ -490,11 +506,13 @@ u32 readLE32(const u8* p)
     return (u32)p[0] | ((u32)p[1] << 8) | ((u32)p[2] << 16) | ((u32)p[3] << 24);
 }
 
-DDSImage parseDDS(u8* fileData, u32 fileSize)
+constexpr u32 kMaxCpuDecodeDim = 8192u;
+
+DDSImage parseDDS(u8* fileData, size_t fileSize)
 {
     DDSImage r = {};
 
-    if (fileSize < 128 || readLE32(fileData) != 0x20534444u) {
+    if (!fileData || fileSize < 128 || readLE32(fileData) != 0x20534444u) {
         return r;
     }
 
@@ -515,7 +533,9 @@ DDSImage parseDDS(u8* fileData, u32 fileSize)
     const u32 pfFlags = readLE32(hdr + 76);
     const u32 fourCC  = readLE32(hdr + 80);
 
-    u32 dataOffset = 128;
+    size_t dataOffset = 128;
+    bool needsBgraSwap = false;
+    bool forceOpaqueAlpha = false;
 
     if (!(pfFlags & 0x4u)) {
         if (!(pfFlags & 0x40u)) {
@@ -528,31 +548,14 @@ DDSImage parseDDS(u8* fileData, u32 fileSize)
         if (bitCount != 32) {
             return r;
         }
-        bool bgra = (rMask == 0x00ff0000u && gMask == 0x0000ff00u && bMask == 0x000000ffu);
-        bool rgba = (rMask == 0x000000ffu && gMask == 0x0000ff00u && bMask == 0x00ff0000u);
+        const bool bgra = (rMask == 0x00ff0000u && gMask == 0x0000ff00u && bMask == 0x000000ffu);
+        const bool rgba = (rMask == 0x000000ffu && gMask == 0x0000ff00u && bMask == 0x00ff0000u);
         if (!bgra && !rgba) {
             return r;
         }
         r.gpuFormat = rainfall::texpack::TexFormat::Rgba8;
-
-        u32 total = 0;
-        u32 mw = width, mh = height;
-        for (u32 i = 0; i < mipCount; i++) {
-            total += mw * mh * 4u;
-            if (mw > 1) mw >>= 1;
-            if (mh > 1) mh >>= 1;
-        }
-        if (dataOffset + total > fileSize) {
-            return r;
-        }
-        if (bgra) {
-            u8* px = fileData + dataOffset;
-            for (u32 i = 0; i < total; i += 4) {
-                const u8 b = px[i + 0];
-                px[i + 0]  = px[i + 2];
-                px[i + 2]  = b;
-            }
-        }
+        needsBgraSwap = bgra;
+        forceOpaqueAlpha = !(pfFlags & 0x1u);
     } else if (fourCC == 0x31545844u) {
         r.gpuFormat = rainfall::texpack::TexFormat::Bc1;
     } else if (fourCC == 0x33545844u) {
@@ -565,28 +568,49 @@ DDSImage parseDDS(u8* fileData, u32 fileSize)
         }
         dataOffset = 148;
         switch (readLE32(fileData + 128)) {
+        case 28:
+        case 29:
+            r.gpuFormat = rainfall::texpack::TexFormat::Rgba8;
+            break;
         case 71: r.gpuFormat = rainfall::texpack::TexFormat::Bc1; break;
         case 72: r.gpuFormat = rainfall::texpack::TexFormat::Bc1Srgb; break;
         case 74: r.gpuFormat = rainfall::texpack::TexFormat::Bc2; break;
         case 75: r.gpuFormat = rainfall::texpack::TexFormat::Bc2Srgb; break;
         case 77: r.gpuFormat = rainfall::texpack::TexFormat::Bc3; break;
         case 78: r.gpuFormat = rainfall::texpack::TexFormat::Bc3Srgb; break;
+        case 87:
+        case 91:
+            r.gpuFormat = rainfall::texpack::TexFormat::Rgba8;
+            needsBgraSwap = true;
+            break;
         case 98: r.gpuFormat = rainfall::texpack::TexFormat::Bc7; break;
         case 99: r.gpuFormat = rainfall::texpack::TexFormat::Bc7Srgb; break;
-        case 87: r.gpuFormat = rainfall::texpack::TexFormat::Rgba8; break;
         default: return r;
         }
     } else {
         return r;
     }
 
-    u32 offset = dataOffset;
+    size_t offset = dataOffset;
     u32 mw = width, mh = height;
     for (u32 i = 0; i < mipCount; i++) {
         const u32 sz = levelByteSize(r.gpuFormat, mw, mh);
-        if (offset + sz > fileSize) {
+        if (sz == 0 || offset > fileSize || (size_t)sz > fileSize - offset) {
             mipCount = i;
             break;
+        }
+        if (needsBgraSwap || forceOpaqueAlpha) {
+            u8* px = fileData + offset;
+            for (u32 b = 0; b + 3u < sz; b += 4u) {
+                if (needsBgraSwap) {
+                    const u8 blue = px[b + 0];
+                    px[b + 0] = px[b + 2];
+                    px[b + 2] = blue;
+                }
+                if (forceOpaqueAlpha) {
+                    px[b + 3] = 0xFFu;
+                }
+            }
         }
         r.levelData[i]   = fileData + offset;
         r.levelSize[i]   = sz;
@@ -603,6 +627,135 @@ DDSImage parseDDS(u8* fileData, u32 fileSize)
     r.levelCount = mipCount;
     r.valid      = true;
     return r;
+}
+
+bool decodeDdsMip0ToRgba(const DDSImage& dds, std::vector<u8>& outRgba, u32& outWidth, u32& outHeight)
+{
+    if (!dds.valid || dds.levelCount == 0 || !dds.levelData[0]) {
+        return false;
+    }
+    const u32 w = dds.levelWidth[0];
+    const u32 h = dds.levelHeight[0];
+    if (w == 0 || h == 0 || w > kMaxCpuDecodeDim || h > kMaxCpuDecodeDim) {
+        return false;
+    }
+    const u32 needed = levelByteSize(dds.gpuFormat, w, h);
+    if (needed == 0 || dds.levelSize[0] < needed) {
+        return false;
+    }
+
+    const size_t dstBytes = (size_t)w * (size_t)h * 4u;
+    outRgba.resize(dstBytes);
+
+    if (dds.gpuFormat == rainfall::texpack::TexFormat::Rgba8) {
+        memcpy(outRgba.data(), dds.levelData[0], dstBytes);
+        outWidth = w;
+        outHeight = h;
+        return true;
+    }
+
+    const u32 blocksX = (w + 3u) / 4u;
+    const u32 blocksY = (h + 3u) / 4u;
+    const u32 blockStride = blockBytesFor(dds.gpuFormat);
+    if (blockStride == 0) {
+        outRgba.clear();
+        return false;
+    }
+
+    const u8* src = dds.levelData[0];
+    alignas(4) u8 blockRgba[4 * 4 * 4];
+    for (u32 by = 0; by < blocksY; ++by) {
+        const u32 copyRows = std::min<u32>(4u, h - by * 4u);
+        for (u32 bx = 0; bx < blocksX; ++bx) {
+            switch (dds.gpuFormat) {
+            case rainfall::texpack::TexFormat::Bc1:
+            case rainfall::texpack::TexFormat::Bc1Srgb:
+                bcdec_bc1(src, blockRgba, 16);
+                break;
+            case rainfall::texpack::TexFormat::Bc2:
+            case rainfall::texpack::TexFormat::Bc2Srgb:
+                bcdec_bc2(src, blockRgba, 16);
+                break;
+            case rainfall::texpack::TexFormat::Bc3:
+            case rainfall::texpack::TexFormat::Bc3Srgb:
+                bcdec_bc3(src, blockRgba, 16);
+                break;
+            case rainfall::texpack::TexFormat::Bc7:
+            case rainfall::texpack::TexFormat::Bc7Srgb:
+                bcdec_bc7(src, blockRgba, 16);
+                break;
+            default:
+                outRgba.clear();
+                return false;
+            }
+            src += blockStride;
+
+            const u32 copyCols = std::min<u32>(4u, w - bx * 4u);
+            for (u32 row = 0; row < copyRows; ++row) {
+                u8* dst = outRgba.data() + ((size_t)(by * 4u + row) * (size_t)w + (size_t)(bx * 4u)) * 4u;
+                memcpy(dst, blockRgba + (size_t)row * 16u, (size_t)copyCols * 4u);
+            }
+        }
+    }
+
+    outWidth = w;
+    outHeight = h;
+    return true;
+}
+
+bool decodeImageFileToRgba(const char* path, std::vector<u8>& outRgba, u32& outWidth, u32& outHeight)
+{
+    outRgba.clear();
+    outWidth = 0;
+    outHeight = 0;
+    if (!path || path[0] == '\0') {
+        return false;
+    }
+
+    size_t fileSize = 0;
+    void* fileData = readFile(path, &fileSize);
+    if (!fileData || fileSize == 0) {
+        if (fileData) {
+            freeFile(fileData);
+        }
+        return false;
+    }
+
+    const size_t len = strlen(path);
+    const bool isDDS = len > 4 && equalsIgnoreCase(path + len - 4, ".dds", 4);
+
+    bool ok = false;
+    if (isDDS) {
+        const DDSImage dds = parseDDS((u8*)fileData, fileSize);
+        ok = decodeDdsMip0ToRgba(dds, outRgba, outWidth, outHeight);
+    } else if (fileSize <= (size_t)std::numeric_limits<int>::max()) {
+        int infoW = 0, infoH = 0, infoComp = 0;
+        if (stbi_info_from_memory((const stbi_uc*)fileData, (int)fileSize, &infoW, &infoH, &infoComp) &&
+            infoW > 0 && infoH > 0 &&
+            (u32)infoW <= kMaxCpuDecodeDim && (u32)infoH <= kMaxCpuDecodeDim) {
+            int w = 0, h = 0, ch = 0;
+            stbi_uc* pixels = stbi_load_from_memory((const stbi_uc*)fileData, (int)fileSize, &w, &h, &ch, 4);
+            if (pixels && w > 0 && h > 0 &&
+                (u32)w <= kMaxCpuDecodeDim && (u32)h <= kMaxCpuDecodeDim) {
+                const size_t byteCount = (size_t)w * (size_t)h * 4u;
+                outRgba.assign(pixels, pixels + byteCount);
+                outWidth = (u32)w;
+                outHeight = (u32)h;
+                ok = true;
+            }
+            if (pixels) {
+                stbi_image_free(pixels);
+            }
+        }
+    }
+
+    freeFile(fileData);
+    if (!ok) {
+        outRgba.clear();
+        outWidth = 0;
+        outHeight = 0;
+    }
+    return ok;
 }
 
 void* uploadLevels(rainfall::texpack::TexFormat fmt, u32 levelCount,
@@ -1192,7 +1345,7 @@ void* loadImageFile(const char* path, u32* outMipLevels, u16* outW, u16* outH)
     void* tex = nullptr;
 
     if (isDDS) {
-        DDSImage dds = parseDDS((u8*)fileData, (u32)fileSize);
+        DDSImage dds = parseDDS((u8*)fileData, fileSize);
         if (dds.valid) {
             tex = uploadLevels(dds.gpuFormat, dds.levelCount, dds.levelData, dds.levelSize,
                                dds.levelWidth, dds.levelHeight, dds.levelCount == 1,
@@ -1253,7 +1406,7 @@ void* buildOverrideTexture(const PackEntry& entry, u32* outMipLevels, u16* outW,
             return false;
         }
         blobs.push_back(fileData);
-        DDSImage dds = parseDDS((u8*)fileData, (u32)fileSize);
+        DDSImage dds = parseDDS((u8*)fileData, fileSize);
         if (!dds.valid) {
             return false;
         }
@@ -1419,9 +1572,9 @@ bool scanPaletteIndexRange(const u8* data, u32 size, u8 format, u32* outMin, u32
     return true;
 }
 
-u64 dolphinTlutHash(const PaletteRecord& palette, const void* imagePtr, u32 imageSize, u8 format)
+u64 dolphinTlutHashRaw(const u8* paletteData, u32 paletteBytes, const void* imagePtr, u32 imageSize, u8 format)
 {
-    if (!palette.raw || palette.raw->empty() || imageSize == 0) {
+    if (!paletteData || paletteBytes < 2 || imageSize == 0) {
         return 0;
     }
     u32 minIndex = 0;
@@ -1429,14 +1582,98 @@ u64 dolphinTlutHash(const PaletteRecord& palette, const void* imagePtr, u32 imag
     if (!scanPaletteIndexRange((const u8*)imagePtr, imageSize, format, &minIndex, &maxIndex)) {
         return 0;
     }
-    const u32 entryCount = (u32)(palette.raw->size() / 2);
-    if (minIndex >= entryCount) {
+    const u32 entryCount = paletteBytes / 2u;
+    if (minIndex > maxIndex || minIndex >= entryCount) {
         return 0;
     }
     if (maxIndex >= entryCount) {
         maxIndex = entryCount - 1;
     }
-    return (u64)XXH64(palette.raw->data() + 2u * minIndex, 2u * (maxIndex + 1u - minIndex), 0);
+    return (u64)XXH64(paletteData + 2u * minIndex, 2u * (maxIndex + 1u - minIndex), 0);
+}
+
+u64 dolphinTlutHash(const PaletteRecord& palette, const void* imagePtr, u32 imageSize, u8 format)
+{
+    if (!palette.raw || palette.raw->empty()) {
+        return 0;
+    }
+    return dolphinTlutHashRaw(palette.raw->data(), (u32)palette.raw->size(), imagePtr, imageSize, format);
+}
+
+const PackEntry* findPackEntry(const TexturePack& pack,
+                               const PackKey& key, const PackKey& legacyKey, const PackKey& fallbackKey,
+                               u64 tlutHash, u64 legacyTlutHash, PackKey* outMatchedKey)
+{
+    PackKey matchedKey = key;
+    auto entryIt = pack.index.find(key);
+    if (entryIt == pack.index.end() && legacyTlutHash != 0 && legacyTlutHash != tlutHash) {
+        entryIt = pack.index.find(legacyKey);
+        matchedKey = legacyKey;
+    }
+    if (entryIt == pack.index.end() && (tlutHash != 0 || legacyTlutHash != 0)) {
+        entryIt = pack.index.find(fallbackKey);
+        matchedKey = fallbackKey;
+    }
+    if (entryIt == pack.index.end()) {
+        return nullptr;
+    }
+    if (outMatchedKey) {
+        *outMatchedKey = matchedKey;
+    }
+    return &entryIt->second;
+}
+
+void findReplacementPaths(const void* imagePtr, u16 width, u16 height, u8 format,
+                          const void* palettePtr, u32 paletteBytes,
+                          std::vector<std::string>& outPaths, bool firstOnly)
+{
+    outPaths.clear();
+    if (!imagePtr || width == 0 || height == 0 ||
+        !s_hasPacks.load(std::memory_order_acquire) ||
+        !s_enabled.load(std::memory_order_relaxed)) {
+        return;
+    }
+
+    const u32 imgBytes = imageByteSize(imagePtr, width, height, format);
+    if (imgBytes == 0) {
+        return;
+    }
+    const u64 texHash = (u64)XXH64(imagePtr, (size_t)imgBytes, 0);
+    if (texHash == 0) {
+        return;
+    }
+
+    u64 tlutHash = 0;
+    u64 legacyTlutHash = 0;
+    if (Rainfall::isTexFormatPaletted(format) && palettePtr && paletteBytes > 0) {
+        tlutHash = dolphinTlutHashRaw((const u8*)palettePtr, paletteBytes, imagePtr, imgBytes, format);
+        legacyTlutHash = (u64)XXH64(palettePtr, (size_t)paletteBytes, 0);
+    }
+
+    const PackKey key{ texHash, tlutHash, width, height, format };
+    const PackKey legacyKey{ texHash, legacyTlutHash, width, height, format };
+    const PackKey fallbackKey{ texHash, 0, width, height, format };
+
+    std::lock_guard<std::recursive_mutex> lock(s_mutex);
+    if (!s_initialized.load(std::memory_order_acquire) ||
+        !s_enabled.load(std::memory_order_relaxed) ||
+        s_packs.empty()) {
+        return;
+    }
+
+    for (const TexturePack& pack : s_packs) {
+        if (!pack.enabled) {
+            continue;
+        }
+        const PackEntry* entry = findPackEntry(pack, key, legacyKey, fallbackKey, tlutHash, legacyTlutHash, nullptr);
+        if (!entry || entry->filePath.empty()) {
+            continue;
+        }
+        outPaths.emplace_back(entry->filePath.data(), entry->filePath.size());
+        if (firstOnly) {
+            return;
+        }
+    }
 }
 
 void* overrideCallback(const void* imagePtr, u16 width, u16 height, u8 format,
@@ -1481,16 +1718,8 @@ void* overrideCallback(const void* imagePtr, u16 width, u16 height, u8 format,
             continue;
         }
         PackKey matchedKey = key;
-        auto entryIt = pack.index.find(key);
-        if (entryIt == pack.index.end() && legacyTlutHash != 0 && legacyTlutHash != tlutHash) {
-            entryIt = pack.index.find(legacyKey);
-            matchedKey = legacyKey;
-        }
-        if (entryIt == pack.index.end() && (tlutHash != 0 || legacyTlutHash != 0)) {
-            entryIt = pack.index.find(fallbackKey);
-            matchedKey = fallbackKey;
-        }
-        if (entryIt == pack.index.end()) {
+        const PackEntry* entry = findPackEntry(pack, key, legacyKey, fallbackKey, tlutHash, legacyTlutHash, &matchedKey);
+        if (!entry) {
             continue;
         }
 
@@ -1504,7 +1733,7 @@ void* overrideCallback(const void* imagePtr, u16 width, u16 height, u8 format,
 
         u32 mipLevels = 1;
         u16 newW = width, newH = height;
-        void* tex = buildOverrideTexture(entryIt->second, &mipLevels, &newW, &newH);
+        void* tex = buildOverrideTexture(*entry, &mipLevels, &newW, &newH);
         if (!tex) {
             continue;
         }
@@ -2338,4 +2567,36 @@ void rainfall::texpack::adjustSampler(const void* gpuTexture, u8* minFilter, f32
         *minLOD = level;
         *maxLOD = level;
     }
+}
+
+bool rainfall::texpack::findReplacementFile(const void* imagePtr, u16 width, u16 height, u8 format,
+                                            const void* palettePtr, u32 paletteBytes,
+                                            std::string& outPath)
+{
+    outPath.clear();
+    std::vector<std::string> matches;
+    findReplacementPaths(imagePtr, width, height, format, palettePtr, paletteBytes, matches, true);
+    if (matches.empty()) {
+        return false;
+    }
+    outPath = std::move(matches[0]);
+    return true;
+}
+
+bool rainfall::texpack::loadReplacementRgba(const void* imagePtr, u16 width, u16 height, u8 format,
+                                            const void* palettePtr, u32 paletteBytes,
+                                            std::vector<u8>& outRgba, u32& outWidth, u32& outHeight)
+{
+    outRgba.clear();
+    outWidth = 0;
+    outHeight = 0;
+
+    std::vector<std::string> candidates;
+    findReplacementPaths(imagePtr, width, height, format, palettePtr, paletteBytes, candidates, false);
+    for (const std::string& path : candidates) {
+        if (decodeImageFileToRgba(path.c_str(), outRgba, outWidth, outHeight)) {
+            return true;
+        }
+    }
+    return false;
 }

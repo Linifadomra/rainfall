@@ -51,6 +51,14 @@ const char* getDumpDir();
 
 u64 hashImage(const void* imagePtr, u16 width, u16 height, u8 format);
 
+bool findReplacementFile(const void* imagePtr, u16 width, u16 height, u8 format,
+                         const void* palettePtr, u32 paletteBytes,
+                         std::string& outPath);
+
+bool loadReplacementRgba(const void* imagePtr, u16 width, u16 height, u8 format,
+                         const void* palettePtr, u32 paletteBytes,
+                         std::vector<u8>& outRgba, u32& outWidth, u32& outHeight);
+
 void noteTlutData(u32 tlutIdx, const void* data, u32 byteSize, const u8* rgba, u16 entries);
 void noteTlutIndex(u32 tlutIdx, u8 format);
 void notePaletteHash(u64 paletteContentHash);

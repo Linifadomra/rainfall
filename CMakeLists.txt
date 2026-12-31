@@ -95,6 +95,7 @@ target_include_directories(rainfall PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src/rainfall/render/gl
     ${CMAKE_CURRENT_SOURCE_DIR}/src/rainfall/render/deko3d
     ${CMAKE_CURRENT_SOURCE_DIR}/src/rainfall/input
+    ${CMAKE_CURRENT_SOURCE_DIR}/external/bcdec
     ${CMAKE_CURRENT_SOURCE_DIR}/external/stb
     ${CMAKE_CURRENT_SOURCE_DIR}/external/xxhash
 )
