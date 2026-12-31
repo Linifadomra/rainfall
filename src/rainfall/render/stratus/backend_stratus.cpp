@@ -228,6 +228,9 @@ private:
     bool openWindow(const rainfall::backend::InitParams& params);
     void closeWindow();
     void resizeToWindow();
+#if defined(SDL_PLATFORM_ANDROID)
+    bool m_windowReplaced = false;
+#endif
     void createTargets();
     void applyRenderSize();
     bool updateRenderSize();
@@ -913,6 +916,10 @@ void Backend::endFrame() {
         if (vsync >= 0)
             m_device->setVsync(vsync == 1);
     }
+#if defined(SDL_PLATFORM_ANDROID)
+    if (std::exchange(m_windowReplaced, false) && !m_headless)
+        m_device->setWindow(nativeWindow(static_cast<SDL_Window*>(m_window->getNativeHandle())));
+#endif
     resizeToWindow();
     applyRenderSize();
 #if RAINFALL_DEV_MODE
@@ -1418,6 +1425,10 @@ bool Backend::processEvents() {
             auto* backend = static_cast<Backend*>(userdata);
 #if RAINFALL_DEV_MODE
             rainfall::dev::overlayProcessEvent(static_cast<SDL_Event*>(event));
+#endif
+#if defined(SDL_PLATFORM_ANDROID)
+            if (static_cast<SDL_Event*>(event)->type == SDL_EVENT_WINDOW_RESTORED)
+                backend->m_windowReplaced = true;
 #endif
             if (backend->m_onEvent)
                 backend->m_onEvent(event);
