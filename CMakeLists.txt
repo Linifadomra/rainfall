@@ -90,6 +90,7 @@ target_include_directories(rainfall PUBLIC
 target_include_directories(rainfall PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src
     ${CMAKE_CURRENT_SOURCE_DIR}/src/rainfall/input
+    ${CMAKE_CURRENT_SOURCE_DIR}/external/bcdec
     ${CMAKE_CURRENT_SOURCE_DIR}/external/stb
     ${CMAKE_CURRENT_SOURCE_DIR}/external/xxhash
 )
