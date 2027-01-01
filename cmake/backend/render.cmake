@@ -2,7 +2,6 @@ set(RAINFALL_COMMON_RENDER_SOURCES
     src/rainfall/render/common/shader_config_hash.cpp
     src/rainfall/render/common/shader_gen_common.cpp
     src/rainfall/render/common/shader_gen_dialect.cpp
-    src/rainfall/render/common/shader_gen_glsl.cpp
     src/rainfall/render/common/shader_gen_hlsl.cpp
     src/rainfall/render/common/efb_dest_table.cpp
     src/rainfall/render/common/efb_poke_z.cpp
@@ -47,56 +46,29 @@ if(RAINFALL_INCLUDE_GX_API)
     )
 endif()
 
-set(RAINFALL_SDLGPU_RENDER_SOURCES
-    src/rainfall/render/sdl/backend_sdlgpu.cpp
-    src/rainfall/render/sdl/bloom_blur_sdl.cpp
-    src/rainfall/render/sdl/efb_poke_z_sdl.cpp
-    src/rainfall/render/sdl/gpu_pipeline_sdl.cpp
-    src/rainfall/render/sdl/gpu_shader_sdl.cpp
-    src/rainfall/render/sdl/renderer_sdl.cpp
-    src/rainfall/render/sdl/splash_sdl.cpp
-    src/rainfall/render/sdl/post_process_sdl3.cpp
-    src/rainfall/render/sdl/texture_pack_sdl.cpp
-)
-
-if(APPLE)
-    list(APPEND RAINFALL_SDLGPU_RENDER_SOURCES src/rainfall/render/sdl/metalfx.mm)
-endif()
-
-set(RAINFALL_GL_RENDER_SOURCES
-    src/rainfall/render/gl/backend_gl.cpp
-    src/rainfall/render/gl/bloom_blur_gl.cpp
-    src/rainfall/render/gl/gpu_pipeline_gl.cpp
-    src/rainfall/render/gl/gpu_shader_gl.cpp
-    src/rainfall/render/gl/renderer_gl.cpp
-    src/rainfall/render/gl/post_process_gl.cpp
-    src/rainfall/render/gl/texture_pack_gl.cpp
+set(RAINFALL_STRATUS_RENDER_SOURCES
+    src/rainfall/render/stratus/backend_stratus.cpp
+    src/rainfall/render/stratus/pipelines_stratus.cpp
+    src/rainfall/render/stratus/post_process_stratus.cpp
+    src/rainfall/render/stratus/resources_stratus.cpp
 )
 
 set(RAINFALL_DEKO3D_RENDER_SOURCES
-    src/rainfall/render/deko3d/backend_deko3d.cpp
-    src/rainfall/render/deko3d/deko3d_context.cpp
-    src/rainfall/render/deko3d/gpu_pipeline_deko3d.cpp
-    src/rainfall/render/deko3d/gpu_shader_deko3d.cpp
-    src/rainfall/render/deko3d/renderer_deko3d.cpp
+    src/rainfall/render/stratus/deko3d/deko_commands.cpp
+    src/rainfall/render/stratus/deko3d/deko_device.cpp
+    src/rainfall/render/stratus/deko3d/deko_memory.cpp
+    src/rainfall/render/stratus/deko3d/deko_shader.cpp
 )
 
 if(RAINFALL_SWITCH_BUILD)
     set(RAINFALL_RENDER_SOURCES
         ${RAINFALL_COMMON_RENDER_SOURCES}
+        ${RAINFALL_STRATUS_RENDER_SOURCES}
         ${RAINFALL_DEKO3D_RENDER_SOURCES}
-    )
-elseif(NOT RAINFALL_USE_SDL3_GPU)
-    set(RAINFALL_RENDER_SOURCES
-        ${RAINFALL_COMMON_RENDER_SOURCES}
-        ${RAINFALL_GL_RENDER_SOURCES}
     )
 else()
     set(RAINFALL_RENDER_SOURCES
         ${RAINFALL_COMMON_RENDER_SOURCES}
-        ${RAINFALL_SDLGPU_RENDER_SOURCES}
+        ${RAINFALL_STRATUS_RENDER_SOURCES}
     )
-    if(HAS_OPENGL)
-        list(APPEND RAINFALL_RENDER_SOURCES ${RAINFALL_GL_RENDER_SOURCES})
-    endif()
 endif()

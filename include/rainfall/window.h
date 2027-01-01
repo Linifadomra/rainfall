@@ -51,14 +51,6 @@ public:
     bool setRelativeMouseMode(bool enabled);
     bool getRelativeMouseMode() const;
 
-    void* createGLContext();
-    bool makeGLCurrent(void* ctx);
-    void releaseGLCurrent();
-    void destroyGLContext(void* ctx);
-    bool setGLSwapInterval(void* ctx, int interval);
-    void swapGLBuffers();
-    void* getGLProcAddress(const char* name);
-
 private:
     void* m_window = nullptr;
 };
@@ -69,8 +61,6 @@ private:
 namespace rainfall::window {
 
 void setActive(rainfall::Window* window);
-
-void configureGLAttributes();
 
 bool initSubsystem();
 void quitSubsystem();

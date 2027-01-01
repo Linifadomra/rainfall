@@ -1,0 +1,69 @@
+diff --git a/include/slang.h b/include/slang.h
+index af4a6cd..70f0d7f 100644
+--- a/include/slang.h
++++ b/include/slang.h
+@@ -98,7 +98,7 @@ Most applications should not need to touch this section.
+         #define SLANG_WIN32 1
+     #elif defined(__ANDROID__)
+         #define SLANG_ANDROID 1
+-    #elif defined(__linux__) || defined(__CYGWIN__) /* note: __ANDROID__ implies __linux__ */
++    #elif defined(__linux__) || defined(__CYGWIN__) || defined(__SWITCH__) /* note: __ANDROID__ implies __linux__ */
+         #define SLANG_LINUX 1
+     #elif defined(__APPLE__)
+         #include "TargetConditionals.h"
+@@ -548,7 +548,7 @@ SLANG_COMPILE_TIME_ASSERT((SLANG_PTR_IS_64 ? 8 : 4) == sizeof(void*));
+ #endif
+ 
+ // Backtrace
+-#if SLANG_LINUX_FAMILY
++#if SLANG_LINUX_FAMILY && !defined(__SWITCH__)
+     #include <features.h> // for __GLIBC__ define, if using GNU libc
+     #if defined(__GLIBC__) || (__ANDROID_API__ >= 33)
+         #define SLANG_HAS_BACKTRACE 1
+diff --git a/source/core/CMakeLists.txt b/source/core/CMakeLists.txt
+index e5d84d8..2ca26be 100644
+--- a/source/core/CMakeLists.txt
++++ b/source/core/CMakeLists.txt
+@@ -24,3 +24,7 @@ if(SLANG_ENABLE_MIMALLOC)
+     target_compile_definitions(core PUBLIC SLANG_ENABLE_MIMALLOC=1)
+     target_link_libraries(core PUBLIC mimalloc-static)
+ endif()
++
++if(NINTENDO_SWITCH)
++    target_include_directories(core PRIVATE switch)
++endif()
+diff --git a/source/core/slang-io.cpp b/source/core/slang-io.cpp
+index a8963de..62ef581 100644
+--- a/source/core/slang-io.cpp
++++ b/source/core/slang-io.cpp
+@@ -22,7 +22,7 @@
+ // clang-format on
+ #endif
+ 
+-#if defined(__linux__) || defined(__CYGWIN__) || SLANG_APPLE_FAMILY || SLANG_WASM
++#if defined(__linux__) || defined(__CYGWIN__) || defined(__SWITCH__) || SLANG_APPLE_FAMILY || SLANG_WASM
+ #include <fcntl.h>
+ #include <unistd.h>
+ // For Path::find
+@@ -1030,6 +1030,8 @@ static SlangResult _calcExectuablePath(char* outPath, size_t* ioSize)
+     // Zero terminate
+     outPath[resSize] = 0;
+     return SLANG_OK;
++#elif defined(__SWITCH__)
++    return SLANG_FAIL;
+ #else
+     String text = Slang::File::readAllText("/proc/self/maps");
+     Index startIndex = text.indexOf('/');
+diff --git a/source/core/slang-stream.cpp b/source/core/slang-stream.cpp
+index d6cfcad..554daa8 100644
+--- a/source/core/slang-stream.cpp
++++ b/source/core/slang-stream.cpp
+@@ -207,7 +207,7 @@ Int64 FileStream::getPosition()
+     fpos_t pos;
+     fgetpos(m_handle, &pos);
+     return pos;
+-#elif defined(__APPLE__)
++#elif defined(__APPLE__) || defined(__SWITCH__)
+     return ftell(m_handle);
+ #else
+     fpos64_t pos;

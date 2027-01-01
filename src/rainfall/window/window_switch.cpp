@@ -92,9 +92,6 @@ int s_windowHeight = rainfall::window::kDefaultHeight;
 
 }
 
-void rainfall::window::configureGLAttributes() {
-}
-
 rainfall::Window::~Window() {
     destroy();
 }
@@ -214,31 +211,6 @@ bool rainfall::Window::setRelativeMouseMode(bool) {
 
 bool rainfall::Window::getRelativeMouseMode() const {
     return false;
-}
-
-void* rainfall::Window::createGLContext() {
-    return nullptr;
-}
-
-bool rainfall::Window::makeGLCurrent(void*) {
-    return false;
-}
-
-void rainfall::Window::releaseGLCurrent() {
-}
-
-void rainfall::Window::destroyGLContext(void*) {
-}
-
-bool rainfall::Window::setGLSwapInterval(void*, int) {
-    return false;
-}
-
-void rainfall::Window::swapGLBuffers() {
-}
-
-void* rainfall::Window::getGLProcAddress(const char*) {
-    return nullptr;
 }
 
 bool rainfall::window::initSubsystem() {

@@ -2,10 +2,9 @@
 
 include(CMakeFindDependencyMacro)
 
-set(RAINFALL_USE_SDL3_GPU @RAINFALL_USE_SDL3_GPU@)
 set(RAINFALL_SHARED @RAINFALL_SHARED@)
 
-if(RAINFALL_USE_SDL3_GPU)
+if(NOT @RAINFALL_SWITCH_BUILD@)
     find_dependency(SDL3 CONFIG)
 endif()
 

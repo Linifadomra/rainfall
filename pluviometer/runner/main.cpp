@@ -332,7 +332,7 @@ struct Backend {
 };
 
 constexpr Backend kBackends[] = {
-    {"sdl3gpu", rainfall::backend::Choice::Sdl3gpu},
+    {"vulkan", rainfall::backend::Choice::Vulkan},
     {"opengl", rainfall::backend::Choice::Opengl},
 };
 
@@ -495,7 +495,7 @@ int main(int argc, char** argv) {
     const Backend* backend = backendName ? findBackend(backendName) : nullptr;
     if (!backend) {
         if (backendName && std::strcmp(backendName, "all") != 0) {
-            std::fprintf(stderr, "unknown GXT_BACKEND '%s' (use sdl3gpu, opengl or all)\n", backendName);
+            std::fprintf(stderr, "unknown GXT_BACKEND '%s' (use vulkan, opengl or all)\n", backendName);
             return 2;
         }
         return runAllBackends(argc, argv);
@@ -521,10 +521,10 @@ int main(int argc, char** argv) {
     std::fprintf(stderr,
                  "pluviometer: backend=%s cache=%s\n"
                  "pluviometer: env GXT_WINDOWED=%s GXT_VERBOSE=%s SDL_VIDEO_DRIVER=%s "
-                 "SDL_GPU_DRIVER=%s DISPLAY=%s XDG_RUNTIME_DIR=%s VK_ICD_FILENAMES=%s "
+                 "DISPLAY=%s XDG_RUNTIME_DIR=%s VK_ICD_FILENAMES=%s "
                  "VK_DRIVER_FILES=%s\n",
                  backend->name, cacheDir, envOr("GXT_WINDOWED"), envOr("GXT_VERBOSE"),
-                 envOr("SDL_VIDEO_DRIVER"), envOr("SDL_GPU_DRIVER"), envOr("DISPLAY"),
+                 envOr("SDL_VIDEO_DRIVER"), envOr("DISPLAY"),
                  envOr("XDG_RUNTIME_DIR"), envOr("VK_ICD_FILENAMES"), envOr("VK_DRIVER_FILES"));
 
     rainfall::RendererConfig config = {};

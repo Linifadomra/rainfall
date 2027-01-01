@@ -13,7 +13,6 @@ namespace {
 struct Proj {
     float mvp[4][4];
     bool remapDepth;
-    bool glClipDepth;
 };
 
 void initProj(const gx::State& state, Proj* proj) {
@@ -26,10 +25,6 @@ void initProj(const gx::State& state, Proj* proj) {
         proj->mvp[r][3] = p[r][0] * mv[0][3] + p[r][1] * mv[1][3] + p[r][2] * mv[2][3] + p[r][3];
     }
     proj->remapDepth = rainfall::renderer::clipDepthRemapEnabled();
-    proj->glClipDepth = (g_rfBackend != nullptr &&
-                         (g_rfBackend->kind == backend::Kind::Opengl ||
-                          g_rfBackend->kind == backend::Kind::Deko3d) &&
-                         !g_rfBackend->reversedDepth);
 }
 
 bool projectVertex(const Proj& proj, const u8* srcVtx, float ndc[3]) {
@@ -41,7 +36,7 @@ bool projectVertex(const Proj& proj, const u8* srcVtx, float ndc[3]) {
     float w = clip[3];
     if (!(w > 1e-6f)) return false;
     if (proj.remapDepth)
-        clip[2] = proj.glClipDepth ? 2.0f * clip[2] + clip[3] : clip[2] + clip[3];
+        clip[2] = clip[2] + clip[3];
     const float inv = 1.0f / w;
     ndc[0] = clip[0] * inv;
     ndc[1] = clip[1] * inv;

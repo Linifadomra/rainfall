@@ -23,13 +23,6 @@ inline constexpr int kHlslMaxDrawInstances = rainfall::gpu::kMaxDrawInstances;
 namespace rainfall::shadergen {
 static rainfall::shader::Target makeHLSLTarget() {
     rainfall::shader::Target target;
-#ifdef __APPLE__
-    target.language = rainfall::shader::Lang::Msl;
-#else
-    target.language = rainfall::shader::Lang::Hlsl;
-#endif
-    target.explicitBindings = false;
-    target.reversedDepth = true;
     target.maxDrawInstances = rainfall::shadergen::kHlslMaxDrawInstances;
     target.velocityMRT = rainfall::gpu::motionVelocityMRTEnabled() != 0;
     return target;

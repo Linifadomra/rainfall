@@ -22,6 +22,7 @@ If your still not fully sure how to use rainfall after this guide feel free to l
   * [Settings You Can Change at Runtime](#settings-you-can-change-at-runtime)
   * [Bloom Blur](#bloom-blur)
   * [Pixel Format Emulation](#pixel-format-emulation)
+  * [Post-Processing](#post-processing)
 * [Part 3: The Frame Loop](#part-3-the-frame-loop)
 * [Part 4: Input](#part-4-input)
 * [Part 5: Endianness](#part-5-endianness)
@@ -93,6 +94,7 @@ The options a host usually sets:
 | `RAINFALL_USE_INICPP` | Uses the bundled ini-cpp parser. |
 | `RAINFALL_DEV_MODE` | Includes the debug overlay, capture and crash dumps. |
 | `RAINFALL_DEV_IMGUI` | Includes the ImGui dev menu. Needs `RAINFALL_DEV_MODE`. |
+| `RAINFALL_POST_PROCESSING` | Includes [post-processing](#post-processing). Not available on Switch. |
 | `RAINFALL_INCLUDE_EXTRAS` | Includes optional extras. |
 | `RAINFALL_EXTRAS_DISCORD_RPC` | Includes Discord Rich Presence. Needs `RAINFALL_INCLUDE_EXTRAS`. |
 
@@ -145,14 +147,13 @@ if (!rainfall::renderer::init(&config)) {
 | `renderScale` | Scales the internal render resolution. |
 | `windowMode` | `RF_WINDOW_MODE_WINDOWED`, `RF_WINDOW_MODE_BORDERLESS` or `RF_WINDOW_MODE_FULLSCREEN`. |
 | `windowTitle` | The window title. |
-| `gpuDriver` | The GPU driver name for SDL3 GPU. Leave it null for the default. |
 | `shaderCacheDir` | Where compiled shaders are cached. |
 | `backendChoice` | Which renderer to use. See [Backends](#backends). |
 | `getClearColor` | Returns the color the frame is cleared to. |
 | `onEvent` | Called with each SDL event, so your project can handle input. |
 | `hostWindow` | A window your project already created, as an `RFWindow`, for Rainfall to use. |
 | `mirrorMode` | Mirrors the final output. |
-| `onSwapchainOverlay`, `onGLPresentOverlay`, `onDeko3dPresentOverlay` | Let your project draw on top of the final image, one for each backend. |
+| `onStratusPresentOverlay`, `onGLPresentOverlay`, `onDeko3dPresentOverlay` | Let your project draw on top of the final image, one for each backend. |
 
 ## Backends
 
@@ -161,7 +162,7 @@ Set `backendChoice` to one of these.
 | Value | Backend |
 |---|---|
 | `RF_BACKEND_CHOICE_AUTO` | Rainfall automaticly picks one. |
-| `RF_BACKEND_CHOICE_SDL3GPU` | SDL3 GPU (Vulkan, D3D12, Metal). |
+| `RF_BACKEND_CHOICE_VULKAN` | Vulkan. Metal on Apple platforms. |
 | `RF_BACKEND_CHOICE_OPENGL` | OpenGL. |
 | `RF_BACKEND_CHOICE_DEKO3D` | deko3D, on Switch. |
 
@@ -197,6 +198,94 @@ Rainfall ignores that setting by default. Turn the emulation on to get the conso
 ```cpp
 rainfall::renderer::setPixelFormatEmulation(true);
 ```
+
+## Post-Processing
+
+```cmake
+set(RAINFALL_POST_PROCESSING ON CACHE BOOL "" FORCE)
+```
+
+### Write an Effect
+
+Effects are written in [Slang](https://shader-slang.org), which reads like HLSL. You write one function, `effect`, that takes a position on screen and returns its color. `uv` starts at the top left.
+
+```hlsl
+struct Params {
+    float4 tint;
+};
+EFFECT_PARAMS(Params, params)
+
+float4 effect(float2 uv) {
+    return sampleColor(uv) * params.tint;
+}
+```
+
+Every effect has these:
+
+| Name | What it is |
+|---|---|
+| `sampleColor(uv)` | The picture so far, including earlier effects. |
+| `sampleDepth(uv)` | Depth from 0 (near) to 1 (far). It is not linear. |
+| `frame.size`, `frame.texelSize` | The render size in pixels, and the size of one pixel in `uv`. |
+| `frame.time` | Time in seconds. |
+| `EFFECT_PARAMS(Type, name)` | Your own settings, up to 256 bytes. Leave it out if you have none. |
+
+### Register It
+
+Register effects after `rainfall::renderer::init`. They run in the order you register them.
+
+```cpp
+#include "rainfall/render/rf/post_process.h"
+
+struct Params {
+    float tint[4];
+};
+
+rainfall::postprocess::EffectDesc desc = {};
+desc.source          = tintSource;
+desc.uniformDataSize = sizeof(Params);
+desc.debugName       = "tint";
+
+const rainfall::postprocess::EffectID tint = rainfall::postprocess::registerEffect(&desc);
+if (tint != rainfall::postprocess::kEffectInvalid) {
+    auto* params = static_cast<Params*>(rainfall::postprocess::effectGetUniforms(tint));
+    params->tint[0] = 1.0f;
+    params->tint[1] = 0.8f;
+    params->tint[2] = 0.6f;
+    params->tint[3] = 1.0f;
+}
+```
+
+`registerEffect` returns `kEffectInvalid` if the shader does not compile.
+
+You can change the settings at any time from the game thread. The renderer picks them up at the next `endFrame`.
+
+| Function | What it does |
+|---|---|
+| `setEnabled(id, bool)` | Turns an effect on or off. |
+| `unregisterEffect(id)` | Removes one effect. |
+| `clearAll()` | Removes them all. |
+
+You can register up to 16 effects.
+
+### Keep the HUD Out
+
+The console's graphics API has no idea which draws are the HUD, so your game has to say where the 3D ends. Call this once per frame, just before drawing the HUD and menus:
+
+```cpp
+rainfall::postprocess::endScene();
+```
+
+Effects then run at that point and the HUD is drawn on top, untouched. An effect that should cover the HUD too, such as a CRT filter, sets `includeHud`:
+
+```cpp
+desc.includeHud = true;
+```
+
+If your game never calls `endScene`, every effect covers the whole frame.
+
+> [!NOTE]
+> Only the first `endScene` call in a frame counts. In split screen games, call it after the last view is drawn.
 
 
 # Part 3: The Frame Loop
