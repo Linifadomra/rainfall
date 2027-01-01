@@ -1257,14 +1257,15 @@ SDL_GPUBuffer* resolveVertexBufferHandle(u64 vertexBufferHandle,
 static void queueScreenshotDownload() {
     Uint32 w = s_offscreenWidth;
     Uint32 h = s_offscreenHeight;
-    Uint32 needed = w * h * 4;
-    if (!s_offscreenColorSlots[s_curSlot] || needed == 0) {
+    if (!s_offscreenColorSlots[s_curSlot] || w == 0 || h == 0 ||
+        (size_t)w > (size_t)UINT32_MAX / 4u / (size_t)h) {
         std::lock_guard<std::mutex> lock(s_screenshotMutex);
         s_screenshotRequested = false;
         s_screenshotCallback = nullptr;
         s_screenshotUser = nullptr;
         return;
     }
+    Uint32 needed = w * h * 4u;
 
     gpu::DeviceScopeLock deviceLock;
     if (!s_screenshotBuffer || s_screenshotBufferSize != needed) {
@@ -2452,6 +2453,8 @@ void rendererShutdown() {
             s_screenshotBuffer = nullptr;
             s_screenshotBufferSize = 0;
         }
+        s_screenshotWidth = 0;
+        s_screenshotHeight = 0;
         s_screenshotRequested = false;
         s_screenshotPending = false;
         s_screenshotCallback = nullptr;
@@ -2504,29 +2507,25 @@ bool rendererBeginFrame() {
     rainfall::sdlgpu::resolvePendingDepthDownload();
 
     SDL_GPUFence* screenshotFence = nullptr;
+    ScreenshotCallback callback = nullptr;
+    void* user = nullptr;
+    Uint32 ssW = 0;
+    Uint32 ssH = 0;
     {
         std::lock_guard<std::mutex> lock(s_screenshotMutex);
         if (s_screenshotPending && s_screenshotFence) {
             if (SDL_QueryGPUFence(s_gpuDevice, s_screenshotFence)) {
                 screenshotFence = s_screenshotFence;
                 s_screenshotFence = nullptr;
+                callback = s_screenshotCallback;
+                user = s_screenshotUser;
+                ssW = s_screenshotWidth;
+                ssH = s_screenshotHeight;
             }
         }
     }
 
     if (screenshotFence) {
-        ScreenshotCallback callback = nullptr;
-        void* user = nullptr;
-        Uint32 ssW = 0;
-        Uint32 ssH = 0;
-        {
-            std::lock_guard<std::mutex> lock(s_screenshotMutex);
-            callback = s_screenshotCallback;
-            user = s_screenshotUser;
-            ssW = s_screenshotWidth;
-            ssH = s_screenshotHeight;
-        }
-
         unsigned char* pixels = nullptr;
         if (SDL_WaitForGPUFences(s_gpuDevice, true, &screenshotFence, 1) &&
             callback && s_screenshotBuffer && ssW > 0 && ssH > 0) {
@@ -2543,6 +2542,11 @@ bool rendererBeginFrame() {
                             unsigned char tmp = pixels[i];
                             pixels[i] = pixels[i + 2];
                             pixels[i + 2] = tmp;
+                            pixels[i + 3] = 0xFF;
+                        }
+                    } else {
+                        for (size_t i = 3; i < byteCount; i += 4) {
+                            pixels[i] = 0xFF;
                         }
                     }
                 }
@@ -2555,16 +2559,18 @@ bool rendererBeginFrame() {
             SDL_ReleaseGPUFence(s_gpuDevice, screenshotFence);
         }
 
-        if (pixels) {
-            callback(pixels, (int)ssW, (int)ssH, user);
-            free(pixels);
-        }
-
         {
             std::lock_guard<std::mutex> lock(s_screenshotMutex);
             s_screenshotPending = false;
             s_screenshotCallback = nullptr;
             s_screenshotUser = nullptr;
+            s_screenshotWidth = 0;
+            s_screenshotHeight = 0;
+        }
+
+        if (pixels) {
+            callback(pixels, (int)ssW, (int)ssH, user);
+            free(pixels);
         }
     }
 
