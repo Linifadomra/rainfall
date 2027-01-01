@@ -19,6 +19,7 @@
 #include <stratus/stratus.h>
 #include <thread>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 #include "pipelines_stratus.h"
 #include "post_process_stratus.h"
@@ -241,6 +242,7 @@ private:
     void resetRenderStats();
     void present();
     void publishDepthReadbacks();
+    void collectScreenshot();
     void deliverScreenshot();
     void readScreenshot(stratus::CommandList& commands);
     void readDepthSamples(stratus::CommandList& commands);
@@ -315,11 +317,12 @@ private:
         int width = 0;
         int height = 0;
         bool mirrored = false;
+        bool ready = false;
+        std::vector<std::byte> pixels;
     };
 
     std::mutex m_screenshotMutex;
     Screenshot m_screenshot;
-    std::vector<std::byte> m_screenshotScratch;
     void* m_overlayDrawData = nullptr;
     u64 m_gameWaitWindowStartNs = 0;
     double m_gameWaitAccumMs = 0.0;
@@ -673,7 +676,7 @@ void Backend::present() {
     if (!commands)
         return;
     publishDepthReadbacks();
-    deliverScreenshot();
+    collectScreenshot();
     render(*commands);
     if (m_onPresentOverlay && !m_headless)
         m_onPresentOverlay(commands, m_width, m_height);
@@ -730,7 +733,8 @@ bool Backend::requestScreenshot(rainfall::ScreenshotCallback callback, void* use
     const std::lock_guard lock(m_screenshotMutex);
     if (m_screenshot.callback)
         return false;
-    m_screenshot = {callback, user};
+    m_screenshot.callback = callback;
+    m_screenshot.user = user;
     return true;
 }
 
@@ -746,35 +750,43 @@ void Backend::readScreenshot(stratus::CommandList& commands) {
         m_screenshot = {};
 }
 
-void Backend::deliverScreenshot() {
-    Screenshot ready;
-    {
-        const std::lock_guard lock(m_screenshotMutex);
-        if (!m_screenshot.handle)
-            return;
-        const size_t required = size_t{4} * m_screenshot.width * m_screenshot.height;
-        if (m_screenshotScratch.size() != required)
-            m_screenshotScratch.resize(required);
-        const stratus::ReadbackStatus status =
-            m_device->collectReadback(m_screenshot.handle, m_screenshotScratch);
-        if (status == stratus::ReadbackStatus::Pending)
-            return;
-        if (status == stratus::ReadbackStatus::Ready)
-            ready = m_screenshot;
+void Backend::collectScreenshot() {
+    const std::lock_guard lock(m_screenshotMutex);
+    if (!m_screenshot.handle || m_screenshot.ready)
+        return;
+    constexpr size_t kBytesPerPixel = 4;
+    const size_t pitch = kBytesPerPixel * m_screenshot.width;
+    std::vector<std::byte>& pixels = m_screenshot.pixels;
+    pixels.resize(pitch * m_screenshot.height);
+    const stratus::ReadbackStatus status = m_device->collectReadback(m_screenshot.handle, pixels);
+    if (status == stratus::ReadbackStatus::Pending)
+        return;
+    if (status != stratus::ReadbackStatus::Ready) {
         m_screenshot = {};
+        return;
     }
-    if (ready.mirrored) {
-        constexpr size_t kBytesPerPixel = 4;
-        const size_t pitch = kBytesPerPixel * ready.width;
-        for (auto row = m_screenshotScratch.begin(); row != m_screenshotScratch.end(); row += pitch) {
+    if (m_screenshot.mirrored) {
+        for (auto row = pixels.begin(); row != pixels.end(); row += pitch) {
             for (size_t left = 0, right = pitch - kBytesPerPixel; left < right;
                  left += kBytesPerPixel, right -= kBytesPerPixel)
                 std::swap_ranges(row + left, row + left + kBytesPerPixel, row + right);
         }
     }
-    if (ready.callback)
-        ready.callback(reinterpret_cast<const unsigned char*>(m_screenshotScratch.data()),
-                       ready.width, ready.height, ready.user);
+    for (size_t alpha = 3; alpha < pixels.size(); alpha += kBytesPerPixel)
+        pixels[alpha] = std::byte{0xFF};
+    m_screenshot.ready = true;
+}
+
+void Backend::deliverScreenshot() {
+    Screenshot done;
+    {
+        const std::lock_guard lock(m_screenshotMutex);
+        if (!m_screenshot.ready)
+            return;
+        done = std::exchange(m_screenshot, {});
+    }
+    done.callback(reinterpret_cast<const unsigned char*>(done.pixels.data()), done.width,
+                  done.height, done.user);
 }
 
 void Backend::shutdown() {
@@ -795,8 +807,6 @@ void Backend::shutdown() {
     m_depthReadbacks.clear();
     m_pokeRect = {};
     m_screenshot = {};
-    m_screenshotScratch.clear();
-    m_screenshotScratch.shrink_to_fit();
     m_onRenderThreadStart = nullptr;
     m_renderThreadUserData = nullptr;
     m_blurTargets.clear();
@@ -852,6 +862,7 @@ void Backend::createTargets() {
 bool Backend::beginFrame() {
     if (!m_device)
         return false;
+    deliverScreenshot();
 #if RAINFALL_DEV_MODE
     rainfall::dev::overlayBeginFrame();
 #endif
